@@ -74,6 +74,8 @@ BEGIN
       'shipment_item_id',  bl.shipment_item_id,
       'global_stock_id',   bl.global_stock_id,
       'shipment_id',       bl.shipment_id,
+      'source_entity',     bl.source_entity,
+      'source_id',         bl.source_id,
       'meta',              bl.meta
     ) ORDER BY bl.line_no), '[]'::jsonb)
     INTO v_lines
@@ -321,6 +323,8 @@ BEGIN
               'shipment_item_id', bl.shipment_item_id,
               'global_stock_id', bl.global_stock_id,
               'shipment_id', bl.shipment_id,
+              'source_entity', bl.source_entity,
+              'source_id', bl.source_id,
               'meta', bl.meta
             ) ORDER BY bl.line_no)
             FROM money_kernel.bill_lines bl WHERE bl.bill_id = b.id
@@ -985,6 +989,8 @@ SELECT
   bl.shipment_item_id,
   bl.global_stock_id,
   bl.shipment_id,
+  bl.source_entity              AS line_source_entity,
+  bl.source_id                  AS line_source_id,
   bl.meta                       AS line_meta,
   bl.created_at                 AS line_created_at,
 

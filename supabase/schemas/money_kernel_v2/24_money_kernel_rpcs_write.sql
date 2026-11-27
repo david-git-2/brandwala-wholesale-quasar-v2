@@ -1800,6 +1800,9 @@ BEGIN
     v_price := COALESCE((v_line->>'unit_price')::numeric, 0);
     v_line_total := COALESCE((v_line->>'line_total')::numeric, v_qty * v_price);
     v_total := v_total + v_line_total;
+    PERFORM money_kernel.validate_bill_source_plug(
+      v_line->>'source_entity', NULL, v_line->>'source_id', NULL
+    );
   END LOOP;
 
   IF v_kind = 'credit_note' THEN
@@ -1907,7 +1910,8 @@ BEGIN
   INSERT INTO money_kernel.bill_lines (
     tenant_id, bill_id, line_no, item_kind, product_id,
     description, quantity, unit_price, line_total,
-    shipment_item_id, global_stock_id, shipment_id, meta
+    shipment_item_id, global_stock_id, shipment_id,
+    source_entity, source_id, meta
   )
   SELECT
     v_tenant_id,
@@ -1937,6 +1941,8 @@ BEGIN
       NULLIF(a.elem->'meta'->>'shipment_id', '')::bigint,
       gsi.shipment_id
     ),
+    NULLIF(btrim(a.elem->>'source_entity'), ''),
+    NULLIF(btrim(a.elem->>'source_id'), ''),
     COALESCE(a.elem->'meta', '{}'::jsonb)
   FROM jsonb_array_elements(v_lines) WITH ORDINALITY AS a(elem, ord)
   LEFT JOIN public.global_shipment_items gsi
@@ -2007,6 +2013,9 @@ BEGIN
     v_price := COALESCE((v_line->>'unit_price')::numeric, 0);
     v_line_total := COALESCE((v_line->>'line_total')::numeric, v_qty * v_price);
     v_total := v_total + v_line_total;
+    PERFORM money_kernel.validate_bill_source_plug(
+      v_line->>'source_entity', NULL, v_line->>'source_id', NULL
+    );
   END LOOP;
 
   v_meta := COALESCE(v_bill.meta, '{}'::jsonb) || COALESCE(p_payload->'meta', '{}'::jsonb);
@@ -2034,7 +2043,8 @@ BEGIN
   INSERT INTO money_kernel.bill_lines (
     tenant_id, bill_id, line_no, item_kind, product_id,
     description, quantity, unit_price, line_total,
-    shipment_item_id, global_stock_id, shipment_id, meta
+    shipment_item_id, global_stock_id, shipment_id,
+    source_entity, source_id, meta
   )
   SELECT
     p_tenant_id,
@@ -2064,6 +2074,8 @@ BEGIN
       NULLIF(a.elem->'meta'->>'shipment_id', '')::bigint,
       gsi.shipment_id
     ),
+    NULLIF(btrim(a.elem->>'source_entity'), ''),
+    NULLIF(btrim(a.elem->>'source_id'), ''),
     COALESCE(a.elem->'meta', '{}'::jsonb)
   FROM jsonb_array_elements(v_lines) WITH ORDINALITY AS a(elem, ord)
   LEFT JOIN public.global_shipment_items gsi

@@ -227,10 +227,16 @@ CREATE TABLE IF NOT EXISTS money_kernel.bill_lines (
   shipment_item_id   bigint,
   global_stock_id    bigint,
   shipment_id        bigint,
+  source_entity      text,
+  source_id          text,
   meta               jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at         timestamptz NOT NULL DEFAULT now(),
   UNIQUE (bill_id, line_no),
-  CHECK (quantity >= 0 AND unit_price >= 0 AND line_total >= 0)
+  CHECK (quantity >= 0 AND unit_price >= 0 AND line_total >= 0),
+  CHECK (
+    (source_entity IS NULL AND source_id IS NULL)
+    OR (source_entity IS NOT NULL AND source_id IS NOT NULL)
+  )
 );
 
 ALTER TABLE money_kernel.bill_lines
@@ -254,6 +260,10 @@ CREATE INDEX IF NOT EXISTS ix_bill_lines_global_stock
 CREATE INDEX IF NOT EXISTS ix_bill_lines_shipment
   ON money_kernel.bill_lines (tenant_id, shipment_id)
   WHERE shipment_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS ix_bill_lines_source_plug
+  ON money_kernel.bill_lines (tenant_id, source_entity, source_id)
+  WHERE source_id IS NOT NULL;
 
 -- 012 bill_settlements
 CREATE TABLE IF NOT EXISTS money_kernel.bill_settlements (

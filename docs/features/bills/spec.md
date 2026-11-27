@@ -77,6 +77,7 @@ Composite FKs `(tenant_id, id)`. DDL: [`21_money_kernel_tables.sql`](../../../su
 | Lines | Immutable after issue (T8); totals freeze once any settlement exists |
 | FX on bill pay | Payment pay: bill + cash share one currency; `exchange_rate=1`; FX first via `rpc_transfer_p2p` ([money](../money/spec.md)) |
 | Feature parent | `source_entity` + `source_id` + `source_key` on bill row |
+| Line attribution | Optional `source_entity` + `source_id` on each `money_kernel.bill_lines` row (same schema.table + text id as the header); exposed on `rpc_get_bill` lines and `v_bill_lines_unified` as `line_source_*` |
 
 ---
 
