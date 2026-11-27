@@ -28,6 +28,9 @@
       <section v-else-if="activeSection === 'shipment'" class="col scroll config-panel">
         <ProxyShipmentManagementPanel />
       </section>
+      <section v-else-if="activeSection === 'bills'" class="col scroll config-panel">
+        <ProxyPurchaseBillsPanel />
+      </section>
     </div>
   </q-page>
 </template>
@@ -36,12 +39,14 @@
 import { ref } from 'vue';
 import ProxyPeopleGroupsPanel from '../components/ProxyPeopleGroupsPanel.vue';
 import ProxyShipmentManagementPanel from '../components/ProxyShipmentManagementPanel.vue';
+import ProxyPurchaseBillsPanel from '../components/ProxyPurchaseBillsPanel.vue';
 
-type ConfigSection = 'people' | 'shipment';
+type ConfigSection = 'people' | 'shipment' | 'bills';
 
 const menuItems = [
   { key: 'people' as const, label: 'People management' },
   { key: 'shipment' as const, label: 'Shipment management' },
+  { key: 'bills' as const, label: 'Bills' },
 ];
 
 const activeSection = ref<ConfigSection>('people');

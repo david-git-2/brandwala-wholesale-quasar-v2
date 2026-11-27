@@ -65,6 +65,7 @@ export interface PpOrderLine {
   placement_status: PpOrderLinePlacementStatus;
   placed_qty: number | null;
   received_qty: number | null;
+  bill_id?: number | null;
   status: PpOrderLineStatus;
   created_at: string;
   customer_group_name?: string | null;

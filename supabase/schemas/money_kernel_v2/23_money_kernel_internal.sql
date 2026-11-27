@@ -277,7 +277,9 @@ AS $$
         'tenant'::public.profile_party_type,
         'customer'::public.profile_party_type,
         'courier'::public.profile_party_type,
-        'investor'::public.profile_party_type
+        'investor'::public.profile_party_type,
+        'pp_customer'::public.profile_party_type,
+        'pp_supplier'::public.profile_party_type
       )
   );
 $$;

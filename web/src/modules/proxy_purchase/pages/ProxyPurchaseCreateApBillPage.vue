@@ -1,0 +1,214 @@
+<template>
+  <q-page class="q-pa-sm page-fixed-layout column no-wrap">
+    <header class="row items-center q-gutter-sm q-pb-sm flex-shrink-0">
+      <TfBtn variant="secondary" size="sm" icon="ph ph-arrow-left" label="Back" @click="goBack" />
+      <span class="text-h6 col">Create AP bill</span>
+    </header>
+
+    <div v-if="linesQuery.isPending.value" class="col flex flex-center">
+      <q-spinner color="primary" size="32px" />
+    </div>
+
+    <TfEmptyState
+      v-else-if="!lines.length"
+      class="col"
+      title="No lines selected"
+      message="Go back and select order lines from the same store and supplier."
+      icon="ph ph-receipt"
+    />
+
+    <template v-else>
+      <q-card flat bordered class="q-pa-md q-mb-sm">
+        <div class="row q-col-gutter-md">
+          <div class="col-12 col-md-4">
+            <q-select
+              v-model="currencyCode"
+              dense
+              outlined
+              options-dense
+              emit-value
+              map-options
+              label="Bill currency"
+              :options="currencyOptions"
+            />
+          </div>
+          <div class="col-12 col-md-8">
+            <q-input
+              v-model="note"
+              dense
+              outlined
+              type="textarea"
+              autogrow
+              label="Note (shop URL / store)"
+            />
+          </div>
+        </div>
+      </q-card>
+
+      <q-card flat bordered class="col min-h-0 column no-wrap">
+        <q-markup-table flat dense class="col-scroll">
+          <thead>
+            <tr>
+              <th class="text-left">Item</th>
+              <th class="text-left">URL</th>
+              <th class="text-right">Qty</th>
+              <th class="text-right">Unit price</th>
+              <th class="text-right">Line total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="line in lines" :key="line.id">
+              <td>
+                <div class="row items-center no-wrap q-gutter-xs">
+                  <q-avatar v-if="line.image_url" size="32px" square>
+                    <img :src="line.image_url" alt="" />
+                  </q-avatar>
+                  <span>{{ line.product_name || line.description || '—' }}</span>
+                </div>
+              </td>
+              <td class="text-caption">{{ line.url }}</td>
+              <td class="text-right font-mono">{{ billQty(line) }}</td>
+              <td class="text-right font-mono">{{ line.unit_price }}</td>
+              <td class="text-right font-mono text-weight-medium">{{ lineTotal(line) }}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="4" class="text-right text-weight-medium">Total</td>
+              <td class="text-right font-mono text-weight-bold">{{ formatTotal }}</td>
+            </tr>
+          </tfoot>
+        </q-markup-table>
+      </q-card>
+
+      <div class="row justify-end q-pt-sm flex-shrink-0">
+        <TfBtn
+          variant="primary"
+          icon="ph ph-receipt"
+          label="Create draft bill"
+          :loading="createMutation.isPending.value"
+          :disable="!canSubmit"
+          @click="onSubmit"
+        />
+      </div>
+    </template>
+  </q-page>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useMutation, useQuery } from '@tanstack/vue-query';
+import TfBtn from 'src/components/ui/TfBtn.vue';
+import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
+import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
+import { ppBillsRepository } from '../repositories/ppBillsRepository';
+import { gatePpApBillSelection } from '../utils/ppApBillSelection';
+import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
+import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
+
+const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
+
+const currencyOptions = [
+  { label: 'BDT', value: 'BDT' },
+  { label: 'GBP', value: 'GBP' },
+  { label: 'USD', value: 'USD' },
+] as const;
+
+const currencyCode = ref<string>('BDT');
+const note = ref('');
+
+const tenantId = computed(() => {
+  const tenant = authStore.selectedTenant;
+  if (!tenant?.id) return null;
+  return tenant.parent_id ?? tenant.id;
+});
+
+const lineIds = computed(() => {
+  const raw = route.query.ids;
+  const part = typeof raw === 'string' ? raw : '';
+  return part
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((id) => Number.isFinite(id) && id > 0);
+});
+
+const linesQuery = useQuery({
+  queryKey: computed(() =>
+    ppPurchaseQueryKeys.createApBillLines(tenantId.value, lineIds.value.join(',')),
+  ),
+  queryFn: async () => {
+    const id = tenantId.value;
+    if (id == null || lineIds.value.length === 0) return [] as PpOrderLine[];
+    return ppBillsRepository.getOrderLinesByIds(id, lineIds.value);
+  },
+  enabled: computed(() => tenantId.value != null && lineIds.value.length > 0),
+});
+
+const lines = computed(() => linesQuery.data.value ?? []);
+
+watch(
+  lines,
+  (rows) => {
+    if (note.value.trim()) return;
+    const host = rows[0] ? ppOrderLineHostLabel(rows[0].url) : '';
+    if (host) note.value = host;
+  },
+  { immediate: true },
+);
+
+const billQty = (line: PpOrderLine) => line.placed_qty ?? line.needed_qty ?? 0;
+
+const lineTotal = (line: PpOrderLine) =>
+  Math.round(billQty(line) * Number(line.unit_price ?? 0) * 100) / 100;
+
+const formatTotal = computed(() =>
+  lines.value.reduce((s, l) => s + lineTotal(l), 0).toFixed(2),
+);
+
+const selectionGate = computed(() => gatePpApBillSelection(lines.value));
+
+const canSubmit = computed(
+  () => selectionGate.value.ok && tenantId.value != null && lines.value.length > 0,
+);
+
+const createMutation = useMutation({
+  mutationFn: async () => {
+    const id = tenantId.value;
+    if (id == null) throw new Error('No tenant');
+    if (!selectionGate.value.ok) throw new Error(selectionGate.value.reason);
+    return ppBillsRepository.createApBillFromLines(
+      id,
+      lines.value.map((l) => l.id),
+      currencyCode.value,
+      note.value,
+    );
+  },
+  onSuccess: (result) => {
+    showSuccessNotification(`Draft bill ${result.invoice_no ?? result.bill_id} created.`);
+    const slug =
+      typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
+    void router.push(billDetailRoute(result.bill_id, slug));
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not create bill.');
+  },
+});
+
+const onSubmit = () => {
+  if (!canSubmit.value) {
+    if (!selectionGate.value.ok) showErrorNotification(selectionGate.value.reason);
+    return;
+  }
+  void createMutation.mutateAsync();
+};
+
+const goBack = () => {
+  void router.push({ name: 'proxy-purchase-home-page', query: { tab: 'lines' } });
+};
+</script>

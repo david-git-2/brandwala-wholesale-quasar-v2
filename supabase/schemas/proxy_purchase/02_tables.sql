@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_people_group" (
     "tenant_id" bigint NOT NULL,
     "name" "text" NOT NULL,
     "type" "text" NOT NULL,
+    "profile_id" bigint,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
@@ -30,6 +31,16 @@ ALTER TABLE ONLY "public"."pp_people_group"
 
 ALTER TABLE ONLY "public"."pp_people_group"
     ADD CONSTRAINT "pp_people_group_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."pp_people_group"
+    DROP CONSTRAINT IF EXISTS "pp_people_group_profile_fkey";
+ALTER TABLE ONLY "public"."pp_people_group"
+    ADD CONSTRAINT "pp_people_group_profile_fkey"
+    FOREIGN KEY ("tenant_id", "profile_id") REFERENCES "public"."profiles"("tenant_id", "id");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "pp_people_group_profile_id_uidx"
+    ON "public"."pp_people_group" ("profile_id")
+    WHERE ("deleted_at" IS NULL AND "profile_id" IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS "pp_people_group_tenant_type_active_idx" ON "public"."pp_people_group" USING "btree" ("tenant_id", "type") WHERE ("deleted_at" IS NULL);
 
@@ -199,6 +210,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "placement_status" "text" DEFAULT 'none'::"text" NOT NULL,
     "placed_qty" numeric,
     "received_qty" numeric,
+    "bill_id" bigint,
     "status" "text" DEFAULT 'draft'::"text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -244,6 +256,10 @@ CREATE INDEX IF NOT EXISTS "pp_order_lines_request_active_idx"
 CREATE INDEX IF NOT EXISTS "pp_order_lines_customer_group_active_idx"
     ON "public"."pp_order_lines" ("pp_customer_group_id", "created_at" DESC)
     WHERE ("deleted_at" IS NULL);
+
+CREATE INDEX IF NOT EXISTS "pp_order_lines_bill_id_active_idx"
+    ON "public"."pp_order_lines" ("bill_id")
+    WHERE ("deleted_at" IS NULL AND "bill_id" IS NOT NULL);
 
 CREATE OR REPLACE TRIGGER "trg_pp_purchase_requests_updated_at"
     BEFORE UPDATE ON "public"."pp_purchase_requests"

@@ -88,7 +88,7 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 ## Rules (only what is not in `docs/README.md`)
 
 - **Tenant:** `tenant_id bigint`; RPCs lead with `p_tenant_id`.
-- **Parties:** dedicated `pp_people_group` (`customer` \| `supplier`); email-match members.
+- **Parties:** dedicated `pp_people_group` (`customer` \| `supplier`); email-match members. Create group atomically provisions `public.profiles` (`profile_type` `pp_customer` \| `pp_supplier`, `subject_id` = group id, name = group name); `pp_people_group.profile_id` for bills.
 - **Proxy scope:** `/:slug/proxy/*`, `theme-proxy`, bootstrap by membership + group type.
 - **App nav:** grant `proxy_purchase`.
 - **List-first UX:** shared line-list component; create request is its own route.
@@ -152,6 +152,7 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 
 ### US-6: App bill group
 - Select unbilled placed/shipped lines → create bill → stamp `bill_id`.
+  - [x] Create bill from staff line selection → `proxy_purchase_ap` draft; config Bills list.
   - [ ] Badge when `bill_id` set; unbilled filter works.
 
 ### US-7: Proxy login

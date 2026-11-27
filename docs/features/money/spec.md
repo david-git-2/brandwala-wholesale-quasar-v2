@@ -47,7 +47,7 @@ Money, bills, and pays all key party identity through **`public.profiles`**, sco
 
 | `profile_type` | `cashbook_enabled` (default) | Meaning |
 | :--- | :---: | :--- |
-| `tenant`, `customer`, `courier`, `investor` | true | Cashbook provisioned; locations and bundles on demand |
+| `tenant`, `customer`, `courier`, `investor`, `pp_customer`, `pp_supplier` | true | Cashbook provisioned; locations and bundles on demand |
 | `vendor`, `cargo`, `company` | false | Bills/pays party only; **no** `money_kernel.cashbooks` |
 
 **Pays:** `from_profile_id` and `to_profile_id` on the header. Null on a side = external (bank, cash drawer handoff, anonymous). When `cashbook_enabled=false` on a profile, lines touch only the **other** side’s cashbook (e.g. debit tenant bundles; no credit row on vendor).

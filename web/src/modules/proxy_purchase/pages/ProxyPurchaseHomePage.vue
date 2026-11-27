@@ -142,6 +142,7 @@
             @patch="onPatchLine"
             @delete-selected="confirmDeleteSelected"
             @bulk-update="onBulkUpdate"
+            @create-bill="onCreateBillFromSelection"
           />
         </div>
       </template>
@@ -435,6 +436,14 @@ const onBulkUpdate = async (payload: { ids: number[]; patch: PpStaffOrderLineBul
   if (payload.ids.length === 0) return;
   await updateLines.mutateAsync({ lineIds: payload.ids, patch: payload.patch });
   orderLineListRef.value?.clearSelection();
+};
+
+const onCreateBillFromSelection = (lineIds: number[]) => {
+  if (lineIds.length === 0) return;
+  void router.push({
+    name: 'proxy-purchase-create-ap-bill-page',
+    query: { ids: lineIds.join(',') },
+  });
 };
 
 const requestLabel = (row: PpPurchaseRequestStaffListItem) =>

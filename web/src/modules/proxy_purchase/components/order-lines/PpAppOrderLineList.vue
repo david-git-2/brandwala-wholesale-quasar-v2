@@ -80,6 +80,18 @@
           :loading="bulkPending"
           @click="applyBulkUpdate"
         />
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          icon="ph ph-receipt"
+          label="Create bill"
+          :disable="bulkPending || !canCreateBill"
+          @click="onCreateBill"
+        >
+          <q-tooltip v-if="!canCreateBill && createBillBlockReason">
+            {{ createBillBlockReason }}
+          </q-tooltip>
+        </TfBtn>
       </div>
     </div>
 
@@ -164,6 +176,7 @@ import type {
 } from '../../types/ppPurchaseRequest';
 import { PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS } from '../../utils/ppOrderLinePlacement';
 import { ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
+import { gatePpApBillSelection } from '../../utils/ppApBillSelection';
 import type { PpStaffOrderLineBulkPatch } from '../../types/ppPurchaseRequest';
 import PpAppOrderLineRow from './PpAppOrderLineRow.vue';
 
@@ -210,6 +223,7 @@ const emit = defineEmits<{
   patch: [payload: PpStaffOrderLineUpdatePayload];
   'delete-selected': [lineIds: number[]];
   'bulk-update': [payload: { ids: number[]; patch: PpStaffOrderLineBulkPatch }];
+  'create-bill': [lineIds: number[]];
 }>();
 
 const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
@@ -251,6 +265,23 @@ const allSelected = computed(
 const someSelected = computed(() =>
   props.lines.some((line) => selectedSet.value.has(line.id)),
 );
+
+const selectedLines = computed(() =>
+  props.lines.filter((line) => selectedSet.value.has(line.id)),
+);
+
+const createBillGate = computed(() => gatePpApBillSelection(selectedLines.value));
+
+const canCreateBill = computed(() => createBillGate.value.ok);
+
+const createBillBlockReason = computed(() =>
+  createBillGate.value.ok ? '' : createBillGate.value.reason,
+);
+
+const onCreateBill = () => {
+  if (!canCreateBill.value) return;
+  emit('create-bill', selectedLines.value.map((l) => l.id));
+};
 
 watch(
   () => props.lines.map((line) => line.id).join(','),

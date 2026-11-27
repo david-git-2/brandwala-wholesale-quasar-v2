@@ -94,6 +94,7 @@ VALUES
   ('sales_invoice_dropship', 'INV-DS', '{}', true, 'Dropship sales invoice'),
   ('shipment_cost_ap', 'AP-SC', '{ap_kind,shipment_id}', true, 'Shipment cost AP bill'),
   ('dropship_courier_ap', 'AP-DC', '{}', true, 'Dropship courier AP bill'),
+  ('proxy_purchase_ap', 'AP-PP', '{}', true, 'Proxy purchase supplier AP bill'),
   ('credit_note', 'CN', '{reason}', false, 'Credit note'),
   ('debit_note', 'DN', '{reason}', true, 'Debit note')
 ON CONFLICT (kind) DO NOTHING;

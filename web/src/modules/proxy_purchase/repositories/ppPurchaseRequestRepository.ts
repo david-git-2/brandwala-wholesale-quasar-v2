@@ -96,7 +96,7 @@ function parseStaffRequestList(data: unknown): PpPurchaseRequestStaffListItem[] 
     .filter((row): row is PpPurchaseRequestStaffListItem => row != null);
 }
 
-function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
+export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
   const id = typeof row.id === 'number' ? row.id : Number(row.id);
   if (!Number.isFinite(id) || typeof row.url !== 'string') return null;
   return {
@@ -118,6 +118,7 @@ function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     placement_status: normalizePpOrderLinePlacementStatus(row.placement_status),
     placed_qty: row.placed_qty == null ? null : Number(row.placed_qty),
     received_qty: row.received_qty == null ? null : Number(row.received_qty),
+    bill_id: row.bill_id == null ? null : Number(row.bill_id),
     status: typeof row.status === 'string' ? (row.status as PpOrderLine['status']) : 'draft',
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     customer_group_name:
@@ -129,7 +130,7 @@ function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
   };
 }
 
-function parseLines(data: unknown): PpOrderLine[] {
+export function parseLines(data: unknown): PpOrderLine[] {
   const rows = Array.isArray(data) ? data : [];
   return rows
     .map((row) => (row != null && typeof row === 'object' ? parseLineRow(row as Record<string, unknown>) : null))
