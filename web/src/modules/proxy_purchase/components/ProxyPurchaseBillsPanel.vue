@@ -1,8 +1,14 @@
 <template>
   <div class="column q-gutter-y-sm">
     <p class="text-body2 text-grey-8 q-ma-none">
-      Supplier AP bills for proxy purchase (draft through paid).
+      Proxy purchase AP and AR bills (draft through paid).
     </p>
+
+    <TfDrawerSectionTabs
+      v-model="sideFilter"
+      :tabs="sideFilterTabs"
+      aria-label="Bill side filter"
+    />
 
     <TfDrawerSectionTabs
       v-model="statusFilter"
@@ -39,14 +45,14 @@
           <TfStatusBadge class="q-ml-xs" :status="row.status" :label="statusLabel(row.status)" />
         </template>
         <template #meta>
-          <span>{{ row.currency_code }} {{ row.total_amount.toFixed(2) }}</span>
+          <span>{{ sideLabel(row.kind) }} · {{ row.currency_code }} {{ row.total_amount.toFixed(2) }}</span>
           <span v-if="row.note"> · {{ row.note }}</span>
           <span v-if="row.invoice_date"> · {{ row.invoice_date }}</span>
         </template>
         <template #aside>
           <div class="row items-center no-wrap q-gutter-xs">
             <TfBtn
-              v-if="row.status === 'draft'"
+              v-if="row.status === 'draft' && row.kind === 'proxy_purchase_ap'"
               variant="secondary"
               size="sm"
               icon="ph ph-pencil-simple"
@@ -78,7 +84,7 @@ import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { ppBillsRepository } from '../repositories/ppBillsRepository';
-import type { PpApBillStatusFilter } from '../repositories/ppBillsRepository';
+import type { PpApBillStatusFilter, PpBillSideFilter } from '../repositories/ppBillsRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 
 const statusFilterTabs = [
@@ -87,6 +93,12 @@ const statusFilterTabs = [
   { name: 'issued', label: 'Issued' },
   { name: 'paid', label: 'Paid' },
 ] as const satisfies readonly { name: PpApBillStatusFilter; label: string }[];
+
+const sideFilterTabs = [
+  { name: 'all', label: 'All' },
+  { name: 'ar', label: 'AR' },
+  { name: 'ap', label: 'AP' },
+] as const satisfies readonly { name: PpBillSideFilter; label: string }[];
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -99,16 +111,18 @@ const tenantId = computed(() => {
 });
 
 const statusFilter = ref<PpApBillStatusFilter>('all');
+const sideFilter = ref<PpBillSideFilter>('all');
 
 const billsQuery = useQuery({
   queryKey: computed(() =>
-    ppPurchaseQueryKeys.configApBills(tenantId.value, statusFilter.value),
+    ppPurchaseQueryKeys.configApBills(tenantId.value, statusFilter.value, sideFilter.value),
   ),
   queryFn: async () => {
     const id = tenantId.value;
     if (id == null) return [];
     return ppBillsRepository.listProxyPurchaseApBills(id, {
       statusFilter: statusFilter.value,
+      sideFilter: sideFilter.value,
     });
   },
   enabled: computed(() => tenantId.value != null),
@@ -122,13 +136,15 @@ const emptyTitle = computed(() =>
 
 const emptyMessage = computed(() => {
   if (statusFilter.value === 'all') {
-    return 'Create a bill from selected order lines on the Proxy Purchase home page.';
+    return 'Create AP or AR bills from selected order lines on the Proxy Purchase home page.';
   }
   const label = statusFilterTabs.find((t) => t.name === statusFilter.value)?.label ?? 'filter';
   return `No ${label.toLowerCase()} bills. Try another status or create a bill from order lines.`;
 });
 
 const statusLabel = (status: string) => status.replace(/_/g, ' ');
+
+const sideLabel = (kind: string) => (kind === 'proxy_purchase_ar' ? 'AR' : 'AP');
 
 const openBill = (billId: number) => {
   const slug =

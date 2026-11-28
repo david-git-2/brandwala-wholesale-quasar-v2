@@ -151,9 +151,12 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
   - [ ] Same payment/origin fields on selection.
 
 ### US-6: App bill group
-- Select unbilled placed/shipped lines → create bill → stamp `bill_id`.
+- Select unbilled placed/shipped lines → create AP bill → stamp `bill_id`.
   - [x] Create bill from staff line selection → `proxy_purchase_ap` draft; config Bills list.
   - [ ] Badge when `bill_id` set; unbilled filter works.
+- Local warehouse lines → AR bill to customer group (`proxy_purchase_ar`, BDT total; bill meta: `profit_pct`, `books_exchange_rate`, `txn_currency_code`).
+  - [x] Line `currency_code`; staff bulk set; create AR with profit % and BDT rate; stamp `ar_bill_id`.
+  - [x] Config Bills: filter AR / AP / all.
 
 ### US-7: Proxy login
 - `/:slug/proxy/login`; role home by group type.

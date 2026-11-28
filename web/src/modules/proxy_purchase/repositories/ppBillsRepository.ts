@@ -3,6 +3,7 @@ import { parseLines } from './ppPurchaseRequestRepository';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 
 export type PpApBillStatusFilter = 'all' | 'draft' | 'issued' | 'paid';
+export type PpBillSideFilter = 'all' | 'ap' | 'ar';
 
 export type PpKernelBillListRow = {
   bill_id: number;
@@ -125,14 +126,20 @@ function parseCreateBillResult(data: unknown): CreatePpApBillResult {
 export const ppBillsRepository = {
   async listProxyPurchaseApBills(
     tenantId: number,
-    options?: { limit?: number; statusFilter?: PpApBillStatusFilter },
+    options?: {
+      limit?: number;
+      statusFilter?: PpApBillStatusFilter;
+      sideFilter?: PpBillSideFilter;
+    },
   ): Promise<PpKernelBillListRow[]> {
     const limit = options?.limit ?? 100;
     const statusFilter = options?.statusFilter ?? 'all';
+    const sideFilter = options?.sideFilter ?? 'all';
     const { data, error } = await supabase.rpc('list_pp_ap_bills', {
       p_tenant_id: tenantId,
       p_limit: limit,
       p_status_bucket: statusFilter === 'all' ? null : statusFilter,
+      p_side: sideFilter,
     });
     if (error) throw error;
     const rows = Array.isArray(data) ? data : [];
@@ -162,6 +169,24 @@ export const ppBillsRepository = {
       p_tenant_id: tenantId,
       p_line_ids: lineIds,
       p_currency_code: currencyCode,
+      p_note: note?.trim() || undefined,
+    });
+    if (error) throw error;
+    return parseCreateBillResult(data);
+  },
+
+  async createArBillFromLines(
+    tenantId: number,
+    lineIds: number[],
+    profitPct: number,
+    booksExchangeRate: number,
+    note?: string | null,
+  ): Promise<CreatePpApBillResult> {
+    const { data, error } = await supabase.rpc('create_pp_ar_bill_from_lines', {
+      p_tenant_id: tenantId,
+      p_line_ids: lineIds,
+      p_profit_pct: profitPct,
+      p_books_exchange_rate: booksExchangeRate,
       p_note: note?.trim() || undefined,
     });
     if (error) throw error;

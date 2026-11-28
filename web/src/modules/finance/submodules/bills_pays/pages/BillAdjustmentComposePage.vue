@@ -174,7 +174,10 @@ const isStandardBill = computed(
 );
 
 const isArStockInvoiceType = (invoiceType: string | null | undefined) =>
-  invoiceType === 'wholesale' || invoiceType === 'retail' || invoiceType === 'dropship';
+  invoiceType === 'wholesale' ||
+  invoiceType === 'retail' ||
+  invoiceType === 'dropship' ||
+  invoiceType === 'ar';
 const isApBill = computed(() => bill.value?.invoice_type === 'ap');
 const isWholesaleKernelBill = computed(() => isInvWsWholesaleBillCheck(bill.value ?? null));
 const parentDueAmount = computed(() => Number(bill.value?.due_amount ?? 0));

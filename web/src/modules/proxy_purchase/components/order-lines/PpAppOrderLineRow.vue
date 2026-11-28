@@ -176,6 +176,25 @@
         {{ priceLabel }}
       </div>
 
+      <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--currency"
+        @click.stop
+      >
+        <q-select
+          :model-value="line.currency_code"
+          dense
+          borderless
+          emit-value
+          map-options
+          options-dense
+          :options="currencyOptions"
+          :disable="updating"
+          dropdown-icon="none"
+          class="pp-app-order-line-row__select pp-app-order-line-row__select--center"
+          @update:model-value="onCurrencyChange"
+        />
+      </div>
+
       <div class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--customer">
         <span class="pp-app-order-line-row__customer-text">{{ customerLabel }}</span>
       </div>
@@ -298,15 +317,26 @@
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--bill"
         @click.stop
       >
-        <router-link
-          v-if="line.bill_id"
-          class="pp-app-order-line-row__bill-link"
-          :to="billDetailRoute(line.bill_id)"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {{ line.invoice_no || `Bill #${line.bill_id}` }}
-        </router-link>
+        <div v-if="line.bill_id || line.ar_bill_id" class="column items-center">
+          <router-link
+            v-if="line.bill_id"
+            class="pp-app-order-line-row__bill-link"
+            :to="billDetailRoute(line.bill_id)"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            AP {{ line.invoice_no || `#${line.bill_id}` }}
+          </router-link>
+          <router-link
+            v-if="line.ar_bill_id"
+            class="pp-app-order-line-row__bill-link"
+            :to="billDetailRoute(line.ar_bill_id)"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            AR {{ line.ar_invoice_no || `#${line.ar_bill_id}` }}
+          </router-link>
+        </div>
         <span v-else class="pp-app-order-line-row__empty">—</span>
       </div>
     </div>
@@ -324,6 +354,7 @@ import {
 import { PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS } from '../../utils/ppOrderLinePlacement';
 import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import { buildPpStaffOrderLineUpdate } from '../../utils/ppStaffOrderLineUpdate';
+import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencies';
 import { ppBucketInstructionsForLine } from '../../utils/ppBucketInstructions';
 import type { PpShipmentSelectOption } from '../../types/ppShipment';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
@@ -362,6 +393,7 @@ const closeAdditionalInfoMenu = () => {
 };
 
 const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
+const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
 
 const placementSelectValue = computed((): PpOrderLinePlacementStatus =>
   props.line.placement_status === 'none' ? 'requested' : props.line.placement_status,
@@ -535,6 +567,11 @@ const onShipmentChange = (value: number | null) => {
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { shipment_id: next }));
 };
 
+const onCurrencyChange = (value: string | null) => {
+  if (value === props.line.currency_code) return;
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { currency_code: value }));
+};
+
 </script>
 
 <style scoped>
@@ -551,6 +588,7 @@ const onShipmentChange = (value: number | null) => {
     minmax(6.5rem, 0.65fr)
     minmax(11rem, 1.25fr)
     4.25rem
+    minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
     minmax(8.5rem, 0.85fr)
     minmax(6.75rem, 0.75fr)

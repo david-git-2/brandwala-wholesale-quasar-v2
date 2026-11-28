@@ -203,6 +203,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "product_name" "text",
     "image_url" "text",
     "unit_price" numeric,
+    "currency_code" "text",
     "pp_supplier_group_id" bigint,
     "shipment_id" bigint,
     "is_added_to_cart" boolean DEFAULT false NOT NULL,
@@ -211,6 +212,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "placed_qty" numeric,
     "received_qty" numeric,
     "bill_id" bigint,
+    "ar_bill_id" bigint,
     "status" "text" DEFAULT 'draft'::"text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -249,6 +251,9 @@ ALTER TABLE ONLY "public"."pp_order_lines"
 ALTER TABLE ONLY "public"."pp_order_lines"
     ADD CONSTRAINT "pp_order_lines_shipment_id_fkey" FOREIGN KEY ("shipment_id") REFERENCES "public"."pp_shipment"("id") ON DELETE SET NULL;
 
+ALTER TABLE ONLY "public"."pp_order_lines"
+    ADD CONSTRAINT "pp_order_lines_currency_code_fkey" FOREIGN KEY ("currency_code") REFERENCES "public"."global_currencies"("code") ON DELETE RESTRICT;
+
 CREATE INDEX IF NOT EXISTS "pp_order_lines_request_active_idx"
     ON "public"."pp_order_lines" ("purchase_request_id", "created_at" ASC)
     WHERE ("deleted_at" IS NULL);
@@ -260,6 +265,10 @@ CREATE INDEX IF NOT EXISTS "pp_order_lines_customer_group_active_idx"
 CREATE INDEX IF NOT EXISTS "pp_order_lines_bill_id_active_idx"
     ON "public"."pp_order_lines" ("bill_id")
     WHERE ("deleted_at" IS NULL AND "bill_id" IS NOT NULL);
+
+CREATE INDEX IF NOT EXISTS "pp_order_lines_ar_bill_id_active_idx"
+    ON "public"."pp_order_lines" ("ar_bill_id")
+    WHERE ("deleted_at" IS NULL AND "ar_bill_id" IS NOT NULL);
 
 CREATE OR REPLACE TRIGGER "trg_pp_purchase_requests_updated_at"
     BEFORE UPDATE ON "public"."pp_purchase_requests"

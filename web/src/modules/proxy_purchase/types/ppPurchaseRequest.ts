@@ -57,6 +57,7 @@ export interface PpOrderLine {
   product_name: string | null;
   image_url: string | null;
   unit_price: number | null;
+  currency_code?: string | null;
   pp_supplier_group_id: number | null;
   shipment_id: number | null;
   shipment_status?: string | null;
@@ -66,6 +67,8 @@ export interface PpOrderLine {
   placed_qty: number | null;
   received_qty: number | null;
   bill_id?: number | null;
+  ar_bill_id?: number | null;
+  ar_invoice_no?: string | null;
   invoice_no?: string | null;
   status: PpOrderLineStatus;
   created_at: string;
@@ -91,6 +94,7 @@ export type PpStaffOrderLineWritePayload = {
   product_name?: string | null;
   image_url?: string | null;
   unit_price?: number | null;
+  currency_code?: string | null;
   pp_supplier_group_id?: number | null;
   shipment_id?: number | null;
   is_added_to_cart: boolean;
@@ -107,6 +111,7 @@ export type PpStaffOrderLineUpdatePayload = PpStaffOrderLineWritePayload & {
 /** Shared patch applied to all selected lines (staff bulk bar). */
 export type PpStaffOrderLineBulkPatch = {
   placement_status?: PpOrderLinePlacementStatus;
+  currency_code?: string | null;
   pp_supplier_group_id?: number | null;
   shipment_id?: number | null;
   set_placed_qty_from_needed?: boolean;

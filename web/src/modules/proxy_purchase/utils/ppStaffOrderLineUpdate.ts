@@ -16,6 +16,7 @@ export type PpStaffOrderLineFormInput = {
   product_name?: string | null;
   image_url?: string | null;
   unit_price?: number | null;
+  currency_code?: string | null;
   pp_supplier_group_id?: number | null;
   shipment_id?: number | null;
   placement_status: PpOrderLine['placement_status'];
@@ -36,6 +37,7 @@ export function buildPpStaffOrderLineWrite(
     product_name: form.product_name?.trim() || null,
     image_url: form.image_url?.trim() || null,
     unit_price: form.unit_price,
+    currency_code: form.currency_code ?? null,
     pp_supplier_group_id: form.pp_supplier_group_id ?? null,
     shipment_id: form.shipment_id ?? null,
     placement_status,
@@ -60,6 +62,8 @@ export function buildPpStaffOrderLineUpdate(
     product_name: patch.product_name !== undefined ? patch.product_name : line.product_name,
     image_url: patch.image_url !== undefined ? patch.image_url : line.image_url,
     unit_price: patch.unit_price !== undefined ? patch.unit_price : line.unit_price,
+    currency_code:
+      patch.currency_code !== undefined ? patch.currency_code : line.currency_code ?? null,
     pp_supplier_group_id:
       patch.pp_supplier_group_id !== undefined
         ? patch.pp_supplier_group_id

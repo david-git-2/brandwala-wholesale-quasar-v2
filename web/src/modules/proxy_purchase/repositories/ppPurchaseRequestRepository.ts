@@ -110,6 +110,7 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     product_name: typeof row.product_name === 'string' ? row.product_name : null,
     image_url: typeof row.image_url === 'string' ? row.image_url : null,
     unit_price: row.unit_price == null ? null : Number(row.unit_price),
+    currency_code: typeof row.currency_code === 'string' ? row.currency_code : null,
     pp_supplier_group_id: row.pp_supplier_group_id == null ? null : Number(row.pp_supplier_group_id),
     shipment_id: row.shipment_id == null ? null : Number(row.shipment_id),
     shipment_status: typeof row.shipment_status === 'string' ? row.shipment_status : null,
@@ -119,6 +120,8 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     placed_qty: row.placed_qty == null ? null : Number(row.placed_qty),
     received_qty: row.received_qty == null ? null : Number(row.received_qty),
     bill_id: row.bill_id == null ? null : Number(row.bill_id),
+    ar_bill_id: row.ar_bill_id == null ? null : Number(row.ar_bill_id),
+    ar_invoice_no: typeof row.ar_invoice_no === 'string' ? row.ar_invoice_no : null,
     invoice_no: typeof row.invoice_no === 'string' ? row.invoice_no : null,
     status: typeof row.status === 'string' ? (row.status as PpOrderLine['status']) : 'draft',
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
@@ -318,6 +321,9 @@ export const ppPurchaseRequestRepository = {
     if (patch.set_received_qty_from_placed) {
       pPatch.set_received_qty_from_placed = true;
     }
+    if (patch.currency_code !== undefined) {
+      pPatch.currency_code = patch.currency_code;
+    }
     const { data, error } = await supabase.rpc('bulk_update_pp_order_lines_staff', {
       p_tenant_id: tenantId,
       p_line_ids: uniqueIds,
@@ -350,6 +356,7 @@ export const ppPurchaseRequestRepository = {
       p_placement_status: payload.placement_status,
       p_placed_qty: payload.placed_qty ?? undefined,
       p_received_qty: payload.received_qty ?? undefined,
+      p_currency_code: payload.currency_code ?? undefined,
     });
     if (error) throw error;
     const parsed = parseLineRow(data as Record<string, unknown>);

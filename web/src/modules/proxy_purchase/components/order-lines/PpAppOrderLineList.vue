@@ -45,6 +45,20 @@
           @update:model-value="bulkSupplierTouched = true"
         />
         <q-select
+          v-model="bulkCurrencyDraft"
+          class="pp-app-order-line-table__bulk-select"
+          dense
+          outlined
+          options-dense
+          emit-value
+          map-options
+          clearable
+          label="Currency"
+          :options="currencyOptions"
+          :disable="bulkPending"
+          @update:model-value="bulkCurrencyTouched = true"
+        />
+        <q-select
           v-model="bulkShipmentDraft"
           class="pp-app-order-line-table__bulk-select"
           dense
@@ -92,6 +106,18 @@
             {{ createBillBlockReason }}
           </q-tooltip>
         </TfBtn>
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          icon="ph ph-file-text"
+          label="Create AR bill"
+          :disable="bulkPending || !canCreateArBill"
+          @click="onCreateArBill"
+        >
+          <q-tooltip v-if="!canCreateArBill && createArBillBlockReason">
+            {{ createArBillBlockReason }}
+          </q-tooltip>
+        </TfBtn>
       </div>
     </div>
 
@@ -116,6 +142,7 @@
             <span class="text-center">Store</span>
             <span class="text-center">Quantity</span>
             <span class="text-center">Price</span>
+            <span class="text-center">Cur</span>
             <span class="text-center">Customer</span>
             <span class="text-center">Tracking</span>
             <span class="text-center">Fulfillment</span>
@@ -178,6 +205,8 @@ import type {
 import { PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS } from '../../utils/ppOrderLinePlacement';
 import { ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
 import { gatePpApBillSelection } from '../../utils/ppApBillSelection';
+import { gatePpArBillSelection } from '../../utils/ppArBillSelection';
+import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencies';
 import type { PpStaffOrderLineBulkPatch } from '../../types/ppPurchaseRequest';
 import PpAppOrderLineRow from './PpAppOrderLineRow.vue';
 
@@ -225,6 +254,7 @@ const emit = defineEmits<{
   'delete-selected': [lineIds: number[]];
   'bulk-update': [payload: { ids: number[]; patch: PpStaffOrderLineBulkPatch }];
   'create-bill': [lineIds: number[]];
+  'create-ar-bill': [lineIds: number[]];
 }>();
 
 const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
@@ -237,6 +267,9 @@ const bulkSupplierTouched = ref(false);
 const bulkShipmentTouched = ref(false);
 const bulkSetPlacedFromNeeded = ref(false);
 const bulkSetReceivedFromPlaced = ref(false);
+const bulkCurrencyDraft = ref<string | null>(null);
+const bulkCurrencyTouched = ref(false);
+const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
 const selectedSet = computed(() => new Set(selectedIds.value));
 const tableScrollRef = ref<HTMLElement | null>(null);
 const scrollFooterRef = ref<InstanceType<typeof ExcelTableScrollFooter> | null>(null);
@@ -279,9 +312,22 @@ const createBillBlockReason = computed(() =>
   createBillGate.value.ok ? '' : createBillGate.value.reason,
 );
 
+const createArBillGate = computed(() => gatePpArBillSelection(selectedLines.value));
+
+const canCreateArBill = computed(() => createArBillGate.value.ok);
+
+const createArBillBlockReason = computed(() =>
+  createArBillGate.value.ok ? '' : createArBillGate.value.reason,
+);
+
 const onCreateBill = () => {
   if (!canCreateBill.value) return;
   emit('create-bill', selectedLines.value.map((l) => l.id));
+};
+
+const onCreateArBill = () => {
+  if (!canCreateArBill.value) return;
+  emit('create-ar-bill', selectedLines.value.map((l) => l.id));
 };
 
 watch(
@@ -317,6 +363,8 @@ const resetBulkDrafts = () => {
   bulkShipmentTouched.value = false;
   bulkSetPlacedFromNeeded.value = false;
   bulkSetReceivedFromPlaced.value = false;
+  bulkCurrencyDraft.value = null;
+  bulkCurrencyTouched.value = false;
 };
 
 const bulkPatchDraft = computed((): PpStaffOrderLineBulkPatch => {
@@ -335,6 +383,9 @@ const bulkPatchDraft = computed((): PpStaffOrderLineBulkPatch => {
   }
   if (bulkSetReceivedFromPlaced.value) {
     patch.set_received_qty_from_placed = true;
+  }
+  if (bulkCurrencyTouched.value) {
+    patch.currency_code = bulkCurrencyDraft.value;
   }
   return patch;
 });
@@ -409,7 +460,7 @@ defineExpose({
 }
 
 .pp-app-order-line-table__sheet {
-  min-width: 1820px;
+  min-width: 1900px;
 }
 
 .pp-app-order-line-table__scroll-footer {
@@ -426,6 +477,7 @@ defineExpose({
     minmax(6.5rem, 0.65fr)
     minmax(11rem, 1.25fr)
     4.25rem
+    minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
     minmax(8.5rem, 0.85fr)
     minmax(6.75rem, 0.75fr)

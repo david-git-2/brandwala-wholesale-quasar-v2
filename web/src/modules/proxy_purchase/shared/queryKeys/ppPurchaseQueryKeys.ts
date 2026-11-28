@@ -36,9 +36,12 @@ export const ppPurchaseQueryKeys = {
   configApBills: (
     tenantId: number | null | undefined,
     statusBucket?: string | null,
-  ) => ['pp-purchase-config-ap-bills', tenantId, statusBucket ?? 'all'] as const,
+    sideFilter?: string | null,
+  ) => ['pp-purchase-config-ap-bills', tenantId, statusBucket ?? 'all', sideFilter ?? 'all'] as const,
   editApBill: (tenantId: number | null | undefined, billId: number | null | undefined) =>
     ['pp-purchase-edit-ap-bill', tenantId, billId] as const,
   createApBillLines: (tenantId: number | null | undefined, lineIdsKey: string) =>
     ['pp-purchase-create-ap-bill-lines', tenantId, lineIdsKey] as const,
+  createArBillLines: (tenantId: number | null | undefined, lineIdsKey: string) =>
+    ['pp-purchase-create-ar-bill-lines', tenantId, lineIdsKey] as const,
 };

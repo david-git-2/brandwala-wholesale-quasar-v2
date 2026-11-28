@@ -31,6 +31,16 @@
           :loading="addLine.isPending.value && addItemRequestId === filteredRequestId"
           @click="openAddItemForFilteredRequest"
         />
+        <TfBtn
+          v-if="activeTab === 'lines'"
+          variant="secondary"
+          size="sm"
+          label="Create AR bill"
+          icon="ph ph-file-text"
+          class="flex-shrink-0"
+          aria-label="Prepare AR bill for a customer group"
+          @click="openArBillPrepDialog"
+        />
         <q-btn
           v-if="activeTab === 'lines'"
           flat
@@ -143,6 +153,7 @@
             @delete-selected="confirmDeleteSelected"
             @bulk-update="onBulkUpdate"
             @create-bill="onCreateBillFromSelection"
+            @create-ar-bill="onCreateArBillFromSelection"
           />
         </div>
       </template>
@@ -172,6 +183,36 @@
       :loading="updateLine.isPending.value"
       @submit="onLineDialogSubmit"
     />
+    <q-dialog v-model="showArBillPrepDialog">
+      <q-card class="q-pa-md" style="min-width: 320px">
+        <div class="text-h6 q-mb-sm">Create AR bill</div>
+        <p class="text-body2 text-grey-8 q-mb-md">
+          Choose a customer group. The line list will filter to local warehouse items for that group.
+        </p>
+        <q-select
+          v-model="arPrepCustomerGroupId"
+          dense
+          outlined
+          emit-value
+          map-options
+          options-dense
+          label="Customer group"
+          :options="arPrepCustomerGroupOptions"
+          :loading="lineFilterOptionsQuery.isPending.value"
+        />
+        <div class="row justify-end q-gutter-sm q-mt-md">
+          <TfBtn variant="secondary" size="sm" label="Cancel" @click="showArBillPrepDialog = false" />
+          <TfBtn
+            variant="primary"
+            size="sm"
+            label="Apply filter"
+            :disable="arPrepCustomerGroupId == null"
+            @click="applyArBillPrepFilters"
+          />
+        </div>
+      </q-card>
+    </q-dialog>
+
     <TfConfirmDialog
       v-model="showDeleteSelectedConfirm"
       title="Remove selected items?"
@@ -444,6 +485,43 @@ const onCreateBillFromSelection = (lineIds: number[]) => {
     name: 'proxy-purchase-create-ap-bill-page',
     query: { ids: lineIds.join(',') },
   });
+};
+
+const onCreateArBillFromSelection = (lineIds: number[]) => {
+  if (lineIds.length === 0) return;
+  void router.push({
+    name: 'proxy-purchase-create-ar-bill-page',
+    query: { ids: lineIds.join(',') },
+  });
+};
+
+const showArBillPrepDialog = ref(false);
+const arPrepCustomerGroupId = ref<number | null>(null);
+
+const arPrepCustomerGroupOptions = computed(() =>
+  (lineFilterOptionsQuery.data.value?.customer_groups ?? []).map((g) => ({
+    label: g.name,
+    value: g.id,
+  })),
+);
+
+const openArBillPrepDialog = () => {
+  arPrepCustomerGroupId.value = appliedLineFilters.value.pp_customer_group_id;
+  showArBillPrepDialog.value = true;
+};
+
+const applyArBillPrepFilters = () => {
+  const groupId = arPrepCustomerGroupId.value;
+  if (groupId == null) return;
+  const next: PpAppOrderLineListFilters = {
+    ...appliedLineFilters.value,
+    pp_customer_group_id: groupId,
+    placement_statuses: ['local_warehouse'],
+  };
+  appliedLineFilters.value = next;
+  draftLineFilters.value = { ...next };
+  activeTab.value = 'lines';
+  showArBillPrepDialog.value = false;
 };
 
 const requestLabel = (row: PpPurchaseRequestStaffListItem) =>

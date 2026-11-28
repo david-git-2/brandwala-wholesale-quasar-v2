@@ -43,6 +43,15 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'create-ar-bill',
+        name: 'proxy-purchase-create-ar-bill-page',
+        component: () => import('../pages/ProxyPurchaseCreateArBillPage.vue'),
+        meta: {
+          title: 'Create AR bill',
+          headerTitle: 'Create AR bill',
+        },
+      },
+      {
         path: 'edit-ap-bill/:billId',
         name: 'proxy-purchase-edit-ap-bill-page',
         component: () => import('../pages/ProxyPurchaseEditApBillPage.vue'),

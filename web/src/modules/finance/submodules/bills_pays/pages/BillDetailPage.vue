@@ -734,7 +734,10 @@ const billDocumentKind = computed(() => {
 const isStandardBill = computed(() => billDocumentKind.value === 'standard');
 
 const isArStockInvoiceType = (invoiceType: string | null | undefined) =>
-  invoiceType === 'wholesale' || invoiceType === 'retail' || invoiceType === 'dropship';
+  invoiceType === 'wholesale' ||
+  invoiceType === 'retail' ||
+  invoiceType === 'dropship' ||
+  invoiceType === 'ar';
 
 const lines = computed((): GlobalInvoiceItemRow[] => {
   const bundle = bundleQuery.data.value;
