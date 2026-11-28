@@ -6,7 +6,7 @@ LANGUAGE sql
 IMMUTABLE
 AS $$
   SELECT CASE
-    WHEN p_kind IN ('shipment_cost_ap', 'dropship_courier_ap', 'proxy_purchase_ap') THEN 'ap'
+    WHEN p_kind IN ('shipment_cost_ap', 'dropship_courier_ap', 'proxy_purchase_ap', 'proxy_purchase_cargo') THEN 'ap'
     WHEN p_kind = 'proxy_purchase_ar' THEN 'ar'
     WHEN p_kind = 'sales_invoice_wholesale' THEN 'wholesale'
     WHEN p_kind = 'sales_invoice_retail' THEN 'retail'

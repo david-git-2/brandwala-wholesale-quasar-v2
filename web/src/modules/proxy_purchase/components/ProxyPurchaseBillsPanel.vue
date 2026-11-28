@@ -107,6 +107,7 @@ const sideFilterTabs = [
   { name: 'all', label: 'All' },
   { name: 'ar', label: 'AR' },
   { name: 'ap', label: 'AP' },
+  { name: 'cargo', label: 'Cargo' },
 ] as const satisfies readonly { name: PpBillSideFilter; label: string }[];
 
 const authStore = useAuthStore();
@@ -153,7 +154,11 @@ const emptyMessage = computed(() => {
 
 const statusLabel = (status: string) => status.replace(/_/g, ' ');
 
-const sideLabel = (kind: string) => (kind === 'proxy_purchase_ar' ? 'AR' : 'AP');
+const sideLabel = (kind: string) => {
+  if (kind === 'proxy_purchase_ar') return 'AR';
+  if (kind === 'proxy_purchase_cargo') return 'Cargo';
+  return 'AP';
+};
 
 const openBill = (billId: number) => {
   const slug =

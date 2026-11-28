@@ -66,6 +66,7 @@ const type = ref<PpPeopleGroupType>('customer');
 const typeOptions = [
   { label: 'Customer', value: 'customer' as const },
   { label: 'Supplier', value: 'supplier' as const },
+  { label: 'Cargo', value: 'cargo' as const },
 ];
 
 watch(

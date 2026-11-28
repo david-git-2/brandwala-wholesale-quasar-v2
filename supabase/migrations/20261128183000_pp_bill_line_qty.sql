@@ -142,7 +142,7 @@ BEGIN
 
   v_note := COALESCE(
     NULLIF(btrim(p_note), ''),
-    NULLIF(btrim(v_url_host), ''),
+    NULLIF(btrim(v_url_host), '')
   )::text;
 
   v_idem := 'pp-ap-lines-' || p_tenant_id::text || '-'
@@ -424,16 +424,6 @@ ALTER FUNCTION "public"."create_pp_ar_bill_from_lines"(
   "p_note" text,
   "p_quantities" jsonb
 ) OWNER TO "postgres";
-      'total_amount', v_bill.total_amount,
-      'due_amount', v_bill.due_amount
-    ),
-    'lines', v_lines,
-    'candidates', v_candidates
-  );
-END;
-$$;
-
-ALTER FUNCTION "public"."get_pp_ap_bill"("p_tenant_id" bigint, "p_bill_id" bigint) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."update_pp_ap_bill_draft"(
     "p_tenant_id" bigint,

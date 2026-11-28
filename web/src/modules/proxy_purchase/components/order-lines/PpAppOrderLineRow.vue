@@ -267,50 +267,26 @@
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--shipment"
         @click.stop
       >
-        <q-select
-          :model-value="line.shipment_id"
-          dense
-          borderless
-          emit-value
-          map-options
-          options-dense
-          :options="shipmentOptions"
-          :loading="shipmentLoading"
-          :disable="updating"
-          dropdown-icon="none"
-          class="pp-app-order-line-row__select pp-app-order-line-row__select--center pp-app-order-line-row__select--shipment"
-          @update:model-value="onShipmentChange"
-        >
-          <template #option="scope">
-            <q-item v-bind="scope.itemProps" class="pp-shipment-opt-item">
-              <q-item-section>
-                <div class="pp-shipment-opt">
-                  <div class="pp-shipment-opt__name">{{ scope.opt.name }}</div>
-                  <div
-                    v-if="scope.opt.value != null"
-                    class="pp-shipment-opt__id"
-                  >
-                    #{{ scope.opt.value }}
-                  </div>
-                </div>
-              </q-item-section>
-            </q-item>
-          </template>
-          <template #selected-item="scope">
-            <div
-              v-if="scope.opt"
-              class="pp-shipment-opt pp-shipment-opt--selected"
-            >
-              <div class="pp-shipment-opt__name">{{ scope.opt.name }}</div>
-              <div
-                v-if="scope.opt.value != null"
-                class="pp-shipment-opt__id"
-              >
-                #{{ scope.opt.value }}
-              </div>
-            </div>
-          </template>
-        </q-select>
+        <div class="column items-center q-gutter-xs pp-app-order-line-row__shipments">
+          <q-chip
+            v-for="alloc in line.shipment_allocations ?? []"
+            :key="`${alloc.shipment_id}-${alloc.qty}`"
+            dense
+            size="sm"
+            class="q-ma-none"
+          >
+            {{ shipmentAllocLabel(alloc) }}
+          </q-chip>
+          <span v-if="remainingShipQty > 0" class="text-caption text-grey-7">
+            +{{ remainingShipQty }} left
+          </span>
+          <span
+            v-else-if="!(line.shipment_allocations?.length)"
+            class="text-caption text-grey-6"
+          >
+            —
+          </span>
+        </div>
       </div>
 
       <div
@@ -373,6 +349,10 @@ import type {
   PpOrderLinePlacementStatus,
   PpStaffOrderLineUpdatePayload,
 } from '../../types/ppPurchaseRequest';
+import {
+  ppOrderLineRemainingShipQty,
+  ppShipmentAllocationLabel,
+} from '../../utils/ppShipmentAllocations';
 
 type SelectOption = { label: string; value: number | string | null };
 
@@ -575,11 +555,10 @@ const onSupplierChange = (value: number | null) => {
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { pp_supplier_group_id: next }));
 };
 
-const onShipmentChange = (value: number | null) => {
-  const next = value == null ? null : Number(value);
-  if (next === props.line.shipment_id) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { shipment_id: next }));
-};
+const remainingShipQty = computed(() => ppOrderLineRemainingShipQty(props.line));
+
+const shipmentAllocLabel = (alloc: NonNullable<PpOrderLine['shipment_allocations']>[number]) =>
+  ppShipmentAllocationLabel(alloc);
 
 const onCurrencyChange = (value: string | null) => {
   if (value === props.line.currency_code) return;

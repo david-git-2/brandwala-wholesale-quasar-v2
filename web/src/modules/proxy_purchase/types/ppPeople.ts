@@ -1,4 +1,4 @@
-export type PpPeopleGroupType = 'customer' | 'supplier';
+export type PpPeopleGroupType = 'customer' | 'supplier' | 'cargo';
 export type PpPeopleMemberRole = 'admin' | 'staff';
 
 export interface PpPeopleGroup {

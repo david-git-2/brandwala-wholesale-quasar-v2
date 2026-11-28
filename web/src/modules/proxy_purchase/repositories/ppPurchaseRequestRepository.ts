@@ -2,6 +2,7 @@ import { supabase } from 'src/boot/supabase';
 import type {
   PpBucketInstruction,
   PpOrderLine,
+  PpOrderLineShipmentAllocation,
   PpOrderLinePlacementStatus,
   PpPurchaseRequest,
   PpPurchaseRequestListItem,
@@ -97,6 +98,26 @@ function parseStaffRequestList(data: unknown): PpPurchaseRequestStaffListItem[] 
     .filter((row): row is PpPurchaseRequestStaffListItem => row != null);
 }
 
+function parsePpShipmentAllocations(raw: unknown): PpOrderLineShipmentAllocation[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PpOrderLineShipmentAllocation[] = [];
+  for (const item of raw) {
+    if (item == null || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const shipmentId = typeof row.shipment_id === 'number' ? row.shipment_id : Number(row.shipment_id);
+    const qty = typeof row.qty === 'number' ? row.qty : Number(row.qty);
+    if (!Number.isFinite(shipmentId) || !Number.isFinite(qty)) continue;
+    out.push({
+      shipment_id: shipmentId,
+      shipment_code: typeof row.shipment_code === 'string' ? row.shipment_code : null,
+      name: typeof row.name === 'string' ? row.name : null,
+      status: typeof row.status === 'string' ? row.status : null,
+      qty,
+    });
+  }
+  return out;
+}
+
 export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
   const id = typeof row.id === 'number' ? row.id : Number(row.id);
   if (!Number.isFinite(id) || typeof row.url !== 'string') return null;
@@ -126,6 +147,10 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     invoice_no: typeof row.invoice_no === 'string' ? row.invoice_no : null,
     ap_bills: parsePpOrderLineBillRefs(row.ap_bills),
     ar_bills: parsePpOrderLineBillRefs(row.ar_bills),
+    shipment_allocations: parsePpShipmentAllocations(row.shipment_allocations),
+    shipped_qty: row.shipped_qty == null ? null : Number(row.shipped_qty),
+    ap_billed_qty: row.ap_billed_qty == null ? null : Number(row.ap_billed_qty),
+    ar_billed_qty: row.ar_billed_qty == null ? null : Number(row.ar_billed_qty),
     status: typeof row.status === 'string' ? (row.status as PpOrderLine['status']) : 'draft',
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     customer_group_name:

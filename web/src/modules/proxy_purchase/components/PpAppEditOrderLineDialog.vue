@@ -99,38 +99,6 @@
         :loading="supplierGroupsQuery.isPending.value"
       />
       <q-select
-        v-model="shipmentId"
-        outlined
-        dense
-        emit-value
-        map-options
-        options-dense
-        label="Shipment"
-        :options="shipmentOptions"
-        :loading="shipmentsQuery.isPending.value"
-      >
-        <template #option="scope">
-          <q-item v-bind="scope.itemProps">
-            <q-item-section>
-              <div class="pp-shipment-opt">
-                <div class="pp-shipment-opt__name">{{ scope.opt.name }}</div>
-                <div v-if="scope.opt.value != null" class="pp-shipment-opt__id">
-                  #{{ scope.opt.value }}
-                </div>
-              </div>
-            </q-item-section>
-          </q-item>
-        </template>
-        <template #selected-item="scope">
-          <div v-if="scope.opt" class="pp-shipment-opt">
-            <div class="pp-shipment-opt__name">{{ scope.opt.name }}</div>
-            <div v-if="scope.opt.value != null" class="pp-shipment-opt__id">
-              #{{ scope.opt.value }}
-            </div>
-          </div>
-        </template>
-      </q-select>
-      <q-select
         v-model="placementStatus"
         outlined
         dense
@@ -183,14 +151,12 @@ import { computed, ref, watch } from 'vue';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import { usePpPeopleGroupsQuery } from '../composables/usePpPeopleGroupsQuery';
-import { usePpShipmentsQuery } from '../composables/usePpShipmentsQuery';
 import type {
   PpOrderLine,
   PpOrderLinePlacementStatus,
   PpStaffOrderLineUpdatePayload,
   PpStaffOrderLineWritePayload,
 } from '../types/ppPurchaseRequest';
-import { buildPpShipmentSelectOptions } from '../types/ppShipment';
 import { PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS } from '../utils/ppOrderLinePlacement';
 import {
   buildPpStaffOrderLineUpdate,
@@ -215,8 +181,6 @@ const isAddMode = computed(() => props.addMode === true);
 
 const supplierType = ref<'supplier'>('supplier');
 const supplierGroupsQuery = usePpPeopleGroupsQuery(supplierType);
-const shipmentsQuery = usePpShipmentsQuery();
-
 const url = ref('');
 const trackingUrl = ref('');
 const neededQty = ref<number | null>(null);
@@ -225,7 +189,6 @@ const productName = ref('');
 const imageUrl = ref('');
 const unitPrice = ref<number | null>(null);
 const supplierGroupId = ref<number | null>(null);
-const shipmentId = ref<number | null>(null);
 const placementStatus = ref<PpOrderLinePlacementStatus>('requested');
 const placedQty = ref<number | null>(null);
 const receivedQty = ref<number | null>(null);
@@ -239,10 +202,6 @@ const supplierOptions = computed(() =>
   })),
 );
 
-const shipmentOptions = computed(() =>
-  buildPpShipmentSelectOptions(shipmentsQuery.data.value ?? []),
-);
-
 const storeLabel = computed(() => ppOrderLineHostLabel(url.value));
 
 const resetForm = () => {
@@ -254,7 +213,6 @@ const resetForm = () => {
   imageUrl.value = '';
   unitPrice.value = null;
   supplierGroupId.value = null;
-  shipmentId.value = null;
   placementStatus.value = 'requested';
   placedQty.value = null;
   receivedQty.value = null;
@@ -271,7 +229,6 @@ const populateFromEdit = () => {
   imageUrl.value = line.image_url?.trim() ?? '';
   unitPrice.value = line.unit_price == null ? null : Number(line.unit_price);
   supplierGroupId.value = line.pp_supplier_group_id;
-  shipmentId.value = line.shipment_id;
   placementStatus.value = line.placement_status === 'none' ? 'requested' : line.placement_status;
   placedQty.value = line.placed_qty == null ? null : Number(line.placed_qty);
   receivedQty.value = line.received_qty == null ? null : Number(line.received_qty);
@@ -311,7 +268,6 @@ const formInput = () => ({
   image_url: imageUrl.value.trim() || null,
   unit_price: unitPrice.value,
   pp_supplier_group_id: supplierGroupId.value,
-  shipment_id: shipmentId.value,
   placement_status: placementStatus.value,
   placed_qty: placedQty.value,
   received_qty: receivedQty.value,

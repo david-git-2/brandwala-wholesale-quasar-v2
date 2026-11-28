@@ -4,7 +4,7 @@ import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import type { PpBillQuantitiesMap } from '../utils/ppBillQuantities';
 
 export type PpApBillStatusFilter = 'all' | 'draft' | 'issued' | 'paid';
-export type PpBillSideFilter = 'all' | 'ap' | 'ar';
+export type PpBillSideFilter = 'all' | 'ap' | 'ar' | 'cargo';
 
 export type PpKernelBillListRow = {
   bill_id: number;
@@ -217,6 +217,24 @@ export const ppBillsRepository = {
       p_currency_code: currencyCode,
       p_note: note?.trim() || undefined,
       p_quantities: quantities ?? undefined,
+    });
+    if (error) throw error;
+    return parseCreateBillResult(data);
+  },
+
+  async createCargoBillFromShipment(
+    tenantId: number,
+    shipmentId: number,
+    amount: number,
+    currencyCode: string,
+    note?: string | null,
+  ): Promise<CreatePpApBillResult> {
+    const { data, error } = await supabase.rpc('create_pp_cargo_bill_from_shipment', {
+      p_tenant_id: tenantId,
+      p_shipment_id: shipmentId,
+      p_amount: amount,
+      p_currency_code: currencyCode,
+      p_note: note?.trim() || undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);

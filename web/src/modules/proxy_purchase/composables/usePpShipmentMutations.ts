@@ -2,7 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
-import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
+import {
+  ppShipmentRepository,
+  type PpShipmentLineAllocation,
+} from '../repositories/ppShipmentRepository';
+import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
 
 export function usePpShipmentMutations() {
@@ -16,11 +20,27 @@ export function usePpShipmentMutations() {
     });
   };
 
+  const invalidateOrderLines = () => {
+    const tid = tenantId.value;
+    void queryClient.invalidateQueries({
+      predicate: (query) => {
+        const key = query.queryKey;
+        return (
+          Array.isArray(key) &&
+          typeof key[0] === 'string' &&
+          key[0].startsWith('pp-purchase-') &&
+          key[0].includes('order-lines') &&
+          key[1] === tid
+        );
+      },
+    });
+  };
+
   const createShipment = useMutation({
-    mutationFn: async (payload: { name: string }) => {
+    mutationFn: async (payload: { name: string; pp_cargo_group_id?: number | null }) => {
       const tid = tenantId.value;
       if (!tid) throw new Error('Tenant not ready.');
-      return ppShipmentRepository.createShipment(tid, payload.name);
+      return ppShipmentRepository.createShipment(tid, payload.name, payload.pp_cargo_group_id);
     },
     onSuccess: () => {
       showSuccessNotification('Shipment created.');
@@ -32,5 +52,22 @@ export function usePpShipmentMutations() {
     },
   });
 
-  return { createShipment };
+  const addLinesToShipment = useMutation({
+    mutationFn: async (payload: { shipmentId: number; allocations: PpShipmentLineAllocation[] }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      await ppShipmentRepository.addShipmentLines(tid, payload.shipmentId, payload.allocations);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Lines added to shipment.');
+      invalidateList();
+      invalidateOrderLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not add lines to shipment.';
+      showErrorNotification(message);
+    },
+  });
+
+  return { createShipment, addLinesToShipment };
 }

@@ -16,7 +16,7 @@ BEGIN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
   END IF;
 
-  IF v_type NOT IN ('customer', 'supplier') THEN
+  IF v_type NOT IN ('customer', 'supplier', 'cargo') THEN
     RAISE EXCEPTION 'Invalid people group type: %', p_type USING ERRCODE = '22023';
   END IF;
 
@@ -66,6 +66,7 @@ DECLARE
   v_row public.pp_people_group%ROWTYPE;
   v_ptype public.profile_party_type;
   v_profile_id bigint;
+  v_group_id bigint;
 BEGIN
   IF NOT "public"."has_active_tenant_membership"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
@@ -75,33 +76,31 @@ BEGIN
     RAISE EXCEPTION 'Group name is required' USING ERRCODE = '22023';
   END IF;
 
-  IF v_type NOT IN ('customer', 'supplier') THEN
+  IF v_type NOT IN ('customer', 'supplier', 'cargo') THEN
     RAISE EXCEPTION 'Invalid people group type: %', p_type USING ERRCODE = '22023';
   END IF;
 
   v_ptype := CASE v_type
     WHEN 'customer' THEN 'pp_customer'::public.profile_party_type
-    ELSE 'pp_supplier'::public.profile_party_type
+    WHEN 'supplier' THEN 'pp_supplier'::public.profile_party_type
+    ELSE 'pp_cargo'::public.profile_party_type
   END;
 
-  INSERT INTO public.pp_people_group (tenant_id, name, type)
-  VALUES (p_tenant_id, v_name, v_type)
-  RETURNING * INTO v_row;
+  v_group_id := nextval('public.pp_people_group_id_seq'::regclass);
 
   v_profile_id := public.upsert_profile_for_party(
     p_tenant_id,
     v_ptype,
-    v_row.id,
+    v_group_id,
     v_name
   );
   IF v_profile_id IS NULL THEN
-    RAISE EXCEPTION 'profile creation failed for people group %', v_row.id USING ERRCODE = 'P0001';
+    RAISE EXCEPTION 'profile creation failed for people group %', v_group_id USING ERRCODE = 'P0001';
   END IF;
 
-  UPDATE public.pp_people_group
-    SET profile_id = v_profile_id
-    WHERE id = v_row.id
-    RETURNING * INTO v_row;
+  INSERT INTO public.pp_people_group (id, tenant_id, name, type, profile_id)
+  VALUES (v_group_id, p_tenant_id, v_name, v_type, v_profile_id)
+  RETURNING * INTO v_row;
 
   RETURN jsonb_build_object(
     'id', v_row.id,
@@ -199,6 +198,10 @@ BEGIN
     RAISE EXCEPTION 'People group not found' USING ERRCODE = 'P0002';
   END IF;
 
+  IF v_group.type = 'cargo' THEN
+    RAISE EXCEPTION 'Cargo groups do not use portal members' USING ERRCODE = '22023';
+  END IF;
+
   IF length(v_name) = 0 THEN
     RAISE EXCEPTION 'Member name is required' USING ERRCODE = '22023';
   END IF;
@@ -253,6 +256,95 @@ ALTER FUNCTION "public"."create_pp_people_group_member"("p_tenant_id" bigint, "p
 
 -- Proxy purchase shipment RPCs
 
+CREATE OR REPLACE FUNCTION "public"."_pp_shipment_to_json"("s" "public"."pp_shipment")
+RETURNS "jsonb"
+    LANGUAGE "sql"
+    IMMUTABLE
+    AS $$
+  SELECT jsonb_build_object(
+    'id', s.id,
+    'tenant_id', s.tenant_id,
+    'name', s.name,
+    'shipment_code', s.shipment_code,
+    'status', s.status,
+    'pp_cargo_group_id', s.pp_cargo_group_id,
+    'cargo_bill_id', s.cargo_bill_id,
+    'created_at', s.created_at
+  );
+$$;
+
+ALTER FUNCTION "public"."_pp_shipment_to_json"("public"."pp_shipment") OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_shipments_json"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS "jsonb"
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'shipment_id', s.id,
+        'shipment_code', s.shipment_code,
+        'name', s.name,
+        'status', s.status,
+        'qty', sl.qty
+      )
+      ORDER BY s.created_at DESC, s.id DESC
+    ),
+    '[]'::jsonb
+  )
+  FROM public.pp_shipment_line sl
+  INNER JOIN public.pp_shipment s
+    ON s.id = sl.shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.order_line_id = p_line_id
+    AND sl.deleted_at IS NULL;
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_shipments_json"(bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_shipped_qty"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT COALESCE(sum(sl.qty), 0)
+  FROM public.pp_shipment_line sl
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.order_line_id = p_line_id
+    AND sl.deleted_at IS NULL;
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_shipped_qty"(bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_billed_qty"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint,
+    "p_kind" text
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT COALESCE(sum(bl.quantity), 0)
+  FROM money_kernel.bill_lines bl
+  INNER JOIN money_kernel.bills b
+    ON b.tenant_id = bl.tenant_id
+    AND b.id = bl.bill_id
+  WHERE bl.tenant_id = p_tenant_id
+    AND bl.source_entity = 'public.pp_order_lines'
+    AND bl.source_id = p_line_id::text
+    AND b.kind = p_kind
+    AND b.status <> 'voided';
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_billed_qty"(bigint, bigint, text) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."list_pp_shipments"(
     "p_tenant_id" bigint
 ) RETURNS "jsonb"
@@ -269,14 +361,7 @@ BEGIN
   RETURN (
     SELECT COALESCE(
       jsonb_agg(
-        jsonb_build_object(
-          'id', s.id,
-          'tenant_id', s.tenant_id,
-          'name', s.name,
-          'shipment_code', s.shipment_code,
-          'status', s.status,
-          'created_at', s.created_at
-        )
+        public._pp_shipment_to_json(s)
         ORDER BY s.created_at DESC, s.id DESC
       ),
       '[]'::jsonb
@@ -290,9 +375,241 @@ $$;
 
 ALTER FUNCTION "public"."list_pp_shipments"("p_tenant_id" bigint) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."update_pp_shipment"(
+    "p_tenant_id" bigint,
+    "p_shipment_id" bigint,
+    "p_name" "text" DEFAULT NULL::"text",
+    "p_status" "text" DEFAULT NULL::"text",
+    "p_pp_cargo_group_id" bigint DEFAULT NULL::bigint,
+    "p_clear_cargo_group" boolean DEFAULT false
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_row public.pp_shipment%ROWTYPE;
+  v_name text;
+  v_status text;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  IF p_name IS NOT NULL AND length(trim(coalesce(p_name, ''))) = 0 THEN
+    RAISE EXCEPTION 'Shipment name cannot be blank' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_status IS NOT NULL AND p_status NOT IN ('draft', 'in_transit', 'received', 'cancelled') THEN
+    RAISE EXCEPTION 'Invalid shipment status: %', p_status USING ERRCODE = '22023';
+  END IF;
+
+  IF p_pp_cargo_group_id IS NOT NULL THEN
+    PERFORM 1
+    FROM public.pp_people_group g
+    WHERE g.id = p_pp_cargo_group_id
+      AND g.tenant_id = p_tenant_id
+      AND g.type = 'cargo'
+      AND g.deleted_at IS NULL;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Invalid cargo group' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+
+  UPDATE public.pp_shipment s
+  SET name = COALESCE(nullif(trim(p_name), ''), s.name),
+      status = COALESCE(p_status, s.status),
+      pp_cargo_group_id = CASE
+        WHEN p_clear_cargo_group THEN NULL
+        WHEN p_pp_cargo_group_id IS NOT NULL THEN p_pp_cargo_group_id
+        ELSE s.pp_cargo_group_id
+      END,
+      updated_at = now()
+  WHERE s.id = p_shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+  RETURNING * INTO v_row;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Shipment not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  RETURN public._pp_shipment_to_json(v_row);
+END;
+$$;
+
+ALTER FUNCTION "public"."update_pp_shipment"(
+  bigint, bigint, text, text, bigint, boolean
+) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."add_pp_shipment_lines"(
+    "p_tenant_id" bigint,
+    "p_shipment_id" bigint,
+    "p_allocations" jsonb
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_item jsonb;
+  v_line_id bigint;
+  v_qty numeric;
+  v_cap numeric;
+  v_allocated numeric;
+  v_existing numeric;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM 1
+  FROM public.pp_shipment sh
+  WHERE sh.id = p_shipment_id
+    AND sh.tenant_id = p_tenant_id
+    AND sh.deleted_at IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Shipment not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF p_allocations IS NULL OR jsonb_typeof(p_allocations) <> 'array' OR jsonb_array_length(p_allocations) = 0 THEN
+    RAISE EXCEPTION 'At least one allocation required' USING ERRCODE = '22023';
+  END IF;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_allocations)
+  LOOP
+    v_line_id := NULLIF(v_item->>'order_line_id', '')::bigint;
+    v_qty := NULLIF(v_item->>'qty', '')::numeric;
+
+    IF v_line_id IS NULL OR v_qty IS NULL OR v_qty <= 0 THEN
+      RAISE EXCEPTION 'Each allocation needs order_line_id and positive qty' USING ERRCODE = '22023';
+    END IF;
+
+    SELECT COALESCE(l.placed_qty, l.needed_qty) INTO v_cap
+    FROM public.pp_order_lines l
+    WHERE l.id = v_line_id
+      AND l.tenant_id = p_tenant_id
+      AND l.deleted_at IS NULL
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Order line % not found', v_line_id USING ERRCODE = 'P0002';
+    END IF;
+
+    SELECT COALESCE(sum(sl.qty), 0) INTO v_allocated
+    FROM public.pp_shipment_line sl
+    WHERE sl.tenant_id = p_tenant_id
+      AND sl.order_line_id = v_line_id
+      AND sl.deleted_at IS NULL;
+
+    SELECT sl.qty INTO v_existing
+    FROM public.pp_shipment_line sl
+    WHERE sl.tenant_id = p_tenant_id
+      AND sl.shipment_id = p_shipment_id
+      AND sl.order_line_id = v_line_id
+      AND sl.deleted_at IS NULL
+    FOR UPDATE;
+
+    IF v_allocated + v_qty > v_cap THEN
+      RAISE EXCEPTION 'Line % would exceed shippable qty %', v_line_id, v_cap USING ERRCODE = '22023';
+    END IF;
+
+  END LOOP;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_allocations)
+  LOOP
+    v_line_id := NULLIF(v_item->>'order_line_id', '')::bigint;
+    v_qty := NULLIF(v_item->>'qty', '')::numeric;
+
+    SELECT sl.qty INTO v_existing
+    FROM public.pp_shipment_line sl
+    WHERE sl.tenant_id = p_tenant_id
+      AND sl.shipment_id = p_shipment_id
+      AND sl.order_line_id = v_line_id
+      AND sl.deleted_at IS NULL;
+
+    IF v_existing IS NOT NULL THEN
+      UPDATE public.pp_shipment_line sl
+      SET qty = sl.qty + v_qty,
+          updated_at = now()
+      WHERE sl.tenant_id = p_tenant_id
+        AND sl.shipment_id = p_shipment_id
+        AND sl.order_line_id = v_line_id
+        AND sl.deleted_at IS NULL;
+    ELSE
+      INSERT INTO public.pp_shipment_line (tenant_id, shipment_id, order_line_id, qty)
+      VALUES (p_tenant_id, p_shipment_id, v_line_id, v_qty);
+    END IF;
+  END LOOP;
+
+  RETURN jsonb_build_object(
+    'shipment_id', p_shipment_id,
+    'allocations', p_allocations
+  );
+END;
+$$;
+
+ALTER FUNCTION "public"."add_pp_shipment_lines"(bigint, bigint, jsonb) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."remove_pp_shipment_line"(
+    "p_tenant_id" bigint,
+    "p_shipment_id" bigint,
+    "p_order_line_id" bigint,
+    "p_qty" numeric DEFAULT NULL::numeric
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_row public.pp_shipment_line%ROWTYPE;
+  v_next numeric;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_row
+  FROM public.pp_shipment_line sl
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.shipment_id = p_shipment_id
+    AND sl.order_line_id = p_order_line_id
+    AND sl.deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Shipment line allocation not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF p_qty IS NULL OR p_qty >= v_row.qty THEN
+    UPDATE public.pp_shipment_line sl
+    SET deleted_at = now(),
+        updated_at = now()
+    WHERE sl.id = v_row.id;
+  ELSE
+    IF p_qty <= 0 THEN
+      RAISE EXCEPTION 'Quantity must be positive' USING ERRCODE = '22023';
+    END IF;
+    v_next := v_row.qty - p_qty;
+    UPDATE public.pp_shipment_line sl
+    SET qty = v_next,
+        updated_at = now()
+    WHERE sl.id = v_row.id;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'shipment_id', p_shipment_id,
+    'order_line_id', p_order_line_id
+  );
+END;
+$$;
+
+ALTER FUNCTION "public"."remove_pp_shipment_line"(bigint, bigint, bigint, numeric) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."create_pp_shipment"(
     "p_tenant_id" bigint,
-    "p_name" "text"
+    "p_name" "text",
+    "p_pp_cargo_group_id" bigint DEFAULT NULL::bigint
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -311,24 +628,29 @@ BEGIN
     RAISE EXCEPTION 'Shipment name is required' USING ERRCODE = '22023';
   END IF;
 
+  IF p_pp_cargo_group_id IS NOT NULL THEN
+    PERFORM 1
+    FROM public.pp_people_group g
+    WHERE g.id = p_pp_cargo_group_id
+      AND g.tenant_id = p_tenant_id
+      AND g.type = 'cargo'
+      AND g.deleted_at IS NULL;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Invalid cargo group' USING ERRCODE = '22023';
+    END IF;
+  END IF;
+
   v_code := public.next_document_number(p_tenant_id, 'proxy_shipment');
 
-  INSERT INTO public.pp_shipment (tenant_id, name, shipment_code, status)
-  VALUES (p_tenant_id, v_name, v_code, 'draft')
+  INSERT INTO public.pp_shipment (tenant_id, name, shipment_code, status, pp_cargo_group_id)
+  VALUES (p_tenant_id, v_name, v_code, 'draft', p_pp_cargo_group_id)
   RETURNING * INTO v_row;
 
-  RETURN jsonb_build_object(
-    'id', v_row.id,
-    'tenant_id', v_row.tenant_id,
-    'name', v_row.name,
-    'shipment_code', v_row.shipment_code,
-    'status', v_row.status,
-    'created_at', v_row.created_at
-  );
+  RETURN public._pp_shipment_to_json(v_row);
 END;
 $$;
 
-ALTER FUNCTION "public"."create_pp_shipment"("p_tenant_id" bigint, "p_name" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."create_pp_shipment"("p_tenant_id" bigint, "p_name" "text", "p_pp_cargo_group_id" bigint) OWNER TO "postgres";
 
 -- Proxy portal login
 
@@ -1038,7 +1360,11 @@ BEGIN
           'invoice_no', b.invoice_no,
           'ar_invoice_no', arb.invoice_no,
           'ap_bills', public._pp_order_line_linked_bills_json(p_tenant_id, l.id, 'proxy_purchase_ap'),
-          'ar_bills', public._pp_order_line_linked_bills_json(p_tenant_id, l.id, 'proxy_purchase_ar')
+          'ar_bills', public._pp_order_line_linked_bills_json(p_tenant_id, l.id, 'proxy_purchase_ar'),
+          'shipment_allocations', public._pp_order_line_shipments_json(p_tenant_id, l.id),
+          'shipped_qty', public._pp_order_line_shipped_qty(p_tenant_id, l.id),
+          'ap_billed_qty', public._pp_order_line_billed_qty(p_tenant_id, l.id, 'proxy_purchase_ap'),
+          'ar_billed_qty', public._pp_order_line_billed_qty(p_tenant_id, l.id, 'proxy_purchase_ar')
         )
         ORDER BY l.created_at DESC, l.id DESC
       ),
@@ -1062,7 +1388,17 @@ BEGIN
       AND l.deleted_at IS NULL
       AND (p_pp_customer_group_id IS NULL OR l.pp_customer_group_id = p_pp_customer_group_id)
       AND (p_pp_supplier_group_id IS NULL OR l.pp_supplier_group_id = p_pp_supplier_group_id)
-      AND (p_shipment_id IS NULL OR l.shipment_id = p_shipment_id)
+      AND (
+        p_shipment_id IS NULL
+        OR EXISTS (
+          SELECT 1
+          FROM public.pp_shipment_line slf
+          WHERE slf.tenant_id = p_tenant_id
+            AND slf.order_line_id = l.id
+            AND slf.shipment_id = p_shipment_id
+            AND slf.deleted_at IS NULL
+        )
+      )
       AND (p_purchase_request_id IS NULL OR l.purchase_request_id = p_purchase_request_id)
       AND (
         p_placement_statuses IS NULL
@@ -1471,17 +1807,6 @@ BEGIN
     END IF;
   END IF;
 
-  IF p_shipment_id IS NOT NULL THEN
-    PERFORM 1
-    FROM public.pp_shipment sh
-    WHERE sh.id = p_shipment_id
-      AND sh.tenant_id = p_tenant_id
-      AND sh.deleted_at IS NULL;
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'Invalid shipment' USING ERRCODE = '22023';
-    END IF;
-  END IF;
-
   SELECT CASE WHEN v_placement = '' THEN l.placement_status ELSE v_placement END
   INTO v_final_placement
   FROM public.pp_order_lines l
@@ -1507,7 +1832,6 @@ BEGIN
       image_url = v_image_url,
       unit_price = p_unit_price,
       pp_supplier_group_id = p_pp_supplier_group_id,
-      shipment_id = p_shipment_id,
       placement_status = v_final_placement,
       is_added_to_cart = CASE
         WHEN v_placement <> '' THEN NOT v_not_in_cart
@@ -2349,10 +2673,6 @@ BEGIN
   LOOP
     v_seen := v_seen + 1;
 
-    IF v_line.bill_id IS NOT NULL THEN
-      RAISE EXCEPTION 'invalid_state: line % already has bill %', v_line.id, v_line.bill_id;
-    END IF;
-
     IF v_line.pp_supplier_group_id IS NULL THEN
       RAISE EXCEPTION 'invalid_state: line % has no supplier group', v_line.id;
     END IF;
@@ -2371,10 +2691,14 @@ BEGIN
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      COALESCE(v_line.placed_qty, v_line.needed_qty)
+      GREATEST(
+        COALESCE(v_line.placed_qty, v_line.needed_qty, 0)
+        - public._pp_order_line_billed_qty(p_tenant_id, v_line.id, 'proxy_purchase_ap'),
+        0
+      )
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
-      RAISE EXCEPTION 'invalid_state: line % has no billable quantity', v_line.id;
+      RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
     END IF;
 
     v_price := COALESCE(v_line.unit_price, 0);
@@ -2429,7 +2753,7 @@ BEGIN
 
   v_note := COALESCE(
     NULLIF(btrim(p_note), ''),
-    NULLIF(btrim(v_url_host), ''),
+    NULLIF(btrim(v_url_host), '')
   )::text;
 
   v_idem := 'pp-ap-lines-' || p_tenant_id::text || '-'
@@ -2555,10 +2879,6 @@ BEGIN
   LOOP
     v_seen := v_seen + 1;
 
-    IF v_line.ar_bill_id IS NOT NULL THEN
-      RAISE EXCEPTION 'invalid_state: line % already has AR bill %', v_line.id, v_line.ar_bill_id;
-    END IF;
-
     IF v_line.placement_status IS DISTINCT FROM 'local_warehouse' THEN
       RAISE EXCEPTION 'invalid_state: line % must be in local warehouse', v_line.id;
     END IF;
@@ -2581,10 +2901,14 @@ BEGIN
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      COALESCE(v_line.received_qty, v_line.placed_qty, v_line.needed_qty)
+      GREATEST(
+        COALESCE(v_line.received_qty, v_line.placed_qty, v_line.needed_qty, 0)
+        - public._pp_order_line_billed_qty(p_tenant_id, v_line.id, 'proxy_purchase_ar'),
+        0
+      )
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
-      RAISE EXCEPTION 'invalid_state: line % has no billable quantity', v_line.id;
+      RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
     END IF;
 
     v_source_price := coalesce(v_line.unit_price, 0);
@@ -2712,6 +3036,138 @@ ALTER FUNCTION "public"."create_pp_ar_bill_from_lines"(
   "p_quantities" jsonb
 ) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."create_pp_cargo_bill_from_shipment"(
+    "p_tenant_id" bigint,
+    "p_shipment_id" bigint,
+    "p_amount" numeric,
+    "p_currency_code" "text",
+    "p_note" "text" DEFAULT NULL::"text"
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_ship            public.pp_shipment%ROWTYPE;
+  v_cargo_group_id  bigint;
+  v_to_profile      bigint;
+  v_from_profile    bigint;
+  v_currency        text;
+  v_amount          numeric;
+  v_payload         jsonb;
+  v_result          jsonb;
+  v_bill_id         bigint;
+  v_idem            text;
+  v_note            text;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  v_amount := coalesce(p_amount, 0);
+  IF v_amount <= 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: amount must be positive';
+  END IF;
+
+  v_currency := upper(btrim(coalesce(p_currency_code, 'BDT')));
+  IF NOT EXISTS (SELECT 1 FROM public.global_currencies c WHERE c.code = v_currency) THEN
+    RAISE EXCEPTION 'invalid_arguments: currency % not in global_currencies', v_currency;
+  END IF;
+
+  SELECT * INTO v_ship
+  FROM public.pp_shipment s
+  WHERE s.id = p_shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Shipment not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_ship.cargo_bill_id IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid_state: shipment % already has cargo bill %', p_shipment_id, v_ship.cargo_bill_id;
+  END IF;
+
+  v_cargo_group_id := v_ship.pp_cargo_group_id;
+  IF v_cargo_group_id IS NULL THEN
+    RAISE EXCEPTION 'invalid_state: shipment has no cargo group';
+  END IF;
+
+  SELECT g.profile_id INTO v_to_profile
+  FROM public.pp_people_group g
+  WHERE g.id = v_cargo_group_id
+    AND g.tenant_id = p_tenant_id
+    AND g.type = 'cargo'
+    AND g.deleted_at IS NULL;
+
+  IF v_to_profile IS NULL THEN
+    RAISE EXCEPTION 'invalid_state: cargo group % has no profile', v_cargo_group_id;
+  END IF;
+
+  v_from_profile := public._shipment_cost_ap_ensure_public_from_profile(p_tenant_id);
+  IF v_from_profile IS NULL THEN
+    RAISE EXCEPTION 'invalid_state: tenant self profile missing';
+  END IF;
+
+  v_note := nullif(btrim(coalesce(p_note, '')), '');
+  v_idem := 'pp-cargo-ship-' || p_tenant_id::text || '-' || p_shipment_id::text;
+
+  v_payload := jsonb_build_object(
+    'tenant_id', p_tenant_id,
+    'kind', 'proxy_purchase_cargo',
+    'currency_code', v_currency,
+    'from_profile_id', v_from_profile,
+    'to_profile_id', v_to_profile,
+    'counterparty_profile_id', v_to_profile,
+    'source_type', 'proxy_purchase',
+    'note', v_note,
+    'idempotency_key', v_idem,
+    'meta', jsonb_build_object(
+      'pp_shipment_id', p_shipment_id,
+      'shipment_code', v_ship.shipment_code,
+      'pp_cargo_group_id', v_cargo_group_id
+    ),
+    'lines', jsonb_build_array(
+      jsonb_build_object(
+        'item_kind', 'charge',
+        'description', coalesce(v_ship.name, v_ship.shipment_code, 'Cargo'),
+        'quantity', 1,
+        'unit_price', round(v_amount, 2),
+        'line_total', round(v_amount, 2),
+        'source_entity', 'public.pp_shipment',
+        'source_id', p_shipment_id::text,
+        'meta', jsonb_build_object('pp_shipment_id', p_shipment_id)
+      )
+    )
+  );
+
+  v_result := public.rpc_create_bill(v_payload);
+  v_bill_id := nullif(v_result->>'bill_id', '')::bigint;
+
+  IF v_bill_id IS NULL THEN
+    RAISE EXCEPTION 'create_bill_failed: missing bill_id';
+  END IF;
+
+  UPDATE public.pp_shipment s
+  SET cargo_bill_id = v_bill_id,
+      updated_at = now()
+  WHERE s.id = p_shipment_id
+    AND s.tenant_id = p_tenant_id;
+
+  RETURN v_result || jsonb_build_object(
+    'pp_shipment_id', p_shipment_id,
+    'pp_cargo_group_id', v_cargo_group_id
+  );
+END;
+$$;
+
+ALTER FUNCTION "public"."create_pp_cargo_bill_from_shipment"(
+  bigint, bigint, numeric, text, text
+) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."list_pp_ap_bills"(
     "p_tenant_id" bigint,
     "p_limit" integer DEFAULT 100,
@@ -2738,8 +3194,8 @@ BEGIN
     RAISE EXCEPTION 'invalid_arguments: status_bucket must be draft, issued, paid, or null';
   END IF;
 
-  IF lower(btrim(coalesce(p_side, 'all'))) NOT IN ('all', 'ap', 'ar') THEN
-    RAISE EXCEPTION 'invalid_arguments: p_side must be all, ap, or ar';
+  IF lower(btrim(coalesce(p_side, 'all'))) NOT IN ('all', 'ap', 'ar', 'cargo') THEN
+    RAISE EXCEPTION 'invalid_arguments: p_side must be all, ap, ar, or cargo';
   END IF;
 
   RETURN (
@@ -2766,7 +3222,7 @@ BEGIN
         AND (
           (
             lower(btrim(coalesce(p_side, 'all'))) = 'all'
-            AND b.kind IN ('proxy_purchase_ap', 'proxy_purchase_ar')
+            AND b.kind IN ('proxy_purchase_ap', 'proxy_purchase_ar', 'proxy_purchase_cargo')
           )
           OR (
             lower(btrim(coalesce(p_side, 'all'))) = 'ap'
@@ -2775,6 +3231,10 @@ BEGIN
           OR (
             lower(btrim(coalesce(p_side, 'all'))) = 'ar'
             AND b.kind = 'proxy_purchase_ar'
+          )
+          OR (
+            lower(btrim(coalesce(p_side, 'all'))) = 'cargo'
+            AND b.kind = 'proxy_purchase_cargo'
           )
         )
         AND b.status <> 'voided'

@@ -6,6 +6,8 @@ export type PpShipment = {
   name: string;
   shipment_code: string;
   status: PpShipmentStatus;
+  pp_cargo_group_id?: number | null;
+  cargo_bill_id?: number | null;
   created_at: string;
 };
 

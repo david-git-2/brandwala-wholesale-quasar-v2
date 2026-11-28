@@ -58,20 +58,13 @@
           :disable="bulkPending"
           @update:model-value="bulkCurrencyTouched = true"
         />
-        <q-select
-          v-model="bulkShipmentDraft"
-          class="pp-app-order-line-table__bulk-select"
-          dense
-          outlined
-          options-dense
-          emit-value
-          map-options
-          clearable
-          label="Shipment"
-          :options="shipmentOptions"
-          :loading="shipmentsQuery.isPending.value"
-          :disable="bulkPending"
-          @update:model-value="bulkShipmentTouched = true"
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          icon="ph ph-package"
+          label="Add to shipment"
+          :disable="bulkPending || selectedLines.length === 0"
+          @click="addToShipmentOpen = true"
         />
         <q-checkbox
           v-model="bulkSetPlacedFromNeeded"
@@ -185,6 +178,15 @@
         :get-scroll-container="getTableScrollContainer"
       />
     </div>
+
+    <PpAddLinesToShipmentDialog
+      v-model="addToShipmentOpen"
+      :lines="selectedLines"
+      :shipment-options="shipmentSelectOptions"
+      :shipments-loading="shipmentsQuery.isPending.value"
+      :loading="addLinesToShipment.isPending.value"
+      @submit="onAddToShipment"
+    />
   </div>
 </template>
 
@@ -209,6 +211,8 @@ import { gatePpArBillSelection } from '../../utils/ppArBillSelection';
 import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencies';
 import type { PpStaffOrderLineBulkPatch } from '../../types/ppPurchaseRequest';
 import PpAppOrderLineRow from './PpAppOrderLineRow.vue';
+import PpAddLinesToShipmentDialog from '../PpAddLinesToShipmentDialog.vue';
+import { usePpShipmentMutations } from '../../composables/usePpShipmentMutations';
 
 const props = withDefaults(
   defineProps<{
@@ -262,9 +266,9 @@ const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
 const selectedIds = ref<number[]>([]);
 const bulkPlacementDraft = ref<PpOrderLinePlacementStatus | null>(null);
 const bulkSupplierDraft = ref<number | null>(null);
-const bulkShipmentDraft = ref<number | null>(null);
+const addToShipmentOpen = ref(false);
+const { addLinesToShipment } = usePpShipmentMutations();
 const bulkSupplierTouched = ref(false);
-const bulkShipmentTouched = ref(false);
 const bulkSetPlacedFromNeeded = ref(false);
 const bulkSetReceivedFromPlaced = ref(false);
 const bulkCurrencyDraft = ref<string | null>(null);
@@ -290,6 +294,10 @@ const supplierOptions = computed(() => [
 
 const shipmentOptions = computed(() =>
   buildPpShipmentSelectOptions(shipmentsQuery.data.value ?? []),
+);
+
+const shipmentSelectOptions = computed(() =>
+  shipmentOptions.value.filter((opt) => opt.value != null),
 );
 
 const allSelected = computed(
@@ -330,6 +338,21 @@ const onCreateArBill = () => {
   emit('create-ar-bill', selectedLines.value.map((l) => l.id));
 };
 
+const onAddToShipment = async (payload: {
+  shipmentId: number;
+  allocations: { order_line_id: number; qty: number }[];
+}) => {
+  try {
+    await addLinesToShipment.mutateAsync({
+      shipmentId: payload.shipmentId,
+      allocations: payload.allocations,
+    });
+    addToShipmentOpen.value = false;
+  } catch {
+    /* notified */
+  }
+};
+
 watch(
   () => props.lines.map((line) => line.id).join(','),
   () => {
@@ -358,9 +381,7 @@ const toggleAll = (value: boolean | null) => {
 const resetBulkDrafts = () => {
   bulkPlacementDraft.value = null;
   bulkSupplierDraft.value = null;
-  bulkShipmentDraft.value = null;
   bulkSupplierTouched.value = false;
-  bulkShipmentTouched.value = false;
   bulkSetPlacedFromNeeded.value = false;
   bulkSetReceivedFromPlaced.value = false;
   bulkCurrencyDraft.value = null;
@@ -374,9 +395,6 @@ const bulkPatchDraft = computed((): PpStaffOrderLineBulkPatch => {
   }
   if (bulkSupplierTouched.value) {
     patch.pp_supplier_group_id = bulkSupplierDraft.value;
-  }
-  if (bulkShipmentTouched.value) {
-    patch.shipment_id = bulkShipmentDraft.value;
   }
   if (bulkSetPlacedFromNeeded.value) {
     patch.set_placed_qty_from_needed = true;

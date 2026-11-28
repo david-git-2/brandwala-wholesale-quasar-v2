@@ -1,8 +1,10 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 
-/** AP bills: ordered/placed quantity (defaults placed, else needed). */
+/** AP bills: remaining qty after prior AP bills on this line. */
 export function ppApBillableQty(line: PpOrderLine): number {
-  return line.placed_qty ?? line.needed_qty ?? 0;
+  const cap = line.placed_qty ?? line.needed_qty ?? 0;
+  const billed = line.ap_billed_qty ?? 0;
+  return Math.max(0, cap - billed);
 }
 
 export function ppApLineTotal(line: PpOrderLine): number {

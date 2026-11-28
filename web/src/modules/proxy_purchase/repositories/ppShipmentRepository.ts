@@ -35,6 +35,8 @@ function parseShipment(row: unknown): PpShipment | null {
     name: r.name,
     shipment_code: r.shipment_code,
     status: parseStatus(r.status),
+    pp_cargo_group_id: r.pp_cargo_group_id == null ? null : Number(r.pp_cargo_group_id),
+    cargo_bill_id: r.cargo_bill_id == null ? null : Number(r.cargo_bill_id),
     created_at: typeof r.created_at === 'string' ? r.created_at : '',
   };
 }
@@ -59,16 +61,60 @@ const listShipments = async (tenantId: number): Promise<PpShipment[]> => {
   return parseShipments(data);
 };
 
-const createShipment = async (tenantId: number, name: string): Promise<PpShipment> => {
+const createShipment = async (
+  tenantId: number,
+  name: string,
+  ppCargoGroupId?: number | null,
+): Promise<PpShipment> => {
   const { data, error } = await supabase.rpc('create_pp_shipment', {
     p_tenant_id: tenantId,
     p_name: name,
+    p_pp_cargo_group_id: ppCargoGroupId ?? undefined,
   });
   if (error) throw error;
   return parseShipmentOne(data);
 };
 
+const updateShipment = async (
+  tenantId: number,
+  shipmentId: number,
+  patch: {
+    name?: string;
+    status?: PpShipmentStatus;
+    pp_cargo_group_id?: number | null;
+    clear_cargo_group?: boolean;
+  },
+): Promise<PpShipment> => {
+  const { data, error } = await supabase.rpc('update_pp_shipment', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+    p_name: patch.name,
+    p_status: patch.status,
+    p_pp_cargo_group_id: patch.pp_cargo_group_id ?? undefined,
+    p_clear_cargo_group: patch.clear_cargo_group ?? false,
+  });
+  if (error) throw error;
+  return parseShipmentOne(data);
+};
+
+export type PpShipmentLineAllocation = { order_line_id: number; qty: number };
+
+const addShipmentLines = async (
+  tenantId: number,
+  shipmentId: number,
+  allocations: PpShipmentLineAllocation[],
+): Promise<void> => {
+  const { error } = await supabase.rpc('add_pp_shipment_lines', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+    p_allocations: allocations,
+  });
+  if (error) throw error;
+};
+
 export const ppShipmentRepository = {
   listShipments,
   createShipment,
+  updateShipment,
+  addShipmentLines,
 };

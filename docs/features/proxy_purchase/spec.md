@@ -27,7 +27,7 @@
 | | |
 | :--- | :--- |
 | Surfaces | **`app`** — people admin, line ops, bill grouping; **`proxy`** — customer + supplier portal |
-| In | Parties, requests, lines, `pp_shipment`, proxy auth, numbering, line-list UI (group/sort), create page, bill grouping |
+| In | Parties (`customer` \| `supplier` \| `cargo`), requests, lines, `pp_shipment` + `pp_shipment_line`, proxy auth, numbering, line-list UI (group/sort), create page, bill grouping (AP / AR / cargo) |
 | Out | Shop `customer_groups` / procurement `vendors` / `global_shipments`; image upload (URLs only); comments `is_internal` |
 
 ## What / who
@@ -52,7 +52,8 @@
 
 1. Same **line list** chrome; filter by **customer group** (required default or picker); group/sort like customer.
 2. On a line (drawer/row expand): set `product_name`, `image_url`, `unit_price`, bag flags, `brand` (for supplier grouping), `pp_supplier_group_id`, status transitions, comments.
-3. Later: select placed/shipped unbilled lines → **group for bill** → **create bill** and stamp `bill_id` on those lines. Ship via `pp_shipment` as needed.
+3. Select order lines → **Add to shipment** (qty per line; default remaining). Split qty across multiple shipments via `pp_shipment_line`.
+4. Select placed/shipped unbilled lines → **create AP/AR bills** (per-line qty overrides). Shipment: assign **cargo group**; **create cargo AP** from shipment invoice.
 
 ### Supplier (`proxy`)
 
@@ -77,9 +78,9 @@ flowchart LR
 | 1 Create | Customer | `draft` → post → `requested` | `url`, `needed_qty`, `description`; `pp_customer_group_id`; header `bucket_*` |
 | 2 Bag & price | App | `processing` + cart flag | `product_name`, `image_url`, `unit_price`, `is_added_to_cart`, `pp_supplier_group_id` |
 | 3 Pay & place | Supplier | `placement_status` | `placed_qty`, payment + `origin_order_*` (later) |
-| 4 Ship & bill | App | `pp_shipment.status` → `done` | `shipment_id`; bill group → `bill_id` (later) |
+| 4 Ship & bill | App | `pp_shipment.status` → received | `pp_shipment_line` qty; AP/AR bills; cargo AP on shipment |
 
-Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \| `cancelled`. **Placement:** `none` \| `order_placed` \| `not_available`. Partial place = `order_placed` + `placed_qty < needed_qty`. Warehouse/transit labels from `pp_shipment` via `shipment_id`. Parent request header: `draft` \| `requested`.
+Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \| `cancelled`. **Placement:** `none` \| `order_placed` \| `not_available`. Partial place = `order_placed` + `placed_qty < needed_qty`. Transit labels from linked `pp_shipment` rows (`pp_shipment_line`). Parent request header: `draft` \| `requested`. **Split ship:** one line, multiple shipments; sum of line qtys ≤ `placed_qty` (else `needed_qty`).
 
 **Supplier bulk place:** one RPC stamps the same payment / origin fields on selected lines.
 
@@ -88,12 +89,12 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 ## Rules (only what is not in `docs/README.md`)
 
 - **Tenant:** `tenant_id bigint`; RPCs lead with `p_tenant_id`.
-- **Parties:** dedicated `pp_people_group` (`customer` \| `supplier`); email-match members. Create group atomically provisions `public.profiles` (`profile_type` `pp_customer` \| `pp_supplier`, `subject_id` = group id, name = group name); `pp_people_group.profile_id` for bills.
+- **Parties:** `pp_people_group` (`customer` \| `supplier` \| `cargo`). Customer/supplier: email members + proxy portal. **Cargo:** name + `pp_cargo` profile only (**no members**, **no cashbook**, **no proxy portal**). Profiles: `pp_customer` \| `pp_supplier` \| `pp_cargo` on `subject_id` = group id.
 - **Proxy scope:** `/:slug/proxy/*`, `theme-proxy`, bootstrap by membership + group type.
 - **App nav:** grant `proxy_purchase`.
 - **List-first UX:** shared line-list component; create request is its own route.
 - **`brand`:** text on line (staff-filled in bag step) so supplier can group; URL-group uses parsed host from `url`.
-- **Shipments:** `pp_shipment` only — not `global_shipments`.
+- **Shipments:** `pp_shipment` + `pp_shipment_line` (order_line_id, shipment_id, qty) — not `global_shipments`. Optional `pp_cargo_group_id` on shipment. Staff UI: select lines → add to shipment (no per-row single shipment dropdown).
 - **Bill:** group selected lines → create bill → write `bill_id` (money-kernel wiring confirmed at implement). Soft stamp required even if create is deferred.
 - **Comments:** `entity_type` `pp_purchase_request` \| `pp_order_line`; no `pp_comments`.
 - **Numbering:** `next_document_number` — see below.
@@ -112,8 +113,9 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 | :--- | :--- |
 | `pp_people_group` / `_member` | Proxy orgs + email members |
 | `pp_purchase_requests` | Header + bucket + `request_number` |
-| `pp_order_lines` | Line ops incl. `brand`, bag, supplier, payment, `shipment_id`, `bill_id`, status |
-| `pp_shipment` | Lightweight logistics |
+| `pp_order_lines` | Line ops incl. bag, supplier, payment, `bill_id`, `ar_bill_id`, status |
+| `pp_shipment` | Logistics header; optional `pp_cargo_group_id`; cargo AP bill target |
+| `pp_shipment_line` | Qty of a line on a shipment |
 
 ### Target RPCs (intent)
 
@@ -123,8 +125,10 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 | `list_pp_order_lines` | Shared list; filters: group, status, supplier, customer, unbilled |
 | `create_pp_purchase_request_draft` / `post_pp_purchase_request` | Draft create (allocates `request_number`) + customer **Post** |
 | `update_pp_order_line_*` | Enrich, assign, bulk place, ship, bill stamp |
-| `create_pp_shipment` | Ship number |
-| Bill create wrapper | Group lines → bill + set `bill_id` (detail at implement) |
+| `create_pp_shipment` | Ship number; optional cargo group |
+| `add_pp_shipment_lines` / `remove_pp_shipment_line` | Split qty onto shipments |
+| `create_pp_ap_bill_from_lines` / `create_pp_ar_bill_from_lines` | Supplier AP / customer AR (`p_quantities`) |
+| `create_pp_cargo_bill_from_shipment` | Cargo AP on shipment (no line stamp) |
 
 ## Stories
 
@@ -162,3 +166,15 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 ### US-7: Proxy login
 - `/:slug/proxy/login`; role home by group type.
   - [ ] Customer cannot open supplier place UI (and vice versa).
+
+### US-8: Cargo people (app)
+- Create cargo groups (no proxy portal).
+  - [ ] People tab `cargo`; `pp_cargo` profile without cashbook.
+
+### US-9: Split shipment qty
+- Add selected lines to shipment with qty; row shows shipment chips + remaining.
+  - [ ] Filter list by shipment via `pp_shipment_line`.
+
+### US-10: Cargo bill
+- Shipment has cargo group; create `proxy_purchase_cargo` AP from shipment.
+  - [ ] Bills list filter includes cargo; pay from tenant books.

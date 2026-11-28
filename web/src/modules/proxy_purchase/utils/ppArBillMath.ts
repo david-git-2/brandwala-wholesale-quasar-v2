@@ -1,8 +1,10 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 
-/** AR bills: received quantity first, then placed, then needed. */
+/** AR bills: remaining received/placed cap after prior AR bills. */
 export function ppArBillableQty(line: PpOrderLine): number {
-  return line.received_qty ?? line.placed_qty ?? line.needed_qty ?? 0;
+  const cap = line.received_qty ?? line.placed_qty ?? line.needed_qty ?? 0;
+  const billed = line.ar_billed_qty ?? 0;
+  return Math.max(0, cap - billed);
 }
 
 export function ppArBilledUnitSource(sourceUnit: number, profitPct: number): number {

@@ -17,6 +17,17 @@
           autofocus
           @keyup.enter="submit"
         />
+        <q-select
+          v-model="cargoGroupId"
+          outlined
+          dense
+          emit-value
+          map-options
+          clearable
+          label="Cargo group"
+          :options="cargoOptions"
+          :loading="cargoGroupsLoading"
+        />
       </q-card-section>
 
       <q-card-actions align="right" class="q-pt-none q-pa-md">
@@ -37,6 +48,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import { usePpPeopleGroupsQuery } from '../composables/usePpPeopleGroupsQuery';
+import type { PpPeopleGroupType } from '../types/ppPeople';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -45,15 +58,27 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
-  submit: [payload: { name: string }];
+  submit: [payload: { name: string; pp_cargo_group_id?: number | null }];
 }>();
 
+const cargoTab = ref<PpPeopleGroupType>('cargo');
+const cargoGroupsQuery = usePpPeopleGroupsQuery(cargoTab);
+
 const name = ref('');
+const cargoGroupId = ref<number | null>(null);
+
+const cargoOptions = computed(() =>
+  (cargoGroupsQuery.data.value ?? []).map((g) => ({ label: g.name, value: g.id })),
+);
+const cargoGroupsLoading = computed(() => cargoGroupsQuery.isPending.value);
 
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) name.value = '';
+    if (open) {
+      name.value = '';
+      cargoGroupId.value = null;
+    }
   },
 );
 
@@ -61,6 +86,6 @@ const canSubmit = computed(() => name.value.trim().length > 0 && !props.loading)
 
 const submit = () => {
   if (!canSubmit.value) return;
-  emit('submit', { name: name.value.trim() });
+  emit('submit', { name: name.value.trim(), pp_cargo_group_id: cargoGroupId.value });
 };
 </script>

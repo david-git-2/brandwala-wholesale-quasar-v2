@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_people_group" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
     CONSTRAINT "pp_people_group_name_not_blank" CHECK (("length"(TRIM(BOTH FROM "name")) > 0)),
-    CONSTRAINT "pp_people_group_type_check" CHECK (("type" = ANY (ARRAY['customer'::"text", 'supplier'::"text"])))
+    CONSTRAINT "pp_people_group_type_check" CHECK (("type" = ANY (ARRAY['customer'::"text", 'supplier'::"text", 'cargo'::"text"])))
 );
 
 ALTER TABLE "public"."pp_people_group" OWNER TO "postgres";
@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS "public"."pp_shipment" (
     "tenant_id" bigint NOT NULL,
     "name" "text" NOT NULL,
     "shipment_code" "text" NOT NULL,
+    "pp_cargo_group_id" bigint,
+    "cargo_bill_id" bigint,
     "status" "text" DEFAULT 'draft'::"text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -132,6 +134,9 @@ ALTER TABLE ONLY "public"."pp_shipment"
 
 ALTER TABLE ONLY "public"."pp_shipment"
     ADD CONSTRAINT "pp_shipment_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."pp_shipment"
+    ADD CONSTRAINT "pp_shipment_pp_cargo_group_id_fkey" FOREIGN KEY ("pp_cargo_group_id") REFERENCES "public"."pp_people_group"("id") ON DELETE SET NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS "pp_shipment_tenant_code_active_uidx"
     ON "public"."pp_shipment" ("tenant_id", "shipment_code")
@@ -276,4 +281,51 @@ CREATE OR REPLACE TRIGGER "trg_pp_purchase_requests_updated_at"
 
 CREATE OR REPLACE TRIGGER "trg_pp_order_lines_updated_at"
     BEFORE UPDATE ON "public"."pp_order_lines"
+    FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+-- Proxy purchase: shipment line allocations (split qty across shipments)
+
+CREATE TABLE IF NOT EXISTS "public"."pp_shipment_line" (
+    "id" bigint NOT NULL,
+    "tenant_id" bigint NOT NULL,
+    "shipment_id" bigint NOT NULL,
+    "order_line_id" bigint NOT NULL,
+    "qty" numeric NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    CONSTRAINT "pp_shipment_line_qty_positive" CHECK (("qty" > (0)::numeric))
+);
+
+ALTER TABLE "public"."pp_shipment_line" OWNER TO "postgres";
+
+CREATE SEQUENCE IF NOT EXISTS "public"."pp_shipment_line_id_seq"
+    START WITH 1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1;
+
+ALTER SEQUENCE "public"."pp_shipment_line_id_seq" OWNER TO "postgres";
+ALTER SEQUENCE "public"."pp_shipment_line_id_seq" OWNED BY "public"."pp_shipment_line"."id";
+ALTER TABLE ONLY "public"."pp_shipment_line" ALTER COLUMN "id" SET DEFAULT "nextval"('"public"."pp_shipment_line_id_seq"'::"regclass");
+
+ALTER TABLE ONLY "public"."pp_shipment_line"
+    ADD CONSTRAINT "pp_shipment_line_pkey" PRIMARY KEY ("id");
+
+ALTER TABLE ONLY "public"."pp_shipment_line"
+    ADD CONSTRAINT "pp_shipment_line_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."pp_shipment_line"
+    ADD CONSTRAINT "pp_shipment_line_shipment_id_fkey" FOREIGN KEY ("shipment_id") REFERENCES "public"."pp_shipment"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."pp_shipment_line"
+    ADD CONSTRAINT "pp_shipment_line_order_line_id_fkey" FOREIGN KEY ("order_line_id") REFERENCES "public"."pp_order_lines"("id") ON DELETE CASCADE;
+
+CREATE UNIQUE INDEX IF NOT EXISTS "pp_shipment_line_shipment_line_active_uidx"
+    ON "public"."pp_shipment_line" ("shipment_id", "order_line_id")
+    WHERE ("deleted_at" IS NULL);
+
+CREATE INDEX IF NOT EXISTS "pp_shipment_line_order_line_active_idx"
+    ON "public"."pp_shipment_line" ("order_line_id")
+    WHERE ("deleted_at" IS NULL);
+
+CREATE OR REPLACE TRIGGER "trg_pp_shipment_line_updated_at"
+    BEFORE UPDATE ON "public"."pp_shipment_line"
     FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();

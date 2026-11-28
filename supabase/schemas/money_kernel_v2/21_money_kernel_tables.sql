@@ -96,6 +96,7 @@ VALUES
   ('dropship_courier_ap', 'AP-DC', '{}', true, 'Dropship courier AP bill'),
   ('proxy_purchase_ap', 'AP-PP', '{}', true, 'Proxy purchase supplier AP bill'),
   ('proxy_purchase_ar', 'AR-PP', '{profit_pct,books_exchange_rate,txn_currency_code}', true, 'Proxy purchase customer AR bill'),
+  ('proxy_purchase_cargo', 'AP-PC', '{}', true, 'Proxy purchase cargo AP bill'),
   ('credit_note', 'CN', '{reason}', false, 'Credit note'),
   ('debit_note', 'DN', '{reason}', true, 'Debit note')
 ON CONFLICT (kind) DO NOTHING;

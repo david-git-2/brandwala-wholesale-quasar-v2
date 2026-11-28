@@ -11,17 +11,21 @@
       <div class="row items-center justify-between q-pa-md border-bottom">
         <div class="ellipsis">
           <div class="text-subtitle1 text-weight-bold ellipsis">{{ group.name }}</div>
-          <div class="text-caption text-grey-7">{{ group.type }} · {{ group.member_count }} members</div>
+          <div class="text-caption text-grey-7">
+            <template v-if="group.type === 'cargo'">Bill party (profile only)</template>
+            <template v-else>{{ group.type }} · {{ group.member_count }} members</template>
+          </div>
         </div>
         <q-btn flat round dense icon="ph ph-x" :ripple="false" @click="$emit('update:modelValue', false)" />
       </div>
 
-      <div class="row items-center justify-between q-px-md q-py-sm">
-        <span class="text-body2 text-weight-medium">Members</span>
-        <TfBtn variant="primary" size="sm" label="Add" icon="ph ph-plus" @click="$emit('add-member')" />
-      </div>
+      <template v-if="group.type !== 'cargo'">
+        <div class="row items-center justify-between q-px-md q-py-sm">
+          <span class="text-body2 text-weight-medium">Members</span>
+          <TfBtn variant="primary" size="sm" label="Add" icon="ph ph-plus" @click="$emit('add-member')" />
+        </div>
 
-      <div class="col scroll q-px-md q-pb-md">
+        <div class="col scroll q-px-md q-pb-md">
         <TfSkeletonRows v-if="membersQuery.isLoading.value && !members.length" :rows="5" :cols="2" />
         <div v-else-if="!members.length" class="text-body2 text-grey-7 q-py-lg">
           No members yet. Add someone by email.
@@ -37,6 +41,10 @@
             </q-item-section>
           </q-item>
         </q-list>
+        </div>
+      </template>
+      <div v-else class="col q-px-md q-pb-md text-body2 text-grey-7">
+        Used on cargo AP bills for shipments. No proxy portal or members.
       </div>
     </div>
   </q-drawer>

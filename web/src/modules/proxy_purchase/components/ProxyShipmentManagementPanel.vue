@@ -42,6 +42,18 @@
             {{ PP_SHIPMENT_STATUS_LABELS[shipment.status] }}
           </span>
         </template>
+        <template #aside>
+          <TfBtn
+            v-if="shipment.pp_cargo_group_id && !shipment.cargo_bill_id"
+            variant="secondary"
+            size="sm"
+            label="Cargo bill"
+            @click="openCargoBill(shipment)"
+          />
+          <span v-else-if="shipment.cargo_bill_id" class="text-caption text-grey-7">
+            Cargo bill #{{ shipment.cargo_bill_id }}
+          </span>
+        </template>
       </TfEntityListRow>
     </TfEntityListShell>
 
@@ -50,24 +62,42 @@
       :loading="createShipment.isPending.value"
       @submit="onCreateShipment"
     />
+    <PpCreateCargoBillDialog
+      v-model="cargoBillOpen"
+      :shipment="cargoBillShipment"
+      :loading="createCargoBill.isPending.value"
+      @submit="onCreateCargoBill"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfEntityListRow from 'src/components/ui/TfEntityListRow.vue';
 import TfEntityListShell from 'src/components/ui/TfEntityListShell.vue';
 import PpCreateShipmentDialog from './PpCreateShipmentDialog.vue';
+import PpCreateCargoBillDialog from './PpCreateCargoBillDialog.vue';
+import { ppBillsRepository } from '../repositories/ppBillsRepository';
 import { usePpShipmentsQuery } from '../composables/usePpShipmentsQuery';
 import { usePpShipmentMutations } from '../composables/usePpShipmentMutations';
 import {
   PP_SHIPMENT_STATUS_LABELS,
+  type PpShipment,
   type PpShipmentStatus,
 } from '../types/ppShipment';
 
+const authStore = useAuthStore();
+const queryClient = useQueryClient();
+const tenantId = computed(() => authStore.selectedTenant?.parent_id ?? authStore.selectedTenant?.id ?? null);
+
 const createDialogOpen = ref(false);
+const cargoBillOpen = ref(false);
+const cargoBillShipment = ref<PpShipment | null>(null);
 
 const shipmentsQuery = usePpShipmentsQuery();
 const shipments = computed(() => shipmentsQuery.data.value ?? []);
@@ -79,10 +109,61 @@ const statusSlug = (status: PpShipmentStatus) => {
   return status;
 };
 
-const onCreateShipment = async (payload: { name: string }) => {
+const onCreateShipment = async (payload: { name: string; pp_cargo_group_id?: number | null }) => {
   try {
     await createShipment.mutateAsync(payload);
     createDialogOpen.value = false;
+  } catch {
+    /* notified */
+  }
+};
+
+const createCargoBill = useMutation({
+  mutationFn: async (payload: {
+    shipmentId: number;
+    amount: number;
+    currencyCode: string;
+    note: string | null;
+  }) => {
+    const tid = tenantId.value;
+    if (!tid) throw new Error('Tenant not ready.');
+    return ppBillsRepository.createCargoBillFromShipment(
+      tid,
+      payload.shipmentId,
+      payload.amount,
+      payload.currencyCode,
+      payload.note,
+    );
+  },
+  onSuccess: () => {
+    showSuccessNotification('Cargo bill created.');
+    void queryClient.invalidateQueries({ queryKey: ['pp-shipments', tenantId.value] });
+    cargoBillOpen.value = false;
+  },
+  onError: (error: unknown) => {
+    showErrorNotification(error instanceof Error ? error.message : 'Could not create cargo bill.');
+  },
+});
+
+const openCargoBill = (shipment: PpShipment) => {
+  cargoBillShipment.value = shipment;
+  cargoBillOpen.value = true;
+};
+
+const onCreateCargoBill = async (payload: {
+  amount: number;
+  currencyCode: string;
+  note: string | null;
+}) => {
+  const shipment = cargoBillShipment.value;
+  if (!shipment) return;
+  try {
+    await createCargoBill.mutateAsync({
+      shipmentId: shipment.id,
+      amount: payload.amount,
+      currencyCode: payload.currencyCode,
+      note: payload.note,
+    });
   } catch {
     /* notified */
   }

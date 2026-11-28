@@ -52,6 +52,14 @@ export type PpOrderLineBillRef = {
   status?: string | null;
 };
 
+export type PpOrderLineShipmentAllocation = {
+  shipment_id: number;
+  shipment_code: string | null;
+  name: string | null;
+  status: string | null;
+  qty: number;
+};
+
 export interface PpOrderLine {
   id: number;
   purchase_request_id: number;
@@ -78,6 +86,10 @@ export interface PpOrderLine {
   invoice_no?: string | null;
   ap_bills?: PpOrderLineBillRef[];
   ar_bills?: PpOrderLineBillRef[];
+  shipment_allocations?: PpOrderLineShipmentAllocation[];
+  shipped_qty?: number | null;
+  ap_billed_qty?: number | null;
+  ar_billed_qty?: number | null;
   status: PpOrderLineStatus;
   created_at: string;
   customer_group_name?: string | null;

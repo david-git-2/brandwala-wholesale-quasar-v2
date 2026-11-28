@@ -77,7 +77,8 @@ CREATE TYPE "public"."profile_party_type" AS ENUM (
     'courier',
     'investor',
     'pp_customer',
-    'pp_supplier'
+    'pp_supplier',
+    'pp_cargo'
 );
 
 ALTER TYPE "public"."profile_party_type" OWNER TO "postgres";

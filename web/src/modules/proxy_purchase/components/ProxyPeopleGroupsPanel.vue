@@ -36,7 +36,7 @@
     <TfEmptyState
       v-else-if="!groups.length"
       title="No groups yet"
-      message="Create a customer or supplier group to invite proxy portal members."
+      :message="peopleTab === 'cargo' ? 'Create a cargo group for shipment AP bills.' : 'Create a customer or supplier group to invite proxy portal members.'"
     >
       <TfBtn variant="primary" size="md" label="Create group" @click="createDialogOpen = true" />
     </TfEmptyState>
@@ -55,7 +55,10 @@
         </template>
         <template #meta>
           <span class="text-caption text-grey-7">
-            {{ group.member_count }} {{ group.member_count === 1 ? 'member' : 'members' }}
+            <template v-if="group.type === 'cargo'">Bill party</template>
+            <template v-else>
+              {{ group.member_count }} {{ group.member_count === 1 ? 'member' : 'members' }}
+            </template>
           </span>
         </template>
       </TfEntityListRow>
@@ -122,6 +125,7 @@ const peopleTab = ref<PpPeopleGroupType>('customer');
 const peopleTabs = [
   { name: 'customer', label: 'Customer', icon: 'ph ph-shopping-bag' },
   { name: 'supplier', label: 'Supplier', icon: 'ph ph-truck' },
+  { name: 'cargo', label: 'Cargo', icon: 'ph ph-airplane-tilt' },
 ];
 
 const createDialogOpen = ref(false);
@@ -149,7 +153,7 @@ const onCreateGroup = async (payload: { name: string; type: PpPeopleGroupType })
   try {
     const created = await createGroup.mutateAsync(payload);
     createDialogOpen.value = false;
-    if (created.type === peopleTab.value) {
+    if (created.type === peopleTab.value && created.type !== 'cargo') {
       selectedGroup.value = created;
       drawerOpen.value = true;
     }
