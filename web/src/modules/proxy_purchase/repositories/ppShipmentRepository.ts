@@ -1,7 +1,21 @@
 import { supabase } from 'src/boot/supabase';
 import type { PpShipment, PpShipmentStatus } from '../types/ppShipment';
 
-const VALID_STATUSES = new Set<string>(['draft', 'in_transit', 'received', 'cancelled']);
+const VALID_STATUSES = new Set<string>([
+  'draft',
+  'cargo_warehouse',
+  'in_flight',
+  'local_warehouse',
+  'delivered',
+  'cancelled',
+]);
+
+function normalizeShipmentStatus(value: string): PpShipmentStatus {
+  if (value === 'in_transit') return 'in_flight';
+  if (value === 'received') return 'local_warehouse';
+  if (VALID_STATUSES.has(value)) return value as PpShipmentStatus;
+  return 'draft';
+}
 
 function asJsonArray(data: unknown): unknown[] {
   if (Array.isArray(data)) return data;
@@ -17,9 +31,7 @@ function asJsonArray(data: unknown): unknown[] {
 }
 
 function parseStatus(value: unknown): PpShipmentStatus {
-  if (typeof value === 'string' && VALID_STATUSES.has(value)) {
-    return value as PpShipmentStatus;
-  }
+  if (typeof value === 'string') return normalizeShipmentStatus(value);
   return 'draft';
 }
 
@@ -142,6 +154,29 @@ const setShipmentLineQty = async (
   if (error) throw error;
 };
 
+export type PpShipmentLineReceivePatch = {
+  cargo_received_qty?: number | null;
+  local_received_qty?: number | null;
+  local_damaged_qty?: number | null;
+};
+
+const setShipmentLineReceive = async (
+  tenantId: number,
+  shipmentId: number,
+  orderLineId: number,
+  patch: PpShipmentLineReceivePatch,
+): Promise<void> => {
+  const { error } = await supabase.rpc('set_pp_shipment_line_receive', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+    p_order_line_id: orderLineId,
+    p_cargo_received_qty: patch.cargo_received_qty ?? undefined,
+    p_local_received_qty: patch.local_received_qty ?? undefined,
+    p_local_damaged_qty: patch.local_damaged_qty ?? undefined,
+  });
+  if (error) throw error;
+};
+
 export const ppShipmentRepository = {
   getShipment,
   listShipments,
@@ -149,4 +184,5 @@ export const ppShipmentRepository = {
   updateShipment,
   addShipmentLines,
   setShipmentLineQty,
+  setShipmentLineReceive,
 };

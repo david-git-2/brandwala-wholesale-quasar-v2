@@ -113,6 +113,12 @@ function parsePpShipmentAllocations(raw: unknown): PpOrderLineShipmentAllocation
       name: typeof row.name === 'string' ? row.name : null,
       status: typeof row.status === 'string' ? row.status : null,
       qty,
+      cargo_received_qty:
+        row.cargo_received_qty == null ? 0 : Number(row.cargo_received_qty),
+      local_received_qty:
+        row.local_received_qty == null ? 0 : Number(row.local_received_qty),
+      local_damaged_qty:
+        row.local_damaged_qty == null ? 0 : Number(row.local_damaged_qty),
     });
   }
   return out;
@@ -141,6 +147,8 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     placement_status: normalizePpOrderLinePlacementStatus(row.placement_status),
     placed_qty: row.placed_qty == null ? null : Number(row.placed_qty),
     received_qty: row.received_qty == null ? null : Number(row.received_qty),
+    uk_refund_qty: row.uk_refund_qty == null ? 0 : Number(row.uk_refund_qty),
+    uk_lost_qty: row.uk_lost_qty == null ? 0 : Number(row.uk_lost_qty),
     bill_id: row.bill_id == null ? null : Number(row.bill_id),
     ar_bill_id: row.ar_bill_id == null ? null : Number(row.ar_bill_id),
     ar_invoice_no: typeof row.ar_invoice_no === 'string' ? row.ar_invoice_no : null,
@@ -346,8 +354,11 @@ export const ppPurchaseRequestRepository = {
     if (patch.set_placed_qty_from_needed) {
       pPatch.set_placed_qty_from_needed = true;
     }
-    if (patch.set_received_qty_from_placed) {
-      pPatch.set_received_qty_from_placed = true;
+    if (patch.uk_refund_qty !== undefined) {
+      pPatch.uk_refund_qty = patch.uk_refund_qty;
+    }
+    if (patch.uk_lost_qty !== undefined) {
+      pPatch.uk_lost_qty = patch.uk_lost_qty;
     }
     if (patch.currency_code !== undefined) {
       pPatch.currency_code = patch.currency_code;
@@ -385,6 +396,8 @@ export const ppPurchaseRequestRepository = {
       p_placed_qty: payload.placed_qty ?? undefined,
       p_received_qty: payload.received_qty ?? undefined,
       p_currency_code: payload.currency_code ?? undefined,
+      p_uk_refund_qty: payload.uk_refund_qty ?? undefined,
+      p_uk_lost_qty: payload.uk_lost_qty ?? undefined,
     });
     if (error) throw error;
     const parsed = parseLineRow(data as Record<string, unknown>);

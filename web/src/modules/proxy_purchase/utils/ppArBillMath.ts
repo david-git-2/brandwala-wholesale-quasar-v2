@@ -1,8 +1,9 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import { ppOrderLineLocalReceivedSum } from './ppShipmentAllocations';
 
-/** AR bills: remaining received/placed cap after prior AR bills. */
+/** AR bills: remaining local received (good in hand) after prior AR bills. */
 export function ppArBillableQty(line: PpOrderLine): number {
-  const cap = line.received_qty ?? line.placed_qty ?? line.needed_qty ?? 0;
+  const cap = ppOrderLineLocalReceivedSum(line);
   const billed = line.ar_billed_qty ?? 0;
   return Math.max(0, cap - billed);
 }

@@ -54,6 +54,34 @@ export const PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS = PP_ORDER_LINE_STAFF_PLACEME
   }),
 );
 
+/** Staff may set these; transit statuses are derived from shipments. */
+export const PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_STATUSES = [
+  'added_to_cart',
+  'order_placed',
+  'cancelled',
+  'requested',
+  'processing',
+  'draft',
+] as const satisfies readonly PpOrderLinePlacementStatus[];
+
+const PP_STAFF_DERIVED_PLACEMENT = new Set<string>([
+  'cargo_warehouse',
+  'in_flight',
+  'local_warehouse',
+  'delivered',
+  'lost',
+]);
+
+export const PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS =
+  PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_STATUSES.map((value) => ({
+    label: PP_ORDER_LINE_PLACEMENT_LABELS[value],
+    value,
+  }));
+
+export function ppStaffPlacementIsDerived(placement: PpOrderLinePlacementStatus): boolean {
+  return PP_STAFF_DERIVED_PLACEMENT.has(placement);
+}
+
 /** Supplier portal list: hidden fulfillment values (passed to RPC exclude arg). */
 export const PP_SUPPLIER_LIST_EXCLUDE_PLACEMENT_STATUSES = [
   'draft',

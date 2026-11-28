@@ -289,7 +289,10 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_shipments_json"(
         'shipment_code', s.shipment_code,
         'name', s.name,
         'status', s.status,
-        'qty', sl.qty
+        'qty', sl.qty,
+        'cargo_received_qty', sl.cargo_received_qty,
+        'local_received_qty', sl.local_received_qty,
+        'local_damaged_qty', sl.local_damaged_qty
       )
       ORDER BY s.created_at DESC, s.id DESC
     ),
@@ -322,6 +325,175 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_shipped_qty"(
 $$;
 
 ALTER FUNCTION "public"."_pp_order_line_shipped_qty"(bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_allocatable_qty"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT GREATEST(
+    l.needed_qty
+      - COALESCE(l.uk_refund_qty, 0)
+      - COALESCE(l.uk_lost_qty, 0),
+    0
+  )
+  FROM public.pp_order_lines l
+  WHERE l.tenant_id = p_tenant_id
+    AND l.id = p_line_id
+    AND l.deleted_at IS NULL;
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_allocatable_qty"(bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_local_received_sum"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT COALESCE(sum(sl.local_received_qty), 0)
+  FROM public.pp_shipment_line sl
+  INNER JOIN public.pp_shipment s
+    ON s.id = sl.shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+    AND s.status <> 'cancelled'
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.order_line_id = p_line_id
+    AND sl.deleted_at IS NULL;
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_local_received_sum"(bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ap_billable_qty"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT GREATEST(
+    COALESCE(l.placed_qty, l.needed_qty, 0)
+      - COALESCE(l.uk_refund_qty, 0)
+      - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ap'),
+    0
+  )
+  FROM public.pp_order_lines l
+  WHERE l.tenant_id = p_tenant_id
+    AND l.id = p_line_id
+    AND l.deleted_at IS NULL;
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_ap_billable_qty"(bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT GREATEST(
+    public._pp_order_line_local_received_sum(p_tenant_id, p_line_id)
+      - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
+    0
+  );
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_ar_billable_qty"(bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."pp_recompute_order_line_placement"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS void
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_line public.pp_order_lines%ROWTYPE;
+  v_needed numeric;
+  v_refund numeric;
+  v_uk_lost numeric;
+  v_local numeric;
+  v_damaged numeric;
+  v_allocated numeric;
+  v_accounted numeric;
+  v_placement text;
+BEGIN
+  SELECT * INTO v_line
+  FROM public.pp_order_lines l
+  WHERE l.id = p_line_id
+    AND l.tenant_id = p_tenant_id
+    AND l.deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF v_line.placement_status IN ('cancelled', 'draft', 'requested', 'none')
+     OR v_line.status IN ('draft', 'requested', 'cancelled') THEN
+    RETURN;
+  END IF;
+
+  v_needed := v_line.needed_qty;
+  v_refund := COALESCE(v_line.uk_refund_qty, 0);
+  v_uk_lost := COALESCE(v_line.uk_lost_qty, 0);
+  v_local := public._pp_order_line_local_received_sum(p_tenant_id, p_line_id);
+
+  SELECT COALESCE(sum(sl.local_damaged_qty), 0),
+         COALESCE(sum(sl.qty), 0)
+  INTO v_damaged, v_allocated
+  FROM public.pp_shipment_line sl
+  INNER JOIN public.pp_shipment s
+    ON s.id = sl.shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+    AND s.status <> 'cancelled'
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.order_line_id = p_line_id
+    AND sl.deleted_at IS NULL;
+
+  SELECT COALESCE(sum(sl.qty - sl.cargo_received_qty), 0)
+         + COALESCE(sum(sl.cargo_received_qty - sl.local_received_qty - sl.local_damaged_qty), 0)
+  INTO v_accounted
+  FROM public.pp_shipment_line sl
+  INNER JOIN public.pp_shipment s
+    ON s.id = sl.shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+    AND s.status <> 'cancelled'
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.order_line_id = p_line_id
+    AND sl.deleted_at IS NULL;
+
+  IF v_refund + v_uk_lost + v_local + v_damaged + v_accounted >= v_needed THEN
+    v_placement := 'delivered';
+  ELSIF v_local > 0 OR v_allocated > 0 THEN
+    v_placement := 'order_placed';
+  ELSE
+    v_placement := v_line.placement_status;
+  END IF;
+
+  IF v_placement IN (
+    'added_to_cart', 'order_placed', 'cargo_warehouse', 'in_flight',
+    'local_warehouse', 'delivered', 'lost', 'processing'
+  ) THEN
+    UPDATE public.pp_order_lines l
+    SET placement_status = v_placement,
+        status = public.pp_derive_order_line_status_from_placement(v_placement),
+        updated_at = now()
+    WHERE l.id = p_line_id
+      AND l.tenant_id = p_tenant_id;
+  END IF;
+END;
+$$;
+
+ALTER FUNCTION "public"."pp_recompute_order_line_placement"(bigint, bigint) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."_pp_order_line_billed_qty"(
     "p_tenant_id" bigint,
@@ -473,7 +645,7 @@ BEGIN
     );
   END IF;
 
-  SELECT COALESCE(l.placed_qty, l.needed_qty) INTO v_cap
+  PERFORM 1
   FROM public.pp_order_lines l
   WHERE l.id = p_order_line_id
     AND l.tenant_id = p_tenant_id
@@ -484,15 +656,22 @@ BEGIN
     RAISE EXCEPTION 'Order line % not found', p_order_line_id USING ERRCODE = 'P0002';
   END IF;
 
+  v_cap := public._pp_order_line_allocatable_qty(p_tenant_id, p_order_line_id);
+
   SELECT COALESCE(sum(sl.qty), 0) INTO v_other
   FROM public.pp_shipment_line sl
+  INNER JOIN public.pp_shipment s
+    ON s.id = sl.shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+    AND s.status <> 'cancelled'
   WHERE sl.tenant_id = p_tenant_id
     AND sl.order_line_id = p_order_line_id
     AND sl.shipment_id IS DISTINCT FROM p_shipment_id
     AND sl.deleted_at IS NULL;
 
   IF v_other + p_qty > v_cap THEN
-    RAISE EXCEPTION 'Line % would exceed shippable qty %', p_order_line_id, v_cap USING ERRCODE = '22023';
+    RAISE EXCEPTION 'Line % would exceed allocatable qty %', p_order_line_id, v_cap USING ERRCODE = '22023';
   END IF;
 
   SELECT * INTO v_row
@@ -506,12 +685,20 @@ BEGIN
   IF FOUND THEN
     UPDATE public.pp_shipment_line sl
     SET qty = p_qty,
+        cargo_received_qty = LEAST(sl.cargo_received_qty, p_qty),
+        local_received_qty = LEAST(sl.local_received_qty, LEAST(sl.cargo_received_qty, p_qty)),
+        local_damaged_qty = LEAST(
+          sl.local_damaged_qty,
+          LEAST(sl.cargo_received_qty, p_qty) - LEAST(sl.local_received_qty, LEAST(sl.cargo_received_qty, p_qty))
+        ),
         updated_at = now()
     WHERE sl.id = v_row.id;
   ELSE
     INSERT INTO public.pp_shipment_line (tenant_id, shipment_id, order_line_id, qty)
     VALUES (p_tenant_id, p_shipment_id, p_order_line_id, p_qty);
   END IF;
+
+  PERFORM public.pp_recompute_order_line_placement(p_tenant_id, p_order_line_id);
 
   RETURN jsonb_build_object(
     'shipment_id', p_shipment_id,
@@ -522,6 +709,75 @@ END;
 $$;
 
 ALTER FUNCTION "public"."set_pp_shipment_line_qty"(bigint, bigint, bigint, numeric) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."set_pp_shipment_line_receive"(
+    "p_tenant_id" bigint,
+    "p_shipment_id" bigint,
+    "p_order_line_id" bigint,
+    "p_cargo_received_qty" numeric DEFAULT NULL::numeric,
+    "p_local_received_qty" numeric DEFAULT NULL::numeric,
+    "p_local_damaged_qty" numeric DEFAULT NULL::numeric
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_row public.pp_shipment_line%ROWTYPE;
+  v_cargo numeric;
+  v_local numeric;
+  v_damaged numeric;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_row
+  FROM public.pp_shipment_line sl
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.shipment_id = p_shipment_id
+    AND sl.order_line_id = p_order_line_id
+    AND sl.deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Shipment line allocation not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  v_cargo := COALESCE(p_cargo_received_qty, v_row.cargo_received_qty);
+  v_local := COALESCE(p_local_received_qty, v_row.local_received_qty);
+  v_damaged := COALESCE(p_local_damaged_qty, v_row.local_damaged_qty);
+
+  IF v_cargo < 0 OR v_local < 0 OR v_damaged < 0 THEN
+    RAISE EXCEPTION 'Receive quantities cannot be negative' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_cargo > v_row.qty OR v_local + v_damaged > v_cargo THEN
+    RAISE EXCEPTION 'Receive quantities exceed allocation' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.pp_shipment_line sl
+  SET cargo_received_qty = v_cargo,
+      local_received_qty = v_local,
+      local_damaged_qty = v_damaged,
+      updated_at = now()
+  WHERE sl.id = v_row.id;
+
+  PERFORM public.pp_recompute_order_line_placement(p_tenant_id, p_order_line_id);
+
+  RETURN jsonb_build_object(
+    'shipment_id', p_shipment_id,
+    'order_line_id', p_order_line_id,
+    'cargo_received_qty', v_cargo,
+    'local_received_qty', v_local,
+    'local_damaged_qty', v_damaged
+  );
+END;
+$$;
+
+ALTER FUNCTION "public"."set_pp_shipment_line_receive"(
+  bigint, bigint, bigint, numeric, numeric, numeric
+) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."update_pp_shipment"(
     "p_tenant_id" bigint,
@@ -548,7 +804,9 @@ BEGIN
     RAISE EXCEPTION 'Shipment name cannot be blank' USING ERRCODE = '22023';
   END IF;
 
-  IF p_status IS NOT NULL AND p_status NOT IN ('draft', 'in_transit', 'received', 'cancelled') THEN
+  IF p_status IS NOT NULL AND p_status NOT IN (
+    'draft', 'cargo_warehouse', 'in_flight', 'local_warehouse', 'delivered', 'cancelled'
+  ) THEN
     RAISE EXCEPTION 'Invalid shipment status: %', p_status USING ERRCODE = '22023';
   END IF;
 
@@ -633,7 +891,7 @@ BEGIN
       RAISE EXCEPTION 'Each allocation needs order_line_id and positive qty' USING ERRCODE = '22023';
     END IF;
 
-    SELECT COALESCE(l.placed_qty, l.needed_qty) INTO v_cap
+    PERFORM 1
     FROM public.pp_order_lines l
     WHERE l.id = v_line_id
       AND l.tenant_id = p_tenant_id
@@ -644,8 +902,15 @@ BEGIN
       RAISE EXCEPTION 'Order line % not found', v_line_id USING ERRCODE = 'P0002';
     END IF;
 
+    v_cap := public._pp_order_line_allocatable_qty(p_tenant_id, v_line_id);
+
     SELECT COALESCE(sum(sl.qty), 0) INTO v_allocated
     FROM public.pp_shipment_line sl
+    INNER JOIN public.pp_shipment s
+      ON s.id = sl.shipment_id
+      AND s.tenant_id = p_tenant_id
+      AND s.deleted_at IS NULL
+      AND s.status <> 'cancelled'
     WHERE sl.tenant_id = p_tenant_id
       AND sl.order_line_id = v_line_id
       AND sl.deleted_at IS NULL;
@@ -659,7 +924,7 @@ BEGIN
     FOR UPDATE;
 
     IF v_allocated + v_qty > v_cap THEN
-      RAISE EXCEPTION 'Line % would exceed shippable qty %', v_line_id, v_cap USING ERRCODE = '22023';
+      RAISE EXCEPTION 'Line % would exceed allocatable qty %', v_line_id, v_cap USING ERRCODE = '22023';
     END IF;
 
   END LOOP;
@@ -688,6 +953,8 @@ BEGIN
       INSERT INTO public.pp_shipment_line (tenant_id, shipment_id, order_line_id, qty)
       VALUES (p_tenant_id, p_shipment_id, v_line_id, v_qty);
     END IF;
+
+    PERFORM public.pp_recompute_order_line_placement(p_tenant_id, v_line_id);
   END LOOP;
 
   RETURN jsonb_build_object(
@@ -741,9 +1008,13 @@ BEGIN
     v_next := v_row.qty - p_qty;
     UPDATE public.pp_shipment_line sl
     SET qty = v_next,
+        cargo_received_qty = LEAST(sl.cargo_received_qty, v_next),
+        local_received_qty = LEAST(sl.local_received_qty, LEAST(sl.cargo_received_qty, v_next)),
         updated_at = now()
     WHERE sl.id = v_row.id;
   END IF;
+
+  PERFORM public.pp_recompute_order_line_placement(p_tenant_id, p_order_line_id);
 
   RETURN jsonb_build_object(
     'shipment_id', p_shipment_id,
@@ -1271,6 +1542,8 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_to_json"(
     'placement_status', l.placement_status,
     'placed_qty', l.placed_qty,
     'received_qty', l.received_qty,
+    'uk_refund_qty', l.uk_refund_qty,
+    'uk_lost_qty', l.uk_lost_qty,
     'bill_id', l.bill_id,
     'ar_bill_id', l.ar_bill_id,
     'status', l.status,
@@ -1889,7 +2162,9 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_order_line_staff"(
     "p_placement_status" "text" DEFAULT NULL::"text",
     "p_placed_qty" numeric DEFAULT NULL::numeric,
     "p_received_qty" numeric DEFAULT NULL::numeric,
-    "p_currency_code" "text" DEFAULT NULL::"text"
+    "p_currency_code" "text" DEFAULT NULL::"text",
+    "p_uk_refund_qty" numeric DEFAULT NULL::numeric,
+    "p_uk_lost_qty" numeric DEFAULT NULL::numeric
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -1908,6 +2183,8 @@ DECLARE
   v_final_placement text;
   v_not_in_cart boolean;
   v_currency text;
+  v_uk_refund numeric;
+  v_uk_lost numeric;
 BEGIN
   IF NOT "public"."has_active_tenant_membership"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
@@ -1923,6 +2200,14 @@ BEGIN
 
   IF p_received_qty IS NOT NULL AND p_received_qty < 0 THEN
     RAISE EXCEPTION 'Received quantity cannot be negative' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_uk_refund_qty IS NOT NULL AND p_uk_refund_qty < 0 THEN
+    RAISE EXCEPTION 'UK refund qty cannot be negative' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_uk_lost_qty IS NOT NULL AND p_uk_lost_qty < 0 THEN
+    RAISE EXCEPTION 'UK lost qty cannot be negative' USING ERRCODE = '22023';
   END IF;
 
   IF p_currency_code IS NOT NULL THEN
@@ -1941,6 +2226,10 @@ BEGIN
     'in_flight', 'local_warehouse', 'delivered', 'lost'
   ) THEN
     RAISE EXCEPTION 'Invalid placement status: %', p_placement_status USING ERRCODE = '22023';
+  END IF;
+
+  IF v_placement IN ('cargo_warehouse', 'in_flight', 'local_warehouse', 'delivered', 'lost') THEN
+    RAISE EXCEPTION 'Transit fulfillment is derived from shipments' USING ERRCODE = '22023';
   END IF;
 
   IF p_pp_supplier_group_id IS NOT NULL THEN
@@ -1967,6 +2256,18 @@ BEGIN
   END IF;
 
   v_not_in_cart := v_final_placement IN ('none', 'draft', 'requested', 'processing', 'cancelled');
+
+  SELECT COALESCE(p_uk_refund_qty, l.uk_refund_qty),
+         COALESCE(p_uk_lost_qty, l.uk_lost_qty)
+  INTO v_uk_refund, v_uk_lost
+  FROM public.pp_order_lines l
+  WHERE l.id = p_line_id
+    AND l.tenant_id = p_tenant_id
+    AND l.deleted_at IS NULL;
+
+  IF v_uk_refund + v_uk_lost > v_qty THEN
+    RAISE EXCEPTION 'UK refund and lost cannot exceed ordered qty' USING ERRCODE = '22023';
+  END IF;
 
   UPDATE public.pp_order_lines l
   SET url = v_url,
@@ -1995,6 +2296,8 @@ BEGIN
       END,
       placed_qty = p_placed_qty,
       received_qty = p_received_qty,
+      uk_refund_qty = v_uk_refund,
+      uk_lost_qty = v_uk_lost,
       currency_code = CASE
         WHEN p_currency_code IS NULL THEN l.currency_code
         ELSE v_currency
@@ -2010,6 +2313,12 @@ BEGIN
     RAISE EXCEPTION 'Order line not found' USING ERRCODE = 'P0002';
   END IF;
 
+  PERFORM public.pp_recompute_order_line_placement(p_tenant_id, p_line_id);
+
+  SELECT * INTO v_row
+  FROM public.pp_order_lines l
+  WHERE l.id = p_line_id;
+
   SELECT s.status INTO v_shipment_status
   FROM public.pp_shipment s
   WHERE s.id = v_row.shipment_id
@@ -2019,7 +2328,13 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION "public"."update_pp_order_line_staff"("p_tenant_id" bigint, "p_line_id" bigint, "p_url" "text", "p_needed_qty" numeric, "p_tracking_url" "text", "p_description" "text", "p_product_name" "text", "p_image_url" "text", "p_unit_price" numeric, "p_pp_supplier_group_id" bigint, "p_shipment_id" bigint, "p_is_added_to_cart" boolean, "p_placement_status" "text", "p_placed_qty" numeric, "p_received_qty" numeric, "p_currency_code" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."update_pp_order_line_staff"(
+  "p_tenant_id" bigint, "p_line_id" bigint, "p_url" "text", "p_needed_qty" numeric,
+  "p_tracking_url" "text", "p_description" "text", "p_product_name" "text", "p_image_url" "text",
+  "p_unit_price" numeric, "p_pp_supplier_group_id" bigint, "p_shipment_id" bigint,
+  "p_is_added_to_cart" boolean, "p_placement_status" "text", "p_placed_qty" numeric,
+  "p_received_qty" numeric, "p_currency_code" "text", "p_uk_refund_qty" numeric, "p_uk_lost_qty" numeric
+) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."update_pp_order_line_supplier"(
     "p_tenant_id" bigint,
@@ -2375,6 +2690,9 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'Invalid placement status: %', p_patch->>'placement_status' USING ERRCODE = '22023';
     END IF;
+    IF v_placement IN ('cargo_warehouse', 'in_flight', 'local_warehouse', 'delivered', 'lost') THEN
+      RAISE EXCEPTION 'Transit fulfillment is derived from shipments' USING ERRCODE = '22023';
+    END IF;
   END IF;
 
   IF p_patch ? 'currency_code' THEN
@@ -2486,7 +2804,15 @@ BEGIN
       v_placement,
       v_placed,
       v_received,
-      v_currency
+      v_currency,
+      CASE
+        WHEN p_patch ? 'uk_refund_qty' THEN nullif(p_patch->>'uk_refund_qty', '')::numeric
+        ELSE NULL::numeric
+      END,
+      CASE
+        WHEN p_patch ? 'uk_lost_qty' THEN nullif(p_patch->>'uk_lost_qty', '')::numeric
+        ELSE NULL::numeric
+      END
     );
 
     v_updated := v_updated + 1;
@@ -2839,11 +3165,7 @@ BEGIN
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      GREATEST(
-        COALESCE(v_line.placed_qty, v_line.needed_qty, 0)
-        - public._pp_order_line_billed_qty(p_tenant_id, v_line.id, 'proxy_purchase_ap'),
-        0
-      )
+      public._pp_order_line_ap_billable_qty(p_tenant_id, v_line.id)
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
@@ -3027,8 +3349,8 @@ BEGIN
   LOOP
     v_seen := v_seen + 1;
 
-    IF v_line.placement_status IS DISTINCT FROM 'local_warehouse' THEN
-      RAISE EXCEPTION 'invalid_state: line % must be in local warehouse', v_line.id;
+    IF public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id) <= 0 THEN
+      RAISE EXCEPTION 'invalid_state: line % has no local received quantity to bill', v_line.id;
     END IF;
 
     IF v_customer_id IS NULL THEN
@@ -3049,11 +3371,7 @@ BEGIN
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      GREATEST(
-        COALESCE(v_line.received_qty, v_line.placed_qty, v_line.needed_qty, 0)
-        - public._pp_order_line_billed_qty(p_tenant_id, v_line.id, 'proxy_purchase_ar'),
-        0
-      )
+      public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id)
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
@@ -3923,7 +4241,7 @@ BEGIN
     WHERE l.tenant_id = p_tenant_id
       AND l.deleted_at IS NULL
       AND l.ar_bill_id IS NULL
-      AND l.placement_status = 'local_warehouse'
+      AND public._pp_order_line_ar_billable_qty(p_tenant_id, l.id) > 0
       AND l.pp_customer_group_id = v_customer_id
       AND upper(btrim(l.currency_code)) = v_txn_ccy;
   ELSE
@@ -4039,8 +4357,8 @@ BEGIN
       RAISE EXCEPTION 'invalid_state: line % already has AR bill %', v_line.id, v_line.ar_bill_id;
     END IF;
 
-    IF v_line.placement_status IS DISTINCT FROM 'local_warehouse' THEN
-      RAISE EXCEPTION 'invalid_state: line % must be in local warehouse', v_line.id;
+    IF public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id) <= 0 THEN
+      RAISE EXCEPTION 'invalid_state: line % has no local received quantity to bill', v_line.id;
     END IF;
 
     IF v_customer_id IS NULL THEN
@@ -4061,7 +4379,7 @@ BEGIN
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      COALESCE(v_line.received_qty, v_line.placed_qty, v_line.needed_qty)
+      public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id)
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no billable quantity', v_line.id;
@@ -4192,5 +4510,9 @@ GRANT EXECUTE ON FUNCTION "public"."get_pp_shipment"(bigint, bigint) TO authenti
 GRANT EXECUTE ON FUNCTION "public"."get_pp_shipment"(bigint, bigint) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."set_pp_shipment_line_qty"(bigint, bigint, bigint, numeric) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."set_pp_shipment_line_qty"(bigint, bigint, bigint, numeric) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."set_pp_shipment_line_receive"(bigint, bigint, bigint, numeric, numeric, numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."set_pp_shipment_line_receive"(bigint, bigint, bigint, numeric, numeric, numeric) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."pp_recompute_order_line_placement"(bigint, bigint) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."pp_recompute_order_line_placement"(bigint, bigint) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."update_pp_cargo_bill_draft"(bigint, bigint, numeric, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."update_pp_cargo_bill_draft"(bigint, bigint, numeric, text, text) TO service_role;

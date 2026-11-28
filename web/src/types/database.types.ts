@@ -1797,14 +1797,14 @@ isOneToOne: false
                   ]
                 },"pp_order_lines": {
                   Row: {
-                    "added_to_cart_at": string | null,"ar_bill_id": number | null,"bill_id": number | null,"created_at": string,"currency_code": string | null,"deleted_at": string | null,"description": string | null,"id": number,"image_url": string | null,"is_added_to_cart": boolean,"needed_qty": number,"placed_qty": number | null,"placement_status": string,"pp_customer_group_id": number,"pp_supplier_group_id": number | null,"product_name": string | null,"purchase_request_id": number,"received_qty": number | null,"shipment_id": number | null,"status": string,"tenant_id": number,"tracking_url": string | null,"unit_price": number | null,"updated_at": string,"url": string
+                    "added_to_cart_at": string | null,"ar_bill_id": number | null,"bill_id": number | null,"created_at": string,"currency_code": string | null,"deleted_at": string | null,"description": string | null,"id": number,"image_url": string | null,"is_added_to_cart": boolean,"needed_qty": number,"placed_qty": number | null,"placement_status": string,"pp_customer_group_id": number,"pp_supplier_group_id": number | null,"product_name": string | null,"purchase_request_id": number,"received_qty": number | null,"shipment_id": number | null,"status": string,"tenant_id": number,"tracking_url": string | null,"uk_lost_qty": number,"uk_refund_qty": number,"unit_price": number | null,"updated_at": string,"url": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty": number,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id": number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id": number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id": number,"tracking_url"?: string | null,"unit_price"?: number | null,"updated_at"?: string,"url": string
+                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty": number,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id": number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id": number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id": number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url": string
                   }
                   Update: {
-                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty"?: number,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id"?: number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id"?: number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id"?: number,"tracking_url"?: string | null,"unit_price"?: number | null,"updated_at"?: string,"url"?: string
+                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty"?: number,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id"?: number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id"?: number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id"?: number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url"?: string
                   }
                   Relationships: [
                     {
@@ -1957,14 +1957,14 @@ isOneToOne: false
                   ]
                 },"pp_shipment_line": {
                   Row: {
-                    "created_at": string,"deleted_at": string | null,"id": number,"order_line_id": number,"qty": number,"shipment_id": number,"tenant_id": number,"updated_at": string
+                    "cargo_received_qty": number,"created_at": string,"deleted_at": string | null,"id": number,"local_damaged_qty": number,"local_received_qty": number,"order_line_id": number,"qty": number,"shipment_id": number,"tenant_id": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"deleted_at"?: string | null,"id"?: number,"order_line_id": number,"qty": number,"shipment_id": number,"tenant_id": number,"updated_at"?: string
+                    "cargo_received_qty"?: number,"created_at"?: string,"deleted_at"?: string | null,"id"?: number,"local_damaged_qty"?: number,"local_received_qty"?: number,"order_line_id": number,"qty": number,"shipment_id": number,"tenant_id": number,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"deleted_at"?: string | null,"id"?: number,"order_line_id"?: number,"qty"?: number,"shipment_id"?: number,"tenant_id"?: number,"updated_at"?: string
+                    "cargo_received_qty"?: number,"created_at"?: string,"deleted_at"?: string | null,"id"?: number,"local_damaged_qty"?: number,"local_received_qty"?: number,"order_line_id"?: number,"qty"?: number,"shipment_id"?: number,"tenant_id"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -4841,11 +4841,23 @@ isOneToOne: false
 "_pp_normalize_bucket_instructions":
 { Args: { "p_payload": Json }; Returns: Json
                            },
+"_pp_order_line_allocatable_qty":
+{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
+                           },
+"_pp_order_line_ap_billable_qty":
+{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
+                           },
+"_pp_order_line_ar_billable_qty":
+{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
+                           },
 "_pp_order_line_billed_qty":
 { Args: { "p_kind": string,"p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
 "_pp_order_line_linked_bills_json":
 { Args: { "p_kind": string,"p_line_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"_pp_order_line_local_received_sum":
+{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
 "_pp_order_line_shipments_json":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: Json
@@ -8393,6 +8405,9 @@ isOneToOne: false
 "pp_derive_order_line_status_from_placement":
 { Args: { "p_placement": string }; Returns: string
                            },
+"pp_recompute_order_line_placement":
+{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: undefined
+                           },
 "preorder_demand_invoice_items_stale":
 { Args: { "p_document_id": number,"p_document_type": string,"p_invoice_id": number }; Returns: boolean
                            },
@@ -8785,6 +8800,9 @@ isOneToOne: false
 "set_pp_shipment_line_qty":
 { Args: { "p_order_line_id": number,"p_qty": number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"set_pp_shipment_line_receive":
+{ Args: { "p_cargo_received_qty"?: number,"p_local_damaged_qty"?: number,"p_local_received_qty"?: number,"p_order_line_id": number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "set_preorder_demand_vendor_for_document":
 { Args: { "p_document_id": number,"p_document_type": string,"p_tenant_id": number,"p_vendor_id": number }; Returns: Json
                            },
@@ -9106,6 +9124,8 @@ isOneToOne: false
                            },
 "update_pp_order_line_staff":
 { Args: { "p_currency_code"?: string,"p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_line_id": number,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_tracking_url"?: string,"p_unit_price"?: number,"p_url": string }; Returns: Json
+                           } |
+{ Args: { "p_currency_code"?: string,"p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_line_id": number,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_tracking_url"?: string,"p_uk_lost_qty"?: number,"p_uk_refund_qty"?: number,"p_unit_price"?: number,"p_url": string }; Returns: Json
                            },
 "update_pp_order_line_supplier":
 { Args: { "p_line_id": number,"p_people_group_member_id": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_tenant_id": number }; Returns: Json

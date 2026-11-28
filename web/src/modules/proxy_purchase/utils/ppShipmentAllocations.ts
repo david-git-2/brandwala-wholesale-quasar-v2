@@ -1,7 +1,15 @@
 import type { PpOrderLine, PpOrderLineShipmentAllocation } from '../types/ppPurchaseRequest';
+import { PP_SHIPMENT_STATUS_LABELS, type PpShipmentStatus } from '../types/ppShipment';
 
+export function ppOrderLineAllocatableCap(line: PpOrderLine): number {
+  const refund = line.uk_refund_qty ?? 0;
+  const lost = line.uk_lost_qty ?? 0;
+  return Math.max(0, line.needed_qty - refund - lost);
+}
+
+/** @deprecated use ppOrderLineAllocatableCap */
 export function ppOrderLineShippableCap(line: PpOrderLine): number {
-  return line.placed_qty ?? line.needed_qty ?? 0;
+  return ppOrderLineAllocatableCap(line);
 }
 
 export function ppOrderLineShippedQty(line: PpOrderLine): number {
@@ -11,16 +19,55 @@ export function ppOrderLineShippedQty(line: PpOrderLine): number {
   return (line.shipment_allocations ?? []).reduce((sum, row) => sum + row.qty, 0);
 }
 
+export function ppOrderLineLocalReceivedSum(line: PpOrderLine): number {
+  return (line.shipment_allocations ?? []).reduce(
+    (sum, row) => sum + (row.local_received_qty ?? 0),
+    0,
+  );
+}
+
 export function ppOrderLineRemainingShipQty(line: PpOrderLine): number {
-  return Math.max(0, ppOrderLineShippableCap(line) - ppOrderLineShippedQty(line));
+  return Math.max(0, ppOrderLineAllocatableCap(line) - ppOrderLineShippedQty(line));
+}
+
+function shipmentStatusLabel(status: string | null | undefined): string {
+  if (status && status in PP_SHIPMENT_STATUS_LABELS) {
+    return PP_SHIPMENT_STATUS_LABELS[status as PpShipmentStatus];
+  }
+  return status?.trim() || '—';
 }
 
 export function ppShipmentAllocationLabel(row: PpOrderLineShipmentAllocation): string {
   const code = row.shipment_code?.trim() || row.name?.trim() || `#${row.shipment_id}`;
-  return `${code} ×${row.qty}`;
+  const status = shipmentStatusLabel(row.status);
+  const cargo = row.cargo_received_qty ?? 0;
+  const local = row.local_received_qty ?? 0;
+  const dmg = row.local_damaged_qty ?? 0;
+  const extras: string[] = [];
+  if (cargo > 0 || local > 0 || dmg > 0) {
+    extras.push(`cr${cargo}·lo${local}${dmg > 0 ? `·dm${dmg}` : ''}`);
+  }
+  const suffix = extras.length ? ` · ${extras.join(' ')}` : '';
+  return `${code}×${row.qty} · ${status}${suffix}`;
 }
 
 export function ppOrderLineQtyOnShipment(line: PpOrderLine, shipmentId: number): number {
   const row = (line.shipment_allocations ?? []).find((a) => a.shipment_id === shipmentId);
   return row?.qty ?? 0;
+}
+
+export function ppOrderLineShipmentAllocation(
+  line: PpOrderLine,
+  shipmentId: number,
+): PpOrderLineShipmentAllocation | undefined {
+  return (line.shipment_allocations ?? []).find((a) => a.shipment_id === shipmentId);
+}
+
+export function ppShipmentAllocationDerivedLoss(
+  row: PpOrderLineShipmentAllocation,
+): number {
+  const cargo = row.cargo_received_qty ?? 0;
+  const local = row.local_received_qty ?? 0;
+  const dmg = row.local_damaged_qty ?? 0;
+  return Math.max(0, cargo - local - dmg);
 }

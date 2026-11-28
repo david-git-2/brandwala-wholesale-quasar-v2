@@ -24,8 +24,8 @@ export function gatePpArBillSelection(
   ) {
     return { ok: false, reason: 'One or more lines already have an AR bill.' };
   }
-  if (lines.some((l) => l.placement_status !== 'local_warehouse')) {
-    return { ok: false, reason: 'All lines must be in local warehouse.' };
+  if (lines.some((l) => ppArBillableQty(l) <= 0)) {
+    return { ok: false, reason: 'All lines need local received quantity to bill.' };
   }
   const customerId = lines[0]?.pp_customer_group_id;
   if (customerId == null) {
@@ -43,9 +43,6 @@ export function gatePpArBillSelection(
   }
   if (lines.some((l) => (l.unit_price ?? 0) <= 0)) {
     return { ok: false, reason: 'Every line needs a unit price.' };
-  }
-  if (lines.some((l) => ppArBillableQty(l) <= 0)) {
-    return { ok: false, reason: 'Every line needs a billable quantity.' };
   }
   return { ok: true };
 }

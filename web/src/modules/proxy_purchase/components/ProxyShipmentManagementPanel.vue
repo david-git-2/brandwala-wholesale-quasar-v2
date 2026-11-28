@@ -78,7 +78,11 @@ import TfEntityListShell from 'src/components/ui/TfEntityListShell.vue';
 import PpCreateShipmentDialog from './PpCreateShipmentDialog.vue';
 import { usePpShipmentsQuery } from '../composables/usePpShipmentsQuery';
 import { usePpShipmentMutations } from '../composables/usePpShipmentMutations';
-import { PP_SHIPMENT_STATUS_LABELS, type PpShipmentStatus } from '../types/ppShipment';
+import {
+  PP_SHIPMENT_STATUS_LABELS,
+  ppShipmentStatusSlug,
+  type PpShipmentStatus,
+} from '../types/ppShipment';
 
 const router = useRouter();
 
@@ -89,10 +93,7 @@ const shipments = computed(() => shipmentsQuery.data.value ?? []);
 
 const { createShipment } = usePpShipmentMutations();
 
-const statusSlug = (status: PpShipmentStatus) => {
-  if (status === 'in_transit') return 'transit';
-  return status;
-};
+const statusSlug = ppShipmentStatusSlug;
 
 const openShipment = (id: number) => {
   void router.push({ name: 'proxy-purchase-shipment-page', params: { shipmentId: id } });
@@ -146,14 +147,24 @@ const onCreateShipment = async (payload: { name: string; pp_cargo_group_id?: num
   background: color-mix(in srgb, var(--q-grey-6) 18%, transparent);
 }
 
+.pp-shipment-status-pill--cargo {
+  color: var(--q-info);
+  background: color-mix(in srgb, var(--q-info) 16%, transparent);
+}
+
 .pp-shipment-status-pill--transit {
   color: var(--q-warning);
   background: color-mix(in srgb, var(--q-warning) 16%, transparent);
 }
 
-.pp-shipment-status-pill--received {
+.pp-shipment-status-pill--local {
   color: var(--q-positive);
   background: color-mix(in srgb, var(--q-positive) 16%, transparent);
+}
+
+.pp-shipment-status-pill--delivered {
+  color: var(--q-primary);
+  background: color-mix(in srgb, var(--q-primary) 14%, transparent);
 }
 
 .pp-shipment-status-pill--cancelled {

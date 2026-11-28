@@ -58,6 +58,9 @@ export type PpOrderLineShipmentAllocation = {
   name: string | null;
   status: string | null;
   qty: number;
+  cargo_received_qty?: number;
+  local_received_qty?: number;
+  local_damaged_qty?: number;
 };
 
 export interface PpOrderLine {
@@ -80,6 +83,8 @@ export interface PpOrderLine {
   placement_status: PpOrderLinePlacementStatus;
   placed_qty: number | null;
   received_qty: number | null;
+  uk_refund_qty?: number;
+  uk_lost_qty?: number;
   bill_id?: number | null;
   ar_bill_id?: number | null;
   ar_invoice_no?: string | null;
@@ -121,6 +126,8 @@ export type PpStaffOrderLineWritePayload = {
   placement_status: PpOrderLinePlacementStatus;
   placed_qty?: number | null;
   received_qty?: number | null;
+  uk_refund_qty?: number | null;
+  uk_lost_qty?: number | null;
   status: PpOrderLineStatus;
 };
 
@@ -135,5 +142,6 @@ export type PpStaffOrderLineBulkPatch = {
   pp_supplier_group_id?: number | null;
   shipment_id?: number | null;
   set_placed_qty_from_needed?: boolean;
-  set_received_qty_from_placed?: boolean;
+  uk_refund_qty?: number | null;
+  uk_lost_qty?: number | null;
 };

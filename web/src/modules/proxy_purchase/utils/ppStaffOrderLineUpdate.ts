@@ -22,6 +22,8 @@ export type PpStaffOrderLineFormInput = {
   placement_status: PpOrderLine['placement_status'];
   placed_qty?: number | null;
   received_qty?: number | null;
+  uk_refund_qty?: number | null;
+  uk_lost_qty?: number | null;
 };
 
 export function buildPpStaffOrderLineWrite(
@@ -43,6 +45,8 @@ export function buildPpStaffOrderLineWrite(
     placement_status,
     placed_qty: form.placed_qty ?? null,
     received_qty: form.received_qty ?? null,
+    uk_refund_qty: form.uk_refund_qty ?? null,
+    uk_lost_qty: form.uk_lost_qty ?? null,
     is_added_to_cart: ppPlacementImpliesAddedToCart(placement_status),
     status: derivePpLineStatusFromPlacement(placement_status),
   };
@@ -71,6 +75,8 @@ export function buildPpStaffOrderLineUpdate(
     shipment_id: patch.shipment_id !== undefined ? patch.shipment_id : line.shipment_id,
     placed_qty: patch.placed_qty !== undefined ? patch.placed_qty : line.placed_qty,
     received_qty: patch.received_qty !== undefined ? patch.received_qty : line.received_qty,
+    uk_refund_qty: patch.uk_refund_qty !== undefined ? patch.uk_refund_qty : line.uk_refund_qty ?? 0,
+    uk_lost_qty: patch.uk_lost_qty !== undefined ? patch.uk_lost_qty : line.uk_lost_qty ?? 0,
     placement_status,
     is_added_to_cart: ppPlacementImpliesAddedToCart(placement_status),
     status: derivePpLineStatusFromPlacement(placement_status),

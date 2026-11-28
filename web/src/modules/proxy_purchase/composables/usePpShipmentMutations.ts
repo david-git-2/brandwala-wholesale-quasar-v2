@@ -101,6 +101,32 @@ export function usePpShipmentMutations() {
     },
   });
 
+  const setShipmentLineReceive = useMutation({
+    mutationFn: async (payload: {
+      shipmentId: number;
+      orderLineId: number;
+      cargo_received_qty?: number | null;
+      local_received_qty?: number | null;
+      local_damaged_qty?: number | null;
+    }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      await ppShipmentRepository.setShipmentLineReceive(tid, payload.shipmentId, payload.orderLineId, {
+        cargo_received_qty: payload.cargo_received_qty,
+        local_received_qty: payload.local_received_qty,
+        local_damaged_qty: payload.local_damaged_qty,
+      });
+    },
+    onSuccess: () => {
+      invalidateList();
+      invalidateOrderLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not update receive qty.';
+      showErrorNotification(message);
+    },
+  });
+
   const addLinesToShipment = useMutation({
     mutationFn: async (payload: { shipmentId: number; allocations: PpShipmentLineAllocation[] }) => {
       const tid = tenantId.value;
@@ -118,5 +144,11 @@ export function usePpShipmentMutations() {
     },
   });
 
-  return { createShipment, updateShipment, setShipmentLineQty, addLinesToShipment };
+  return {
+    createShipment,
+    updateShipment,
+    setShipmentLineQty,
+    setShipmentLineReceive,
+    addLinesToShipment,
+  };
 }

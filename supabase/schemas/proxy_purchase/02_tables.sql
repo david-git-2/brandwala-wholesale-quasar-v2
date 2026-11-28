@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_shipment" (
     "deleted_at" timestamp with time zone,
     CONSTRAINT "pp_shipment_name_not_blank" CHECK (("length"(TRIM(BOTH FROM "name")) > 0)),
     CONSTRAINT "pp_shipment_code_not_blank" CHECK (("length"(TRIM(BOTH FROM "shipment_code")) > 0)),
-    CONSTRAINT "pp_shipment_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'in_transit'::"text", 'received'::"text", 'cancelled'::"text"])))
+    CONSTRAINT "pp_shipment_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'cargo_warehouse'::"text", 'in_flight'::"text", 'local_warehouse'::"text", 'delivered'::"text", 'cancelled'::"text"])))
 );
 
 ALTER TABLE "public"."pp_shipment" OWNER TO "postgres";
@@ -216,6 +216,8 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "placement_status" "text" DEFAULT 'none'::"text" NOT NULL,
     "placed_qty" numeric,
     "received_qty" numeric,
+    "uk_refund_qty" numeric DEFAULT 0 NOT NULL,
+    "uk_lost_qty" numeric DEFAULT 0 NOT NULL,
     "bill_id" bigint,
     "ar_bill_id" bigint,
     "status" "text" DEFAULT 'draft'::"text" NOT NULL,
@@ -226,7 +228,10 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     CONSTRAINT "pp_order_lines_needed_qty_positive" CHECK (("needed_qty" > (0)::numeric)),
     CONSTRAINT "pp_order_lines_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'requested'::"text", 'processing'::"text", 'done'::"text", 'cancelled'::"text"]))),
     CONSTRAINT "pp_order_lines_placement_status_check" CHECK (("placement_status" = ANY (ARRAY['none'::"text", 'draft'::"text", 'requested'::"text", 'processing'::"text", 'cancelled'::"text", 'added_to_cart'::"text", 'order_placed'::"text", 'cargo_warehouse'::"text", 'in_flight'::"text", 'local_warehouse'::"text", 'delivered'::"text", 'lost'::"text"]))),
-    CONSTRAINT "pp_order_lines_received_qty_nonneg" CHECK (("received_qty" IS NULL OR "received_qty" >= (0)::numeric))
+    CONSTRAINT "pp_order_lines_received_qty_nonneg" CHECK (("received_qty" IS NULL OR "received_qty" >= (0)::numeric)),
+    CONSTRAINT "pp_order_lines_uk_refund_qty_nonneg" CHECK (("uk_refund_qty" >= (0)::numeric)),
+    CONSTRAINT "pp_order_lines_uk_lost_qty_nonneg" CHECK (("uk_lost_qty" >= (0)::numeric)),
+    CONSTRAINT "pp_order_lines_uk_qty_cap" CHECK (("uk_refund_qty" + "uk_lost_qty" <= "needed_qty"))
 );
 
 ALTER TABLE "public"."pp_order_lines" OWNER TO "postgres";
@@ -291,10 +296,20 @@ CREATE TABLE IF NOT EXISTS "public"."pp_shipment_line" (
     "shipment_id" bigint NOT NULL,
     "order_line_id" bigint NOT NULL,
     "qty" numeric NOT NULL,
+    "cargo_received_qty" numeric DEFAULT 0 NOT NULL,
+    "local_received_qty" numeric DEFAULT 0 NOT NULL,
+    "local_damaged_qty" numeric DEFAULT 0 NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
-    CONSTRAINT "pp_shipment_line_qty_positive" CHECK (("qty" > (0)::numeric))
+    CONSTRAINT "pp_shipment_line_qty_positive" CHECK (("qty" > (0)::numeric)),
+    CONSTRAINT "pp_shipment_line_cargo_received_qty_nonneg" CHECK (("cargo_received_qty" >= (0)::numeric)),
+    CONSTRAINT "pp_shipment_line_local_received_qty_nonneg" CHECK (("local_received_qty" >= (0)::numeric)),
+    CONSTRAINT "pp_shipment_line_local_damaged_qty_nonneg" CHECK (("local_damaged_qty" >= (0)::numeric)),
+    CONSTRAINT "pp_shipment_line_receive_ladder" CHECK (
+      ("local_received_qty" + "local_damaged_qty" <= "cargo_received_qty")
+      AND ("cargo_received_qty" <= "qty")
+    )
 );
 
 ALTER TABLE "public"."pp_shipment_line" OWNER TO "postgres";

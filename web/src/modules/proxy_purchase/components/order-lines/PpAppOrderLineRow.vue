@@ -152,21 +152,40 @@
           />
         </div>
         <div class="pp-app-order-line-row__qty-tier">
-          <span class="pp-app-order-line-row__qty-tier-label">Received</span>
+          <span class="pp-app-order-line-row__qty-tier-label">UK refund</span>
           <q-input
-            :model-value="receivedQtyDisplay"
+            :model-value="ukRefundDisplay"
             type="number"
             min="0"
             step="1"
             dense
             borderless
             hide-bottom-space
-            placeholder="—"
+            placeholder="0"
             input-class="font-mono text-center excel-cell-input-native"
             class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
             :disable="updating"
-            @update:model-value="onReceivedQtyInput"
-            @blur="saveReceivedQty"
+            @update:model-value="onUkRefundInput"
+            @blur="saveUkRefund"
+            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+          />
+        </div>
+        <div class="pp-app-order-line-row__qty-tier">
+          <span class="pp-app-order-line-row__qty-tier-label">UK lost</span>
+          <q-input
+            :model-value="ukLostDisplay"
+            type="number"
+            min="0"
+            step="1"
+            dense
+            borderless
+            hide-bottom-space
+            placeholder="0"
+            input-class="font-mono text-center excel-cell-input-native"
+            class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
+            :disable="updating"
+            @update:model-value="onUkLostInput"
+            @blur="saveUkLost"
             @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
           />
         </div>
@@ -234,6 +253,7 @@
         @click.stop
       >
         <TfToneSelect
+          v-if="!placementDerived"
           :model-value="placementSelectValue"
           :options="placementOptions"
           :tone-class="placementCellClass"
@@ -241,6 +261,13 @@
           aria-label="Fulfillment status"
           @update:model-value="onPlacementChange"
         />
+        <span
+          v-else
+          class="text-caption text-weight-medium"
+          :class="placementCellClass"
+        >
+          {{ PP_ORDER_LINE_PLACEMENT_LABELS[line.placement_status] }}
+        </span>
       </div>
 
       <div
@@ -277,8 +304,11 @@
           >
             {{ shipmentAllocLabel(alloc) }}
           </q-chip>
+          <span v-if="localReceivedSummary > 0" class="text-caption text-positive">
+            local {{ localReceivedSummary }}
+          </span>
           <span v-if="remainingShipQty > 0" class="text-caption text-grey-7">
-            +{{ remainingShipQty }} left
+            +{{ remainingShipQty }} open
           </span>
           <span
             v-else-if="!(line.shipment_allocations?.length)"
@@ -332,7 +362,11 @@ import {
   openPpOrderLineUrl,
   ppOrderLineHostLabel,
 } from '../../utils/ppOrderLineUrl';
-import { PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS } from '../../utils/ppOrderLinePlacement';
+import {
+  PP_ORDER_LINE_PLACEMENT_LABELS,
+  PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS,
+  ppStaffPlacementIsDerived,
+} from '../../utils/ppOrderLinePlacement';
 import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import { buildPpStaffOrderLineUpdate } from '../../utils/ppStaffOrderLineUpdate';
 import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencies';
@@ -350,6 +384,7 @@ import type {
   PpStaffOrderLineUpdatePayload,
 } from '../../types/ppPurchaseRequest';
 import {
+  ppOrderLineLocalReceivedSum,
   ppOrderLineRemainingShipQty,
   ppShipmentAllocationLabel,
 } from '../../utils/ppShipmentAllocations';
@@ -382,7 +417,9 @@ const closeAdditionalInfoMenu = () => {
   additionalInfoMenuRef.value?.hide();
 };
 
-const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
+const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
+const placementDerived = computed(() => ppStaffPlacementIsDerived(props.line.placement_status));
+const localReceivedSummary = computed(() => ppOrderLineLocalReceivedSum(props.line));
 const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
 
 const placementSelectValue = computed((): PpOrderLinePlacementStatus =>
@@ -434,7 +471,8 @@ const requestInstructionDisplays = computed(() =>
 
 const neededQtyDraft = ref<number>(props.line.needed_qty);
 const placedQtyDraft = ref<number | null>(props.line.placed_qty);
-const receivedQtyDraft = ref<number | null>(props.line.received_qty);
+const ukRefundDraft = ref<number>(props.line.uk_refund_qty ?? 0);
+const ukLostDraft = ref<number>(props.line.uk_lost_qty ?? 0);
 const trackingUrlDraft = ref(props.line.tracking_url?.trim() ?? '');
 
 const trackingUrlOpenable = computed(() => trackingUrlDraft.value.trim().length > 0);
@@ -443,9 +481,8 @@ const placedQtyDisplay = computed(() =>
   placedQtyDraft.value == null ? '' : placedQtyDraft.value,
 );
 
-const receivedQtyDisplay = computed(() =>
-  receivedQtyDraft.value == null ? '' : receivedQtyDraft.value,
-);
+const ukRefundDisplay = computed(() => ukRefundDraft.value);
+const ukLostDisplay = computed(() => ukLostDraft.value);
 
 watch(
   () => props.line.needed_qty,
@@ -462,9 +499,15 @@ watch(
 );
 
 watch(
-  () => props.line.received_qty,
+  () => props.line.uk_refund_qty,
   (value) => {
-    receivedQtyDraft.value = value;
+    ukRefundDraft.value = value ?? 0;
+  },
+);
+watch(
+  () => props.line.uk_lost_qty,
+  (value) => {
+    ukLostDraft.value = value ?? 0;
   },
 );
 
@@ -491,10 +534,6 @@ const onPlacedQtyInput = (value: string | number | null) => {
   placedQtyDraft.value = parseOptionalQty(value);
 };
 
-const onReceivedQtyInput = (value: string | number | null) => {
-  receivedQtyDraft.value = parseOptionalQty(value);
-};
-
 const saveNeededQty = () => {
   const next = Number(neededQtyDraft.value);
   if (!Number.isFinite(next) || next < 1) {
@@ -515,14 +554,34 @@ const savePlacedQty = () => {
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { placed_qty: next }));
 };
 
-const saveReceivedQty = () => {
-  const next = receivedQtyDraft.value;
-  if (next != null && (!Number.isFinite(next) || next < 0)) {
-    receivedQtyDraft.value = props.line.received_qty;
+const saveUkRefund = () => {
+  const next = Number(ukRefundDraft.value);
+  if (!Number.isFinite(next) || next < 0) {
+    ukRefundDraft.value = props.line.uk_refund_qty ?? 0;
     return;
   }
-  if (next === props.line.received_qty) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { received_qty: next }));
+  if (next === (props.line.uk_refund_qty ?? 0)) return;
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { uk_refund_qty: next }));
+};
+
+const onUkRefundInput = (value: string | number | null) => {
+  const n = parseOptionalQty(value);
+  ukRefundDraft.value = n == null ? 0 : n;
+};
+
+const saveUkLost = () => {
+  const next = Number(ukLostDraft.value);
+  if (!Number.isFinite(next) || next < 0) {
+    ukLostDraft.value = props.line.uk_lost_qty ?? 0;
+    return;
+  }
+  if (next === (props.line.uk_lost_qty ?? 0)) return;
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { uk_lost_qty: next }));
+};
+
+const onUkLostInput = (value: string | number | null) => {
+  const n = parseOptionalQty(value);
+  ukLostDraft.value = n == null ? 0 : n;
 };
 
 const onTrackingUrlInput = (value: string | number | null) => {

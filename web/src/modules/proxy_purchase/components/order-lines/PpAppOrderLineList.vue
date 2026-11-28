@@ -72,12 +72,6 @@
           :disable="bulkPending"
           label="Ordered = qty"
         />
-        <q-checkbox
-          v-model="bulkSetReceivedFromPlaced"
-          dense
-          :disable="bulkPending"
-          label="Received = ordered"
-        />
         <TfBtn
           variant="primary"
           size="sm"
@@ -204,7 +198,7 @@ import type {
   PpOrderLinePlacementStatus,
   PpStaffOrderLineUpdatePayload,
 } from '../../types/ppPurchaseRequest';
-import { PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS } from '../../utils/ppOrderLinePlacement';
+import { PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS } from '../../utils/ppOrderLinePlacement';
 import { ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
 import { gatePpApBillSelection } from '../../utils/ppApBillSelection';
 import { gatePpArBillSelection } from '../../utils/ppArBillSelection';
@@ -261,7 +255,7 @@ const emit = defineEmits<{
   'create-ar-bill': [lineIds: number[]];
 }>();
 
-const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
+const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
 
 const selectedIds = ref<number[]>([]);
 const bulkPlacementDraft = ref<PpOrderLinePlacementStatus | null>(null);
@@ -270,7 +264,6 @@ const addToShipmentOpen = ref(false);
 const { addLinesToShipment } = usePpShipmentMutations();
 const bulkSupplierTouched = ref(false);
 const bulkSetPlacedFromNeeded = ref(false);
-const bulkSetReceivedFromPlaced = ref(false);
 const bulkCurrencyDraft = ref<string | null>(null);
 const bulkCurrencyTouched = ref(false);
 const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
@@ -383,7 +376,6 @@ const resetBulkDrafts = () => {
   bulkSupplierDraft.value = null;
   bulkSupplierTouched.value = false;
   bulkSetPlacedFromNeeded.value = false;
-  bulkSetReceivedFromPlaced.value = false;
   bulkCurrencyDraft.value = null;
   bulkCurrencyTouched.value = false;
 };
@@ -398,9 +390,6 @@ const bulkPatchDraft = computed((): PpStaffOrderLineBulkPatch => {
   }
   if (bulkSetPlacedFromNeeded.value) {
     patch.set_placed_qty_from_needed = true;
-  }
-  if (bulkSetReceivedFromPlaced.value) {
-    patch.set_received_qty_from_placed = true;
   }
   if (bulkCurrencyTouched.value) {
     patch.currency_code = bulkCurrencyDraft.value;
@@ -478,7 +467,7 @@ defineExpose({
 }
 
 .pp-app-order-line-table__sheet {
-  min-width: 1900px;
+  min-width: 2050px;
 }
 
 .pp-app-order-line-table__scroll-footer {

@@ -178,12 +178,16 @@
           icon="ph ph-package"
         />
 
-        <q-markup-table v-else flat dense class="col-scroll">
+        <q-markup-table v-else flat dense class="col-scroll pp-shipment-lines-table">
           <thead>
             <tr>
               <th class="text-left">Item</th>
               <th class="text-left">Customer</th>
-              <th class="text-right">Qty on shipment</th>
+              <th class="text-right">Allocated</th>
+              <th class="text-right">Cargo rcv</th>
+              <th class="text-right">Local rcv</th>
+              <th class="text-right">Damaged</th>
+              <th class="text-right">Loss</th>
             </tr>
           </thead>
           <tbody>
@@ -211,6 +215,54 @@
                   @keyup.enter="() => commitQty(line)"
                 />
               </td>
+              <td class="text-right">
+                <q-input
+                  :model-value="receiveDraftValue(line, 'cargo')"
+                  dense
+                  outlined
+                  type="number"
+                  min="0"
+                  class="pp-shipment-line-qty"
+                  :disable="!cargoReceiveEnabled"
+                  :loading="receiveSavingKey === receiveKey(line, 'cargo')"
+                  @update:model-value="(v) => onReceiveInput(line, 'cargo', v)"
+                  @blur="() => commitReceive(line, 'cargo')"
+                  @keyup.enter="() => commitReceive(line, 'cargo')"
+                />
+              </td>
+              <td class="text-right">
+                <q-input
+                  :model-value="receiveDraftValue(line, 'local')"
+                  dense
+                  outlined
+                  type="number"
+                  min="0"
+                  class="pp-shipment-line-qty"
+                  :disable="!localReceiveEnabled"
+                  :loading="receiveSavingKey === receiveKey(line, 'local')"
+                  @update:model-value="(v) => onReceiveInput(line, 'local', v)"
+                  @blur="() => commitReceive(line, 'local')"
+                  @keyup.enter="() => commitReceive(line, 'local')"
+                />
+              </td>
+              <td class="text-right">
+                <q-input
+                  :model-value="receiveDraftValue(line, 'damaged')"
+                  dense
+                  outlined
+                  type="number"
+                  min="0"
+                  class="pp-shipment-line-qty"
+                  :disable="!localReceiveEnabled"
+                  :loading="receiveSavingKey === receiveKey(line, 'damaged')"
+                  @update:model-value="(v) => onReceiveInput(line, 'damaged', v)"
+                  @blur="() => commitReceive(line, 'damaged')"
+                  @keyup.enter="() => commitReceive(line, 'damaged')"
+                />
+              </td>
+              <td class="text-right text-caption text-grey-8">
+                {{ allocationDerivedLoss(line) }}
+              </td>
             </tr>
           </tbody>
         </q-markup-table>
@@ -233,6 +285,8 @@ import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import {
   PP_SHIPMENT_STATUS_LABELS,
+  ppShipmentStatusAtLeast,
+  ppShipmentStatusSlug,
   type PpShipmentStatus,
 } from '../types/ppShipment';
 import type { PpPeopleGroupType } from '../types/ppPeople';
@@ -240,6 +294,7 @@ import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../utils/ppOrderLineCurrencies';
 import {
   ppOrderLineQtyOnShipment,
+  ppOrderLineShipmentAllocation,
   ppOrderLineShippableCap,
   ppOrderLineShippedQty,
 } from '../utils/ppShipmentAllocations';
@@ -258,7 +313,7 @@ const { shipmentQuery, linesQuery, tenantId } = usePpShipmentDetailQuery(shipmen
 const shipment = computed(() => shipmentQuery.data.value ?? null);
 const lines = computed(() => linesQuery.data.value ?? []);
 
-const { updateShipment, setShipmentLineQty } = usePpShipmentMutations();
+const { updateShipment, setShipmentLineQty, setShipmentLineReceive } = usePpShipmentMutations();
 
 const cargoTab = ref<PpPeopleGroupType>('cargo');
 const cargoGroupsQuery = usePpPeopleGroupsQuery(cargoTab);
@@ -283,7 +338,14 @@ watch(
   { immediate: true },
 );
 
-const statusSlug = (status: PpShipmentStatus) => (status === 'in_transit' ? 'transit' : status);
+const statusSlug = ppShipmentStatusSlug;
+
+const cargoReceiveEnabled = computed(
+  () => shipment.value != null && ppShipmentStatusAtLeast(shipment.value.status, 'cargo_warehouse'),
+);
+const localReceiveEnabled = computed(
+  () => shipment.value != null && ppShipmentStatusAtLeast(shipment.value.status, 'local_warehouse'),
+);
 
 const openCargoBill = (billId: number) => {
   void router.push(billDetailRoute(billId));
@@ -355,6 +417,87 @@ const commitQty = async (line: PpOrderLine) => {
     /* notified */
   } finally {
     qtySavingLineId.value = null;
+  }
+};
+
+type ReceiveField = 'cargo' | 'local' | 'damaged';
+
+const receiveDraft = ref<Record<string, number>>({});
+const receiveSavingKey = ref<string | null>(null);
+
+const receiveKey = (line: PpOrderLine, field: ReceiveField): string => `${line.id}:${field}`;
+
+const allocationForLine = (line: PpOrderLine) =>
+  ppOrderLineShipmentAllocation(line, shipmentId.value!);
+
+const persistedReceive = (line: PpOrderLine, field: ReceiveField): number => {
+  const alloc = allocationForLine(line);
+  if (!alloc) return 0;
+  if (field === 'cargo') return alloc.cargo_received_qty ?? 0;
+  if (field === 'local') return alloc.local_received_qty ?? 0;
+  return alloc.local_damaged_qty ?? 0;
+};
+
+const receiveDraftValue = (line: PpOrderLine, field: ReceiveField): number => {
+  const key = receiveKey(line, field);
+  const draft = receiveDraft.value[key];
+  return draft ?? persistedReceive(line, field);
+};
+
+const onReceiveInput = (line: PpOrderLine, field: ReceiveField, value: string | number | null) => {
+  const n = typeof value === 'number' ? value : Number(value);
+  const key = receiveKey(line, field);
+  receiveDraft.value = {
+    ...receiveDraft.value,
+    [key]: Number.isFinite(n) ? n : 0,
+  };
+};
+
+const allocationDerivedLoss = (line: PpOrderLine): number => {
+  const alloc = allocationForLine(line);
+  if (!alloc) return 0;
+  const keyCargo = receiveKey(line, 'cargo');
+  const keyLocal = receiveKey(line, 'local');
+  const keyDamaged = receiveKey(line, 'damaged');
+  const cargo = receiveDraft.value[keyCargo] ?? alloc.cargo_received_qty ?? 0;
+  const local = receiveDraft.value[keyLocal] ?? alloc.local_received_qty ?? 0;
+  const damaged = receiveDraft.value[keyDamaged] ?? alloc.local_damaged_qty ?? 0;
+  return Math.max(0, cargo - local - damaged);
+};
+
+const commitReceive = async (line: PpOrderLine, field: ReceiveField) => {
+  const sid = shipmentId.value;
+  if (!sid || !allocationForLine(line)) return;
+  const key = receiveKey(line, field);
+  const draft = receiveDraft.value[key];
+  const current = persistedReceive(line, field);
+  const next = draft ?? current;
+  delete receiveDraft.value[key];
+  if (next === current) return;
+  if (next < 0) {
+    showErrorNotification('Quantity cannot be negative.');
+    return;
+  }
+  receiveSavingKey.value = key;
+  const patch: {
+    cargo_received_qty?: number;
+    local_received_qty?: number;
+    local_damaged_qty?: number;
+  } = {};
+  if (field === 'cargo') patch.cargo_received_qty = next;
+  if (field === 'local') patch.local_received_qty = next;
+  if (field === 'damaged') patch.local_damaged_qty = next;
+  try {
+    await setShipmentLineReceive.mutateAsync({
+      shipmentId: sid,
+      orderLineId: line.id,
+      ...patch,
+    });
+    void linesQuery.refetch();
+  } catch {
+    /* notified */
+  } finally {
+    receiveSavingKey.value = null;
   }
 };
 
@@ -464,8 +607,12 @@ const saveCargoBillDraft = async () => {
 </script>
 
 <style scoped>
+.pp-shipment-lines-table {
+  min-width: 720px;
+}
+
 .pp-shipment-line-qty {
-  max-width: 120px;
+  max-width: 96px;
   margin-left: auto;
 }
 
@@ -484,14 +631,24 @@ const saveCargoBillDraft = async () => {
   background: color-mix(in srgb, var(--q-grey-6) 18%, transparent);
 }
 
+.pp-shipment-status-pill--cargo {
+  color: var(--q-info);
+  background: color-mix(in srgb, var(--q-info) 16%, transparent);
+}
+
 .pp-shipment-status-pill--transit {
   color: var(--q-warning);
   background: color-mix(in srgb, var(--q-warning) 16%, transparent);
 }
 
-.pp-shipment-status-pill--received {
+.pp-shipment-status-pill--local {
   color: var(--q-positive);
   background: color-mix(in srgb, var(--q-positive) 16%, transparent);
+}
+
+.pp-shipment-status-pill--delivered {
+  color: var(--q-primary);
+  background: color-mix(in srgb, var(--q-primary) 14%, transparent);
 }
 
 .pp-shipment-status-pill--cancelled {

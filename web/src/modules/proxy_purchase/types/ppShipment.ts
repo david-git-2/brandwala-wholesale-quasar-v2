@@ -1,4 +1,10 @@
-export type PpShipmentStatus = 'draft' | 'in_transit' | 'received' | 'cancelled';
+export type PpShipmentStatus =
+  | 'draft'
+  | 'cargo_warehouse'
+  | 'in_flight'
+  | 'local_warehouse'
+  | 'delivered'
+  | 'cancelled';
 
 export type PpShipment = {
   id: number;
@@ -17,8 +23,10 @@ export type PpShipment = {
 
 export const PP_SHIPMENT_STATUS_LABELS: Record<PpShipmentStatus, string> = {
   draft: 'Draft',
-  in_transit: 'In transit',
-  received: 'Received',
+  cargo_warehouse: 'Cargo warehouse',
+  in_flight: 'In flight',
+  local_warehouse: 'Local warehouse',
+  delivered: 'Delivered',
   cancelled: 'Cancelled',
 };
 
@@ -52,4 +60,28 @@ export function buildPpShipmentSelectOptions(shipments: PpShipment[]): PpShipmen
     PP_SHIPMENT_NONE_SELECT_OPTION,
     ...shipments.map(toPpShipmentSelectOption),
   ];
+}
+
+export function ppShipmentStatusSlug(status: PpShipmentStatus): string {
+  if (status === 'in_flight') return 'transit';
+  if (status === 'cargo_warehouse') return 'cargo';
+  if (status === 'local_warehouse') return 'local';
+  return status;
+}
+
+const PP_SHIPMENT_STATUS_RANK: Record<PpShipmentStatus, number> = {
+  draft: 0,
+  cargo_warehouse: 1,
+  in_flight: 2,
+  local_warehouse: 3,
+  delivered: 4,
+  cancelled: -1,
+};
+
+export function ppShipmentStatusAtLeast(
+  status: PpShipmentStatus,
+  min: PpShipmentStatus,
+): boolean {
+  if (status === 'cancelled' || min === 'cancelled') return false;
+  return PP_SHIPMENT_STATUS_RANK[status] >= PP_SHIPMENT_STATUS_RANK[min];
 }
