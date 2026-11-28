@@ -6591,6 +6591,9 @@ isOneToOne: false
 "get_pending_order_qty":
 { Args: { "p_allocation_id": number }; Returns: number
                            },
+"get_pp_ap_bill":
+{ Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "get_pp_order_lines_by_ids":
 { Args: { "p_line_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
@@ -7413,6 +7416,9 @@ isOneToOne: false
                            },
 "list_pays_for_source":
 { Args: { "p_source_id": string,"p_source_type": string,"p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_ap_bills":
+{ Args: { "p_limit"?: number,"p_status_bucket"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_order_lines":
 { Args: { "p_placement_statuses"?: (string)[],"p_pp_customer_group_id"?: number,"p_pp_supplier_group_id"?: number,"p_purchase_request_id"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_url_hosts"?: (string)[] }; Returns: Json
@@ -9005,6 +9011,9 @@ isOneToOne: false
                            },
 "update_payment_instrument_details":
 { Args: { "p_bd_bank_id"?: number,"p_cheque_date"?: string,"p_cheque_number"?: string,"p_instrument_id": number,"p_reference"?: string,"p_tenant_id": number }; Returns: Json
+                           },
+"update_pp_ap_bill_draft":
+{ Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_order_line":
 { Args: { "p_description"?: string,"p_line_id": number,"p_needed_qty": number,"p_request_id": number,"p_tenant_id": number,"p_url": string }; Returns: Json

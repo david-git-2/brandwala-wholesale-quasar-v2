@@ -119,6 +119,7 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     placed_qty: row.placed_qty == null ? null : Number(row.placed_qty),
     received_qty: row.received_qty == null ? null : Number(row.received_qty),
     bill_id: row.bill_id == null ? null : Number(row.bill_id),
+    invoice_no: typeof row.invoice_no === 'string' ? row.invoice_no : null,
     status: typeof row.status === 'string' ? (row.status as PpOrderLine['status']) : 'draft',
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     customer_group_name:

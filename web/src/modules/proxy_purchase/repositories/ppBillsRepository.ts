@@ -2,6 +2,8 @@ import { supabase } from 'src/boot/supabase';
 import { parseLines } from './ppPurchaseRequestRepository';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 
+export type PpApBillStatusFilter = 'all' | 'draft' | 'issued' | 'paid';
+
 export type PpKernelBillListRow = {
   bill_id: number;
   kind: string;
@@ -26,6 +28,28 @@ export type CreatePpApBillResult = {
   due_amount: number;
 };
 
+export type PpApBillHeader = {
+  bill_id: number;
+  invoice_no: string | null;
+  status: string;
+  currency_code: string;
+  note: string | null;
+  invoice_date: string | null;
+  due_date: string | null;
+  total_amount: number;
+  due_amount: number;
+};
+
+export type PpApBillBundle = {
+  bill: PpApBillHeader;
+  lines: PpOrderLine[];
+  candidates: PpOrderLine[];
+};
+
+export type UpdatePpApBillDraftResult = CreatePpApBillResult & {
+  updated?: boolean;
+};
+
 function parseKernelBillRow(row: Record<string, unknown>): PpKernelBillListRow | null {
   const billId = typeof row.bill_id === 'number' ? row.bill_id : Number(row.bill_id);
   if (!Number.isFinite(billId)) return null;
@@ -42,6 +66,40 @@ function parseKernelBillRow(row: Record<string, unknown>): PpKernelBillListRow |
     note: typeof row.note === 'string' ? row.note : null,
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     updated_at: typeof row.updated_at === 'string' ? row.updated_at : '',
+  };
+}
+
+function parseApBillHeader(row: Record<string, unknown>): PpApBillHeader | null {
+  const billId = typeof row.bill_id === 'number' ? row.bill_id : Number(row.bill_id);
+  if (!Number.isFinite(billId)) return null;
+  return {
+    bill_id: billId,
+    invoice_no: typeof row.invoice_no === 'string' ? row.invoice_no : null,
+    status: typeof row.status === 'string' ? row.status : '',
+    currency_code: typeof row.currency_code === 'string' ? row.currency_code : 'BDT',
+    note: typeof row.note === 'string' ? row.note : null,
+    invoice_date: typeof row.invoice_date === 'string' ? row.invoice_date : null,
+    due_date: typeof row.due_date === 'string' ? row.due_date : null,
+    total_amount: Number(row.total_amount ?? 0),
+    due_amount: Number(row.due_amount ?? 0),
+  };
+}
+
+function parseApBillBundle(data: unknown): PpApBillBundle {
+  if (data == null || typeof data !== 'object') {
+    throw new Error('Invalid bill response.');
+  }
+  const root = data as Record<string, unknown>;
+  const billRaw = root.bill;
+  if (billRaw == null || typeof billRaw !== 'object') {
+    throw new Error('Invalid bill response.');
+  }
+  const bill = parseApBillHeader(billRaw as Record<string, unknown>);
+  if (!bill) throw new Error('Invalid bill response.');
+  return {
+    bill,
+    lines: parseLines(root.lines),
+    candidates: parseLines(root.candidates),
   };
 }
 
@@ -67,17 +125,17 @@ function parseCreateBillResult(data: unknown): CreatePpApBillResult {
 export const ppBillsRepository = {
   async listProxyPurchaseApBills(
     tenantId: number,
-    limit = 100,
+    options?: { limit?: number; statusFilter?: PpApBillStatusFilter },
   ): Promise<PpKernelBillListRow[]> {
-    const { data, error } = await supabase.rpc('rpc_query_bills', {
+    const limit = options?.limit ?? 100;
+    const statusFilter = options?.statusFilter ?? 'all';
+    const { data, error } = await supabase.rpc('list_pp_ap_bills', {
       p_tenant_id: tenantId,
-      p_kinds: ['proxy_purchase_ap'],
-      p_include_voided: false,
       p_limit: limit,
+      p_status_bucket: statusFilter === 'all' ? null : statusFilter,
     });
     if (error) throw error;
-    const envelope = data as { rows?: unknown } | null;
-    const rows = Array.isArray(envelope?.rows) ? envelope.rows : [];
+    const rows = Array.isArray(data) ? data : [];
     return rows
       .map((r) =>
         r != null && typeof r === 'object' ? parseKernelBillRow(r as Record<string, unknown>) : null,
@@ -108,5 +166,34 @@ export const ppBillsRepository = {
     });
     if (error) throw error;
     return parseCreateBillResult(data);
+  },
+
+  async getApBill(tenantId: number, billId: number): Promise<PpApBillBundle> {
+    const { data, error } = await supabase.rpc('get_pp_ap_bill', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+    return parseApBillBundle(data);
+  },
+
+  async updateApBillDraft(
+    tenantId: number,
+    billId: number,
+    lineIds: number[],
+    currencyCode: string,
+    note?: string | null,
+    invoiceDate?: string | null,
+  ): Promise<UpdatePpApBillDraftResult> {
+    const { data, error } = await supabase.rpc('update_pp_ap_bill_draft', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+      p_line_ids: lineIds,
+      p_currency_code: currencyCode,
+      p_note: note?.trim() || undefined,
+      p_invoice_date: invoiceDate?.trim() || undefined,
+    });
+    if (error) throw error;
+    return parseCreateBillResult(data) as UpdatePpApBillDraftResult;
   },
 };

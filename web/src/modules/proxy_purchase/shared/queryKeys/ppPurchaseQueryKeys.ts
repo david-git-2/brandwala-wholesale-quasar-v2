@@ -33,8 +33,12 @@ export const ppPurchaseQueryKeys = {
   ) => ['pp-purchase-staff-order-lines', tenantId, filtersKey ?? ''] as const,
   staffOrderLineFilterOptions: (tenantId: number | null | undefined) =>
     ['pp-purchase-staff-order-line-filter-options', tenantId] as const,
-  configApBills: (tenantId: number | null | undefined) =>
-    ['pp-purchase-config-ap-bills', tenantId] as const,
+  configApBills: (
+    tenantId: number | null | undefined,
+    statusBucket?: string | null,
+  ) => ['pp-purchase-config-ap-bills', tenantId, statusBucket ?? 'all'] as const,
+  editApBill: (tenantId: number | null | undefined, billId: number | null | undefined) =>
+    ['pp-purchase-edit-ap-bill', tenantId, billId] as const,
   createApBillLines: (tenantId: number | null | undefined, lineIdsKey: string) =>
     ['pp-purchase-create-ap-bill-lines', tenantId, lineIdsKey] as const,
 };

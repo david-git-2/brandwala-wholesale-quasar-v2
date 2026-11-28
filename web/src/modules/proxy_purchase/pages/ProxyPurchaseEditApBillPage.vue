@@ -1,0 +1,366 @@
+<template>
+  <q-page class="q-pa-sm page-fixed-layout column no-wrap">
+    <header class="row items-center q-gutter-sm q-pb-sm flex-shrink-0">
+      <span class="text-h6 col min-width-0 ellipsis">
+        Edit draft bill
+        <span v-if="billHeader?.invoice_no" class="text-weight-regular text-grey-8">
+          · {{ billHeader.invoice_no }}
+        </span>
+      </span>
+      <TfBtn
+        v-if="workingLines.length && !bundleQuery.isPending.value"
+        variant="primary"
+        size="md"
+        icon="ph ph-floppy-disk"
+        label="Save draft"
+        :loading="saveMutation.isPending.value"
+        :disable="!canSubmit"
+        @click="onSubmit"
+      />
+    </header>
+
+    <div v-if="bundleQuery.isPending.value" class="col flex flex-center">
+      <q-spinner color="primary" size="32px" />
+    </div>
+
+    <TfEmptyState
+      v-else-if="bundleQuery.isError.value"
+      class="col"
+      title="Could not load bill"
+      :message="bundleQuery.error.value?.message ?? 'Try again later.'"
+      icon="ph ph-warning-circle"
+    />
+
+    <template v-else-if="billHeader">
+      <q-card flat bordered class="q-pa-md q-mb-sm">
+        <div class="row items-center q-col-gutter-md pp-edit-ap-bill__meta-row">
+          <q-select
+            v-model="currencyCode"
+            class="pp-edit-ap-bill__currency col-auto"
+            dense
+            outlined
+            options-dense
+            emit-value
+            map-options
+            label="Bill currency"
+            :options="currencyOptions"
+          />
+          <q-input
+            v-model="invoiceDate"
+            class="col-auto"
+            dense
+            outlined
+            type="date"
+            label="Invoice date"
+          />
+          <q-input
+            v-model="note"
+            class="col min-width-0"
+            dense
+            outlined
+            label="Note (shop URL / store)"
+          />
+        </div>
+      </q-card>
+
+      <ul class="row items-center q-gutter-sm q-ma-none q-pb-sm q-pl-none list-none">
+        <li>
+          <TfBtn
+            variant="secondary"
+            size="sm"
+            icon="ph ph-plus"
+            label="Add lines"
+            :disable="availableCandidates.length === 0"
+            @click="showAddDialog = true"
+          />
+        </li>
+      </ul>
+
+      <q-card flat bordered class="col min-h-0 column no-wrap">
+        <q-markup-table v-if="workingLines.length" flat dense class="col-scroll">
+          <thead>
+            <tr>
+              <th class="text-left">Item</th>
+              <th class="text-right">Qty</th>
+              <th class="text-right">Unit price</th>
+              <th class="text-right">Line total</th>
+              <th class="text-center pp-edit-ap-bill__actions-col" />
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="line in workingLines" :key="line.id">
+              <td>
+                <div class="row items-center no-wrap q-gutter-xs">
+                  <q-avatar v-if="line.image_url" class="pp-edit-ap-bill__thumb" square>
+                    <img :src="line.image_url" alt="" />
+                  </q-avatar>
+                  <span>{{ line.product_name || line.description || '—' }}</span>
+                </div>
+              </td>
+              <td class="text-right font-mono">{{ billQty(line) }}</td>
+              <td class="text-right font-mono">{{ line.unit_price }}</td>
+              <td class="text-right font-mono text-weight-medium">{{ lineTotal(line) }}</td>
+              <td class="text-center">
+                <TfBtn
+                  variant="icon"
+                  size="sm"
+                  icon="ph ph-x"
+                  :aria-label="`Remove line ${line.id}`"
+                  :disable="workingLines.length <= 1"
+                  @click="removeLine(line.id)"
+                />
+              </td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3" class="text-right text-weight-medium">Total</td>
+              <td class="text-right font-mono text-weight-bold">{{ formatTotal }}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </q-markup-table>
+        <TfEmptyState
+          v-else
+          title="No lines on bill"
+          message="Add order lines from the same store and supplier."
+          icon="ph ph-receipt"
+        />
+      </q-card>
+    </template>
+
+    <q-dialog v-model="showAddDialog">
+      <q-card class="pp-edit-ap-bill__dialog">
+        <q-card-section class="row items-center justify-between">
+          <span class="text-h6">Add order lines</span>
+          <q-btn v-close-popup flat round dense icon="ph ph-x" aria-label="Close" />
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <TfEmptyState
+            v-if="!availableCandidates.length"
+            title="No more lines"
+            message="All matching unbilled lines are already on this bill."
+            icon="ph ph-receipt"
+          />
+          <q-list v-else bordered separator class="rounded-borders">
+            <q-item
+              v-for="line in availableCandidates"
+              :key="line.id"
+              tag="label"
+              clickable
+              v-ripple
+            >
+              <q-item-section side>
+                <q-checkbox v-model="addPickIds" :val="line.id" dense />
+              </q-item-section>
+              <q-item-section>
+                <q-item-label>{{ line.product_name || line.description || `Line #${line.id}` }}</q-item-label>
+                <q-item-label caption>Qty {{ billQty(line) }} · {{ line.unit_price }}</q-item-label>
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </q-card-section>
+        <q-card-actions align="right">
+          <TfBtn variant="secondary" label="Cancel" v-close-popup />
+          <TfBtn
+            variant="primary"
+            label="Add selected"
+            :disable="addPickIds.length === 0"
+            @click="confirmAddLines"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+  </q-page>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import TfBtn from 'src/components/ui/TfBtn.vue';
+import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
+import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
+import { ppBillsRepository } from '../repositories/ppBillsRepository';
+import { gatePpApBillSelection } from '../utils/ppApBillSelection';
+import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
+
+const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
+const queryClient = useQueryClient();
+
+const currencyOptions = [
+  { label: 'BDT', value: 'BDT' },
+  { label: 'GBP', value: 'GBP' },
+  { label: 'USD', value: 'USD' },
+] as const;
+
+const currencyCode = ref<string>('BDT');
+const note = ref('');
+const invoiceDate = ref('');
+const workingLines = ref<PpOrderLine[]>([]);
+const candidatePool = ref<PpOrderLine[]>([]);
+const showAddDialog = ref(false);
+const addPickIds = ref<number[]>([]);
+const bundleHydrated = ref(false);
+
+const tenantId = computed(() => {
+  const tenant = authStore.selectedTenant;
+  if (!tenant?.id) return null;
+  return tenant.parent_id ?? tenant.id;
+});
+
+const billId = computed(() => {
+  const raw = route.params.billId;
+  const id = typeof raw === 'string' ? Number(raw) : Number(raw?.[0]);
+  return Number.isFinite(id) && id > 0 ? id : null;
+});
+
+const bundleQuery = useQuery({
+  queryKey: computed(() => ppPurchaseQueryKeys.editApBill(tenantId.value, billId.value)),
+  queryFn: async () => {
+    const tId = tenantId.value;
+    const bId = billId.value;
+    if (tId == null || bId == null) throw new Error('Missing bill');
+    return ppBillsRepository.getApBill(tId, bId);
+  },
+  enabled: computed(() => tenantId.value != null && billId.value != null),
+});
+
+const billHeader = computed(() => bundleQuery.data.value?.bill ?? null);
+
+watch(
+  () => bundleQuery.data.value,
+  (bundle) => {
+    if (!bundle || bundleHydrated.value) return;
+    if (bundle.bill.status !== 'draft') {
+      const slug =
+        typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
+      void router.replace(billDetailRoute(bundle.bill.bill_id, slug));
+      return;
+    }
+    currencyCode.value = bundle.bill.currency_code || 'BDT';
+    note.value = bundle.bill.note ?? '';
+    invoiceDate.value = bundle.bill.invoice_date?.slice(0, 10) ?? '';
+    workingLines.value = bundle.lines.map((l) => ({ ...l, bill_id: bundle.bill.bill_id }));
+    candidatePool.value = bundle.candidates;
+    bundleHydrated.value = true;
+  },
+  { immediate: true },
+);
+
+const workingIdSet = computed(() => new Set(workingLines.value.map((l) => l.id)));
+
+const availableCandidates = computed(() =>
+  candidatePool.value.filter((l) => !workingIdSet.value.has(l.id)),
+);
+
+const billQty = (line: PpOrderLine) => line.placed_qty ?? line.needed_qty ?? 0;
+
+const lineTotal = (line: PpOrderLine) =>
+  Math.round(billQty(line) * Number(line.unit_price ?? 0) * 100) / 100;
+
+const formatTotal = computed(() =>
+  workingLines.value.reduce((s, l) => s + lineTotal(l), 0).toFixed(2),
+);
+
+const selectionGate = computed(() =>
+  gatePpApBillSelection(workingLines.value, { allowBillId: billId.value }),
+);
+
+const canSubmit = computed(
+  () => selectionGate.value.ok && tenantId.value != null && billId.value != null,
+);
+
+const removeLine = (lineId: number) => {
+  if (workingLines.value.length <= 1) return;
+  workingLines.value = workingLines.value.filter((l) => l.id !== lineId);
+};
+
+const confirmAddLines = () => {
+  const pick = new Set(addPickIds.value);
+  const toAdd = candidatePool.value.filter((l) => pick.has(l.id));
+  workingLines.value = [...workingLines.value, ...toAdd.map((l) => ({ ...l, bill_id: billId.value }))];
+  addPickIds.value = [];
+  showAddDialog.value = false;
+};
+
+watch(showAddDialog, (open) => {
+  if (!open) addPickIds.value = [];
+});
+
+const saveMutation = useMutation({
+  mutationFn: async () => {
+    const tId = tenantId.value;
+    const bId = billId.value;
+    if (tId == null || bId == null) throw new Error('No tenant or bill');
+    if (!selectionGate.value.ok) throw new Error(selectionGate.value.reason);
+    return ppBillsRepository.updateApBillDraft(
+      tId,
+      bId,
+      workingLines.value.map((l) => l.id),
+      currencyCode.value,
+      note.value,
+      invoiceDate.value || null,
+    );
+  },
+  onSuccess: async (result) => {
+    showSuccessNotification(`Draft bill ${result.invoice_no ?? result.bill_id} saved.`);
+    bundleHydrated.value = false;
+    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-config-ap-bills'] });
+    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] });
+    await queryClient.invalidateQueries({
+      queryKey: ppPurchaseQueryKeys.editApBill(tenantId.value, billId.value),
+    });
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not save bill.');
+  },
+});
+
+const onSubmit = () => {
+  if (!canSubmit.value) {
+    if (!selectionGate.value.ok) showErrorNotification(selectionGate.value.reason);
+    return;
+  }
+  void saveMutation.mutateAsync();
+};
+</script>
+
+<style scoped>
+.pp-edit-ap-bill__thumb {
+  width: 1in;
+  height: 1in;
+  flex-shrink: 0;
+}
+
+.pp-edit-ap-bill__thumb :deep(img) {
+  object-fit: contain;
+}
+
+.pp-edit-ap-bill__currency {
+  width: 7.5rem;
+  min-width: 7.5rem;
+}
+
+.pp-edit-ap-bill__meta-row {
+  flex-wrap: wrap;
+}
+
+.pp-edit-ap-bill__actions-col {
+  width: 3rem;
+}
+
+.pp-edit-ap-bill__dialog {
+  min-width: min(420px, 92vw);
+  max-width: 520px;
+}
+
+.list-none {
+  list-style: none;
+}
+</style>

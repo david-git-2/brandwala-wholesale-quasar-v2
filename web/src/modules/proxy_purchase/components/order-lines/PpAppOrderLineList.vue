@@ -84,7 +84,7 @@
           variant="secondary"
           size="sm"
           icon="ph ph-receipt"
-          label="Create bill"
+          label="Create AP bill"
           :disable="bulkPending || !canCreateBill"
           @click="onCreateBill"
         >
@@ -121,6 +121,7 @@
             <span class="text-center">Fulfillment</span>
             <span class="text-center">Supplier</span>
             <span class="text-center">Shipment</span>
+            <span class="text-center">Bill</span>
           </div>
           <template v-for="block in lineBlocks" :key="block.key">
             <div
@@ -408,7 +409,7 @@ defineExpose({
 }
 
 .pp-app-order-line-table__sheet {
-  min-width: 1680px;
+  min-width: 1820px;
 }
 
 .pp-app-order-line-table__scroll-footer {
@@ -429,7 +430,8 @@ defineExpose({
     minmax(8.5rem, 0.85fr)
     minmax(6.75rem, 0.75fr)
     minmax(6.5rem, 0.72fr)
-    minmax(11rem, 1.15fr);
+    minmax(11rem, 1.15fr)
+    minmax(7.5rem, 0.8fr);
   align-items: stretch;
 }
 

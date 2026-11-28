@@ -293,6 +293,22 @@
           </template>
         </q-select>
       </div>
+
+      <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--bill"
+        @click.stop
+      >
+        <router-link
+          v-if="line.bill_id"
+          class="pp-app-order-line-row__bill-link"
+          :to="billDetailRoute(line.bill_id)"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {{ line.invoice_no || `Bill #${line.bill_id}` }}
+        </router-link>
+        <span v-else class="pp-app-order-line-row__empty">—</span>
+      </div>
     </div>
   </div>
 </template>
@@ -310,6 +326,7 @@ import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import { buildPpStaffOrderLineUpdate } from '../../utils/ppStaffOrderLineUpdate';
 import { ppBucketInstructionsForLine } from '../../utils/ppBucketInstructions';
 import type { PpShipmentSelectOption } from '../../types/ppShipment';
+import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import type {
   PpOrderLine,
   PpOrderLinePlacementStatus,
@@ -538,7 +555,8 @@ const onShipmentChange = (value: number | null) => {
     minmax(8.5rem, 0.85fr)
     minmax(6.75rem, 0.75fr)
     minmax(6.5rem, 0.72fr)
-    minmax(11rem, 1.15fr);
+    minmax(11rem, 1.15fr)
+    minmax(7.5rem, 0.8fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -573,6 +591,16 @@ const onShipmentChange = (value: number | null) => {
 
 .pp-app-order-line-row__cell:last-child {
   border-right: none;
+}
+
+.pp-app-order-line-row__bill-link {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--q-primary);
+  text-decoration: none;
+  font-weight: 600;
 }
 
 .pp-app-order-line-row__cell--quantities,

@@ -5,11 +5,21 @@ export type PpApBillSelectionGate =
   | { ok: true }
   | { ok: false; reason: string };
 
-export function gatePpApBillSelection(lines: PpOrderLine[]): PpApBillSelectionGate {
+export type PpApBillSelectionOptions = {
+  allowBillId?: number | null;
+};
+
+export function gatePpApBillSelection(
+  lines: PpOrderLine[],
+  options?: PpApBillSelectionOptions,
+): PpApBillSelectionGate {
+  const allowBillId = options?.allowBillId ?? null;
   if (lines.length === 0) {
     return { ok: false, reason: 'Select at least one line.' };
   }
-  if (lines.some((l) => l.bill_id != null)) {
+  if (
+    lines.some((l) => l.bill_id != null && (allowBillId == null || l.bill_id !== allowBillId))
+  ) {
     return { ok: false, reason: 'One or more lines are already on a bill.' };
   }
   const supplierId = lines[0]?.pp_supplier_group_id;

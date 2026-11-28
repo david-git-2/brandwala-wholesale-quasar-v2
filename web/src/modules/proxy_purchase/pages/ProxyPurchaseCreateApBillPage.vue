@@ -1,8 +1,17 @@
 <template>
   <q-page class="q-pa-sm page-fixed-layout column no-wrap">
     <header class="row items-center q-gutter-sm q-pb-sm flex-shrink-0">
-      <TfBtn variant="secondary" size="sm" icon="ph ph-arrow-left" label="Back" @click="goBack" />
       <span class="text-h6 col">Create AP bill</span>
+      <TfBtn
+        v-if="lines.length && !linesQuery.isPending.value"
+        variant="primary"
+        size="md"
+        icon="ph ph-receipt"
+        label="Create draft bill"
+        :loading="createMutation.isPending.value"
+        :disable="!canSubmit"
+        @click="onSubmit"
+      />
     </header>
 
     <div v-if="linesQuery.isPending.value" class="col flex flex-center">
@@ -19,29 +28,25 @@
 
     <template v-else>
       <q-card flat bordered class="q-pa-md q-mb-sm">
-        <div class="row q-col-gutter-md">
-          <div class="col-12 col-md-4">
-            <q-select
-              v-model="currencyCode"
-              dense
-              outlined
-              options-dense
-              emit-value
-              map-options
-              label="Bill currency"
-              :options="currencyOptions"
-            />
-          </div>
-          <div class="col-12 col-md-8">
-            <q-input
-              v-model="note"
-              dense
-              outlined
-              type="textarea"
-              autogrow
-              label="Note (shop URL / store)"
-            />
-          </div>
+        <div class="row items-center q-col-gutter-md pp-create-ap-bill__meta-row">
+          <q-select
+            v-model="currencyCode"
+            class="pp-create-ap-bill__currency col-auto"
+            dense
+            outlined
+            options-dense
+            emit-value
+            map-options
+            label="Bill currency"
+            :options="currencyOptions"
+          />
+          <q-input
+            v-model="note"
+            class="col min-width-0"
+            dense
+            outlined
+            label="Note (shop URL / store)"
+          />
         </div>
       </q-card>
 
@@ -50,7 +55,6 @@
           <thead>
             <tr>
               <th class="text-left">Item</th>
-              <th class="text-left">URL</th>
               <th class="text-right">Qty</th>
               <th class="text-right">Unit price</th>
               <th class="text-right">Line total</th>
@@ -60,13 +64,16 @@
             <tr v-for="line in lines" :key="line.id">
               <td>
                 <div class="row items-center no-wrap q-gutter-xs">
-                  <q-avatar v-if="line.image_url" size="32px" square>
+                  <q-avatar
+                    v-if="line.image_url"
+                    class="pp-create-ap-bill__thumb"
+                    square
+                  >
                     <img :src="line.image_url" alt="" />
                   </q-avatar>
                   <span>{{ line.product_name || line.description || '—' }}</span>
                 </div>
               </td>
-              <td class="text-caption">{{ line.url }}</td>
               <td class="text-right font-mono">{{ billQty(line) }}</td>
               <td class="text-right font-mono">{{ line.unit_price }}</td>
               <td class="text-right font-mono text-weight-medium">{{ lineTotal(line) }}</td>
@@ -74,23 +81,12 @@
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="4" class="text-right text-weight-medium">Total</td>
+              <td colspan="3" class="text-right text-weight-medium">Total</td>
               <td class="text-right font-mono text-weight-bold">{{ formatTotal }}</td>
             </tr>
           </tfoot>
         </q-markup-table>
       </q-card>
-
-      <div class="row justify-end q-pt-sm flex-shrink-0">
-        <TfBtn
-          variant="primary"
-          icon="ph ph-receipt"
-          label="Create draft bill"
-          :loading="createMutation.isPending.value"
-          :disable="!canSubmit"
-          @click="onSubmit"
-        />
-      </div>
     </template>
   </q-page>
 </template>
@@ -208,7 +204,25 @@ const onSubmit = () => {
   void createMutation.mutateAsync();
 };
 
-const goBack = () => {
-  void router.push({ name: 'proxy-purchase-home-page', query: { tab: 'lines' } });
-};
 </script>
+
+<style scoped>
+.pp-create-ap-bill__thumb {
+  width: 1in;
+  height: 1in;
+  flex-shrink: 0;
+}
+
+.pp-create-ap-bill__thumb :deep(img) {
+  object-fit: contain;
+}
+
+.pp-create-ap-bill__currency {
+  width: 7.5rem;
+  min-width: 7.5rem;
+}
+
+.pp-create-ap-bill__meta-row {
+  flex-wrap: nowrap;
+}
+</style>
