@@ -16,28 +16,30 @@ export function ppArLineTotalBdt(
   line: PpOrderLine,
   profitPct: number,
   booksExchangeRate: number,
+  qtyOverride?: number,
 ): number {
-  const qty = ppArBillableQty(line);
+  const qty = qtyOverride ?? ppArBillableQty(line);
   const source = Number(line.unit_price ?? 0);
   const billedSrc = ppArBilledUnitSource(source, profitPct);
   const unitBdt = billedSrc * booksExchangeRate;
   return Math.round(unitBdt * qty * 100) / 100;
 }
 
-export function ppArSourceSubtotal(lines: PpOrderLine[]): number {
-  return lines.reduce((sum, l) => {
-    const qty = ppArBillableQty(l);
-    return sum + qty * Number(l.unit_price ?? 0);
-  }, 0);
+export function ppArSourceSubtotal(
+  lines: PpOrderLine[],
+  qtyOf: (l: PpOrderLine) => number = ppArBillableQty,
+): number {
+  return lines.reduce((sum, l) => sum + qtyOf(l) * Number(l.unit_price ?? 0), 0);
 }
 
 export function ppArBdtGrandTotal(
   lines: PpOrderLine[],
   profitPct: number,
   booksExchangeRate: number,
+  qtyOf: (l: PpOrderLine) => number = ppArBillableQty,
 ): number {
   return lines.reduce(
-    (sum, l) => sum + ppArLineTotalBdt(l, profitPct, booksExchangeRate),
+    (sum, l) => sum + ppArLineTotalBdt(l, profitPct, booksExchangeRate, qtyOf(l)),
     0,
   );
 }

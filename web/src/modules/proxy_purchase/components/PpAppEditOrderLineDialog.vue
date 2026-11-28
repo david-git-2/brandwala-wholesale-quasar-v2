@@ -118,17 +118,6 @@
         clearable
         label="Ordered quantity"
       />
-      <q-input
-        v-model.number="receivedQty"
-        outlined
-        dense
-        hide-bottom-space
-        type="number"
-        min="0"
-        step="1"
-        clearable
-        label="Received quantity"
-      />
     </div>
     <template #footer>
       <div class="row justify-end q-gutter-sm">
@@ -191,7 +180,6 @@ const unitPrice = ref<number | null>(null);
 const supplierGroupId = ref<number | null>(null);
 const placementStatus = ref<PpOrderLinePlacementStatus>('requested');
 const placedQty = ref<number | null>(null);
-const receivedQty = ref<number | null>(null);
 
 const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
 
@@ -215,7 +203,6 @@ const resetForm = () => {
   supplierGroupId.value = null;
   placementStatus.value = 'requested';
   placedQty.value = null;
-  receivedQty.value = null;
 };
 
 const populateFromEdit = () => {
@@ -231,7 +218,6 @@ const populateFromEdit = () => {
   supplierGroupId.value = line.pp_supplier_group_id;
   placementStatus.value = line.placement_status === 'none' ? 'requested' : line.placement_status;
   placedQty.value = line.placed_qty == null ? null : Number(line.placed_qty);
-  receivedQty.value = line.received_qty == null ? null : Number(line.received_qty);
 };
 
 watch(
@@ -270,7 +256,6 @@ const formInput = () => ({
   pp_supplier_group_id: supplierGroupId.value,
   placement_status: placementStatus.value,
   placed_qty: placedQty.value,
-  received_qty: receivedQty.value,
 });
 
 const submit = () => {

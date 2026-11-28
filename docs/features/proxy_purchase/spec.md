@@ -10,7 +10,7 @@
 | Model | **Proxy purchase** — customer URL lists → staff bag/price → UK supplier pay/receive → cargo to BD → bill. Not BW warehouse, not `shop_order`. See [scopes](../../architecture/scopes.md). |
 | State | Vue Query — line list + create page + mutations |
 | Access | `app` staff via `effectiveGrants`; `proxy` scope for customer/supplier members |
-| Gap | Qty buckets, box statuses, receive RPCs, and app line/shipment UI are in. Remaining work: [docs/fix/proxy_purchase_gap_plan.md](../../fix/proxy_purchase_gap_plan.md) (cleanup dual qty, remaining AP/AR, receive defaults, payment/origin bulk). **Do not** add a brand table — group by URL host. Cargo AR + month books are later epics. |
+| Gap | Qty-bucket model is live in schema, RPCs, and app line/shipment UI (UK refund/lost, box statuses, receive RPC, derived placement, billable qty helpers). Remaining cleanup only: [docs/fix/proxy_purchase_gap_plan.md](../../fix/proxy_purchase_gap_plan.md) (phases 1–6). **Do not** resurrect legacy line `in_transit` / `received`, line `received_qty` / `shipment_id` as ops truth, or a staff **brand catalog** — merchant grouping = **URL host** on `url`. Cargo AR + month books are separate epics. |
 
 ## Where to look
 
@@ -35,13 +35,13 @@
 
 Tenant (BD) is the **middle man**. Customer sends **UK website links** and ordered qty. Tenant bags, prices, and assigns a **UK supplier**. Website orders ship to the **supplier address** (UK). Supplier pays the site; parcels can split, refund, or vanish. What they actually get goes to **cargo → BD**. Tenant pays supplier and cargo. Customer is billed only for pieces **in hand locally**.
 
-**Primary UI primitive:** a **line list** of `pp_order_lines` (not request-first). One line = one customer product (URL). Split pieces stay on `pp_shipment_line`. Users may **group** by purchase request, status, brand, or URL host; **sort** by status / date. Create request is a **separate page**.
+**Primary UI primitive:** a **line list** of `pp_order_lines` (not request-first). One line = one customer product (URL). Split pieces stay on `pp_shipment_line`. Users may **group** by purchase request, status, or **URL host**; **sort** by status / date. Create request is a **separate page**.
 
 | Role | Surface | Actions |
 | :--- | :--- | :--- |
 | App ops | `app` | People groups; line list; enrich; assign supplier; set `uk_refund_qty` / `uk_lost_qty`; add to shipment; cargo/local receive; bills |
 | Proxy customer | `proxy` | Dashboard line list; create request page; view status |
-| Proxy supplier | `proxy` | Assigned lines; group by brand / URL; bulk place + status (pay/receive at UK address) |
+| Proxy supplier | `proxy` | Assigned lines; group by **URL host**; bulk place + status (pay/receive at UK address) |
 
 ## UI flows
 
@@ -54,7 +54,7 @@ Tenant (BD) is the **middle man**. Customer sends **UK website links** and order
 ### App staff (`app`)
 
 1. Same **line list** chrome; filter by **customer group** (required default or picker); group/sort like customer.
-2. On a line: set `product_name`, `image_url`, `unit_price`, bag flags, `brand`, `pp_supplier_group_id`, comments. Pre-ship fulfillment only (`added_to_cart` / `order_placed` / `cancelled`). Set **`uk_refund_qty`** and **`uk_lost_qty`** (before cargo). Transit is **derived**.
+2. On a line: set `product_name`, `image_url`, `unit_price`, bag flags, `pp_supplier_group_id`, comments. Pre-ship fulfillment only (`added_to_cart` / `order_placed` / `cancelled`). Set **`uk_refund_qty`** and **`uk_lost_qty`** (before cargo). Transit is **derived**.
 3. Select order lines → **Add to shipment** (qty per line; default remaining vs ordered minus UK refund/lost minus already allocated). Split via `pp_shipment_line`.
 4. Shipment detail: **box** status; per line **cargo received** then **local received** (good) and optional **damaged**. Loss = gaps. Line-list chips show box status + those qtys plus UK refund/lost.
 5. Select lines → **supplier AP** (`placed_qty − uk_refund_qty`) and **product AR** (sum `local_received_qty`). Cargo AP on shipment invoice. Cargo AR from weigh.
@@ -62,14 +62,14 @@ Tenant (BD) is the **middle man**. Customer sends **UK website links** and order
 ### Supplier (`proxy`)
 
 1. Login → line list for own supplier group (`assigned`+).
-2. Group by **brand** or **URL** (host / path key) to batch same-merchant checkouts.
-3. Select group → place order at supplier address (payment refs, `origin_order_number`, `placed_qty`) → status `order_placed`.
+2. Group by **URL host** to batch same-merchant checkouts.
+3. Select group → place order at supplier address (**required** `origin_order_number`, `payment_ref`, `placed_qty`) → status `order_placed`.
 
 ```mermaid
 flowchart LR
   CustDash["customer line list"] --> CreatePage["create request page"]
   CreatePage --> AppList["app line list by customer"]
-  AppList --> Enrich["name price image brand supplier"]
+  AppList --> Enrich["name price image supplier"]
   Enrich --> SupList["UK supplier pay receive"]
   SupList --> Cargo["cargo then local receive"]
   Cargo --> Bill["AP shrink AR local qty"]
@@ -81,7 +81,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | 1 Create | Customer | `draft` → post → `requested` | `url`, **`needed_qty` (customer ordered)**, `description`; `pp_customer_group_id`; header `bucket_*` |
 | 2 Bag & price | App | `processing` + cart flag | `product_name`, `image_url`, `unit_price`, `is_added_to_cart`, `pp_supplier_group_id` |
-| 3 Pay & place | Supplier | `order_placed` | `placed_qty`, payment + `origin_order_*` |
+| 3 Pay & place | Supplier | `order_placed` | `placed_qty`, **`origin_order_number`**, **`payment_ref`** (required) |
 | 3b UK close | App / supplier | still one line | **`uk_refund_qty`**, **`uk_lost_qty`** (never a shipment row) |
 | 4 Cargo | App | box `cargo_warehouse` / `in_flight` | shipment line `qty`, `cargo_received_qty` |
 | 5 Local & bill | App | box `local_warehouse` / `delivered` | `local_received_qty`, optional `local_damaged_qty`; product AR on local good |
@@ -163,7 +163,7 @@ Tenant cash out = supplier AP + cargo AP. Tenant cash in = product AR + cargo AR
 - **Proxy scope:** `/:slug/proxy/*`, `theme-proxy`, bootstrap by membership + group type.
 - **App nav:** grant `proxy_purchase`.
 - **List-first UX:** shared line-list component; create request is its own route.
-- **`brand`:** text on line (staff-filled in bag step) so supplier can group; URL-group uses parsed host from `url`.
+- **Merchant grouping:** parsed **URL host** from `url` (same host for AP same-store rule and supplier batch place). No `brand` column or staff-maintained brand catalog.
 - **Shipments:** see **Data model**. Not `global_shipments`. Staff: select lines → add to shipment.
 - **Bill:** four kinds in **Bills**. AP qty = placed − UK refund. AR qty = local good. Cargo AP on shipment. Cargo AR no shipment FK.
 - **Comments:** `entity_type` `pp_purchase_request` \| `pp_order_line`; no `pp_comments`. Notes only.
@@ -196,12 +196,12 @@ flowchart TB
 
 Keep: `url`, `needed_qty` (customer ordered; do not shrink), `unit_price`, `currency_code`, groups, `placed_qty`, `bill_id`, `ar_bill_id`, lifecycle `status`.
 
-Add:
-
 | Column | Default | Meaning |
 | :--- | :--- | :--- |
 | `uk_refund_qty` | 0 | Website/supplier money back |
 | `uk_lost_qty` | 0 | Never handed to cargo |
+| `origin_order_number` (target) | — | Website order id; **required** when supplier places |
+| `payment_ref` (target) | — | Checkout reference (txn id / last4 / note); **required** when supplier places |
 
 `placement_status`: summary only. After `order_placed`, derived. Staff may set `added_to_cart` \| `order_placed` \| `cancelled`.
 
@@ -280,25 +280,25 @@ Derived (do not store): cargo loss = `qty − cargo_received_qty`; in-flight los
   - [x] Allocates `request_number` on draft create; post sets header and lines → `requested`.
 
 ### US-4: App line list and enrich
-- Same list; filter by customer group; set name, image URL, price, brand, bag, supplier; pre-ship fulfillment only; chips show UK refund/lost + shipment receive/loss.
+- Same list; filter by customer group; set name, image URL, price, bag, supplier; pre-ship fulfillment only; chips show UK refund/lost + shipment receive/loss.
   - [ ] `CommentPanel` on line.
-  - [ ] Derived transit fulfillment; chips include cargo/local received.
-  - [ ] Edit `uk_refund_qty` and `uk_lost_qty` on the line (not on a shipment).
+  - [x] Derived transit fulfillment; chips include cargo/local received.
+  - [x] Edit `uk_refund_qty` and `uk_lost_qty` on the line (not on a shipment).
 
 ### US-5: Supplier group and place (proxy)
-- Group assigned lines by brand or URL; bulk place + status (pay/receive at UK address).
-  - [ ] Same payment/origin fields on selection.
+- Group assigned lines by **URL host**; bulk place + status (pay/receive at UK address).
+  - [ ] Same payment/origin fields on selection (bulk RPC + UI — gap plan phase 4).
 
 ### US-6: Supplier AP and product AR
 - Select unbilled placed lines → supplier AP → stamp `bill_id`. Qty = `placed_qty − uk_refund_qty`.
   - [x] Create bill from staff line selection → `proxy_purchase_ap` draft; config Bills list.
-  - [ ] Badge when `bill_id` set; unbilled filter works.
-  - [ ] AP qty follows refunds (shrink).
+  - [ ] Badge when `bill_id` set; unbilled filter works (remaining > 0 — gap plan phase 2).
+  - [x] AP qty follows refunds (shrink); RPC + `ppApBillableQty` use `placed − uk_refund` minus billed.
 - Sum **local received** (good) → product AR. Not whole-line `local_warehouse`. UK refund/lost, cargo loss, and damaged are not billed to the customer.
   - [x] Line `currency_code`; staff bulk set; create AR with profit % and BDT rate; stamp `ar_bill_id`.
   - [x] Config Bills: filter AR / AP / all.
   - [x] Edit draft AR: profit %, rate, lines, note, invoice date (`get_pp_ar_bill`, `update_pp_ar_bill_draft`).
-  - [ ] AR cap = local received remaining.
+  - [x] AR cap = local received remaining (`_pp_order_line_ar_billable_qty` + `ppArBillableQty`).
 
 ### US-7: Proxy login
 - `/:slug/proxy/login`; role home by group type.
@@ -312,12 +312,13 @@ Derived (do not store): cargo loss = `qty − cargo_received_qty`; in-flight los
 - Add selected lines to shipment with qty vs **customer ordered**; row shows shipment chips + remaining.
   - [x] Filter list by shipment via `pp_shipment_line`.
   - [x] Config shipment list → **detail page**: items on shipment, edit allocated qty (`set_pp_shipment_line_qty`); add lines only from home line list.
-  - [ ] Cargo received, local received, damaged; show derived loss; box statuses `cargo_warehouse` / `in_flight` / `local_warehouse` / `delivered`.
+  - [x] Cargo received, local received, damaged; show derived loss; box statuses `cargo_warehouse` / `in_flight` / `local_warehouse` / `delivered`.
 
 ### US-10: Cargo AP (shipment)
 - Shipment has cargo group; create `proxy_purchase_cargo` from **cargo invoice**. Currency **GBP default**, changeable. Stamp `cargo_bill_id` on shipment only.
   - [x] Cargo AP on shipment detail page (amount + currency); RPC default GBP.
-  - [ ] Bills list cargo filter; pay from tenant books.
+  - [x] Bills list cargo filter.
+  - [ ] Pay from tenant books.
 
 ### US-11: Cargo AR (weigh, no shipment)
 - Select customer order lines → enter **kg** → apply **preset GBP/kg** (typical 7.2, editable) → books rate → **BDT** `proxy_purchase_cargo_ar`. **No `pp_shipment_id`.** Bill lines: item description + qty as customer justification; charge is kg × rate, not product price/profit.

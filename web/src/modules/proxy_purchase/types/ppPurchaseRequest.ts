@@ -125,7 +125,6 @@ export type PpStaffOrderLineWritePayload = {
   is_added_to_cart: boolean;
   placement_status: PpOrderLinePlacementStatus;
   placed_qty?: number | null;
-  received_qty?: number | null;
   uk_refund_qty?: number | null;
   uk_lost_qty?: number | null;
   status: PpOrderLineStatus;

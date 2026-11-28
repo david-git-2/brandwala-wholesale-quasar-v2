@@ -48,8 +48,6 @@
 - AP/AR create RPCs use remaining helpers; cargo AP on shipment; bills list cargo tab.
 - URL host parse + group-by-store + AP same-host rule.
 
-**Stale:** spec “As-built / Gap” row (old statuses). Stories US-4 / US-6 / US-9 checkboxes lag code. Fix in Phase 0.
-
 ---
 
 ## Out of this plan (still spec, later epic)
@@ -64,7 +62,7 @@ Do not sneak these into cleanup phases.
 
 ---
 
-## Phase 0 — Spec + docs truth
+## Phase 0 — Spec + docs truth ✅
 
 **Goal:** Agents read current product, not the old Gap paragraph.
 
@@ -80,7 +78,7 @@ Do not sneak these into cleanup phases.
 
 ---
 
-## Phase 1 — Kill dual qty (cleanup)
+## Phase 1 — Kill dual qty (cleanup) ✅
 
 **Goal:** UI and staff writes match formulas above. No `received_qty` as bill/ops truth.
 
@@ -194,7 +192,7 @@ Then **stop**. Cargo AR and month books are new epics, not cleanup.
 ## Phase order (do not skip 0–2)
 
 ```
-0 spec truth → 1 dual qty → 2 remaining bills → 3 receive defaults → 4 origin/payment bulk → 5 line shipment_id → 6 leftovers
+0 spec truth ✅ → 1 dual qty ✅ → 2 remaining bills → 3 receive defaults → 4 origin/payment bulk → 5 line shipment_id → 6 leftovers
 ```
 
 Cargo AR / month books / comments: **new plans**, not this file.

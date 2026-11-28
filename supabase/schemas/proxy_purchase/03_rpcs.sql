@@ -2295,7 +2295,6 @@ BEGIN
         ELSE l.added_to_cart_at
       END,
       placed_qty = p_placed_qty,
-      received_qty = p_received_qty,
       uk_refund_qty = v_uk_refund,
       uk_lost_qty = v_uk_lost,
       currency_code = CASE

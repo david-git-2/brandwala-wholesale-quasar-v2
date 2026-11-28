@@ -86,9 +86,9 @@
           />
         </div>
         <div class="pp-supplier-order-line-row__qty-tier">
-          <span class="pp-supplier-order-line-row__qty-tier-label">Received</span>
+          <span class="pp-supplier-order-line-row__qty-tier-label">Local good</span>
           <q-input
-            :model-value="receivedQtyDisplay"
+            :model-value="localReceivedDisplay"
             type="number"
             dense
             borderless
@@ -151,6 +151,7 @@ import {
 } from '../../utils/ppOrderLinePlacement';
 import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import { buildPpSupplierOrderLineUpdate } from '../../utils/ppSupplierOrderLineUpdate';
+import { ppOrderLineLocalReceivedSum } from '../../utils/ppShipmentAllocations';
 import type {
   PpOrderLine,
   PpOrderLinePlacementStatus,
@@ -219,9 +220,10 @@ const placedQtyDisplay = computed(() =>
   placedQtyDraft.value == null ? '' : placedQtyDraft.value,
 );
 
-const receivedQtyDisplay = computed(() =>
-  props.line.received_qty == null ? '' : props.line.received_qty,
-);
+const localReceivedDisplay = computed(() => {
+  const sum = ppOrderLineLocalReceivedSum(props.line);
+  return sum > 0 ? sum : '';
+});
 
 const parseOptionalQty = (value: string | number | null | undefined): number | null => {
   if (value === '' || value == null) return null;

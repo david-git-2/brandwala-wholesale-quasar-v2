@@ -121,7 +121,7 @@
               </td>
               <td class="text-right">
                 <q-input
-                  v-model.number="line.received_qty"
+                  v-model.number="line.ar_bill_qty"
                   type="number"
                   dense
                   outlined
@@ -223,7 +223,6 @@ import { showErrorNotification, showSuccessNotification } from 'src/utils/appFee
 import { ppBillsRepository } from '../repositories/ppBillsRepository';
 import { gatePpArBillSelection } from '../utils/ppArBillSelection';
 import {
-  ppArBillableQty,
   ppArBdtGrandTotal,
   ppArBilledUnitSource,
   ppArLineTotalBdt,
@@ -232,7 +231,9 @@ import {
 import {
   buildPpArBillQuantities,
   normalizePpArBillWorkingLine,
+  ppArBillWorkingQty,
   ppBillQuantitiesAllPositive,
+  type PpArBillWorkingLine,
 } from '../utils/ppBillQuantities';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
@@ -246,7 +247,7 @@ const profitPct = ref<number>(0);
 const booksExchangeRate = ref<number>(1);
 const note = ref('');
 const invoiceDate = ref('');
-const workingLines = ref<PpOrderLine[]>([]);
+const workingLines = ref<PpArBillWorkingLine[]>([]);
 const candidatePool = ref<PpOrderLine[]>([]);
 const showAddDialog = ref(false);
 const addPickIds = ref<number[]>([]);
@@ -322,7 +323,7 @@ const availableCandidates = computed(() =>
   candidatePool.value.filter((l) => !workingIdSet.value.has(l.id)),
 );
 
-const billQty = (line: PpOrderLine) => ppArBillableQty(line);
+const billQty = (line: PpArBillWorkingLine) => ppArBillWorkingQty(line);
 
 const formatSourcePrice = (line: PpOrderLine) => {
   const qty = billQty(line);
@@ -335,10 +336,10 @@ const formatAfterProfit = (line: PpOrderLine) => {
   return ppArBilledUnitSource(unit, profitPct.value).toFixed(4);
 };
 
-const lineTotalBdt = (line: PpOrderLine) =>
-  ppArLineTotalBdt(line, profitPct.value, effectiveRate.value);
+const lineTotalBdt = (line: PpArBillWorkingLine) =>
+  ppArLineTotalBdt(line, profitPct.value, effectiveRate.value, billQty(line));
 
-const sourceSubtotal = computed(() => ppArSourceSubtotal(workingLines.value));
+const sourceSubtotal = computed(() => ppArSourceSubtotal(workingLines.value, billQty));
 
 const afterProfitSubtotal = computed(() =>
   workingLines.value.reduce((sum, l) => {
@@ -349,7 +350,7 @@ const afterProfitSubtotal = computed(() =>
 );
 
 const bdtGrandTotal = computed(() =>
-  ppArBdtGrandTotal(workingLines.value, profitPct.value, effectiveRate.value),
+  ppArBdtGrandTotal(workingLines.value, profitPct.value, effectiveRate.value, billQty),
 );
 
 const selectionGate = computed(() =>
@@ -357,7 +358,7 @@ const selectionGate = computed(() =>
 );
 
 const quantitiesOk = computed(() =>
-  ppBillQuantitiesAllPositive(workingLines.value, ppArBillableQty),
+  ppBillQuantitiesAllPositive(workingLines.value, billQty),
 );
 
 const canSubmit = computed(

@@ -394,7 +394,6 @@ export const ppPurchaseRequestRepository = {
       p_is_added_to_cart: payload.is_added_to_cart,
       p_placement_status: payload.placement_status,
       p_placed_qty: payload.placed_qty ?? undefined,
-      p_received_qty: payload.received_qty ?? undefined,
       p_currency_code: payload.currency_code ?? undefined,
       p_uk_refund_qty: payload.uk_refund_qty ?? undefined,
       p_uk_lost_qty: payload.uk_lost_qty ?? undefined,
@@ -433,7 +432,6 @@ export const ppPurchaseRequestRepository = {
       p_is_added_to_cart: payload.is_added_to_cart,
       p_placement_status: payload.placement_status,
       p_placed_qty: payload.placed_qty ?? undefined,
-      p_received_qty: payload.received_qty ?? undefined,
     });
     if (error) throw error;
     const parsed = parseLineRow(data as Record<string, unknown>);
