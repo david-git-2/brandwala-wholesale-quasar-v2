@@ -9,6 +9,10 @@ export type PpAppOrderLineListFilters = {
   purchase_request_id: number | null;
   placement_statuses: PpOrderLinePlacementStatus[];
   url_hosts: string[];
+  /** Remaining supplier AP qty > 0 (not “stamp is null”). */
+  unbilled_ap: boolean;
+  /** Remaining product AR qty (local good) > 0. */
+  unbilled_ar: boolean;
 };
 
 export const emptyPpAppOrderLineListFilters = (): PpAppOrderLineListFilters => ({
@@ -18,6 +22,8 @@ export const emptyPpAppOrderLineListFilters = (): PpAppOrderLineListFilters => (
   purchase_request_id: null,
   placement_statuses: [],
   url_hosts: [],
+  unbilled_ap: false,
+  unbilled_ar: false,
 });
 
 export type PpAppOrderLineFilterGroupOption = {
@@ -61,6 +67,8 @@ export function countActivePpAppOrderLineFilters(filters: PpAppOrderLineListFilt
   if (filters.purchase_request_id != null) count += 1;
   if (filters.placement_statuses.length > 0) count += 1;
   if (filters.url_hosts.length > 0) count += 1;
+  if (filters.unbilled_ap) count += 1;
+  if (filters.unbilled_ar) count += 1;
   return count;
 }
 
@@ -74,6 +82,8 @@ export function serializePpAppOrderLineListFilters(
     pr: filters.purchase_request_id,
     p: [...filters.placement_statuses].sort(),
     u: filters.url_hosts.map((h) => h.trim().toLowerCase()).filter(Boolean).sort(),
+    ap: filters.unbilled_ap,
+    ar: filters.unbilled_ar,
   });
 }
 

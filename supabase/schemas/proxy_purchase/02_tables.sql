@@ -215,6 +215,8 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "added_to_cart_at" timestamp with time zone,
     "placement_status" "text" DEFAULT 'none'::"text" NOT NULL,
     "placed_qty" numeric,
+    "origin_order_number" "text",
+    "payment_ref" "text",
     "received_qty" numeric,
     "uk_refund_qty" numeric DEFAULT 0 NOT NULL,
     "uk_lost_qty" numeric DEFAULT 0 NOT NULL,

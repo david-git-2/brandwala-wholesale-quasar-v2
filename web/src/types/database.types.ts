@@ -1797,14 +1797,14 @@ isOneToOne: false
                   ]
                 },"pp_order_lines": {
                   Row: {
-                    "added_to_cart_at": string | null,"ar_bill_id": number | null,"bill_id": number | null,"created_at": string,"currency_code": string | null,"deleted_at": string | null,"description": string | null,"id": number,"image_url": string | null,"is_added_to_cart": boolean,"needed_qty": number,"placed_qty": number | null,"placement_status": string,"pp_customer_group_id": number,"pp_supplier_group_id": number | null,"product_name": string | null,"purchase_request_id": number,"received_qty": number | null,"shipment_id": number | null,"status": string,"tenant_id": number,"tracking_url": string | null,"uk_lost_qty": number,"uk_refund_qty": number,"unit_price": number | null,"updated_at": string,"url": string
+                    "added_to_cart_at": string | null,"ar_bill_id": number | null,"bill_id": number | null,"created_at": string,"currency_code": string | null,"deleted_at": string | null,"description": string | null,"id": number,"image_url": string | null,"is_added_to_cart": boolean,"needed_qty": number,"origin_order_number": string | null,"payment_ref": string | null,"placed_qty": number | null,"placement_status": string,"pp_customer_group_id": number,"pp_supplier_group_id": number | null,"product_name": string | null,"purchase_request_id": number,"received_qty": number | null,"shipment_id": number | null,"status": string,"tenant_id": number,"tracking_url": string | null,"uk_lost_qty": number,"uk_refund_qty": number,"unit_price": number | null,"updated_at": string,"url": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty": number,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id": number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id": number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id": number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url": string
+                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty": number,"origin_order_number"?: string | null,"payment_ref"?: string | null,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id": number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id": number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id": number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url": string
                   }
                   Update: {
-                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty"?: number,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id"?: number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id"?: number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id"?: number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url"?: string
+                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty"?: number,"origin_order_number"?: string | null,"payment_ref"?: string | null,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id"?: number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id"?: number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id"?: number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url"?: string
                   }
                   Relationships: [
                     {
@@ -5595,6 +5595,9 @@ isOneToOne: false
 "bulk_delete_shipment_items_by_product_id":
 { Args: { "p_items": Json,"p_shipment_id": number }; Returns: number
                            },
+"bulk_place_pp_order_lines_supplier":
+{ Args: { "p_line_ids": (number)[],"p_origin_order_number": string,"p_payment_ref": string,"p_people_group_member_id": number,"p_placed_qty"?: number,"p_tenant_id": number }; Returns: Json
+                           },
 "bulk_update_catalog_order_items_for_staff":
 { Args: { "p_order_id": number,"p_tenant_id": number,"p_updates": Json }; Returns: Json
                            },
@@ -7507,7 +7510,7 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_side"?: string,"p_status_bucket"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_order_lines":
-{ Args: { "p_placement_statuses"?: (string)[],"p_pp_customer_group_id"?: number,"p_pp_supplier_group_id"?: number,"p_purchase_request_id"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_url_hosts"?: (string)[] }; Returns: Json
+{ Args: { "p_placement_statuses"?: (string)[],"p_pp_customer_group_id"?: number,"p_pp_supplier_group_id"?: number,"p_purchase_request_id"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_unbilled_ap"?: boolean,"p_unbilled_ar"?: boolean,"p_url_hosts"?: (string)[] }; Returns: Json
                            },
 "list_pp_order_lines_for_customer":
 { Args: { "p_tenant_id": number }; Returns: Json
@@ -9128,7 +9131,7 @@ isOneToOne: false
 { Args: { "p_currency_code"?: string,"p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_line_id": number,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_tracking_url"?: string,"p_uk_lost_qty"?: number,"p_uk_refund_qty"?: number,"p_unit_price"?: number,"p_url": string }; Returns: Json
                            },
 "update_pp_order_line_supplier":
-{ Args: { "p_line_id": number,"p_people_group_member_id": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_line_id": number,"p_origin_order_number"?: string,"p_payment_ref"?: string,"p_people_group_member_id": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_purchase_request_instructions":
 { Args: { "p_bucket_instructions": Json,"p_request_id": number,"p_tenant_id": number }; Returns: Json

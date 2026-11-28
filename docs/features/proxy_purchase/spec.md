@@ -200,8 +200,8 @@ Keep: `url`, `needed_qty` (customer ordered; do not shrink), `unit_price`, `curr
 | :--- | :--- | :--- |
 | `uk_refund_qty` | 0 | Website/supplier money back |
 | `uk_lost_qty` | 0 | Never handed to cargo |
-| `origin_order_number` (target) | — | Website order id; **required** when supplier places |
-| `payment_ref` (target) | — | Checkout reference (txn id / last4 / note); **required** when supplier places |
+| `origin_order_number` | — | Website order id; **required** when supplier places |
+| `payment_ref` | — | Checkout reference (txn id / last4 / note); **required** when supplier places |
 
 `placement_status`: summary only. After `order_placed`, derived. Staff may set `added_to_cart` \| `order_placed` \| `cancelled`.
 
@@ -287,12 +287,13 @@ Derived (do not store): cargo loss = `qty − cargo_received_qty`; in-flight los
 
 ### US-5: Supplier group and place (proxy)
 - Group assigned lines by **URL host**; bulk place + status (pay/receive at UK address).
-  - [ ] Same payment/origin fields on selection (bulk RPC + UI — gap plan phase 4).
+  - [x] Same payment/origin fields on selection (`bulk_place_pp_order_lines_supplier` + supplier UI).
 
 ### US-6: Supplier AP and product AR
 - Select unbilled placed lines → supplier AP → stamp `bill_id`. Qty = `placed_qty − uk_refund_qty`.
   - [x] Create bill from staff line selection → `proxy_purchase_ap` draft; config Bills list.
-  - [ ] Badge when `bill_id` set; unbilled filter works (remaining > 0 — gap plan phase 2).
+  - [x] Unbilled AP filter (remaining > 0); line may still show latest `bill_id` stamp.
+  - [ ] Badge when `bill_id` set (optional UI polish).
   - [x] AP qty follows refunds (shrink); RPC + `ppApBillableQty` use `placed − uk_refund` minus billed.
 - Sum **local received** (good) → product AR. Not whole-line `local_warehouse`. UK refund/lost, cargo loss, and damaged are not billed to the customer.
   - [x] Line `currency_code`; staff bulk set; create AR with profit % and BDT rate; stamp `ar_bill_id`.

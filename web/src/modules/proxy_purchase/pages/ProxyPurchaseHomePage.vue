@@ -516,7 +516,9 @@ const applyArBillPrepFilters = () => {
   const next: PpAppOrderLineListFilters = {
     ...appliedLineFilters.value,
     pp_customer_group_id: groupId,
-    placement_statuses: ['local_warehouse', 'delivered'],
+    placement_statuses: [],
+    unbilled_ap: false,
+    unbilled_ar: true,
   };
   appliedLineFilters.value = next;
   draftLineFilters.value = { ...next };

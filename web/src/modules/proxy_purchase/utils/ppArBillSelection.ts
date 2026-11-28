@@ -18,11 +18,10 @@ export function gatePpArBillSelection(
     return { ok: false, reason: 'Select at least one line.' };
   }
   if (
-    lines.some(
-      (l) => l.ar_bill_id != null && (allowArBillId == null || l.ar_bill_id !== allowArBillId),
-    )
+    allowArBillId != null &&
+    lines.some((l) => l.ar_bill_id != null && l.ar_bill_id !== allowArBillId)
   ) {
-    return { ok: false, reason: 'One or more lines already have an AR bill.' };
+    return { ok: false, reason: 'One or more lines belong to a different AR bill.' };
   }
   if (lines.some((l) => ppArBillableQty(l) <= 0)) {
     return { ok: false, reason: 'All lines need local received quantity to bill.' };

@@ -7,11 +7,13 @@
       >
         <div class="pp-supplier-order-line-table__sheet">
           <div class="pp-supplier-order-line-table__head pp-supplier-order-line-table__grid" aria-hidden="true">
+            <span class="text-center"> </span>
             <span class="pp-supplier-order-line-table__head-product">Product</span>
             <span class="pp-supplier-order-line-table__head-text">Description</span>
             <span class="text-center">Store</span>
             <span class="text-center">Quantity</span>
             <span class="text-center">Price</span>
+            <span class="text-center">Checkout</span>
             <span class="text-center">Tracking</span>
             <span class="text-center">Fulfillment</span>
           </div>
@@ -27,7 +29,10 @@
               <PpSupplierOrderLineRow
                 :line="line"
                 :updating="updatingLineId === line.id"
+                selectable
+                :selected="selectedLineIds.has(line.id)"
                 @patch="emit('patch', $event)"
+                @toggle-select="onToggleSelect"
               />
             </div>
           </template>
@@ -53,11 +58,20 @@ import PpSupplierOrderLineRow from './PpSupplierOrderLineRow.vue';
 const props = defineProps<{
   lines: PpOrderLine[];
   updatingLineId?: number | null;
+  selectedLineIds: ReadonlySet<number>;
 }>();
 
 const emit = defineEmits<{
   patch: [payload: PpSupplierOrderLineUpdatePayload];
+  'update:selectedLineIds': [value: Set<number>];
 }>();
+
+const onToggleSelect = (lineId: number, selected: boolean) => {
+  const next = new Set(props.selectedLineIds);
+  if (selected) next.add(lineId);
+  else next.delete(lineId);
+  emit('update:selectedLineIds', next);
+};
 
 const lineBlocks = computed(() => groupPpOrderLinesByStoreHost(props.lines));
 
@@ -105,7 +119,7 @@ watch(
 }
 
 .pp-supplier-order-line-table__sheet {
-  min-width: 1180px;
+  min-width: 1320px;
 }
 
 .pp-supplier-order-line-table__scroll-footer {
@@ -116,11 +130,13 @@ watch(
 .pp-supplier-order-line-table__grid {
   display: grid;
   grid-template-columns:
+    2.5rem
     minmax(15rem, 2.4fr)
     minmax(11rem, 1.2fr)
     minmax(6.5rem, 0.65fr)
     minmax(11rem, 1.25fr)
     4.25rem
+    minmax(9rem, 0.95fr)
     minmax(8.5rem, 0.85fr)
     minmax(6.75rem, 0.75fr);
   align-items: stretch;

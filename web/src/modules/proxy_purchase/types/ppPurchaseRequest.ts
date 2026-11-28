@@ -82,6 +82,8 @@ export interface PpOrderLine {
   added_to_cart_at: string | null;
   placement_status: PpOrderLinePlacementStatus;
   placed_qty: number | null;
+  origin_order_number?: string | null;
+  payment_ref?: string | null;
   received_qty: number | null;
   uk_refund_qty?: number;
   uk_lost_qty?: number;
@@ -109,6 +111,8 @@ export type PpSupplierOrderLineUpdatePayload = {
   lineId: number;
   placed_qty?: number | null;
   placement_status?: PpOrderLinePlacementStatus;
+  origin_order_number?: string | null;
+  payment_ref?: string | null;
 };
 
 export type PpStaffOrderLineWritePayload = {

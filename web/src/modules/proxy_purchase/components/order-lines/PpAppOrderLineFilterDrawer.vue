@@ -79,6 +79,20 @@
         :loading="loading"
       />
 
+      <h3 class="text-caption text-grey-7 q-ma-none q-mb-xs">Billing</h3>
+      <q-toggle
+        :model-value="draft.unbilled_ap"
+        dense
+        label="Unbilled AP (remaining qty)"
+        @update:model-value="patchDraft({ unbilled_ap: $event })"
+      />
+      <q-toggle
+        :model-value="draft.unbilled_ar"
+        dense
+        label="Unbilled AR (local good remaining)"
+        @update:model-value="patchDraft({ unbilled_ar: $event })"
+      />
+
       <q-expansion-item
         dense
         switch-toggle-side

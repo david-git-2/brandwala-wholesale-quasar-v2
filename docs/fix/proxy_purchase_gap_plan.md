@@ -97,7 +97,7 @@ Do not sneak these into cleanup phases.
 
 ---
 
-## Phase 2 — Partial bills + unbilled ops
+## Phase 2 — Partial bills + unbilled ops ✅
 
 **Goal:** Second AP/AR for leftover qty. List/prep uses remaining, not placement slug.
 
@@ -112,7 +112,7 @@ Do not sneak these into cleanup phases.
 
 ---
 
-## Phase 3 — Shipment receive defaults + freeze
+## Phase 3 — Shipment receive defaults + freeze ✅
 
 **Goal:** Spec receive ladder without typing zeros.
 
@@ -129,7 +129,7 @@ Do not sneak these into cleanup phases.
 
 ---
 
-## Phase 4 — Payment / origin + supplier bulk place
+## Phase 4 — Payment / origin + supplier bulk place ✅
 
 **Goal:** UK supplier records checkout once for a host group.
 
@@ -192,7 +192,7 @@ Then **stop**. Cargo AR and month books are new epics, not cleanup.
 ## Phase order (do not skip 0–2)
 
 ```
-0 spec truth ✅ → 1 dual qty ✅ → 2 remaining bills → 3 receive defaults → 4 origin/payment bulk → 5 line shipment_id → 6 leftovers
+0 spec truth ✅ → 1 dual qty ✅ → 2 remaining bills ✅ → 3 receive defaults ✅ → 4 origin/payment bulk ✅ → 5 line shipment_id → 6 leftovers
 ```
 
 Cargo AR / month books / comments: **new plans**, not this file.

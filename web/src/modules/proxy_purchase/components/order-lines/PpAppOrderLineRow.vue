@@ -43,6 +43,12 @@
                 :aria-label="`Open product link for line ${line.id}`"
                 @click.stop="openPpOrderLineUrl(line.url)"
               />
+              <span
+                v-if="supplierCheckoutLabel"
+                class="pp-app-order-line-row__checkout text-caption text-grey-7"
+              >
+                · {{ supplierCheckoutLabel }}
+              </span>
             </div>
           </div>
         </div>
@@ -442,6 +448,14 @@ const linkLabel = computed(() => {
   if (!host) return 'View link';
   if (!props.line.product_name?.trim()) return 'View link';
   return host;
+});
+
+const supplierCheckoutLabel = computed(() => {
+  const orderNo = props.line.origin_order_number?.trim();
+  const payment = props.line.payment_ref?.trim();
+  if (!orderNo && !payment) return '';
+  if (orderNo && payment) return `UK #${orderNo} · ${payment}`;
+  return orderNo ? `UK #${orderNo}` : payment ?? '';
 });
 
 const priceLabel = computed(() => {

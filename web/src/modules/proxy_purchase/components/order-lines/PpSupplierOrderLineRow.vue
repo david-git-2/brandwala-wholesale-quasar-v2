@@ -1,6 +1,18 @@
 <template>
   <div class="pp-supplier-order-line-row">
     <div class="pp-supplier-order-line-row__grid">
+      <div
+        v-if="selectable"
+        class="pp-supplier-order-line-row__cell pp-supplier-order-line-row__cell--select"
+        @click.stop
+      >
+        <q-checkbox
+          dense
+          :model-value="selected"
+          :aria-label="`Select line ${line.id}`"
+          @update:model-value="emit('toggle-select', line.id, Boolean($event))"
+        />
+      </div>
       <div class="pp-supplier-order-line-row__cell pp-supplier-order-line-row__cell--product">
         <div class="pp-supplier-order-line-row__product row items-center">
           <div class="pp-supplier-order-line-row__thumb shrink-0">
@@ -106,6 +118,34 @@
         {{ priceLabel }}
       </div>
 
+      <div
+        class="pp-supplier-order-line-row__cell pp-supplier-order-line-row__cell--checkout"
+        @click.stop
+      >
+        <div class="column q-gutter-y-xs full-width">
+          <q-input
+            :model-value="originDraft"
+            dense
+            borderless
+            hide-bottom-space
+            placeholder="Order #"
+            :disable="updating"
+            @update:model-value="onOriginInput"
+            @blur="saveCheckoutFields"
+          />
+          <q-input
+            :model-value="paymentDraft"
+            dense
+            borderless
+            hide-bottom-space
+            placeholder="Payment ref"
+            :disable="updating"
+            @update:model-value="onPaymentInput"
+            @blur="saveCheckoutFields"
+          />
+        </div>
+      </div>
+
       <div class="pp-supplier-order-line-row__cell pp-supplier-order-line-row__cell--tracking">
         <div class="pp-supplier-order-line-row__tracking-row">
           <span class="pp-supplier-order-line-row__tracking-text">{{ trackingLabel }}</span>
@@ -152,6 +192,7 @@ import {
 import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import { buildPpSupplierOrderLineUpdate } from '../../utils/ppSupplierOrderLineUpdate';
 import { ppOrderLineLocalReceivedSum } from '../../utils/ppShipmentAllocations';
+import { showErrorNotification } from 'src/utils/appFeedback';
 import type {
   PpOrderLine,
   PpOrderLinePlacementStatus,
@@ -162,12 +203,15 @@ const props = withDefaults(
   defineProps<{
     line: PpOrderLine;
     updating?: boolean;
+    selectable?: boolean;
+    selected?: boolean;
   }>(),
-  { updating: false },
+  { updating: false, selectable: false, selected: false },
 );
 
 const emit = defineEmits<{
   patch: [payload: PpSupplierOrderLineUpdatePayload];
+  'toggle-select': [lineId: number, selected: boolean];
 }>();
 
 const placedQtyDraft = ref<number | null>(props.line.placed_qty);
@@ -246,10 +290,66 @@ const savePlacedQty = () => {
   emit('patch', buildPpSupplierOrderLineUpdate(props.line, { placed_qty: next }));
 };
 
+const originDraft = ref(props.line.origin_order_number?.trim() ?? '');
+const paymentDraft = ref(props.line.payment_ref?.trim() ?? '');
+
+watch(
+  () => props.line.origin_order_number,
+  (v) => {
+    originDraft.value = v?.trim() ?? '';
+  },
+);
+watch(
+  () => props.line.payment_ref,
+  (v) => {
+    paymentDraft.value = v?.trim() ?? '';
+  },
+);
+
+const onOriginInput = (value: string | number | null) => {
+  originDraft.value = value == null ? '' : String(value);
+};
+
+const onPaymentInput = (value: string | number | null) => {
+  paymentDraft.value = value == null ? '' : String(value);
+};
+
+const checkoutDirty = () =>
+  originDraft.value.trim() !== (props.line.origin_order_number?.trim() ?? '') ||
+  paymentDraft.value.trim() !== (props.line.payment_ref?.trim() ?? '');
+
+const saveCheckoutFields = () => {
+  if (!checkoutDirty()) return;
+  emit(
+    'patch',
+    buildPpSupplierOrderLineUpdate(props.line, {
+      origin_order_number: originDraft.value.trim() || null,
+      payment_ref: paymentDraft.value.trim() || null,
+    }),
+  );
+};
+
 const onPlacementChange = (value: string | number | null) => {
   if (typeof value !== 'string') return;
   const placement = value as PpOrderLinePlacementStatus;
   if (placement === props.line.placement_status) return;
+  if (placement === 'order_placed') {
+    const origin = originDraft.value.trim();
+    const payment = paymentDraft.value.trim();
+    if (!origin || !payment) {
+      showErrorNotification('Order # and payment ref are required to place.');
+      return;
+    }
+    emit(
+      'patch',
+      buildPpSupplierOrderLineUpdate(props.line, {
+        placement_status: placement,
+        origin_order_number: origin,
+        payment_ref: payment,
+      }),
+    );
+    return;
+  }
   emit('patch', buildPpSupplierOrderLineUpdate(props.line, { placement_status: placement }));
 };
 
@@ -268,11 +368,13 @@ const placementCellClass = computed(() => ppPlacementCellClass(props.line.placem
 .pp-supplier-order-line-row__grid {
   display: grid;
   grid-template-columns:
+    2.5rem
     minmax(15rem, 2.4fr)
     minmax(11rem, 1.2fr)
     minmax(6.5rem, 0.65fr)
     minmax(11rem, 1.25fr)
     4.25rem
+    minmax(9rem, 0.95fr)
     minmax(8.5rem, 0.85fr)
     minmax(6.75rem, 0.75fr);
   align-items: stretch;

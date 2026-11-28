@@ -9,6 +9,7 @@ export function usePpSupplierOrderLineMutations() {
   const queryClient = useQueryClient();
   const authStore = useAuthStore();
   const tenantId = computed(() => authStore.tenantId);
+  const peopleGroupMemberId = computed(() => authStore.customerGroupMemberId);
 
   const invalidateSupplierLines = () => {
     void queryClient.invalidateQueries({
@@ -33,5 +34,34 @@ export function usePpSupplierOrderLineMutations() {
     },
   });
 
-  return { updateLine };
+  const bulkPlace = useMutation({
+    mutationFn: async (input: {
+      lineIds: number[];
+      originOrderNumber: string;
+      paymentRef: string;
+      placedQty?: number | null;
+    }) => {
+      const tid = tenantId.value;
+      const memberId = peopleGroupMemberId.value;
+      if (tid == null || memberId == null) throw new Error('Proxy supplier session not ready.');
+      return ppPurchaseRequestRepository.bulkPlaceLinesForSupplier(
+        tid,
+        memberId,
+        input.lineIds,
+        input.originOrderNumber,
+        input.paymentRef,
+        input.placedQty,
+      );
+    },
+    onSuccess: (result) => {
+      showSuccessNotification(`Placed ${result.updated_count} line(s).`);
+      invalidateSupplierLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not place lines.';
+      showErrorNotification(message);
+    },
+  });
+
+  return { updateLine, bulkPlace };
 }

@@ -146,6 +146,9 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     added_to_cart_at: typeof row.added_to_cart_at === 'string' ? row.added_to_cart_at : null,
     placement_status: normalizePpOrderLinePlacementStatus(row.placement_status),
     placed_qty: row.placed_qty == null ? null : Number(row.placed_qty),
+    origin_order_number:
+      typeof row.origin_order_number === 'string' ? row.origin_order_number : null,
+    payment_ref: typeof row.payment_ref === 'string' ? row.payment_ref : null,
     received_qty: row.received_qty == null ? null : Number(row.received_qty),
     uk_refund_qty: row.uk_refund_qty == null ? 0 : Number(row.uk_refund_qty),
     uk_lost_qty: row.uk_lost_qty == null ? 0 : Number(row.uk_lost_qty),
@@ -302,6 +305,8 @@ export const ppPurchaseRequestRepository = {
       p_placement_statuses:
         filters?.placement_statuses?.length ? filters.placement_statuses : undefined,
       p_url_hosts: filters?.url_hosts?.length ? filters.url_hosts : undefined,
+      p_unbilled_ap: filters?.unbilled_ap ? true : undefined,
+      p_unbilled_ar: filters?.unbilled_ar ? true : undefined,
     });
     if (error) throw error;
     return parseLines(data);
@@ -328,11 +333,38 @@ export const ppPurchaseRequestRepository = {
       p_line_id: payload.lineId,
       p_placed_qty: payload.placed_qty ?? undefined,
       p_placement_status: payload.placement_status ?? undefined,
+      p_origin_order_number: payload.origin_order_number ?? undefined,
+      p_payment_ref: payload.payment_ref ?? undefined,
     });
     if (error) throw error;
     const parsed = parseLineRow(data as Record<string, unknown>);
     if (!parsed) throw new Error('Invalid order line response.');
     return parsed;
+  },
+
+  async bulkPlaceLinesForSupplier(
+    tenantId: number,
+    peopleGroupMemberId: number,
+    lineIds: number[],
+    originOrderNumber: string,
+    paymentRef: string,
+    placedQty?: number | null,
+  ): Promise<{ updated_count: number }> {
+    const { data, error } = await supabase.rpc('bulk_place_pp_order_lines_supplier', {
+      p_tenant_id: tenantId,
+      p_people_group_member_id: peopleGroupMemberId,
+      p_line_ids: lineIds,
+      p_origin_order_number: originOrderNumber,
+      p_payment_ref: paymentRef,
+      p_placed_qty: placedQty ?? undefined,
+    });
+    if (error) throw error;
+    const row = data as Record<string, unknown> | null;
+    const updated_count =
+      row?.updated_count == null ? lineIds.length : Number(row.updated_count);
+    return {
+      updated_count: Number.isFinite(updated_count) ? updated_count : lineIds.length,
+    };
   },
 
   async bulkUpdateLinesForStaff(

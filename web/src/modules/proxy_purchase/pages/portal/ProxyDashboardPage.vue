@@ -128,13 +128,65 @@
           "
           icon="ph ph-list-dashes"
         />
-        <PpSupplierOrderLineList
-          v-else
-          class="proxy-dashboard-page__supplier-table col min-h-0"
-          :lines="supplierOrderLines"
-          :updating-line-id="supplierUpdatingLineId"
-          @patch="onSupplierPatchLine"
-        />
+        <div v-else class="column col min-h-0 q-gutter-y-sm">
+          <div
+            v-if="selectedSupplierLineIds.size > 0"
+            class="row items-center q-gutter-sm"
+          >
+            <span class="text-caption text-grey-8">{{ selectedSupplierLineIds.size }} selected</span>
+            <TfBtn
+              variant="primary"
+              size="sm"
+              label="Place order"
+              :disable="!supplierBulkPlaceGate.ok"
+              :title="supplierBulkPlaceBlockReason || undefined"
+              @click="openBulkPlaceDialog"
+            />
+          </div>
+          <PpSupplierOrderLineList
+            class="proxy-dashboard-page__supplier-table col min-h-0"
+            :lines="supplierOrderLines"
+            :updating-line-id="supplierUpdatingLineId"
+            :selected-line-ids="selectedSupplierLineIds"
+            @update:selected-line-ids="selectedSupplierLineIds = $event"
+            @patch="onSupplierPatchLine"
+          />
+        </div>
+        <q-dialog v-model="showBulkPlaceDialog">
+          <q-card style="min-width: min(400px, 92vw)">
+            <q-card-section class="text-h6">Place order (same store)</q-card-section>
+            <q-card-section class="q-gutter-y-sm q-pt-none">
+              <q-input
+                v-model="bulkPlaceOrigin"
+                outlined
+                dense
+                label="Website order #"
+                autofocus
+              />
+              <q-input v-model="bulkPlacePayment" outlined dense label="Payment reference" />
+              <q-input
+                v-model.number="bulkPlaceQty"
+                outlined
+                dense
+                type="number"
+                min="0"
+                step="1"
+                clearable
+                label="Ordered qty (optional, all lines)"
+              />
+            </q-card-section>
+            <q-card-actions align="right">
+              <TfBtn variant="tertiary" label="Cancel" @click="showBulkPlaceDialog = false" />
+              <TfBtn
+                variant="primary"
+                label="Place"
+                :loading="bulkPlaceLines.isPending.value"
+                :disable="!canConfirmBulkPlace"
+                @click="confirmBulkPlace"
+              />
+            </q-card-actions>
+          </q-card>
+        </q-dialog>
         <PpSupplierOrderLineFilterDrawer
           v-model="supplierLineFilterDrawerOpen"
           :draft="draftSupplierLineFilters"
@@ -196,6 +248,7 @@ import {
   emptyPpSupplierOrderLineListFilters,
   type PpSupplierOrderLineListFilters,
 } from '../../types/ppSupplierOrderLineFilters';
+import { gatePpSupplierBulkPlace } from '../../utils/ppSupplierBulkPlace';
 
 const route = useRoute();
 const router = useRouter();
@@ -256,8 +309,55 @@ const supplierOrderLines = computed(() => supplierOrderLinesQuery.data.value ?? 
 
 const supplierGroupName = computed(() => authStore.customerGroup?.name?.trim() || null);
 
-const { updateLine: updateSupplierLine } = usePpSupplierOrderLineMutations();
+const { updateLine: updateSupplierLine, bulkPlace: bulkPlaceLines } =
+  usePpSupplierOrderLineMutations();
 const supplierUpdatingLineId = ref<number | null>(null);
+const selectedSupplierLineIds = ref<Set<number>>(new Set());
+const showBulkPlaceDialog = ref(false);
+const bulkPlaceOrigin = ref('');
+const bulkPlacePayment = ref('');
+const bulkPlaceQty = ref<number | null>(null);
+
+const selectedSupplierLines = computed(() =>
+  supplierOrderLines.value.filter((l) => selectedSupplierLineIds.value.has(l.id)),
+);
+
+const supplierBulkPlaceGate = computed(() => gatePpSupplierBulkPlace(selectedSupplierLines.value));
+
+const supplierBulkPlaceBlockReason = computed(() =>
+  supplierBulkPlaceGate.value.ok ? '' : supplierBulkPlaceGate.value.reason,
+);
+
+const canConfirmBulkPlace = computed(
+  () =>
+    bulkPlaceOrigin.value.trim().length > 0 &&
+    bulkPlacePayment.value.trim().length > 0 &&
+    supplierBulkPlaceGate.value.ok,
+);
+
+const openBulkPlaceDialog = () => {
+  bulkPlaceOrigin.value = '';
+  bulkPlacePayment.value = '';
+  bulkPlaceQty.value = null;
+  showBulkPlaceDialog.value = true;
+};
+
+const confirmBulkPlace = async () => {
+  if (!canConfirmBulkPlace.value) return;
+  const lineIds = [...selectedSupplierLineIds.value];
+  try {
+    await bulkPlaceLines.mutateAsync({
+      lineIds,
+      originOrderNumber: bulkPlaceOrigin.value.trim(),
+      paymentRef: bulkPlacePayment.value.trim(),
+      placedQty: bulkPlaceQty.value,
+    });
+    showBulkPlaceDialog.value = false;
+    selectedSupplierLineIds.value = new Set();
+  } catch {
+    /* notified */
+  }
+};
 
 const onSupplierPatchLine = async (payload: PpSupplierOrderLineUpdatePayload) => {
   supplierUpdatingLineId.value = payload.lineId;

@@ -19,9 +19,10 @@ export function gatePpApBillSelection(
     return { ok: false, reason: 'Select at least one line.' };
   }
   if (
-    lines.some((l) => l.bill_id != null && (allowBillId == null || l.bill_id !== allowBillId))
+    allowBillId != null &&
+    lines.some((l) => l.bill_id != null && l.bill_id !== allowBillId)
   ) {
-    return { ok: false, reason: 'One or more lines are already on a bill.' };
+    return { ok: false, reason: 'One or more lines belong to a different AP bill.' };
   }
   const supplierId = lines[0]?.pp_supplier_group_id;
   if (supplierId == null) {
