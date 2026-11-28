@@ -541,19 +541,23 @@ const onClickAddMember = (roleType: TenantMembershipRole) => {
 };
 
 const handleSaveMember = async (payload: {
+  name: string;
   email: string;
   role: TenantMembershipRole;
   isActive: boolean;
   investorId: number | null;
+  tenantRoleId: number | null;
 }) => {
   if (!tenantId.value || !payload.email.trim()) return;
   try {
     const result = await membershipStore.createMembership({
       tenant_id: tenantId.value,
+      name: payload.name || null,
       email: payload.email,
       role: payload.role,
       is_active: payload.isActive,
       investor_id: payload.investorId || null,
+      tenant_role_id: payload.tenantRoleId || null,
     });
     if (result.success) {
       showSuccessNotification('Member added successfully.');

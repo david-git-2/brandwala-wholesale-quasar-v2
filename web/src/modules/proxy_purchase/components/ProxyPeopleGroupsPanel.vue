@@ -167,6 +167,10 @@ const onAddMember = async (payload: {
   email: string;
   role: PpPeopleMemberRole;
 }) => {
+  if (selectedGroup.value?.type === 'cargo') {
+    showErrorNotification('Cargo groups cannot have portal members.');
+    return;
+  }
   try {
     await createMember.mutateAsync(payload);
     addMemberDialogOpen.value = false;

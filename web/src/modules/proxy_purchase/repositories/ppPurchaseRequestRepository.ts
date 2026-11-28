@@ -380,9 +380,6 @@ export const ppPurchaseRequestRepository = {
     if (patch.pp_supplier_group_id !== undefined) {
       pPatch.pp_supplier_group_id = patch.pp_supplier_group_id;
     }
-    if (patch.shipment_id !== undefined) {
-      pPatch.shipment_id = patch.shipment_id;
-    }
     if (patch.set_placed_qty_from_needed) {
       pPatch.set_placed_qty_from_needed = true;
     }
@@ -422,7 +419,6 @@ export const ppPurchaseRequestRepository = {
       p_image_url: payload.image_url ?? undefined,
       p_unit_price: payload.unit_price ?? undefined,
       p_pp_supplier_group_id: payload.pp_supplier_group_id ?? undefined,
-      p_shipment_id: payload.shipment_id ?? undefined,
       p_is_added_to_cart: payload.is_added_to_cart,
       p_placement_status: payload.placement_status,
       p_placed_qty: payload.placed_qty ?? undefined,
@@ -460,7 +456,6 @@ export const ppPurchaseRequestRepository = {
       p_image_url: payload.image_url ?? undefined,
       p_unit_price: payload.unit_price ?? undefined,
       p_pp_supplier_group_id: payload.pp_supplier_group_id ?? undefined,
-      p_shipment_id: payload.shipment_id ?? undefined,
       p_is_added_to_cart: payload.is_added_to_cart,
       p_placement_status: payload.placement_status,
       p_placed_qty: payload.placed_qty ?? undefined,

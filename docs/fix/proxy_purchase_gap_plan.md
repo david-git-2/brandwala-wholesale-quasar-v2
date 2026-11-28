@@ -27,10 +27,10 @@
 | UK lost | `uk_lost_qty` | yes |
 | Allocated on a box | `pp_shipment_line.qty` | yes |
 | Cargo / local good / damaged | receive columns on `pp_shipment_line` | yes |
-| Cargo loss | `qty − cargo_received_qty` | no |
-| In-flight loss | `cargo − local − damaged` | no |
+| Cargo loss | `qty − cargo_received_qty` | no — only after cargo counted (`cargo_warehouse`+) |
+| In-flight loss | `cargo − local − damaged` | no — only after local counted (`local_warehouse`+) |
 | Open to ship | `needed − refund − lost − active allocated` | no |
-| AP remaining | `(placed − uk_refund) − ap_billed_qty` | billed from `money_kernel.bill_lines` |
+| AP remaining | `(placed − uk_refund) − ap_billed_qty` | billed from `money_kernel.bill_lines`; **no** fallback to `needed_qty` |
 | AR remaining | `sum(local_received) − ar_billed_qty` | same |
 | Line `received_qty` | **not truth** | stop using |
 | Line `shipment_id` | **not truth** | use `pp_shipment_line` |
@@ -43,10 +43,11 @@
 
 ## Already in code (do not rebuild)
 
-- UK qty columns; shipment receive columns; new box statuses; `set_pp_shipment_line_receive`; `pp_recompute_order_line_placement`; alloc cap helper.
-- App line UK inputs; derived fulfillment; shipment chips; shipment page receive table.
-- AP/AR create RPCs use remaining helpers; cargo AP on shipment; bills list cargo tab.
-- URL host parse + group-by-store + AP same-host rule.
+- Qty buckets; UK refund/lost; box statuses; receive defaults on status change; `set_pp_shipment_line_receive`; alloc cap; chips.
+- Partial AP/AR remaining helpers + unbilled AP/AR list filters; cargo AP create on shipment; bills cargo tab.
+- Origin/payment + `bulk_place_pp_order_lines_supplier`; URL host grouping; people: no cargo members.
+- Line JSON `shipment_id` is **primary box from `pp_shipment_line`**, not the line column. Staff RPCs do not write `pp_order_lines.shipment_id`.
+- `received_qty` is parse/legacy JSON only, not an ops write.
 
 ---
 
@@ -62,120 +63,84 @@ Do not sneak these into cleanup phases.
 
 ---
 
-## Phase 0 — Spec + docs truth ✅
+## Done phases (0–6) — do not reopen
 
-**Goal:** Agents read current product, not the old Gap paragraph.
-
-**Files:** `docs/features/proxy_purchase/spec.md`; this file.
-
-**Change:**
-
-- Replace As-built **Gap** with: qty-bucket model is in schema/RPCs/app table; remaining work = this plan.
-- Tick US-4 UK + chips, US-9 receive UI, US-6 AP/AR cap RPC as done where code exists; leave remaining boxes.
-- Spec: merchant grouping = URL host; `brand` column **not required**. Payment/origin remain required.
-
-**Done when:** Gap row cannot send an agent to re-add `in_transit` / `received` or a brand table.
-
----
-
-## Phase 1 — Kill dual qty (cleanup) ✅
-
-**Goal:** UI and staff writes match formulas above. No `received_qty` as bill/ops truth.
-
-**Files:**
-
-- `PpAppEditOrderLineDialog.vue` — drop received field.
-- `PpSupplierOrderLineRow.vue` — drop readonly “Received” or show **local sum** label only (read, not write).
-- `ppStaffOrderLineUpdate.ts`, `ppPurchaseRequestRepository.ts` — stop sending `p_received_qty` unless RPC still requires it (then pass null / omit).
-- `ppBillQuantities.ts` `normalizePpArBillWorkingLine` — init from `ppArBillableQty`, not `received_qty ?? placed ?? needed`.
-- `ProxyPurchaseCreateArBillPage.vue` / `EditArBillPage.vue` — qty column = remaining AR, not `line.received_qty`.
-- Optional same phase: staff RPC stop persisting `received_qty` (leave column unused until a later drop migration).
-
-**Done when:** grep `received_qty` in `web/src/modules/proxy_purchase` is parse/legacy JSON only, not editable ops.
-
-**Risk:** old rows with `received_qty` filled and zero shipment receive — AR will follow **local received**, not the old column. That is intended.
-
----
-
-## Phase 2 — Partial bills + unbilled ops ✅
-
-**Goal:** Second AP/AR for leftover qty. List/prep uses remaining, not placement slug.
-
-**Files:**
-
-- `ppApBillSelection.ts` / `ppArBillSelection.ts` — allow stamp if remaining > 0; block only when remaining ≤ 0 (except editing that same bill id).
-- Create/update AP/AR RPCs: keep remaining helpers; do not reject solely because `bill_id` is set. Stamp latest `bill_id` / `ar_bill_id` after each create (already).
-- `list_pp_order_lines` + filter types + drawer: **unbilled AP** / **unbilled AR** (remaining > 0). No fake `p_unbilled` that means “null stamp”.
-- `ProxyPurchaseHomePage.vue` AR prep: filter remaining AR > 0 (client after list, or new list param). Stop `placement_statuses: ['local_warehouse']` as AR proxy.
-
-**Done when:** line billed 5 of 8 AP remaining can be selected for a new AP; AR same for local good.
-
----
-
-## Phase 3 — Shipment receive defaults + freeze ✅
-
-**Goal:** Spec receive ladder without typing zeros.
-
-**Files:** `update_pp_shipment` in `supabase/schemas/proxy_purchase/03_rpcs.sql` + migration; `ProxyPurchaseShipmentPage.vue` (already has gated inputs).
-
-**Change:**
-
-- On status → `cargo_warehouse`: for each line, if `cargo_received_qty = 0` then set = `qty`. Recompute placement.
-- On status → `local_warehouse`: if `local_received_qty = 0` then set = `cargo_received_qty`. Recompute.
-- `in_flight`: cargo inputs stay disabled (UI already `ppShipmentStatusAtLeast`). Do not overwrite cargo on later status changes if staff already typed.
-- Cancelled box already excluded from alloc cap.
-
-**Done when:** moving a box with qty 3 to cargo warehouse shows cargo 3 without typing; local warehouse then local 3.
-
----
-
-## Phase 4 — Payment / origin + supplier bulk place ✅
-
-**Goal:** UK supplier records checkout once for a host group.
-
-**Schema (`pp_order_lines`):**
-
-| Column | Meaning |
+| Phase | What shipped |
 | :--- | :--- |
-| `origin_order_number` | Website order id |
-| `payment_ref` | One text: txn id / last4 / note |
-
-No brand column.
-
-**RPCs:**
-
-- `update_pp_order_line_supplier` — write those fields + existing placed/placement.
-- `bulk_place_pp_order_lines_supplier` (name in migration; do not invent extras) — `p_line_ids`, same origin + payment + optional `placed_qty`, set `order_placed`. Same supplier membership + same URL host.
-
-**UI:**
-
-- `PpSupplierOrderLineRow` — origin + payment (compact).
-- Supplier list: select lines in a host group → one place action.
-- App row: read-only origin/payment if useful; staff does not replace supplier checkout.
-
-**Done when:** supplier can stamp five Cult Beauty lines with one order number.
+| 0 | Spec Gap + merchant = URL host; no brand catalog |
+| 1 | Dual qty killed; AR from local remaining |
+| 2 | Partial AP/AR; unbilled = remaining > 0 |
+| 3 | Receive **defaults** on cargo/local status (freeze was **wrong** — see 8) |
+| 4 | Origin/payment + supplier bulk place |
+| 5 | List/status from `pp_shipment_line`; no RPC write of line `shipment_id` |
+| 6 | US-1 cargo no members. Line `done` **ticket was wrong** (recompute treats draft alloc as cargo loss). Cargo AP pay still open → phase 10 |
 
 ---
 
-## Phase 5 — Legacy `shipment_id` on the line
+## Phase 7 — Line done only after real close
 
-**Goal:** list JSON and filters use `pp_shipment_line` only.
+**Goal:** Lifecycle `done` when spec close formula is true. Draft (and uncounted) alloc is **not** loss.
 
-**Change:** stop joining `l.shipment_id` in `list_pp_order_lines` for status. Do not write `shipment_id` in staff/shipment RPCs. Drop column in a **later** migration only after grep shows no readers (can be Phase 5b).
+**Bug:** `pp_recompute_order_line_placement` sums `qty − cargo_received` on every non-cancelled box. Draft cargo is 0 → full alloc counts as lost → `delivered` / `done`.
 
-**Done when:** no RPC writes `pp_order_lines.shipment_id`.
+**Files:** `supabase/schemas/proxy_purchase/03_rpcs.sql` (`pp_recompute_order_line_placement`) + migration.
+
+**Change:**
+
+- Cargo loss: only boxes with status `cargo_warehouse` or later (`in_flight` / `local_warehouse` / `delivered`).
+- In-flight loss: only boxes at `local_warehouse` or `delivered`.
+- Draft (and cancelled) never contribute loss. Draft alloc stays open.
+- Keep: `refund + uk_lost + local good + those losses + damaged >= needed` → placement `delivered` → `pp_derive_order_line_status_from_placement` → `done`.
+
+**Done when:** allocate 8 on a **draft** box → line stays `order_placed` / `processing`, not `done`.
 
 ---
 
-## Phase 6 — Left-over product (only if still blocking ops)
+## Phase 8 — Receive freeze + status gate
 
-Do **one** of these per pass, not all:
+**Goal:** Spec ladder. Cargo frozen in flight. RPC matches UI.
 
-1. **US-1** — people UI: assign members only on supplier/customer groups (cargo already rejected in RPC).
-2. **Line `done`** — recompute sets lifecycle `done` when refund + UK lost + local + losses + damaged covers `needed_qty` (spec). Confirm `pp_recompute` vs `pp_derive_order_line_status_from_placement`.
-3. **Cargo AP pay path** — US-10 books pay (finance module; do not invent a second cargo bill UI).
+**Bug:** UI uses `ppShipmentStatusAtLeast(..., 'cargo_warehouse')` so cargo stays editable on `in_flight` / local / delivered. `set_pp_shipment_line_receive` has no box-status check. Skip `draft → in_flight` never defaults cargo; with phase-7-unfixed, line can `done` at 0 received.
 
-Then **stop**. Cargo AR and month books are new epics, not cleanup.
+**Files:** `ProxyPurchaseShipmentPage.vue`; `set_pp_shipment_line_receive` + `update_pp_shipment` in `03_rpcs.sql` + migration.
+
+**Change:**
+
+- Cargo inputs **only** when box status is `cargo_warehouse` (not `atLeast`).
+- Local / damaged **only** when `local_warehouse`.
+- RPC: reject cargo writes unless `cargo_warehouse`; reject local/damaged unless `local_warehouse`.
+- Do not skip receive: either block `draft → in_flight` / `local_warehouse` / `delivered`, or apply the same cargo default when leaving `draft` the first time (prefer **block skip**; defaults already fire on enter cargo/local).
+
+**Done when:** in-flight cargo field disabled; RPC rejects a cargo patch on `in_flight`.
+
+---
+
+## Phase 9 — UK qty vs alloc + AP placed-only
+
+**Goal:** Cap and supplier AP match spec.
+
+**Bugs:** Staff UK update only checks `refund + lost ≤ needed`, not vs active alloc. AP helper / `ppApBillableQty` use `COALESCE(placed_qty, needed_qty)` so unplaced lines can be billed.
+
+**Files:** `update_pp_order_line_staff` (and supplier UK path if any); `_pp_order_line_ap_billable_qty`; `ppApBillMath.ts`; `normalizePpApBillWorkingLine` (stop stuffing `needed` into `placed`).
+
+**Change:**
+
+- Reject UK write if `uk_refund + uk_lost + sum(active shipment qty) > needed_qty`.
+- AP remaining = `(COALESCE(placed_qty, 0) − uk_refund) − billed`. Never substitute `needed_qty`.
+
+**Done when:** cannot raise refund over leftover after alloc; unplaced line AP remaining = 0.
+
+---
+
+## Phase 10 — Cargo AP pay (US-10)
+
+**Goal:** Pay cargo AP from tenant books. No second cargo bill UI.
+
+**Change:** Confirm `proxy_purchase_cargo` pays through existing finance AP payout (same as supplier AP). Wire kind if kernel/list excludes it. Do not invent a shipment pay screen.
+
+**Done when:** staff can settle a cargo AP from bills/pays.
+
+Then **stop**. Cargo AR and month books are new epics, not this file.
 
 ---
 
@@ -189,10 +154,10 @@ Then **stop**. Cargo AR and month books are new epics, not cleanup.
 
 ---
 
-## Phase order (do not skip 0–2)
+## Phase order (do not skip 7–8)
 
 ```
-0 spec truth ✅ → 1 dual qty ✅ → 2 remaining bills ✅ → 3 receive defaults ✅ → 4 origin/payment bulk ✅ → 5 line shipment_id → 6 leftovers
+0–6 done → 7 line-done formula → 8 receive freeze/RPC → 9 UK cap + AP placed-only → 10 cargo AP pay
 ```
 
 Cargo AR / month books / comments: **new plans**, not this file.

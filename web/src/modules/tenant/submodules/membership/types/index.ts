@@ -3,6 +3,7 @@ export type TenantMembershipRole = 'owner' | 'manager' | 'staff' | 'viewer' | 'i
 export type Membership = {
   id: number;
   email: string;
+  name?: string | null;
   tenant_id: number | null;
   role: string;
   is_active: boolean;
@@ -15,6 +16,7 @@ export type Membership = {
 export type MembershipCreateInput = {
   tenant_id: number | null;
   email: string;
+  name?: string | null;
   role: string;
   is_active: boolean;
   investor_id?: number | null;
@@ -25,6 +27,7 @@ export type MembershipUpdateInput = {
   id: number;
   tenant_id?: number | null;
   email?: string;
+  name?: string | null;
   role?: string;
   is_active?: boolean;
   investor_id?: number | null;

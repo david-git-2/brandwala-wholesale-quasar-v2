@@ -5175,6 +5175,7 @@ CREATE TABLE IF NOT EXISTS "public"."memberships" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "email" "text" NOT NULL,
+    "name" "text",
     "accent_color" "text",
     "preference" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     "investor_id" bigint,

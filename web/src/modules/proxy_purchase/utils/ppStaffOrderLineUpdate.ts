@@ -18,7 +18,6 @@ export type PpStaffOrderLineFormInput = {
   unit_price?: number | null;
   currency_code?: string | null;
   pp_supplier_group_id?: number | null;
-  shipment_id?: number | null;
   placement_status: PpOrderLine['placement_status'];
   placed_qty?: number | null;
   uk_refund_qty?: number | null;
@@ -40,7 +39,6 @@ export function buildPpStaffOrderLineWrite(
     unit_price: form.unit_price,
     currency_code: form.currency_code ?? null,
     pp_supplier_group_id: form.pp_supplier_group_id ?? null,
-    shipment_id: form.shipment_id ?? null,
     placement_status,
     placed_qty: form.placed_qty ?? null,
     uk_refund_qty: form.uk_refund_qty ?? null,
@@ -70,7 +68,6 @@ export function buildPpStaffOrderLineUpdate(
       patch.pp_supplier_group_id !== undefined
         ? patch.pp_supplier_group_id
         : line.pp_supplier_group_id,
-    shipment_id: patch.shipment_id !== undefined ? patch.shipment_id : line.shipment_id,
     placed_qty: patch.placed_qty !== undefined ? patch.placed_qty : line.placed_qty,
     uk_refund_qty: patch.uk_refund_qty !== undefined ? patch.uk_refund_qty : line.uk_refund_qty ?? 0,
     uk_lost_qty: patch.uk_lost_qty !== undefined ? patch.uk_lost_qty : line.uk_lost_qty ?? 0,

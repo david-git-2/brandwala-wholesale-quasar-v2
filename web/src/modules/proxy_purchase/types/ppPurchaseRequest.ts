@@ -125,7 +125,6 @@ export type PpStaffOrderLineWritePayload = {
   unit_price?: number | null;
   currency_code?: string | null;
   pp_supplier_group_id?: number | null;
-  shipment_id?: number | null;
   is_added_to_cart: boolean;
   placement_status: PpOrderLinePlacementStatus;
   placed_qty?: number | null;
@@ -143,7 +142,6 @@ export type PpStaffOrderLineBulkPatch = {
   placement_status?: PpOrderLinePlacementStatus;
   currency_code?: string | null;
   pp_supplier_group_id?: number | null;
-  shipment_id?: number | null;
   set_placed_qty_from_needed?: boolean;
   uk_refund_qty?: number | null;
   uk_lost_qty?: number | null;

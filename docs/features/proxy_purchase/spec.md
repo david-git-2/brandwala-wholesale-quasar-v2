@@ -10,7 +10,7 @@
 | Model | **Proxy purchase** — customer URL lists → staff bag/price → UK supplier pay/receive → cargo to BD → bill. Not BW warehouse, not `shop_order`. See [scopes](../../architecture/scopes.md). |
 | State | Vue Query — line list + create page + mutations |
 | Access | `app` staff via `effectiveGrants`; `proxy` scope for customer/supplier members |
-| Gap | Qty-bucket model is live in schema, RPCs, and app line/shipment UI (UK refund/lost, box statuses, receive RPC, derived placement, billable qty helpers). Remaining cleanup only: [docs/fix/proxy_purchase_gap_plan.md](../../fix/proxy_purchase_gap_plan.md) (phases 1–6). **Do not** resurrect legacy line `in_transit` / `received`, line `received_qty` / `shipment_id` as ops truth, or a staff **brand catalog** — merchant grouping = **URL host** on `url`. Cargo AR + month books are separate epics. |
+| Gap | Qty-bucket model, partial AP/AR, origin/payment bulk, receive **defaults**, and list-via-`pp_shipment_line` are live. Remaining: [docs/fix/proxy_purchase_gap_plan.md](../../fix/proxy_purchase_gap_plan.md) **phases 7–10** (line `done` must not treat draft alloc as cargo loss; freeze cargo in `in_flight` in UI+RPC; UK qty vs alloc; AP remaining from `placed` only; cargo AP pay). **Do not** resurrect line `in_transit` / `received`, `received_qty` as ops truth, or a staff **brand catalog** — merchant grouping = **URL host** on `url`. Cargo AR + month books are separate epics. |
 
 ## Where to look
 
@@ -267,7 +267,7 @@ Derived (do not store): cargo loss = `qty − cargo_received_qty`; in-flight los
 
 ### US-1: Proxy people groups (app)
 - Create customer/supplier groups and members by email.
-  - [ ] Assign only to `type = supplier` groups.
+  - [x] Members only on customer/supplier groups (cargo bill-party only; RPC + drawer).
 
 ### US-2: Customer dashboard (proxy)
 - **Requests | Order lines** tabs (customer): list all group purchase requests; open request page; **Add request**.

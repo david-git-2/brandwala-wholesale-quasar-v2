@@ -91,7 +91,7 @@ Index: `(tenant_id, created_at DESC, id DESC)` partial `WHERE deleted_at IS NULL
 | `list_tasks_cursor(p_tenant_id, p_status, p_priority, p_assigned_to, p_project_slug, p_search, p_cursor_created_at, p_cursor_id, p_limit)` | Cursor-paginated task list with filters |
 | `create_task(...)` / `update_task(...)` / `soft_delete_task(p_tenant_id, p_task_id)` | Task CRUD |
 | `list_task_projects(p_tenant_id)` / `create_task_project(p_tenant_id, p_name, p_slug)` | List & create projects |
-| `list_app_tenant_members(p_tenant_id)` | Active app-scoped tenant members (`email`, role info) for assignee picker |
+| `list_app_tenant_members(p_tenant_id)` | Active app-scoped tenant members (`email`, `name`, role info) for assignee picker |
 
 ### Target web layout
 

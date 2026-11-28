@@ -48,6 +48,7 @@ const createMembership = async (membership: MembershipCreateInput): Promise<Memb
       {
         tenant_id: membership.tenant_id,
         email: membership.email,
+        name: membership.name?.trim() || null,
         role: membership.role,
         is_active: membership.is_active,
         investor_id: membership.investor_id || null,
@@ -73,7 +74,7 @@ const updateMembership = async (membership: MembershipUpdateInput): Promise<Memb
   const updatePayload: Partial<
     Pick<
       MembershipUpdateInput,
-      'tenant_id' | 'email' | 'role' | 'is_active' | 'investor_id' | 'tenant_role_id'
+      'tenant_id' | 'email' | 'name' | 'role' | 'is_active' | 'investor_id' | 'tenant_role_id'
     >
   > = {};
 
@@ -83,6 +84,10 @@ const updateMembership = async (membership: MembershipUpdateInput): Promise<Memb
 
   if (membership.email !== undefined) {
     updatePayload.email = membership.email;
+  }
+
+  if (membership.name !== undefined) {
+    updatePayload.name = membership.name?.trim() || null;
   }
 
   if (membership.role !== undefined) {

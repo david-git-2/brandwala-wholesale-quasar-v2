@@ -37,7 +37,10 @@
       >
         <template #body-cell-email="props">
           <q-td :props="props">
-            <div class="text-weight-medium">{{ props.row.email }}</div>
+            <div class="text-weight-medium">{{ props.row.name || props.row.email }}</div>
+            <div v-if="props.row.name" class="text-caption text-grey-6">
+              {{ props.row.email }}
+            </div>
             <div v-if="props.row.investor_id" class="text-caption text-grey-6">
               Linked Investor: {{ investorNameById(props.row.investor_id) }}
             </div>
@@ -97,6 +100,15 @@
               flat
               dense
               round
+              icon="ph ph-pencil-simple"
+              color="primary"
+              :disable="props.row.role === 'owner'"
+              @click="emit('edit-member', props.row)"
+            />
+            <q-btn
+              flat
+              dense
+              round
               icon="ph ph-trash"
               color="negative"
               :disable="props.row.role === 'owner'"
@@ -124,6 +136,7 @@ defineProps<Props>();
 
 const emit = defineEmits<{
   (e: 'add-member', roleType: TenantMembershipRole): void;
+  (e: 'edit-member', member: Membership): void;
   (e: 'change-role', member: Membership, roleId: number): void;
   (e: 'toggle-active', member: Membership, val: boolean): void;
   (e: 'delete-member', member: Membership): void;
@@ -138,7 +151,7 @@ const memberRoleOptions = [
 ];
 
 const internalMemberColumns = [
-  { name: 'email', label: 'Email', field: 'email', align: 'left' as const },
+  { name: 'email', label: 'Member', field: 'email', align: 'left' as const },
   { name: 'role', label: 'Role Template', field: 'role', align: 'left' as const },
   { name: 'overrides', label: 'Custom Overrides', field: 'id', align: 'center' as const },
   { name: 'active', label: 'Status', field: 'is_active', align: 'center' as const },

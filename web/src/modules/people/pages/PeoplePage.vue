@@ -20,6 +20,13 @@
       </q-card-section>
 
       <q-card-section
+        v-else-if="activeTab === 'members'"
+        class="col column no-wrap q-pa-sm overflow-hidden"
+      >
+        <TenantMembersPanel />
+      </q-card-section>
+
+      <q-card-section
         v-else-if="activeTab === 'customer'"
         class="col column no-wrap q-pa-sm overflow-hidden"
       >
@@ -63,9 +70,10 @@ import TfDrawerSectionTabs, {
 import CustomerGroupListPanel from 'src/modules/people/submodules/customer/components/CustomerGroupListPanel.vue';
 import ProfileOperatingAccountPanel from 'src/modules/finance/submodules/bills_pays/components/ProfileOperatingAccountPanel.vue';
 import PeoplePartyListPanel from '../components/PeoplePartyListPanel.vue';
+import TenantMembersPanel from '../components/TenantMembersPanel.vue';
 import RecipientListPanel from 'src/modules/people/submodules/customer/components/RecipientListPanel.vue';
 
-const PEOPLE_TABS = ['tenant', 'customer', 'curia', 'cargo', 'vendor', 'investor', 'end_customer'] as const;
+const PEOPLE_TABS = ['tenant', 'members', 'customer', 'curia', 'cargo', 'vendor', 'investor', 'end_customer'] as const;
 type PeopleTab = (typeof PEOPLE_TABS)[number];
 
 const isPeopleTab = (value: unknown): value is PeopleTab =>
@@ -115,6 +123,7 @@ onMounted(() => {
 
 const sectionTabs: readonly TfDrawerSectionTab[] = [
   { name: 'tenant', label: 'Tenant' },
+  { name: 'members', label: 'Members' },
   { name: 'customer', label: 'Customer' },
   { name: 'curia', label: 'Curia' },
   { name: 'cargo', label: 'Cargo' },

@@ -109,7 +109,8 @@ GRANT ALL ON FUNCTION "public"."_pp_order_line_url_host"(text) TO "anon", "authe
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_customer"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_supplier"(bigint, bigint, text[], text[]) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_resolve_proxy_supplier_member"(bigint, bigint) TO "anon", "authenticated", "service_role";
-GRANT ALL ON FUNCTION "public"."_pp_order_line_to_json"("public"."pp_order_lines", "text") TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."_pp_order_line_primary_shipment_meta"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."_pp_order_line_to_json"("public"."pp_order_lines", bigint, "text") TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."add_pp_order_line"(bigint, bigint, text, numeric, text) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."update_pp_order_line"(bigint, bigint, bigint, text, numeric, text) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."delete_pp_order_line"(bigint, bigint, bigint) TO "anon", "authenticated", "service_role";

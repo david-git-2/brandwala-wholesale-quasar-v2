@@ -1451,14 +1451,14 @@ isOneToOne: false
                   ]
                 },"memberships": {
                   Row: {
-                    "accent_color": string | null,"created_at": string,"email": string,"id": number,"investor_id": number | null,"is_active": boolean,"preference": NonNullable<Json>,"role": Database["public"]['Enums']["app_role"],"tenant_id": number | null,"tenant_role_id": number | null,"updated_at": string
+                    "accent_color": string | null,"created_at": string,"email": string,"id": number,"investor_id": number | null,"is_active": boolean,"name": string | null,"preference": NonNullable<Json>,"role": Database["public"]['Enums']["app_role"],"tenant_id": number | null,"tenant_role_id": number | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accent_color"?: string | null,"created_at"?: string,"email": string,"id"?: number,"investor_id"?: number | null,"is_active"?: boolean,"preference"?: NonNullable<Json>,"role": Database["public"]['Enums']["app_role"],"tenant_id"?: number | null,"tenant_role_id"?: number | null,"updated_at"?: string
+                    "accent_color"?: string | null,"created_at"?: string,"email": string,"id"?: number,"investor_id"?: number | null,"is_active"?: boolean,"name"?: string | null,"preference"?: NonNullable<Json>,"role": Database["public"]['Enums']["app_role"],"tenant_id"?: number | null,"tenant_role_id"?: number | null,"updated_at"?: string
                   }
                   Update: {
-                    "accent_color"?: string | null,"created_at"?: string,"email"?: string,"id"?: number,"investor_id"?: number | null,"is_active"?: boolean,"preference"?: NonNullable<Json>,"role"?: Database["public"]['Enums']["app_role"],"tenant_id"?: number | null,"tenant_role_id"?: number | null,"updated_at"?: string
+                    "accent_color"?: string | null,"created_at"?: string,"email"?: string,"id"?: number,"investor_id"?: number | null,"is_active"?: boolean,"name"?: string | null,"preference"?: NonNullable<Json>,"role"?: Database["public"]['Enums']["app_role"],"tenant_id"?: number | null,"tenant_role_id"?: number | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -4859,6 +4859,11 @@ isOneToOne: false
 "_pp_order_line_local_received_sum":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
+"_pp_order_line_primary_shipment_meta":
+{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: {
+              "shipment_id": number,"shipment_status": string
+            }[]
+                           },
 "_pp_order_line_shipments_json":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: Json
                            },
@@ -4866,7 +4871,7 @@ isOneToOne: false
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
 "_pp_order_line_to_json":
-{ Args: { "l": Omit<Database["public"]['Tables']["pp_order_lines"]['Row'], Database["public"]['Tables']["pp_order_lines"]['ComputedFields']>,"p_shipment_status"?: string }; Returns: Json
+{ Args: { "l": Omit<Database["public"]['Tables']["pp_order_lines"]['Row'], Database["public"]['Tables']["pp_order_lines"]['ComputedFields']>,"p_shipment_id"?: number,"p_shipment_status"?: string }; Returns: Json
                            },
 "_pp_order_line_url_host":
 { Args: { "p_url": string }; Returns: string
@@ -5147,7 +5152,7 @@ isOneToOne: false
 { Args: { "p_description"?: string,"p_needed_qty": number,"p_request_id": number,"p_tenant_id": number,"p_url": string }; Returns: Json
                            },
 "add_pp_order_line_staff":
-{ Args: { "p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_request_id": number,"p_shipment_id"?: number,"p_tenant_id": number,"p_tracking_url"?: string,"p_unit_price"?: number,"p_url": string }; Returns: Json
+{ Args: { "p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_request_id": number,"p_tenant_id": number,"p_tracking_url"?: string,"p_unit_price"?: number,"p_url": string }; Returns: Json
                            },
 "add_pp_shipment_lines":
 { Args: { "p_allocations": Json,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
@@ -5462,6 +5467,7 @@ isOneToOne: false
 "id": number,
 "investor_id": number | null,
 "is_active": boolean,
+"name": string | null,
 "preference": NonNullable<Json>,
 "role": Database["public"]['Enums']["app_role"],
 "tenant_id": number | null,
@@ -9126,9 +9132,9 @@ isOneToOne: false
 { Args: { "p_description"?: string,"p_line_id": number,"p_needed_qty": number,"p_request_id": number,"p_tenant_id": number,"p_url": string }; Returns: Json
                            },
 "update_pp_order_line_staff":
-{ Args: { "p_currency_code"?: string,"p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_line_id": number,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_tracking_url"?: string,"p_unit_price"?: number,"p_url": string }; Returns: Json
+{ Args: { "p_currency_code"?: string,"p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_line_id": number,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_tenant_id": number,"p_tracking_url"?: string,"p_uk_lost_qty"?: number,"p_uk_refund_qty"?: number,"p_unit_price"?: number,"p_url": string }; Returns: Json
                            } |
-{ Args: { "p_currency_code"?: string,"p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_line_id": number,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_tracking_url"?: string,"p_uk_lost_qty"?: number,"p_uk_refund_qty"?: number,"p_unit_price"?: number,"p_url": string }; Returns: Json
+{ Args: { "p_currency_code"?: string,"p_description"?: string,"p_image_url"?: string,"p_is_added_to_cart"?: boolean,"p_line_id": number,"p_needed_qty": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_pp_supplier_group_id"?: number,"p_product_name"?: string,"p_received_qty"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_tracking_url"?: string,"p_unit_price"?: number,"p_url": string }; Returns: Json
                            },
 "update_pp_order_line_supplier":
 { Args: { "p_line_id": number,"p_origin_order_number"?: string,"p_payment_ref"?: string,"p_people_group_member_id": number,"p_placed_qty"?: number,"p_placement_status"?: string,"p_tenant_id": number }; Returns: Json

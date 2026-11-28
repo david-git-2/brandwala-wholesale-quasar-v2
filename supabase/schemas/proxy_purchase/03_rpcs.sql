@@ -435,8 +435,8 @@ BEGIN
     RETURN;
   END IF;
 
-  IF v_line.placement_status IN ('cancelled', 'draft', 'requested', 'none')
-     OR v_line.status IN ('draft', 'requested', 'cancelled') THEN
+  IF v_line.placement_status IN ('cancelled', 'draft')
+     OR v_line.status IN ('draft', 'cancelled') THEN
     RETURN;
   END IF;
 
@@ -1568,8 +1568,31 @@ $$;
 
 ALTER FUNCTION "public"."list_pp_purchase_requests"("p_tenant_id" bigint) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_primary_shipment_meta"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS TABLE("shipment_id" bigint, "shipment_status" "text")
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT s.id, s.status::text
+  FROM public.pp_shipment_line sl
+  INNER JOIN public.pp_shipment s
+    ON s.id = sl.shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.order_line_id = p_line_id
+    AND sl.deleted_at IS NULL
+  ORDER BY s.created_at DESC, s.id DESC
+  LIMIT 1;
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_primary_shipment_meta"(bigint, bigint) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."_pp_order_line_to_json"(
     "l" "public"."pp_order_lines",
+    "p_shipment_id" bigint DEFAULT NULL::bigint,
     "p_shipment_status" "text" DEFAULT NULL::"text"
 ) RETURNS "jsonb"
     LANGUAGE "sql"
@@ -1588,7 +1611,7 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_to_json"(
     'unit_price', l.unit_price,
     'currency_code', l.currency_code,
     'pp_supplier_group_id', l.pp_supplier_group_id,
-    'shipment_id', l.shipment_id,
+    'shipment_id', p_shipment_id,
     'shipment_status', p_shipment_status,
     'is_added_to_cart', l.is_added_to_cart,
     'added_to_cart_at', l.added_to_cart_at,
@@ -1606,7 +1629,7 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_to_json"(
   );
 $$;
 
-ALTER FUNCTION "public"."_pp_order_line_to_json"("public"."pp_order_lines", "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."_pp_order_line_to_json"("public"."pp_order_lines", bigint, "text") OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."list_pp_order_lines_for_request"("p_tenant_id" bigint, "p_request_id" bigint)
 RETURNS "jsonb"
@@ -1621,13 +1644,25 @@ BEGIN
   RETURN (
     SELECT COALESCE(
       jsonb_agg(
-        public._pp_order_line_to_json(l, s.status)
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
         ORDER BY l.created_at ASC, l.id ASC
       ),
       '[]'::jsonb
     )
     FROM public.pp_order_lines l
-    LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+    LEFT JOIN LATERAL (
+      SELECT s.id AS shipment_id, s.status::text AS shipment_status
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = l.tenant_id
+        AND s.deleted_at IS NULL
+      WHERE sl.tenant_id = l.tenant_id
+        AND sl.order_line_id = l.id
+        AND sl.deleted_at IS NULL
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) ship ON true
     WHERE l.tenant_id = p_tenant_id
       AND l.purchase_request_id = p_request_id
       AND l.deleted_at IS NULL
@@ -1658,13 +1693,25 @@ BEGIN
   RETURN (
     SELECT COALESCE(
       jsonb_agg(
-        public._pp_order_line_to_json(l, s.status)
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
         ORDER BY l.created_at DESC, l.id DESC
       ),
       '[]'::jsonb
     )
     FROM public.pp_order_lines l
-    LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+    LEFT JOIN LATERAL (
+      SELECT s.id AS shipment_id, s.status::text AS shipment_status
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = l.tenant_id
+        AND s.deleted_at IS NULL
+      WHERE sl.tenant_id = l.tenant_id
+        AND sl.order_line_id = l.id
+        AND sl.deleted_at IS NULL
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) ship ON true
     WHERE l.tenant_id = p_tenant_id
       AND l.pp_customer_group_id = v_group_id
       AND l.deleted_at IS NULL
@@ -1699,7 +1746,7 @@ BEGIN
   RETURN (
     SELECT COALESCE(
       jsonb_agg(
-        public._pp_order_line_to_json(l, s.status)
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
         || jsonb_build_object(
           'customer_group_name', cg.name,
           'supplier_group_name', sg.name,
@@ -1711,7 +1758,19 @@ BEGIN
       '[]'::jsonb
     )
     FROM public.pp_order_lines l
-    LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+    LEFT JOIN LATERAL (
+      SELECT s.id AS shipment_id, s.status::text AS shipment_status
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = l.tenant_id
+        AND s.deleted_at IS NULL
+      WHERE sl.tenant_id = l.tenant_id
+        AND sl.order_line_id = l.id
+        AND sl.deleted_at IS NULL
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) ship ON true
     LEFT JOIN public.pp_people_group cg ON cg.id = l.pp_customer_group_id AND cg.deleted_at IS NULL
     LEFT JOIN public.pp_people_group sg ON sg.id = l.pp_supplier_group_id AND sg.deleted_at IS NULL
     LEFT JOIN public.pp_purchase_requests req
@@ -1829,7 +1888,7 @@ BEGIN
   RETURN (
     SELECT COALESCE(
       jsonb_agg(
-        public._pp_order_line_to_json(l, s.status)
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
         || jsonb_build_object(
           'customer_group_name', cg.name,
           'supplier_group_name', sg.name,
@@ -1849,7 +1908,19 @@ BEGIN
       '[]'::jsonb
     )
     FROM public.pp_order_lines l
-    LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+    LEFT JOIN LATERAL (
+      SELECT s.id AS shipment_id, s.status::text AS shipment_status
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = l.tenant_id
+        AND s.deleted_at IS NULL
+      WHERE sl.tenant_id = l.tenant_id
+        AND sl.order_line_id = l.id
+        AND sl.deleted_at IS NULL
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) ship ON true
     LEFT JOIN public.pp_people_group cg ON cg.id = l.pp_customer_group_id AND cg.deleted_at IS NULL
     LEFT JOIN public.pp_people_group sg ON sg.id = l.pp_supplier_group_id AND sg.deleted_at IS NULL
     LEFT JOIN public.pp_purchase_requests req
@@ -1997,11 +2068,10 @@ BEGIN
         '[]'::jsonb
       )
       FROM (
-        SELECT DISTINCT l.shipment_id AS id
-        FROM public.pp_order_lines l
-        WHERE l.tenant_id = p_tenant_id
-          AND l.deleted_at IS NULL
-          AND l.shipment_id IS NOT NULL
+        SELECT DISTINCT sl.shipment_id AS id
+        FROM public.pp_shipment_line sl
+        WHERE sl.tenant_id = p_tenant_id
+          AND sl.deleted_at IS NULL
       ) shids
       INNER JOIN public.pp_shipment sh
         ON sh.id = shids.id
@@ -2090,7 +2160,7 @@ BEGIN
   )
   RETURNING * INTO v_row;
 
-  RETURN public._pp_order_line_to_json(v_row, NULL);
+  RETURN public._pp_order_line_to_json(v_row, NULL::bigint, NULL::text);
 END;
 $$;
 
@@ -2146,7 +2216,7 @@ BEGIN
     RAISE EXCEPTION 'Order line not found' USING ERRCODE = 'P0002';
   END IF;
 
-  RETURN public._pp_order_line_to_json(v_row, NULL);
+  RETURN public._pp_order_line_to_json(v_row, NULL::bigint, NULL::text);
 END;
 $$;
 
@@ -2224,7 +2294,6 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_order_line_staff"(
     "p_image_url" "text" DEFAULT NULL::"text",
     "p_unit_price" numeric DEFAULT NULL::numeric,
     "p_pp_supplier_group_id" bigint DEFAULT NULL::bigint,
-    "p_shipment_id" bigint DEFAULT NULL::bigint,
     "p_is_added_to_cart" boolean DEFAULT NULL::boolean,
     "p_placement_status" "text" DEFAULT NULL::"text",
     "p_placed_qty" numeric DEFAULT NULL::numeric,
@@ -2245,6 +2314,7 @@ DECLARE
   v_image_url text := nullif(trim(coalesce(p_image_url, '')), '');
   v_qty numeric := p_needed_qty;
   v_row public.pp_order_lines%ROWTYPE;
+  v_shipment_id bigint;
   v_shipment_status text;
   v_placement text := lower(trim(coalesce(p_placement_status, '')));
   v_final_placement text;
@@ -2385,19 +2455,18 @@ BEGIN
   FROM public.pp_order_lines l
   WHERE l.id = p_line_id;
 
-  SELECT s.status INTO v_shipment_status
-  FROM public.pp_shipment s
-  WHERE s.id = v_row.shipment_id
-    AND s.deleted_at IS NULL;
+  SELECT m.shipment_id, m.shipment_status
+  INTO v_shipment_id, v_shipment_status
+  FROM public._pp_order_line_primary_shipment_meta(p_tenant_id, p_line_id) m;
 
-  RETURN public._pp_order_line_to_json(v_row, v_shipment_status);
+  RETURN public._pp_order_line_to_json(v_row, v_shipment_id, v_shipment_status);
 END;
 $$;
 
 ALTER FUNCTION "public"."update_pp_order_line_staff"(
   "p_tenant_id" bigint, "p_line_id" bigint, "p_url" "text", "p_needed_qty" numeric,
   "p_tracking_url" "text", "p_description" "text", "p_product_name" "text", "p_image_url" "text",
-  "p_unit_price" numeric, "p_pp_supplier_group_id" bigint, "p_shipment_id" bigint,
+  "p_unit_price" numeric, "p_pp_supplier_group_id" bigint,
   "p_is_added_to_cart" boolean, "p_placement_status" "text", "p_placed_qty" numeric,
   "p_received_qty" numeric, "p_currency_code" "text", "p_uk_refund_qty" numeric, "p_uk_lost_qty" numeric
 ) OWNER TO "postgres";
@@ -2421,6 +2490,7 @@ DECLARE
   v_placement text := lower(trim(coalesce(p_placement_status, '')));
   v_next_placement text;
   v_not_in_cart boolean;
+  v_shipment_id bigint;
   v_shipment_status text;
   v_origin text;
   v_payment text;
@@ -2526,12 +2596,11 @@ BEGIN
     RAISE EXCEPTION 'Order line not found' USING ERRCODE = 'P0002';
   END IF;
 
-  SELECT s.status INTO v_shipment_status
-  FROM public.pp_shipment s
-  WHERE s.id = v_row.shipment_id
-    AND s.deleted_at IS NULL;
+  SELECT m.shipment_id, m.shipment_status
+  INTO v_shipment_id, v_shipment_status
+  FROM public._pp_order_line_primary_shipment_meta(p_tenant_id, p_line_id) m;
 
-  RETURN public._pp_order_line_to_json(v_row, v_shipment_status);
+  RETURN public._pp_order_line_to_json(v_row, v_shipment_id, v_shipment_status);
 END;
 $$;
 
@@ -2656,7 +2725,6 @@ CREATE OR REPLACE FUNCTION "public"."add_pp_order_line_staff"(
     "p_image_url" "text" DEFAULT NULL::"text",
     "p_unit_price" numeric DEFAULT NULL::numeric,
     "p_pp_supplier_group_id" bigint DEFAULT NULL::bigint,
-    "p_shipment_id" bigint DEFAULT NULL::bigint,
     "p_is_added_to_cart" boolean DEFAULT NULL::boolean,
     "p_placement_status" "text" DEFAULT NULL::"text",
     "p_placed_qty" numeric DEFAULT NULL::numeric,
@@ -2675,7 +2743,6 @@ DECLARE
   v_image_url text := nullif(trim(coalesce(p_image_url, '')), '');
   v_qty numeric := p_needed_qty;
   v_row public.pp_order_lines%ROWTYPE;
-  v_shipment_status text;
   v_placement text := lower(trim(coalesce(p_placement_status, 'requested')));
   v_final_placement text := v_placement;
   v_not_in_cart boolean;
@@ -2732,17 +2799,6 @@ BEGIN
     END IF;
   END IF;
 
-  IF p_shipment_id IS NOT NULL THEN
-    PERFORM 1
-    FROM public.pp_shipment sh
-    WHERE sh.id = p_shipment_id
-      AND sh.tenant_id = p_tenant_id
-      AND sh.deleted_at IS NULL;
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'Invalid shipment' USING ERRCODE = '22023';
-    END IF;
-  END IF;
-
   v_not_in_cart := v_final_placement IN ('none', 'draft', 'requested', 'processing', 'cancelled');
   v_in_cart := CASE
     WHEN p_is_added_to_cart IS NOT NULL THEN p_is_added_to_cart
@@ -2762,7 +2818,6 @@ BEGIN
     image_url,
     unit_price,
     pp_supplier_group_id,
-    shipment_id,
     placement_status,
     is_added_to_cart,
     added_to_cart_at,
@@ -2781,7 +2836,6 @@ BEGIN
     v_image_url,
     p_unit_price,
     p_pp_supplier_group_id,
-    p_shipment_id,
     v_final_placement,
     v_in_cart,
     CASE WHEN v_in_cart THEN now() ELSE NULL END,
@@ -2791,12 +2845,7 @@ BEGIN
   )
   RETURNING * INTO v_row;
 
-  SELECT s.status INTO v_shipment_status
-  FROM public.pp_shipment s
-  WHERE s.id = v_row.shipment_id
-    AND s.deleted_at IS NULL;
-
-  RETURN public._pp_order_line_to_json(v_row, v_shipment_status);
+  RETURN public._pp_order_line_to_json(v_row, NULL::bigint, NULL::text);
 END;
 $$;
 
@@ -2811,7 +2860,6 @@ ALTER FUNCTION "public"."add_pp_order_line_staff"(
   "p_image_url" "text",
   "p_unit_price" numeric,
   "p_pp_supplier_group_id" bigint,
-  "p_shipment_id" bigint,
   "p_is_added_to_cart" boolean,
   "p_placement_status" "text",
   "p_placed_qty" numeric,
@@ -2862,7 +2910,6 @@ DECLARE
   v_line public.pp_order_lines%ROWTYPE;
   v_placement text;
   v_supplier bigint;
-  v_shipment bigint;
   v_placed numeric;
   v_received numeric;
   v_cart boolean;
@@ -2924,22 +2971,6 @@ BEGIN
     END IF;
   END IF;
 
-  IF p_patch ? 'shipment_id' THEN
-    IF jsonb_typeof(p_patch->'shipment_id') = 'null' THEN
-      NULL;
-    ELSE
-      v_shipment := nullif(trim(p_patch->>'shipment_id'), '')::bigint;
-      PERFORM 1
-      FROM public.pp_shipment sh
-      WHERE sh.id = v_shipment
-        AND sh.tenant_id = p_tenant_id
-        AND sh.deleted_at IS NULL;
-      IF NOT FOUND THEN
-        RAISE EXCEPTION 'Invalid shipment' USING ERRCODE = '22023';
-      END IF;
-    END IF;
-  END IF;
-
   FOREACH v_line_id IN ARRAY p_line_ids
   LOOP
     SELECT * INTO v_line
@@ -2961,12 +2992,6 @@ BEGIN
       WHEN NOT (p_patch ? 'pp_supplier_group_id') THEN v_line.pp_supplier_group_id
       WHEN jsonb_typeof(p_patch->'pp_supplier_group_id') = 'null' THEN NULL::bigint
       ELSE nullif(trim(p_patch->>'pp_supplier_group_id'), '')::bigint
-    END;
-
-    v_shipment := CASE
-      WHEN NOT (p_patch ? 'shipment_id') THEN v_line.shipment_id
-      WHEN jsonb_typeof(p_patch->'shipment_id') = 'null' THEN NULL::bigint
-      ELSE nullif(trim(p_patch->>'shipment_id'), '')::bigint
     END;
 
     v_placed := v_line.placed_qty;
@@ -3000,7 +3025,6 @@ BEGIN
       v_line.image_url,
       v_line.unit_price,
       v_supplier,
-      v_shipment,
       v_cart,
       v_placement,
       v_placed,
@@ -3261,7 +3285,7 @@ BEGIN
   RETURN (
     SELECT COALESCE(
       jsonb_agg(
-        public._pp_order_line_to_json(l, s.status)
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
         || jsonb_build_object(
           'customer_group_name', cg.name,
           'supplier_group_name', sg.name,
@@ -3273,7 +3297,19 @@ BEGIN
       '[]'::jsonb
     )
     FROM public.pp_order_lines l
-    LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+    LEFT JOIN LATERAL (
+      SELECT s.id AS shipment_id, s.status::text AS shipment_status
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = l.tenant_id
+        AND s.deleted_at IS NULL
+      WHERE sl.tenant_id = l.tenant_id
+        AND sl.order_line_id = l.id
+        AND sl.deleted_at IS NULL
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) ship ON true
     LEFT JOIN public.pp_people_group cg ON cg.id = l.pp_customer_group_id AND cg.deleted_at IS NULL
     LEFT JOIN public.pp_people_group sg ON sg.id = l.pp_supplier_group_id AND sg.deleted_at IS NULL
     LEFT JOIN public.pp_purchase_requests req
@@ -4055,7 +4091,7 @@ BEGIN
 
   SELECT COALESCE(
     jsonb_agg(
-      public._pp_order_line_to_json(l, s.status)
+      public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
       || jsonb_build_object(
         'customer_group_name', cg.name,
         'supplier_group_name', sg.name,
@@ -4069,7 +4105,19 @@ BEGIN
   )
   INTO v_lines
   FROM public.pp_order_lines l
-  LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+  LEFT JOIN LATERAL (
+    SELECT s.id AS shipment_id, s.status::text AS shipment_status
+    FROM public.pp_shipment_line sl
+    INNER JOIN public.pp_shipment s
+      ON s.id = sl.shipment_id
+      AND s.tenant_id = l.tenant_id
+      AND s.deleted_at IS NULL
+    WHERE sl.tenant_id = l.tenant_id
+      AND sl.order_line_id = l.id
+      AND sl.deleted_at IS NULL
+    ORDER BY s.created_at DESC, s.id DESC
+    LIMIT 1
+  ) ship ON true
   LEFT JOIN public.pp_people_group cg ON cg.id = l.pp_customer_group_id AND cg.deleted_at IS NULL
   LEFT JOIN public.pp_people_group sg ON sg.id = l.pp_supplier_group_id AND sg.deleted_at IS NULL
   LEFT JOIN public.pp_purchase_requests req
@@ -4095,7 +4143,7 @@ BEGIN
   IF v_supplier_id IS NOT NULL AND v_url_host IS NOT NULL THEN
     SELECT COALESCE(
       jsonb_agg(
-        public._pp_order_line_to_json(l, s.status)
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
         || jsonb_build_object(
           'customer_group_name', cg.name,
           'supplier_group_name', sg.name,
@@ -4109,7 +4157,19 @@ BEGIN
     )
     INTO v_candidates
     FROM public.pp_order_lines l
-    LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+    LEFT JOIN LATERAL (
+      SELECT s.id AS shipment_id, s.status::text AS shipment_status
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = l.tenant_id
+        AND s.deleted_at IS NULL
+      WHERE sl.tenant_id = l.tenant_id
+        AND sl.order_line_id = l.id
+        AND sl.deleted_at IS NULL
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) ship ON true
     LEFT JOIN public.pp_people_group cg ON cg.id = l.pp_customer_group_id AND cg.deleted_at IS NULL
     LEFT JOIN public.pp_people_group sg ON sg.id = l.pp_supplier_group_id AND sg.deleted_at IS NULL
     LEFT JOIN public.pp_purchase_requests req
@@ -4372,7 +4432,7 @@ BEGIN
 
   SELECT COALESCE(
     jsonb_agg(
-      public._pp_order_line_to_json(l, s.status)
+      public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
       || jsonb_build_object(
         'customer_group_name', cg.name,
         'supplier_group_name', sg.name,
@@ -4386,7 +4446,19 @@ BEGIN
   )
   INTO v_lines
   FROM public.pp_order_lines l
-  LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+  LEFT JOIN LATERAL (
+    SELECT s.id AS shipment_id, s.status::text AS shipment_status
+    FROM public.pp_shipment_line sl
+    INNER JOIN public.pp_shipment s
+      ON s.id = sl.shipment_id
+      AND s.tenant_id = l.tenant_id
+      AND s.deleted_at IS NULL
+    WHERE sl.tenant_id = l.tenant_id
+      AND sl.order_line_id = l.id
+      AND sl.deleted_at IS NULL
+    ORDER BY s.created_at DESC, s.id DESC
+    LIMIT 1
+  ) ship ON true
   LEFT JOIN public.pp_people_group cg ON cg.id = l.pp_customer_group_id AND cg.deleted_at IS NULL
   LEFT JOIN public.pp_people_group sg ON sg.id = l.pp_supplier_group_id AND sg.deleted_at IS NULL
   LEFT JOIN public.pp_purchase_requests req
@@ -4419,7 +4491,7 @@ BEGIN
   IF v_customer_id IS NOT NULL AND v_txn_ccy IS NOT NULL AND btrim(v_txn_ccy) <> '' THEN
     SELECT COALESCE(
       jsonb_agg(
-        public._pp_order_line_to_json(l, s.status)
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
         || jsonb_build_object(
           'customer_group_name', cg.name,
           'supplier_group_name', sg.name,
@@ -4433,7 +4505,19 @@ BEGIN
     )
     INTO v_candidates
     FROM public.pp_order_lines l
-    LEFT JOIN public.pp_shipment s ON s.id = l.shipment_id AND s.deleted_at IS NULL
+    LEFT JOIN LATERAL (
+      SELECT s.id AS shipment_id, s.status::text AS shipment_status
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = l.tenant_id
+        AND s.deleted_at IS NULL
+      WHERE sl.tenant_id = l.tenant_id
+        AND sl.order_line_id = l.id
+        AND sl.deleted_at IS NULL
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) ship ON true
     LEFT JOIN public.pp_people_group cg ON cg.id = l.pp_customer_group_id AND cg.deleted_at IS NULL
     LEFT JOIN public.pp_people_group sg ON sg.id = l.pp_supplier_group_id AND sg.deleted_at IS NULL
     LEFT JOIN public.pp_purchase_requests req
