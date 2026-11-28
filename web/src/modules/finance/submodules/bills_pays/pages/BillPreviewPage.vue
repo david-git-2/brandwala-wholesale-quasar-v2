@@ -173,7 +173,12 @@
       </template>
 
       <template v-else>
-        <q-markup-table flat dense class="preview-lines">
+        <PpArBillLinesTable
+          v-if="isProxyPurchaseAr && deskBillLines.length"
+          :lines="deskBillLines"
+          :channel-meta="(bill?.channel_meta as Record<string, unknown> | null) ?? null"
+        />
+        <q-markup-table v-else flat dense class="preview-lines">
           <thead>
             <tr>
               <th class="text-left">Item</th>
@@ -246,6 +251,8 @@ import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authS
 import { formatAmountBdt, formatSettlementCurrencyAmount, settlementCurrencyDisplayLabel } from 'src/utils/currency';
 import { useBillDetailBundleQuery } from '../composables/useBillDetailBundleQuery';
 import { kernelBillLinesToStockRows } from '../utils/kernelBillLinesToStockRows';
+import { isProxyPurchaseArBill } from '../utils/billLineMeta';
+import PpArBillLinesTable from '../components/PpArBillLinesTable.vue';
 import { formatBillQuantityTotal, sumBillLineQuantities } from '../utils/billLineQuantityTotal';
 import { isDeliveryPaperOutcomeBillSource } from '../utils/billRoutes';
 import type { GlobalInvoiceDetail, GlobalInvoiceItemRow } from 'src/modules/finance/submodules/bills_pays/types/invoice';
@@ -339,6 +346,8 @@ const billDocumentKind = computed(() => {
   return b?.document_kind ?? 'standard';
 });
 const isAdjustmentBill = computed(() => billDocumentKind.value !== 'standard');
+const isProxyPurchaseAr = computed(() => isProxyPurchaseArBill(bill.value));
+const deskBillLines = computed(() => bundleQuery.data.value?.billLines ?? []);
 const documentTitle = computed(() => {
   if (billDocumentKind.value === 'credit_note') return 'Credit note';
   if (billDocumentKind.value === 'debit_note') return 'Debit note';

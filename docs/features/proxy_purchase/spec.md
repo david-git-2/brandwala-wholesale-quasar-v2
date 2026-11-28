@@ -157,6 +157,7 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 - Local warehouse lines → AR bill to customer group (`proxy_purchase_ar`, BDT total; bill meta: `profit_pct`, `books_exchange_rate`, `txn_currency_code`).
   - [x] Line `currency_code`; staff bulk set; create AR with profit % and BDT rate; stamp `ar_bill_id`.
   - [x] Config Bills: filter AR / AP / all.
+  - [x] Edit draft AR: profit %, rate, lines, note, invoice date (`get_pp_ar_bill`, `update_pp_ar_bill_draft`).
 
 ### US-7: Proxy login
 - `/:slug/proxy/login`; role home by group type.

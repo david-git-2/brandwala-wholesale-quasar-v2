@@ -4,11 +4,23 @@ export type PpArBillSelectionGate =
   | { ok: true }
   | { ok: false; reason: string };
 
-export function gatePpArBillSelection(lines: PpOrderLine[]): PpArBillSelectionGate {
+export type PpArBillSelectionOptions = {
+  allowArBillId?: number | null;
+};
+
+export function gatePpArBillSelection(
+  lines: PpOrderLine[],
+  options?: PpArBillSelectionOptions,
+): PpArBillSelectionGate {
+  const allowArBillId = options?.allowArBillId ?? null;
   if (lines.length === 0) {
     return { ok: false, reason: 'Select at least one line.' };
   }
-  if (lines.some((l) => l.ar_bill_id != null)) {
+  if (
+    lines.some(
+      (l) => l.ar_bill_id != null && (allowArBillId == null || l.ar_bill_id !== allowArBillId),
+    )
+  ) {
     return { ok: false, reason: 'One or more lines already have an AR bill.' };
   }
   if (lines.some((l) => l.placement_status !== 'local_warehouse')) {

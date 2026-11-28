@@ -41,8 +41,20 @@ export type PpApBillHeader = {
   due_amount: number;
 };
 
+export type PpArBillHeader = PpApBillHeader & {
+  profit_pct?: number | null;
+  books_exchange_rate?: number | null;
+  txn_currency_code?: string | null;
+};
+
 export type PpApBillBundle = {
   bill: PpApBillHeader;
+  lines: PpOrderLine[];
+  candidates: PpOrderLine[];
+};
+
+export type PpArBillBundle = {
+  bill: PpArBillHeader;
   lines: PpOrderLine[];
   candidates: PpOrderLine[];
 };
@@ -86,6 +98,20 @@ function parseApBillHeader(row: Record<string, unknown>): PpApBillHeader | null 
   };
 }
 
+function parseArBillHeader(row: Record<string, unknown>): PpArBillHeader | null {
+  const base = parseApBillHeader(row);
+  if (!base) return null;
+  const profit = row.profit_pct;
+  const rate = row.books_exchange_rate;
+  const txnCcy = row.txn_currency_code;
+  return {
+    ...base,
+    profit_pct: profit == null || profit === '' ? null : Number(profit),
+    books_exchange_rate: rate == null || rate === '' ? null : Number(rate),
+    txn_currency_code: typeof txnCcy === 'string' ? txnCcy : null,
+  };
+}
+
 function parseApBillBundle(data: unknown): PpApBillBundle {
   if (data == null || typeof data !== 'object') {
     throw new Error('Invalid bill response.');
@@ -96,6 +122,24 @@ function parseApBillBundle(data: unknown): PpApBillBundle {
     throw new Error('Invalid bill response.');
   }
   const bill = parseApBillHeader(billRaw as Record<string, unknown>);
+  if (!bill) throw new Error('Invalid bill response.');
+  return {
+    bill,
+    lines: parseLines(root.lines),
+    candidates: parseLines(root.candidates),
+  };
+}
+
+function parseArBillBundle(data: unknown): PpArBillBundle {
+  if (data == null || typeof data !== 'object') {
+    throw new Error('Invalid bill response.');
+  }
+  const root = data as Record<string, unknown>;
+  const billRaw = root.bill;
+  if (billRaw == null || typeof billRaw !== 'object') {
+    throw new Error('Invalid bill response.');
+  }
+  const bill = parseArBillHeader(billRaw as Record<string, unknown>);
   if (!bill) throw new Error('Invalid bill response.');
   return {
     bill,
@@ -215,6 +259,37 @@ export const ppBillsRepository = {
       p_bill_id: billId,
       p_line_ids: lineIds,
       p_currency_code: currencyCode,
+      p_note: note?.trim() || undefined,
+      p_invoice_date: invoiceDate?.trim() || undefined,
+    });
+    if (error) throw error;
+    return parseCreateBillResult(data) as UpdatePpApBillDraftResult;
+  },
+
+  async getArBill(tenantId: number, billId: number): Promise<PpArBillBundle> {
+    const { data, error } = await supabase.rpc('get_pp_ar_bill', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+    return parseArBillBundle(data);
+  },
+
+  async updateArBillDraft(
+    tenantId: number,
+    billId: number,
+    lineIds: number[],
+    profitPct: number,
+    booksExchangeRate: number,
+    note?: string | null,
+    invoiceDate?: string | null,
+  ): Promise<UpdatePpApBillDraftResult> {
+    const { data, error } = await supabase.rpc('update_pp_ar_bill_draft', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+      p_line_ids: lineIds,
+      p_profit_pct: profitPct,
+      p_books_exchange_rate: booksExchangeRate,
       p_note: note?.trim() || undefined,
       p_invoice_date: invoiceDate?.trim() || undefined,
     });

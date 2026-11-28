@@ -57,8 +57,17 @@
               size="sm"
               icon="ph ph-pencil-simple"
               label="Edit"
-              aria-label="Edit draft bill"
-              @click.stop="editBill(row.bill_id)"
+              aria-label="Edit draft AP bill"
+              @click.stop="editApBill(row.bill_id)"
+            />
+            <TfBtn
+              v-if="row.status === 'draft' && row.kind === 'proxy_purchase_ar'"
+              variant="secondary"
+              size="sm"
+              icon="ph ph-pencil-simple"
+              label="Edit"
+              aria-label="Edit draft AR bill"
+              @click.stop="editArBill(row.bill_id)"
             />
             <span v-if="row.due_amount > 0" class="text-caption text-grey-7">
               Due {{ row.due_amount.toFixed(2) }}
@@ -153,9 +162,16 @@ const openBill = (billId: number) => {
   window.open(resolved.href, '_blank', 'noopener,noreferrer');
 };
 
-const editBill = (billId: number) => {
+const editApBill = (billId: number) => {
   void router.push({
     name: 'proxy-purchase-edit-ap-bill-page',
+    params: { billId: String(billId) },
+  });
+};
+
+const editArBill = (billId: number) => {
+  void router.push({
+    name: 'proxy-purchase-edit-ar-bill-page',
     params: { billId: String(billId) },
   });
 };

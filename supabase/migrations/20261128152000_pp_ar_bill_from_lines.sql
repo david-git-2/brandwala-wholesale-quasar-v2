@@ -603,7 +603,9 @@ BEGIN
           'url', v_line.url,
           'source_unit_price', v_source_price,
           'source_currency', v_txn_ccy,
-          'billed_unit_source', v_billed_src
+          'billed_unit_source', v_billed_src,
+          'profit_pct', v_profit,
+          'books_exchange_rate', v_rate
         )
       )
     );

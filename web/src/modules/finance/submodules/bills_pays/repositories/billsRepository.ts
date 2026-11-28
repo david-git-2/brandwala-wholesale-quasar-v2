@@ -153,6 +153,7 @@ export type BillDetailBundleLine = {
   product_id?: number | null;
   shipment_item_id?: number | null;
   shipment_id?: number | null;
+  meta?: Record<string, unknown> | null;
 };
 
 export type BillDetailBundle = {
@@ -301,6 +302,10 @@ export function parseBillDetailBundleFromRpc(data: unknown): BillDetailBundle {
           shipment_item_id:
             r.shipment_item_id == null ? null : Number(r.shipment_item_id),
           shipment_id: r.shipment_id == null ? null : Number(r.shipment_id),
+          meta:
+            r.meta != null && typeof r.meta === 'object' && !Array.isArray(r.meta)
+              ? (r.meta as Record<string, unknown>)
+              : null,
         };
       })
     : [];

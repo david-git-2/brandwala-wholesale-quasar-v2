@@ -282,6 +282,11 @@
               </div>
             </div>
           </template>
+          <PpArBillLinesTable
+            v-else-if="isProxyPurchaseAr && deskBillLines.length"
+            :lines="deskBillLines"
+            :channel-meta="(bill?.channel_meta as Record<string, unknown> | null) ?? null"
+          />
           <q-markup-table v-else flat dense class="bill-lines-table">
             <thead>
               <tr>
@@ -567,6 +572,8 @@ import type { BillAdjustmentRow } from '../types/billAdjustments';
 import { shipmentIdFromBill } from '../utils/shipmentApBillSource';
 import { isDropshipCourierApBill, isDropshipManagerBill } from '../utils/dropshipManagedBill';
 import { kernelBillLinesToStockRows } from '../utils/kernelBillLinesToStockRows';
+import { isProxyPurchaseArBill } from '../utils/billLineMeta';
+import PpArBillLinesTable from '../components/PpArBillLinesTable.vue';
 import {
   billNoteHasVisibleContent,
   billNoteHtml,
@@ -732,6 +739,8 @@ const billDocumentKind = computed(() => {
   return b?.document_kind ?? 'standard';
 });
 const isStandardBill = computed(() => billDocumentKind.value === 'standard');
+const isProxyPurchaseAr = computed(() => isProxyPurchaseArBill(bill.value));
+const deskBillLines = computed(() => bundleQuery.data.value?.billLines ?? []);
 
 const isArStockInvoiceType = (invoiceType: string | null | undefined) =>
   invoiceType === 'wholesale' ||

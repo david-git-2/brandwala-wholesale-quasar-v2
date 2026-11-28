@@ -460,7 +460,8 @@ BEGIN
       'global_stock_id', bl.global_stock_id,
       'product_id', coalesce(bl.product_id, gsi.product_id),
       'shipment_item_id', bl.shipment_item_id,
-      'shipment_id', bl.shipment_id
+      'shipment_id', bl.shipment_id,
+      'meta', coalesce(bl.meta, '{}'::jsonb)
     )
     ORDER BY bl.line_no
   ), '[]'::jsonb)

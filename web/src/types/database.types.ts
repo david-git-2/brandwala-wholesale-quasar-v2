@@ -6603,6 +6603,9 @@ isOneToOne: false
 "get_pp_ap_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"get_pp_ar_bill":
+{ Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "get_pp_order_lines_by_ids":
 { Args: { "p_line_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
@@ -9023,6 +9026,9 @@ isOneToOne: false
                            },
 "update_pp_ap_bill_draft":
 { Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_tenant_id": number }; Returns: Json
+                           },
+"update_pp_ar_bill_draft":
+{ Args: { "p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_order_line":
 { Args: { "p_description"?: string,"p_line_id": number,"p_needed_qty": number,"p_request_id": number,"p_tenant_id": number,"p_url": string }; Returns: Json
