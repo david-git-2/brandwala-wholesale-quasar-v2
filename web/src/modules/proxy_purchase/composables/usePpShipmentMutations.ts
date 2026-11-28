@@ -6,6 +6,7 @@ import {
   ppShipmentRepository,
   type PpShipmentLineAllocation,
 } from '../repositories/ppShipmentRepository';
+import type { PpShipmentStatus } from '../types/ppShipment';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
 
@@ -16,7 +17,7 @@ export function usePpShipmentMutations() {
 
   const invalidateList = () => {
     void queryClient.invalidateQueries({
-      queryKey: ppShipmentQueryKeys.list(tenantId.value),
+      queryKey: ppShipmentQueryKeys.all,
     });
   };
 
@@ -52,6 +53,54 @@ export function usePpShipmentMutations() {
     },
   });
 
+  const updateShipment = useMutation({
+    mutationFn: async (payload: {
+      shipmentId: number;
+      name?: string;
+      status?: PpShipmentStatus;
+      pp_cargo_group_id?: number | null;
+      clear_cargo_group?: boolean;
+    }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      return ppShipmentRepository.updateShipment(tid, payload.shipmentId, {
+        name: payload.name,
+        status: payload.status,
+        pp_cargo_group_id: payload.pp_cargo_group_id,
+        clear_cargo_group: payload.clear_cargo_group,
+      });
+    },
+    onSuccess: () => {
+      showSuccessNotification('Shipment updated.');
+      invalidateList();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not update shipment.';
+      showErrorNotification(message);
+    },
+  });
+
+  const setShipmentLineQty = useMutation({
+    mutationFn: async (payload: { shipmentId: number; orderLineId: number; qty: number }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      await ppShipmentRepository.setShipmentLineQty(
+        tid,
+        payload.shipmentId,
+        payload.orderLineId,
+        payload.qty,
+      );
+    },
+    onSuccess: () => {
+      invalidateList();
+      invalidateOrderLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not update line qty.';
+      showErrorNotification(message);
+    },
+  });
+
   const addLinesToShipment = useMutation({
     mutationFn: async (payload: { shipmentId: number; allocations: PpShipmentLineAllocation[] }) => {
       const tid = tenantId.value;
@@ -69,5 +118,5 @@ export function usePpShipmentMutations() {
     },
   });
 
-  return { createShipment, addLinesToShipment };
+  return { createShipment, updateShipment, setShipmentLineQty, addLinesToShipment };
 }

@@ -6671,6 +6671,9 @@ isOneToOne: false
 "get_pp_purchase_request":
 { Args: { "p_request_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"get_pp_shipment":
+{ Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "get_procurement_dashboard_metrics":
 { Args: { "p_tenant_id": number }; Returns: Json
                            },
@@ -8779,6 +8782,9 @@ isOneToOne: false
 "set_notification_dispatch_settings":
 { Args: { "p_functions_url": string,"p_service_role_key": string }; Returns: undefined
                            },
+"set_pp_shipment_line_qty":
+{ Args: { "p_order_line_id": number,"p_qty": number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "set_preorder_demand_vendor_for_document":
 { Args: { "p_document_id": number,"p_document_type": string,"p_tenant_id": number,"p_vendor_id": number }; Returns: Json
                            },
@@ -9091,6 +9097,9 @@ isOneToOne: false
                            },
 "update_pp_ar_bill_draft":
 { Args: { "p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
+                           },
+"update_pp_cargo_bill_draft":
+{ Args: { "p_amount": number,"p_currency_code": string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_order_line":
 { Args: { "p_description"?: string,"p_line_id": number,"p_needed_qty": number,"p_request_id": number,"p_tenant_id": number,"p_url": string }; Returns: Json

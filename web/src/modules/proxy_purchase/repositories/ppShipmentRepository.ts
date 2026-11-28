@@ -37,6 +37,12 @@ function parseShipment(row: unknown): PpShipment | null {
     status: parseStatus(r.status),
     pp_cargo_group_id: r.pp_cargo_group_id == null ? null : Number(r.pp_cargo_group_id),
     cargo_bill_id: r.cargo_bill_id == null ? null : Number(r.cargo_bill_id),
+    cargo_bill_status: typeof r.cargo_bill_status === 'string' ? r.cargo_bill_status : null,
+    cargo_bill_currency_code:
+      typeof r.cargo_bill_currency_code === 'string' ? r.cargo_bill_currency_code : null,
+    cargo_bill_total_amount:
+      r.cargo_bill_total_amount == null ? null : Number(r.cargo_bill_total_amount),
+    cargo_bill_note: typeof r.cargo_bill_note === 'string' ? r.cargo_bill_note : null,
     created_at: typeof r.created_at === 'string' ? r.created_at : '',
   };
 }
@@ -52,6 +58,15 @@ function parseShipmentOne(data: unknown): PpShipment {
   if (!row) throw new Error('Invalid shipment response.');
   return row;
 }
+
+const getShipment = async (tenantId: number, shipmentId: number): Promise<PpShipment> => {
+  const { data, error } = await supabase.rpc('get_pp_shipment', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+  });
+  if (error) throw error;
+  return parseShipmentOne(data);
+};
 
 const listShipments = async (tenantId: number): Promise<PpShipment[]> => {
   const { data, error } = await supabase.rpc('list_pp_shipments', {
@@ -112,9 +127,26 @@ const addShipmentLines = async (
   if (error) throw error;
 };
 
+const setShipmentLineQty = async (
+  tenantId: number,
+  shipmentId: number,
+  orderLineId: number,
+  qty: number,
+): Promise<void> => {
+  const { error } = await supabase.rpc('set_pp_shipment_line_qty', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+    p_order_line_id: orderLineId,
+    p_qty: qty,
+  });
+  if (error) throw error;
+};
+
 export const ppShipmentRepository = {
+  getShipment,
   listShipments,
   createShipment,
   updateShipment,
   addShipmentLines,
+  setShipmentLineQty,
 };

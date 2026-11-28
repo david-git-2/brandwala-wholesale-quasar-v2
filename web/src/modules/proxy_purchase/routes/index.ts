@@ -34,6 +34,15 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'config/shipments/:shipmentId',
+        name: 'proxy-purchase-shipment-page',
+        component: () => import('../pages/ProxyPurchaseShipmentPage.vue'),
+        meta: {
+          title: 'Shipment',
+          headerTitle: 'Shipment',
+        },
+      },
+      {
         path: 'create-ap-bill',
         name: 'proxy-purchase-create-ap-bill-page',
         component: () => import('../pages/ProxyPurchaseCreateApBillPage.vue'),

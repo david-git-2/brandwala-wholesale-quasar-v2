@@ -27,7 +27,7 @@
 | | |
 | :--- | :--- |
 | Surfaces | **`app`** — people admin, line ops, bill grouping; **`proxy`** — customer + supplier portal |
-| In | Parties (`customer` \| `supplier` \| `cargo`), requests, lines, `pp_shipment` + `pp_shipment_line`, proxy auth, numbering, line-list UI (group/sort), create page, bill grouping (AP / AR / cargo) |
+| In | Parties (`customer` \| `supplier` \| `cargo`), requests, lines, `pp_shipment` + `pp_shipment_line`, proxy auth, numbering, line-list UI (group/sort), create page, four bill kinds (supplier AP, cargo AP, product AR, cargo AR), month books report |
 | Out | Shop `customer_groups` / procurement `vendors` / `global_shipments`; image upload (URLs only); comments `is_internal` |
 
 ## What / who
@@ -53,7 +53,7 @@
 1. Same **line list** chrome; filter by **customer group** (required default or picker); group/sort like customer.
 2. On a line (drawer/row expand): set `product_name`, `image_url`, `unit_price`, bag flags, `brand` (for supplier grouping), `pp_supplier_group_id`, status transitions, comments.
 3. Select order lines → **Add to shipment** (qty per line; default remaining). Split qty across multiple shipments via `pp_shipment_line`.
-4. Select placed/shipped unbilled lines → **create AP/AR bills** (per-line qty overrides). Shipment: assign **cargo group**; **create cargo AP** from shipment invoice.
+4. Select lines → **supplier AP** and **product AR** (per-line qty). Shipment: assign **cargo group** → **cargo AP** from cargo invoice. Weigh boxes (no shipment) → **cargo AR** to customer (preset GBP/kg → BDT; item names on lines).
 
 ### Supplier (`proxy`)
 
@@ -78,13 +78,34 @@ flowchart LR
 | 1 Create | Customer | `draft` → post → `requested` | `url`, `needed_qty`, `description`; `pp_customer_group_id`; header `bucket_*` |
 | 2 Bag & price | App | `processing` + cart flag | `product_name`, `image_url`, `unit_price`, `is_added_to_cart`, `pp_supplier_group_id` |
 | 3 Pay & place | Supplier | `placement_status` | `placed_qty`, payment + `origin_order_*` (later) |
-| 4 Ship & bill | App | `pp_shipment.status` → received | `pp_shipment_line` qty; AP/AR bills; cargo AP on shipment |
+| 4 Ship & bill | App | `pp_shipment.status` → received | `pp_shipment_line` qty; supplier AP + product AR on lines; cargo AP on shipment; cargo AR on weigh (no shipment) |
 
 Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \| `cancelled`. **Placement:** `none` \| `order_placed` \| `not_available`. Partial place = `order_placed` + `placed_qty < needed_qty`. Transit labels from linked `pp_shipment` rows (`pp_shipment_line`). Parent request header: `draft` \| `requested`. **Split ship:** one line, multiple shipments; sum of line qtys ≤ `placed_qty` (else `needed_qty`).
 
 **Supplier bulk place:** one RPC stamps the same payment / origin fields on selected lines.
 
-**Billing:** unbilled queue = `bill_id IS NULL` and status in (`order_placed`, `in_shipment`, `delivered`); create bill stamps `bill_id` on the group.
+**Billing:** four independent bills (see **Bills**). Partial product AP/AR by remaining qty. Cargo AP one per shipment. Cargo AR from selected lines + kg, not from shipment.
+
+## Bills
+
+Cargo **AP** and cargo **AR** never share a shipment key. AP pays the cargo invoice. AR charges the customer for weighed kg at a preset rate. Margin is a **month books** view, not a shipment P&L.
+
+| Kind | Kernel | Party | Currency | Source | Stamp |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Supplier AP | `proxy_purchase_ap` | Tenant → supplier profile | Line txn (often GBP; changeable) | Selected `pp_order_lines` | `pp_order_lines.bill_id` (partial qty OK) |
+| Cargo AP | `proxy_purchase_cargo` | Tenant → cargo profile | **GBP default**, changeable | Cargo **invoice** on `pp_shipment` | `pp_shipment.cargo_bill_id` only (no line stamp) |
+| Product AR | `proxy_purchase_ar` | Customer → tenant | **BDT** (`profit_pct` + `books_exchange_rate`; meta `txn_currency_code`) | Lines at `local_warehouse` | `pp_order_lines.ar_bill_id` (partial qty OK) |
+| Cargo AR | `proxy_purchase_cargo_ar` (target) | Customer → tenant | **BDT** (kg × GBP/kg preset × books rate) | Staff **weigh** + selected lines; **no shipment** | Line meta `pp_order_line_id` for reference; no `pp_shipment_id` |
+
+**Cargo AP:** from the cargo company’s invoice. Default bill currency **GBP**. One bill per shipment while `cargo_bill_id` is empty. Amount is the invoice lump (not kg × rate).
+
+**Cargo AR:** weigh boxes, apply tenant **preset rate** (typical **7.2 GBP/kg**, editable on the bill). Convert GBP → **BDT** with `books_exchange_rate`. Create from **selected order lines of one customer** (same create path as product AR, not the shipment screen). Header/meta: `kg`, `rate_gbp_per_kg`, `books_exchange_rate`. **No shipment relation** on bill or lines.
+
+**Cargo AR lines:** one row per included order line so the customer can see **what the charge is for**. Description = `product_name` else customer `description` else URL. Qty = pieces on this bill. Money stays **kg × rate × FX** on the bill (v1: one freight total; item rows are justification, not SKU price or product profit). Do not copy supplier unit price onto cargo AR.
+
+**Preset:** tenant default GBP/kg for cargo AR (staff can override per bill).
+
+**Reporting:** create bills from lines / shipment / weigh. **Report by month** (invoice date) in **books BDT**, not per shipment. Columns: supplier AP (to BDT), cargo AP (GBP→BDT), product AR, cargo AR, product margin, cargo margin. Filter customer / cargo party. Shipment is ops only (“missing cargo AP”).
 
 ## Rules (only what is not in `docs/README.md`)
 
@@ -95,7 +116,7 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 - **List-first UX:** shared line-list component; create request is its own route.
 - **`brand`:** text on line (staff-filled in bag step) so supplier can group; URL-group uses parsed host from `url`.
 - **Shipments:** `pp_shipment` + `pp_shipment_line` (order_line_id, shipment_id, qty) — not `global_shipments`. Optional `pp_cargo_group_id` on shipment. Staff UI: select lines → add to shipment (no per-row single shipment dropdown).
-- **Bill:** group selected lines → create bill → write `bill_id` (money-kernel wiring confirmed at implement). Soft stamp required even if create is deferred.
+- **Bill:** four kinds in **Bills**. Soft stamps: supplier AP → `bill_id`; product AR → `ar_bill_id`; cargo AP → `pp_shipment.cargo_bill_id`. Cargo AR does not use shipment FKs.
 - **Comments:** `entity_type` `pp_purchase_request` \| `pp_order_line`; no `pp_comments`.
 - **Numbering:** `next_document_number` — see below.
 - **Images:** URL text fields in v1.
@@ -111,7 +132,7 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 
 | Table | Purpose |
 | :--- | :--- |
-| `pp_people_group` / `_member` | Proxy orgs + email members |
+| `pp_people_group` / `_member` | Customer/supplier orgs + email members; cargo groups have **no members** |
 | `pp_purchase_requests` | Header + bucket + `request_number` |
 | `pp_order_lines` | Line ops incl. bag, supplier, payment, `bill_id`, `ar_bill_id`, status |
 | `pp_shipment` | Logistics header; optional `pp_cargo_group_id`; cargo AP bill target |
@@ -127,8 +148,11 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 | `update_pp_order_line_*` | Enrich, assign, bulk place, ship, bill stamp |
 | `create_pp_shipment` | Ship number; optional cargo group |
 | `add_pp_shipment_lines` / `remove_pp_shipment_line` | Split qty onto shipments |
-| `create_pp_ap_bill_from_lines` / `create_pp_ar_bill_from_lines` | Supplier AP / customer AR (`p_quantities`) |
-| `create_pp_cargo_bill_from_shipment` | Cargo AP on shipment (no line stamp) |
+| `create_pp_ap_bill_from_lines` / `create_pp_ar_bill_from_lines` | Supplier AP / product AR (`p_quantities`) |
+| `get_pp_shipment` | Single shipment header |
+| `set_pp_shipment_line_qty` | Absolute qty on shipment (0 removes) |
+| `create_pp_cargo_bill_from_shipment` | Cargo AP from shipment invoice (GBP default; no line stamp) |
+| `create_pp_cargo_ar_bill_from_lines` (target) | Cargo AR: kg + rate + FX; item descriptions; no shipment |
 
 ## Stories
 
@@ -154,11 +178,11 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
 - Group assigned lines by brand or URL; bulk place + status.
   - [ ] Same payment/origin fields on selection.
 
-### US-6: App bill group
-- Select unbilled placed/shipped lines → create AP bill → stamp `bill_id`.
+### US-6: Supplier AP and product AR
+- Select unbilled placed/shipped lines → supplier AP → stamp `bill_id`.
   - [x] Create bill from staff line selection → `proxy_purchase_ap` draft; config Bills list.
   - [ ] Badge when `bill_id` set; unbilled filter works.
-- Local warehouse lines → AR bill to customer group (`proxy_purchase_ar`, BDT total; bill meta: `profit_pct`, `books_exchange_rate`, `txn_currency_code`).
+- Local warehouse lines → product AR to customer (`proxy_purchase_ar`, BDT; meta: `profit_pct`, `books_exchange_rate`, `txn_currency_code`).
   - [x] Line `currency_code`; staff bulk set; create AR with profit % and BDT rate; stamp `ar_bill_id`.
   - [x] Config Bills: filter AR / AP / all.
   - [x] Edit draft AR: profit %, rate, lines, note, invoice date (`get_pp_ar_bill`, `update_pp_ar_bill_draft`).
@@ -168,13 +192,23 @@ Line **lifecycle** `status`: `draft` \| `requested` \| `processing` \| `done` \|
   - [ ] Customer cannot open supplier place UI (and vice versa).
 
 ### US-8: Cargo people (app)
-- Create cargo groups (no proxy portal).
-  - [ ] People tab `cargo`; `pp_cargo` profile without cashbook.
+- Create cargo groups as **bill-party profiles only** (name + `pp_cargo`; **no members**, **no cashbook**, **no proxy portal**).
+  - [x] People tab `cargo`; drawer hides members; RPC rejects cargo members.
 
 ### US-9: Split shipment qty
 - Add selected lines to shipment with qty; row shows shipment chips + remaining.
-  - [ ] Filter list by shipment via `pp_shipment_line`.
+  - [x] Filter list by shipment via `pp_shipment_line`.
+  - [x] Config shipment list → **detail page**: items on shipment, edit qty (`set_pp_shipment_line_qty`); add lines only from home line list.
 
-### US-10: Cargo bill
-- Shipment has cargo group; create `proxy_purchase_cargo` AP from shipment.
-  - [ ] Bills list filter includes cargo; pay from tenant books.
+### US-10: Cargo AP (shipment)
+- Shipment has cargo group; create `proxy_purchase_cargo` from **cargo invoice**. Currency **GBP default**, changeable. Stamp `cargo_bill_id` on shipment only.
+  - [x] Cargo AP on shipment detail page (amount + currency); RPC default GBP.
+  - [ ] Bills list cargo filter; pay from tenant books.
+
+### US-11: Cargo AR (weigh, no shipment)
+- Select customer order lines → enter **kg** → apply **preset GBP/kg** (typical 7.2, editable) → books rate → **BDT** `proxy_purchase_cargo_ar`. **No `pp_shipment_id`.** Bill lines: item description + qty as customer justification; charge is kg × rate, not product price/profit.
+  - [ ] Preset rate; create RPC; Bills list filter.
+
+### US-12: Month books report
+- Report AP/AR (product + cargo) by **invoice month** in BDT. Not shipment P&L. Product margin and cargo margin separate.
+  - [ ] Month report UI.

@@ -46,7 +46,7 @@ const emit = defineEmits<{
 }>();
 
 const amount = ref<number | null>(null);
-const currencyCode = ref('BDT');
+const currencyCode = ref('GBP');
 const note = ref('');
 
 const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
@@ -62,7 +62,7 @@ watch(
   (open) => {
     if (open) {
       amount.value = null;
-      currencyCode.value = 'BDT';
+      currencyCode.value = 'GBP';
       note.value = '';
     }
   },

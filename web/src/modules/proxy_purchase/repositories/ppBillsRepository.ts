@@ -240,6 +240,24 @@ export const ppBillsRepository = {
     return parseCreateBillResult(data);
   },
 
+  async updateCargoBillDraft(
+    tenantId: number,
+    shipmentId: number,
+    amount: number,
+    currencyCode: string,
+    note?: string | null,
+  ): Promise<UpdatePpApBillDraftResult> {
+    const { data, error } = await supabase.rpc('update_pp_cargo_bill_draft', {
+      p_tenant_id: tenantId,
+      p_shipment_id: shipmentId,
+      p_amount: amount,
+      p_currency_code: currencyCode,
+      p_note: note?.trim() || undefined,
+    });
+    if (error) throw error;
+    return parseCreateBillResult(data);
+  },
+
   async createArBillFromLines(
     tenantId: number,
     lineIds: number[],

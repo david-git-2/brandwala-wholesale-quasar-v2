@@ -19,3 +19,8 @@ export function ppShipmentAllocationLabel(row: PpOrderLineShipmentAllocation): s
   const code = row.shipment_code?.trim() || row.name?.trim() || `#${row.shipment_id}`;
   return `${code} ×${row.qty}`;
 }
+
+export function ppOrderLineQtyOnShipment(line: PpOrderLine, shipmentId: number): number {
+  const row = (line.shipment_allocations ?? []).find((a) => a.shipment_id === shipmentId);
+  return row?.qty ?? 0;
+}
