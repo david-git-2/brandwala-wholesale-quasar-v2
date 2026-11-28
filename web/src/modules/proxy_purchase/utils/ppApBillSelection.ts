@@ -1,4 +1,5 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import { ppApBillableQty } from './ppApBillMath';
 import { ppOrderLineHostLabel } from './ppOrderLineUrl';
 
 export type PpApBillSelectionGate =
@@ -39,8 +40,7 @@ export function gatePpApBillSelection(
   if (lines.some((l) => (l.unit_price ?? 0) <= 0)) {
     return { ok: false, reason: 'Every line needs a unit price.' };
   }
-  const billableQty = (l: PpOrderLine) => (l.placed_qty ?? l.needed_qty) ?? 0;
-  if (lines.some((l) => billableQty(l) <= 0)) {
+  if (lines.some((l) => ppApBillableQty(l) <= 0)) {
     return { ok: false, reason: 'Every line needs a billable quantity.' };
   }
   return { ok: true };

@@ -3,7 +3,7 @@
     <header class="row items-center q-gutter-sm q-pb-sm flex-shrink-0">
       <span class="text-h6 col">Create AP bill</span>
       <TfBtn
-        v-if="lines.length && !linesQuery.isPending.value"
+        v-if="workingLines.length && !linesQuery.isPending.value"
         variant="primary"
         size="md"
         icon="ph ph-receipt"
@@ -19,7 +19,7 @@
     </div>
 
     <TfEmptyState
-      v-else-if="!lines.length"
+      v-else-if="!workingLines.length"
       class="col"
       title="No lines selected"
       message="Go back and select order lines from the same store and supplier."
@@ -61,7 +61,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="line in lines" :key="line.id">
+            <tr v-for="line in workingLines" :key="line.id">
               <td>
                 <div class="row items-center no-wrap q-gutter-xs">
                   <q-avatar
@@ -74,7 +74,19 @@
                   <span>{{ line.product_name || line.description || '—' }}</span>
                 </div>
               </td>
-              <td class="text-right font-mono">{{ billQty(line) }}</td>
+              <td class="text-right">
+                <q-input
+                  v-model.number="line.placed_qty"
+                  type="number"
+                  dense
+                  outlined
+                  class="pp-create-ap-bill__qty"
+                  input-class="text-right font-mono"
+                  :min="0"
+                  step="any"
+                  aria-label="Bill quantity"
+                />
+              </td>
               <td class="text-right font-mono">{{ line.unit_price }}</td>
               <td class="text-right font-mono text-weight-medium">{{ lineTotal(line) }}</td>
             </tr>
@@ -102,6 +114,12 @@ import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { ppBillsRepository } from '../repositories/ppBillsRepository';
 import { gatePpApBillSelection } from '../utils/ppApBillSelection';
+import { ppApBillableQty, ppApLineTotal } from '../utils/ppApBillMath';
+import {
+  buildPpApBillQuantities,
+  normalizePpApBillWorkingLine,
+  ppBillQuantitiesAllPositive,
+} from '../utils/ppBillQuantities';
 import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
@@ -146,31 +164,37 @@ const linesQuery = useQuery({
   enabled: computed(() => tenantId.value != null && lineIds.value.length > 0),
 });
 
-const lines = computed(() => linesQuery.data.value ?? []);
+const workingLines = ref<PpOrderLine[]>([]);
 
 watch(
-  lines,
+  () => linesQuery.data.value,
   (rows) => {
+    workingLines.value = (rows ?? []).map((l) => normalizePpApBillWorkingLine(l));
     if (note.value.trim()) return;
-    const host = rows[0] ? ppOrderLineHostLabel(rows[0].url) : '';
+    const host = rows?.[0] ? ppOrderLineHostLabel(rows[0].url) : '';
     if (host) note.value = host;
   },
   { immediate: true },
 );
 
-const billQty = (line: PpOrderLine) => line.placed_qty ?? line.needed_qty ?? 0;
-
-const lineTotal = (line: PpOrderLine) =>
-  Math.round(billQty(line) * Number(line.unit_price ?? 0) * 100) / 100;
+const lineTotal = (line: PpOrderLine) => ppApLineTotal(line);
 
 const formatTotal = computed(() =>
-  lines.value.reduce((s, l) => s + lineTotal(l), 0).toFixed(2),
+  workingLines.value.reduce((s, l) => s + lineTotal(l), 0).toFixed(2),
 );
 
-const selectionGate = computed(() => gatePpApBillSelection(lines.value));
+const selectionGate = computed(() => gatePpApBillSelection(workingLines.value));
+
+const quantitiesOk = computed(() =>
+  ppBillQuantitiesAllPositive(workingLines.value, ppApBillableQty),
+);
 
 const canSubmit = computed(
-  () => selectionGate.value.ok && tenantId.value != null && lines.value.length > 0,
+  () =>
+    selectionGate.value.ok &&
+    quantitiesOk.value &&
+    tenantId.value != null &&
+    workingLines.value.length > 0,
 );
 
 const createMutation = useMutation({
@@ -180,9 +204,10 @@ const createMutation = useMutation({
     if (!selectionGate.value.ok) throw new Error(selectionGate.value.reason);
     return ppBillsRepository.createApBillFromLines(
       id,
-      lines.value.map((l) => l.id),
+      workingLines.value.map((l) => l.id),
       currencyCode.value,
       note.value,
+      buildPpApBillQuantities(workingLines.value),
     );
   },
   onSuccess: (result) => {
@@ -215,6 +240,11 @@ const onSubmit = () => {
 
 .pp-create-ap-bill__thumb :deep(img) {
   object-fit: contain;
+}
+
+.pp-create-ap-bill__qty {
+  width: 5.5rem;
+  margin-left: auto;
 }
 
 .pp-create-ap-bill__currency {

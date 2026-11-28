@@ -17,6 +17,7 @@ import type {
   PpAppOrderLineStaffFilterOptions,
 } from '../types/ppAppOrderLineFilters';
 import { normalizePpOrderLinePlacementStatus } from '../utils/ppOrderLinePlacement';
+import { parsePpOrderLineBillRefs } from '../utils/ppOrderLineBills';
 
 function parseRequest(data: unknown): PpPurchaseRequest {
   if (data == null || typeof data !== 'object') {
@@ -123,6 +124,8 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     ar_bill_id: row.ar_bill_id == null ? null : Number(row.ar_bill_id),
     ar_invoice_no: typeof row.ar_invoice_no === 'string' ? row.ar_invoice_no : null,
     invoice_no: typeof row.invoice_no === 'string' ? row.invoice_no : null,
+    ap_bills: parsePpOrderLineBillRefs(row.ap_bills),
+    ar_bills: parsePpOrderLineBillRefs(row.ar_bills),
     status: typeof row.status === 'string' ? (row.status as PpOrderLine['status']) : 'draft',
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     customer_group_name:

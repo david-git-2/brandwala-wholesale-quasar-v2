@@ -46,6 +46,12 @@ export interface PpPurchaseRequest {
   updated_at: string;
 }
 
+export type PpOrderLineBillRef = {
+  bill_id: number;
+  invoice_no: string | null;
+  status?: string | null;
+};
+
 export interface PpOrderLine {
   id: number;
   purchase_request_id: number;
@@ -70,6 +76,8 @@ export interface PpOrderLine {
   ar_bill_id?: number | null;
   ar_invoice_no?: string | null;
   invoice_no?: string | null;
+  ap_bills?: PpOrderLineBillRef[];
+  ar_bills?: PpOrderLineBillRef[];
   status: PpOrderLineStatus;
   created_at: string;
   customer_group_name?: string | null;

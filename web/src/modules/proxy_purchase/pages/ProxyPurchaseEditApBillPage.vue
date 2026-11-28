@@ -97,7 +97,19 @@
                   <span>{{ line.product_name || line.description || '—' }}</span>
                 </div>
               </td>
-              <td class="text-right font-mono">{{ billQty(line) }}</td>
+              <td class="text-right">
+                <q-input
+                  v-model.number="line.placed_qty"
+                  type="number"
+                  dense
+                  outlined
+                  class="pp-edit-ap-bill__qty"
+                  input-class="text-right font-mono"
+                  :min="0"
+                  step="any"
+                  aria-label="Bill quantity"
+                />
+              </td>
               <td class="text-right font-mono">{{ line.unit_price }}</td>
               <td class="text-right font-mono text-weight-medium">{{ lineTotal(line) }}</td>
               <td class="text-center">
@@ -185,6 +197,12 @@ import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { ppBillsRepository } from '../repositories/ppBillsRepository';
 import { gatePpApBillSelection } from '../utils/ppApBillSelection';
+import { ppApBillableQty, ppApLineTotal } from '../utils/ppApBillMath';
+import {
+  buildPpApBillQuantities,
+  normalizePpApBillWorkingLine,
+  ppBillQuantitiesAllPositive,
+} from '../utils/ppBillQuantities';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 
@@ -246,7 +264,9 @@ watch(
     currencyCode.value = bundle.bill.currency_code || 'BDT';
     note.value = bundle.bill.note ?? '';
     invoiceDate.value = bundle.bill.invoice_date?.slice(0, 10) ?? '';
-    workingLines.value = bundle.lines.map((l) => ({ ...l, bill_id: bundle.bill.bill_id }));
+    workingLines.value = bundle.lines.map((l) =>
+      normalizePpApBillWorkingLine({ ...l, bill_id: bundle.bill.bill_id }),
+    );
     candidatePool.value = bundle.candidates;
     bundleHydrated.value = true;
   },
@@ -259,10 +279,9 @@ const availableCandidates = computed(() =>
   candidatePool.value.filter((l) => !workingIdSet.value.has(l.id)),
 );
 
-const billQty = (line: PpOrderLine) => line.placed_qty ?? line.needed_qty ?? 0;
+const billQty = (line: PpOrderLine) => ppApBillableQty(line);
 
-const lineTotal = (line: PpOrderLine) =>
-  Math.round(billQty(line) * Number(line.unit_price ?? 0) * 100) / 100;
+const lineTotal = (line: PpOrderLine) => ppApLineTotal(line);
 
 const formatTotal = computed(() =>
   workingLines.value.reduce((s, l) => s + lineTotal(l), 0).toFixed(2),
@@ -272,8 +291,16 @@ const selectionGate = computed(() =>
   gatePpApBillSelection(workingLines.value, { allowBillId: billId.value }),
 );
 
+const quantitiesOk = computed(() =>
+  ppBillQuantitiesAllPositive(workingLines.value, ppApBillableQty),
+);
+
 const canSubmit = computed(
-  () => selectionGate.value.ok && tenantId.value != null && billId.value != null,
+  () =>
+    selectionGate.value.ok &&
+    quantitiesOk.value &&
+    tenantId.value != null &&
+    billId.value != null,
 );
 
 const removeLine = (lineId: number) => {
@@ -284,7 +311,10 @@ const removeLine = (lineId: number) => {
 const confirmAddLines = () => {
   const pick = new Set(addPickIds.value);
   const toAdd = candidatePool.value.filter((l) => pick.has(l.id));
-  workingLines.value = [...workingLines.value, ...toAdd.map((l) => ({ ...l, bill_id: billId.value }))];
+  workingLines.value = [
+    ...workingLines.value,
+    ...toAdd.map((l) => normalizePpApBillWorkingLine({ ...l, bill_id: billId.value })),
+  ];
   addPickIds.value = [];
   showAddDialog.value = false;
 };
@@ -306,6 +336,7 @@ const saveMutation = useMutation({
       currencyCode.value,
       note.value,
       invoiceDate.value || null,
+      buildPpApBillQuantities(workingLines.value),
     );
   },
   onSuccess: async (result) => {
@@ -340,6 +371,11 @@ const onSubmit = () => {
 
 .pp-edit-ap-bill__thumb :deep(img) {
   object-fit: contain;
+}
+
+.pp-edit-ap-bill__qty {
+  width: 5.5rem;
+  margin-left: auto;
 }
 
 .pp-edit-ap-bill__currency {

@@ -483,7 +483,7 @@ defineExpose({
     minmax(6.75rem, 0.75fr)
     minmax(6.5rem, 0.72fr)
     minmax(11rem, 1.15fr)
-    minmax(7.5rem, 0.8fr);
+    minmax(10rem, 1.05fr);
   align-items: stretch;
 }
 

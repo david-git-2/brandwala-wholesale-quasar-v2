@@ -3,7 +3,7 @@
     <header class="row items-center q-gutter-sm q-pb-sm flex-shrink-0">
       <span class="text-h6 col">Create AR bill</span>
       <TfBtn
-        v-if="lines.length && !linesQuery.isPending.value"
+        v-if="workingLines.length && !linesQuery.isPending.value"
         variant="primary"
         size="md"
         icon="ph ph-receipt"
@@ -19,7 +19,7 @@
     </div>
 
     <TfEmptyState
-      v-else-if="!lines.length"
+      v-else-if="!workingLines.length"
       class="col"
       title="No lines selected"
       message="Go back and select local-warehouse lines for one customer group."
@@ -84,7 +84,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="line in lines" :key="line.id">
+            <tr v-for="line in workingLines" :key="line.id">
               <td>
                 <div class="row items-center no-wrap q-gutter-xs">
                   <q-avatar v-if="line.image_url" class="pp-create-ar-bill__thumb" square>
@@ -93,7 +93,19 @@
                   <span>{{ line.product_name || line.description || '—' }}</span>
                 </div>
               </td>
-              <td class="text-right font-mono">{{ billQty(line) }}</td>
+              <td class="text-right">
+                <q-input
+                  v-model.number="line.received_qty"
+                  type="number"
+                  dense
+                  outlined
+                  class="pp-create-ar-bill__qty"
+                  input-class="text-right font-mono"
+                  :min="0"
+                  step="any"
+                  aria-label="Bill quantity"
+                />
+              </td>
               <td class="text-right font-mono">
                 {{ formatSourcePrice(line) }}
               </td>
@@ -118,7 +130,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -135,6 +147,11 @@ import {
   ppArLineTotalBdt,
   ppArSourceSubtotal,
 } from '../utils/ppArBillMath';
+import {
+  buildPpArBillQuantities,
+  normalizePpArBillWorkingLine,
+  ppBillQuantitiesAllPositive,
+} from '../utils/ppBillQuantities';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 
@@ -173,10 +190,18 @@ const linesQuery = useQuery({
   enabled: computed(() => tenantId.value != null && lineIds.value.length > 0),
 });
 
-const lines = computed(() => linesQuery.data.value ?? []);
+const workingLines = ref<PpOrderLine[]>([]);
+
+watch(
+  () => linesQuery.data.value,
+  (rows) => {
+    workingLines.value = (rows ?? []).map((l) => normalizePpArBillWorkingLine(l));
+  },
+  { immediate: true },
+);
 
 const sourceCurrency = computed(
-  () => lines.value[0]?.currency_code?.trim().toUpperCase() || 'BDT',
+  () => workingLines.value[0]?.currency_code?.trim().toUpperCase() || 'BDT',
 );
 
 const rateHint = computed(() =>
@@ -205,10 +230,10 @@ const effectiveRate = computed(() =>
   sourceCurrency.value === 'BDT' ? 1 : Math.max(0, Number(booksExchangeRate.value) || 0),
 );
 
-const sourceSubtotal = computed(() => ppArSourceSubtotal(lines.value));
+const sourceSubtotal = computed(() => ppArSourceSubtotal(workingLines.value));
 
 const afterProfitSubtotal = computed(() =>
-  lines.value.reduce((sum, l) => {
+  workingLines.value.reduce((sum, l) => {
     const qty = billQty(l);
     const unit = Number(l.unit_price ?? 0);
     return sum + ppArBilledUnitSource(unit, profitPct.value) * qty;
@@ -216,16 +241,21 @@ const afterProfitSubtotal = computed(() =>
 );
 
 const bdtGrandTotal = computed(() =>
-  ppArBdtGrandTotal(lines.value, profitPct.value, effectiveRate.value),
+  ppArBdtGrandTotal(workingLines.value, profitPct.value, effectiveRate.value),
 );
 
-const selectionGate = computed(() => gatePpArBillSelection(lines.value));
+const selectionGate = computed(() => gatePpArBillSelection(workingLines.value));
+
+const quantitiesOk = computed(() =>
+  ppBillQuantitiesAllPositive(workingLines.value, ppArBillableQty),
+);
 
 const canSubmit = computed(
   () =>
     selectionGate.value.ok &&
+    quantitiesOk.value &&
     tenantId.value != null &&
-    lines.value.length > 0 &&
+    workingLines.value.length > 0 &&
     effectiveRate.value > 0,
 );
 
@@ -237,10 +267,11 @@ const createMutation = useMutation({
     if (effectiveRate.value <= 0) throw new Error('Conversion rate must be positive.');
     return ppBillsRepository.createArBillFromLines(
       id,
-      lines.value.map((l) => l.id),
+      workingLines.value.map((l) => l.id),
       profitPct.value,
       effectiveRate.value,
       note.value,
+      buildPpArBillQuantities(workingLines.value),
     );
   },
   onSuccess: (result) => {
@@ -272,6 +303,11 @@ const onSubmit = () => {
 
 .pp-create-ar-bill__thumb :deep(img) {
   object-fit: contain;
+}
+
+.pp-create-ar-bill__qty {
+  width: 5.5rem;
+  margin-left: auto;
 }
 
 .pp-create-ar-bill__field {

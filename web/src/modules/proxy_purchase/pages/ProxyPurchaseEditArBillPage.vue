@@ -119,7 +119,19 @@
                   <span>{{ line.product_name || line.description || '—' }}</span>
                 </div>
               </td>
-              <td class="text-right font-mono">{{ billQty(line) }}</td>
+              <td class="text-right">
+                <q-input
+                  v-model.number="line.received_qty"
+                  type="number"
+                  dense
+                  outlined
+                  class="pp-edit-ar-bill__qty"
+                  input-class="text-right font-mono"
+                  :min="0"
+                  step="any"
+                  aria-label="Bill quantity"
+                />
+              </td>
               <td class="text-right font-mono">{{ formatSourcePrice(line) }}</td>
               <td class="text-right font-mono">{{ formatAfterProfit(line) }}</td>
               <td class="text-right font-mono text-weight-medium">
@@ -217,6 +229,11 @@ import {
   ppArLineTotalBdt,
   ppArSourceSubtotal,
 } from '../utils/ppArBillMath';
+import {
+  buildPpArBillQuantities,
+  normalizePpArBillWorkingLine,
+  ppBillQuantitiesAllPositive,
+} from '../utils/ppBillQuantities';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 
@@ -274,7 +291,9 @@ watch(
     booksExchangeRate.value = bundle.bill.books_exchange_rate ?? 1;
     note.value = bundle.bill.note ?? '';
     invoiceDate.value = bundle.bill.invoice_date?.slice(0, 10) ?? '';
-    workingLines.value = bundle.lines.map((l) => ({ ...l, ar_bill_id: bundle.bill.bill_id }));
+    workingLines.value = bundle.lines.map((l) =>
+      normalizePpArBillWorkingLine({ ...l, ar_bill_id: bundle.bill.bill_id }),
+    );
     candidatePool.value = bundle.candidates;
     bundleHydrated.value = true;
   },
@@ -337,9 +356,14 @@ const selectionGate = computed(() =>
   gatePpArBillSelection(workingLines.value, { allowArBillId: billId.value }),
 );
 
+const quantitiesOk = computed(() =>
+  ppBillQuantitiesAllPositive(workingLines.value, ppArBillableQty),
+);
+
 const canSubmit = computed(
   () =>
     selectionGate.value.ok &&
+    quantitiesOk.value &&
     tenantId.value != null &&
     billId.value != null &&
     workingLines.value.length > 0 &&
@@ -356,7 +380,7 @@ const confirmAddLines = () => {
   const toAdd = candidatePool.value.filter((l) => pick.has(l.id));
   workingLines.value = [
     ...workingLines.value,
-    ...toAdd.map((l) => ({ ...l, ar_bill_id: billId.value })),
+    ...toAdd.map((l) => normalizePpArBillWorkingLine({ ...l, ar_bill_id: billId.value })),
   ];
   addPickIds.value = [];
   showAddDialog.value = false;
@@ -381,6 +405,7 @@ const saveMutation = useMutation({
       effectiveRate.value,
       note.value,
       invoiceDate.value || null,
+      buildPpArBillQuantities(workingLines.value),
     );
   },
   onSuccess: async (result) => {
@@ -415,6 +440,11 @@ const onSubmit = () => {
 
 .pp-edit-ar-bill__thumb :deep(img) {
   object-fit: contain;
+}
+
+.pp-edit-ar-bill__qty {
+  width: 5.5rem;
+  margin-left: auto;
 }
 
 .pp-edit-ar-bill__field {

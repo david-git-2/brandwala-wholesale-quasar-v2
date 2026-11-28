@@ -36,12 +36,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import ProxyPeopleGroupsPanel from '../components/ProxyPeopleGroupsPanel.vue';
 import ProxyShipmentManagementPanel from '../components/ProxyShipmentManagementPanel.vue';
 import ProxyPurchaseBillsPanel from '../components/ProxyPurchaseBillsPanel.vue';
 
 type ConfigSection = 'people' | 'shipment' | 'bills';
+
+const CONFIG_SECTIONS: readonly ConfigSection[] = ['people', 'shipment', 'bills'];
 
 const menuItems = [
   { key: 'people' as const, label: 'People management' },
@@ -49,7 +52,45 @@ const menuItems = [
   { key: 'bills' as const, label: 'Bills' },
 ];
 
+const route = useRoute();
+const router = useRouter();
+
+const isConfigSection = (value: string): value is ConfigSection =>
+  (CONFIG_SECTIONS as readonly string[]).includes(value);
+
 const activeSection = ref<ConfigSection>('people');
+
+const sectionQueryValue = (section: ConfigSection): string | undefined =>
+  section === 'people' ? undefined : section;
+
+const syncSectionFromQuery = () => {
+  const raw = route.query.tab;
+  const next = typeof raw === 'string' && isConfigSection(raw) ? raw : 'people';
+  if (activeSection.value !== next) {
+    activeSection.value = next;
+  }
+};
+
+watch(() => route.query.tab, () => syncSectionFromQuery());
+
+watch(activeSection, (section) => {
+  const desired = sectionQueryValue(section);
+  const current = typeof route.query.tab === 'string' ? route.query.tab : undefined;
+  if (current === desired || (desired === undefined && !current)) {
+    return;
+  }
+  void router.replace({
+    name: route.name ?? 'proxy-purchase-config-page',
+    query: {
+      ...route.query,
+      tab: desired,
+    },
+  });
+});
+
+onMounted(() => {
+  syncSectionFromQuery();
+});
 </script>
 
 <style scoped>

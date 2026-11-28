@@ -1,7 +1,8 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 
+/** AR bills: received quantity first, then placed, then needed. */
 export function ppArBillableQty(line: PpOrderLine): number {
-  return line.placed_qty ?? line.needed_qty ?? 0;
+  return line.received_qty ?? line.placed_qty ?? line.needed_qty ?? 0;
 }
 
 export function ppArBilledUnitSource(sourceUnit: number, profitPct: number): number {

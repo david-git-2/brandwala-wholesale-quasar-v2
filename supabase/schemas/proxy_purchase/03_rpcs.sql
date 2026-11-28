@@ -967,6 +967,46 @@ $$;
 
 ALTER FUNCTION "public"."_pp_order_line_url_host"("p_url" "text") OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_linked_bills_json"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint,
+    "p_kind" "text"
+) RETURNS "jsonb"
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'bill_id', x.bill_id,
+        'invoice_no', x.invoice_no,
+        'status', x.status
+      )
+      ORDER BY x.created_at DESC, x.bill_id DESC
+    ),
+    '[]'::jsonb
+  )
+  FROM (
+    SELECT DISTINCT ON (b.id)
+      b.id AS bill_id,
+      b.invoice_no,
+      b.status,
+      b.created_at
+    FROM money_kernel.bill_lines bl
+    INNER JOIN money_kernel.bills b
+      ON b.tenant_id = bl.tenant_id
+      AND b.id = bl.bill_id
+    WHERE bl.tenant_id = p_tenant_id
+      AND bl.source_entity = 'public.pp_order_lines'
+      AND bl.source_id = p_line_id::text
+      AND b.kind = p_kind
+      AND b.status <> 'voided'
+    ORDER BY b.id, b.created_at DESC
+  ) x;
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_linked_bills_json"(bigint, bigint, text) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."list_pp_order_lines"(
     "p_tenant_id" bigint,
     "p_pp_customer_group_id" bigint DEFAULT NULL::bigint,
@@ -996,7 +1036,9 @@ BEGIN
           'request_number', req.request_number,
           'request_bucket_instructions', req.bucket_instructions,
           'invoice_no', b.invoice_no,
-          'ar_invoice_no', arb.invoice_no
+          'ar_invoice_no', arb.invoice_no,
+          'ap_bills', public._pp_order_line_linked_bills_json(p_tenant_id, l.id, 'proxy_purchase_ap'),
+          'ar_bills', public._pp_order_line_linked_bills_json(p_tenant_id, l.id, 'proxy_purchase_ar')
         )
         ORDER BY l.created_at DESC, l.id DESC
       ),
@@ -2252,7 +2294,8 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_ap_bill_from_lines"(
     "p_tenant_id" bigint,
     "p_line_ids" bigint[],
     "p_currency_code" "text",
-    "p_note" "text" DEFAULT NULL::"text"
+    "p_note" "text" DEFAULT NULL::"text",
+    "p_quantities" jsonb DEFAULT NULL::jsonb
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -2326,7 +2369,10 @@ BEGIN
       RAISE EXCEPTION 'invalid_arguments: all lines must share the same store URL host';
     END IF;
 
-    v_qty := COALESCE(v_line.placed_qty, v_line.needed_qty);
+    v_qty := COALESCE(
+      NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
+      COALESCE(v_line.placed_qty, v_line.needed_qty)
+    );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no billable quantity', v_line.id;
     END IF;
@@ -2415,6 +2461,10 @@ BEGIN
 
   UPDATE public.pp_order_lines l
   SET bill_id = v_bill_id,
+      placed_qty = COALESCE(
+        NULLIF((p_quantities->>l.id::text)::numeric, NULL),
+        COALESCE(l.placed_qty, l.needed_qty)
+      ),
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
     AND l.deleted_at IS NULL
@@ -2432,7 +2482,8 @@ ALTER FUNCTION "public"."create_pp_ap_bill_from_lines"(
   "p_tenant_id" bigint,
   "p_line_ids" bigint[],
   "p_currency_code" "text",
-  "p_note" "text"
+  "p_note" "text",
+  "p_quantities" jsonb
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."create_pp_ar_bill_from_lines"(
@@ -2440,7 +2491,8 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_ar_bill_from_lines"(
     "p_line_ids" bigint[],
     "p_profit_pct" numeric,
     "p_books_exchange_rate" numeric,
-    "p_note" "text" DEFAULT NULL::"text"
+    "p_note" "text" DEFAULT NULL::"text",
+    "p_quantities" jsonb DEFAULT NULL::jsonb
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -2527,7 +2579,10 @@ BEGIN
       RAISE EXCEPTION 'invalid_arguments: all lines must share the same currency';
     END IF;
 
-    v_qty := coalesce(v_line.placed_qty, v_line.needed_qty);
+    v_qty := COALESCE(
+      NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
+      COALESCE(v_line.received_qty, v_line.placed_qty, v_line.needed_qty)
+    );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no billable quantity', v_line.id;
     END IF;
@@ -2629,6 +2684,10 @@ BEGIN
 
   UPDATE public.pp_order_lines l
   SET ar_bill_id = v_bill_id,
+      received_qty = COALESCE(
+        NULLIF((p_quantities->>l.id::text)::numeric, NULL),
+        COALESCE(l.received_qty, l.placed_qty, l.needed_qty)
+      ),
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
     AND l.deleted_at IS NULL
@@ -2649,7 +2708,8 @@ ALTER FUNCTION "public"."create_pp_ar_bill_from_lines"(
   "p_line_ids" bigint[],
   "p_profit_pct" numeric,
   "p_books_exchange_rate" numeric,
-  "p_note" text
+  "p_note" text,
+  "p_quantities" jsonb
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."list_pp_ap_bills"(
@@ -2866,7 +2926,8 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_ap_bill_draft"(
     "p_line_ids" bigint[],
     "p_currency_code" "text",
     "p_note" "text" DEFAULT NULL::"text",
-    "p_invoice_date" "date" DEFAULT NULL::"date"
+    "p_invoice_date" "date" DEFAULT NULL::"date",
+    "p_quantities" jsonb DEFAULT NULL::jsonb
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -2952,7 +3013,10 @@ BEGIN
       RAISE EXCEPTION 'invalid_arguments: all lines must share the same store URL host';
     END IF;
 
-    v_qty := COALESCE(v_line.placed_qty, v_line.needed_qty);
+    v_qty := COALESCE(
+      NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
+      COALESCE(v_line.placed_qty, v_line.needed_qty)
+    );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no billable quantity', v_line.id;
     END IF;
@@ -3001,6 +3065,10 @@ BEGIN
 
   UPDATE public.pp_order_lines l
   SET bill_id = p_bill_id,
+      placed_qty = COALESCE(
+        NULLIF((p_quantities->>l.id::text)::numeric, NULL),
+        COALESCE(l.placed_qty, l.needed_qty)
+      ),
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
     AND l.deleted_at IS NULL
@@ -3039,7 +3107,8 @@ ALTER FUNCTION "public"."update_pp_ap_bill_draft"(
   "p_line_ids" bigint[],
   "p_currency_code" text,
   "p_note" text,
-  "p_invoice_date" date
+  "p_invoice_date" date,
+  "p_quantities" jsonb
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."get_pp_ar_bill"(
@@ -3185,7 +3254,8 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_ar_bill_draft"(
     "p_profit_pct" numeric,
     "p_books_exchange_rate" numeric,
     "p_note" "text" DEFAULT NULL::"text",
-    "p_invoice_date" "date" DEFAULT NULL::"date"
+    "p_invoice_date" "date" DEFAULT NULL::"date",
+    "p_quantities" jsonb DEFAULT NULL::jsonb
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -3283,7 +3353,10 @@ BEGIN
       RAISE EXCEPTION 'invalid_arguments: all lines must share the same currency';
     END IF;
 
-    v_qty := coalesce(v_line.placed_qty, v_line.needed_qty);
+    v_qty := COALESCE(
+      NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
+      COALESCE(v_line.received_qty, v_line.placed_qty, v_line.needed_qty)
+    );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no billable quantity', v_line.id;
     END IF;
@@ -3344,6 +3417,10 @@ BEGIN
 
   UPDATE public.pp_order_lines l
   SET ar_bill_id = p_bill_id,
+      received_qty = COALESCE(
+        NULLIF((p_quantities->>l.id::text)::numeric, NULL),
+        COALESCE(l.received_qty, l.placed_qty, l.needed_qty)
+      ),
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
     AND l.deleted_at IS NULL
@@ -3383,24 +3460,25 @@ ALTER FUNCTION "public"."update_pp_ar_bill_draft"(
   "p_profit_pct" numeric,
   "p_books_exchange_rate" numeric,
   "p_note" text,
-  "p_invoice_date" date
+  "p_invoice_date" date,
+  "p_quantities" jsonb
 ) OWNER TO "postgres";
 
 GRANT EXECUTE ON FUNCTION "public"."get_pp_order_lines_by_ids"(bigint, bigint[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_order_lines_by_ids"(bigint, bigint[]) TO service_role;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text) TO service_role;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text, jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."bulk_update_pp_order_lines_staff"(bigint, bigint[], jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."bulk_update_pp_order_lines_staff"(bigint, bigint[], jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."list_pp_ap_bills"(bigint, integer, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."list_pp_ap_bills"(bigint, integer, text, text) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ap_bill"(bigint, bigint) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ap_bill"(bigint, bigint) TO service_role;
-GRANT EXECUTE ON FUNCTION "public"."update_pp_ap_bill_draft"(bigint, bigint, bigint[], text, text, date) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."update_pp_ap_bill_draft"(bigint, bigint, bigint[], text, text, date) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."update_pp_ap_bill_draft"(bigint, bigint, bigint[], text, text, date, jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."update_pp_ap_bill_draft"(bigint, bigint, bigint[], text, text, date, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ar_bill"(bigint, bigint) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ar_bill"(bigint, bigint) TO service_role;
-GRANT EXECUTE ON FUNCTION "public"."update_pp_ar_bill_draft"(bigint, bigint, bigint[], numeric, numeric, text, date) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."update_pp_ar_bill_draft"(bigint, bigint, bigint[], numeric, numeric, text, date) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."update_pp_ar_bill_draft"(bigint, bigint, bigint[], numeric, numeric, text, date, jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."update_pp_ar_bill_draft"(bigint, bigint, bigint[], numeric, numeric, text, date, jsonb) TO service_role;

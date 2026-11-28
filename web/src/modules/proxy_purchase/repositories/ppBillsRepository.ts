@@ -1,6 +1,7 @@
 import { supabase } from 'src/boot/supabase';
 import { parseLines } from './ppPurchaseRequestRepository';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import type { PpBillQuantitiesMap } from '../utils/ppBillQuantities';
 
 export type PpApBillStatusFilter = 'all' | 'draft' | 'issued' | 'paid';
 export type PpBillSideFilter = 'all' | 'ap' | 'ar';
@@ -208,12 +209,14 @@ export const ppBillsRepository = {
     lineIds: number[],
     currencyCode: string,
     note?: string | null,
+    quantities?: PpBillQuantitiesMap | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ap_bill_from_lines', {
       p_tenant_id: tenantId,
       p_line_ids: lineIds,
       p_currency_code: currencyCode,
       p_note: note?.trim() || undefined,
+      p_quantities: quantities ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -225,6 +228,7 @@ export const ppBillsRepository = {
     profitPct: number,
     booksExchangeRate: number,
     note?: string | null,
+    quantities?: PpBillQuantitiesMap | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ar_bill_from_lines', {
       p_tenant_id: tenantId,
@@ -232,6 +236,7 @@ export const ppBillsRepository = {
       p_profit_pct: profitPct,
       p_books_exchange_rate: booksExchangeRate,
       p_note: note?.trim() || undefined,
+      p_quantities: quantities ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -253,6 +258,7 @@ export const ppBillsRepository = {
     currencyCode: string,
     note?: string | null,
     invoiceDate?: string | null,
+    quantities?: PpBillQuantitiesMap | null,
   ): Promise<UpdatePpApBillDraftResult> {
     const { data, error } = await supabase.rpc('update_pp_ap_bill_draft', {
       p_tenant_id: tenantId,
@@ -261,6 +267,7 @@ export const ppBillsRepository = {
       p_currency_code: currencyCode,
       p_note: note?.trim() || undefined,
       p_invoice_date: invoiceDate?.trim() || undefined,
+      p_quantities: quantities ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;
@@ -283,6 +290,7 @@ export const ppBillsRepository = {
     booksExchangeRate: number,
     note?: string | null,
     invoiceDate?: string | null,
+    quantities?: PpBillQuantitiesMap | null,
   ): Promise<UpdatePpApBillDraftResult> {
     const { data, error } = await supabase.rpc('update_pp_ar_bill_draft', {
       p_tenant_id: tenantId,
@@ -292,6 +300,7 @@ export const ppBillsRepository = {
       p_books_exchange_rate: booksExchangeRate,
       p_note: note?.trim() || undefined,
       p_invoice_date: invoiceDate?.trim() || undefined,
+      p_quantities: quantities ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;

@@ -5909,10 +5909,10 @@ isOneToOne: false
 { Args: { "p_bank_trx_id"?: string,"p_batch_id"?: number,"p_batch_no"?: string,"p_courier_charges_amount"?: number,"p_courier_service_id"?: string,"p_gross_cod_amount"?: number,"p_items"?: Json,"p_net_deposited_amount"?: number,"p_note"?: string,"p_payment_date"?: string,"p_tenant_id"?: number }; Returns: Json
                            },
 "create_pp_ap_bill_from_lines":
-{ Args: { "p_currency_code": string,"p_line_ids": (number)[],"p_note"?: string,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_currency_code": string,"p_line_ids": (number)[],"p_note"?: string,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
                            },
 "create_pp_ar_bill_from_lines":
-{ Args: { "p_books_exchange_rate": number,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_books_exchange_rate": number,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
                            },
 "create_pp_people_group":
 { Args: { "p_name": string,"p_tenant_id": number,"p_type": string }; Returns: Json
@@ -9025,10 +9025,10 @@ isOneToOne: false
 { Args: { "p_bd_bank_id"?: number,"p_cheque_date"?: string,"p_cheque_number"?: string,"p_instrument_id": number,"p_reference"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_ap_bill_draft":
-{ Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_ar_bill_draft":
-{ Args: { "p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_order_line":
 { Args: { "p_description"?: string,"p_line_id": number,"p_needed_qty": number,"p_request_id": number,"p_tenant_id": number,"p_url": string }; Returns: Json

@@ -317,24 +317,29 @@
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--bill"
         @click.stop
       >
-        <div v-if="line.bill_id || line.ar_bill_id" class="column items-center">
+        <div
+          v-if="apBills.length || arBills.length"
+          class="column items-center gap-xs pp-app-order-line-row__bills"
+        >
           <router-link
-            v-if="line.bill_id"
+            v-for="bill in apBills"
+            :key="`ap-${bill.bill_id}`"
             class="pp-app-order-line-row__bill-link"
-            :to="billDetailRoute(line.bill_id)"
+            :to="billDetailRoute(bill.bill_id)"
             target="_blank"
             rel="noopener noreferrer"
           >
-            AP {{ line.invoice_no || `#${line.bill_id}` }}
+            AP {{ billLabel(bill) }}
           </router-link>
           <router-link
-            v-if="line.ar_bill_id"
+            v-for="bill in arBills"
+            :key="`ar-${bill.bill_id}`"
             class="pp-app-order-line-row__bill-link"
-            :to="billDetailRoute(line.ar_bill_id)"
+            :to="billDetailRoute(bill.bill_id)"
             target="_blank"
             rel="noopener noreferrer"
           >
-            AR {{ line.ar_invoice_no || `#${line.ar_bill_id}` }}
+            AR {{ billLabel(bill) }}
           </router-link>
         </div>
         <span v-else class="pp-app-order-line-row__empty">—</span>
@@ -358,6 +363,11 @@ import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencie
 import { ppBucketInstructionsForLine } from '../../utils/ppBucketInstructions';
 import type { PpShipmentSelectOption } from '../../types/ppShipment';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
+import {
+  ppOrderLineApBills,
+  ppOrderLineArBills,
+  ppOrderLineBillLabel,
+} from '../../utils/ppOrderLineBills';
 import type {
   PpOrderLine,
   PpOrderLinePlacementStatus,
@@ -431,6 +441,10 @@ const customerLabel = computed(() => {
   if (name) return name;
   return `#${props.line.pp_customer_group_id}`;
 });
+
+const apBills = computed(() => ppOrderLineApBills(props.line));
+const arBills = computed(() => ppOrderLineArBills(props.line));
+const billLabel = ppOrderLineBillLabel;
 
 const customerDescription = computed(() => props.line.description?.trim() || '');
 
@@ -594,7 +608,7 @@ const onCurrencyChange = (value: string | null) => {
     minmax(6.75rem, 0.75fr)
     minmax(6.5rem, 0.72fr)
     minmax(11rem, 1.15fr)
-    minmax(7.5rem, 0.8fr);
+    minmax(10rem, 1.05fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -631,14 +645,29 @@ const onCurrencyChange = (value: string | null) => {
   border-right: none;
 }
 
+.pp-app-order-line-row__bills {
+  width: 100%;
+  max-width: 100%;
+  padding-top: 0.15rem;
+  padding-bottom: 0.15rem;
+}
+
+.pp-app-order-line-row__cell--bill {
+  align-items: flex-start;
+  justify-content: center;
+}
+
 .pp-app-order-line-row__bill-link {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--q-primary);
   text-decoration: none;
   font-weight: 600;
+  font-size: 11px;
+  line-height: 1.25;
 }
 
 .pp-app-order-line-row__cell--quantities,
