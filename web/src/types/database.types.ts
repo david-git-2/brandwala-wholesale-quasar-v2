@@ -1797,14 +1797,14 @@ isOneToOne: false
                   ]
                 },"pp_order_lines": {
                   Row: {
-                    "added_to_cart_at": string | null,"ar_bill_id": number | null,"bill_id": number | null,"created_at": string,"currency_code": string | null,"deleted_at": string | null,"description": string | null,"id": number,"image_url": string | null,"is_added_to_cart": boolean,"needed_qty": number,"origin_order_number": string | null,"payment_ref": string | null,"placed_qty": number | null,"placement_status": string,"pp_customer_group_id": number,"pp_supplier_group_id": number | null,"product_name": string | null,"purchase_request_id": number,"received_qty": number | null,"shipment_id": number | null,"status": string,"tenant_id": number,"tracking_url": string | null,"uk_lost_qty": number,"uk_refund_qty": number,"unit_price": number | null,"updated_at": string,"url": string
+                    "added_to_cart_at": string | null,"ar_bill_id": number | null,"bill_id": number | null,"created_at": string,"currency_code": string | null,"deleted_at": string | null,"description": string | null,"id": number,"image_url": string | null,"is_added_to_cart": boolean,"needed_qty": number,"origin_order_number": string | null,"payment_ref": string | null,"placed_qty": number | null,"placement_status": string,"pp_customer_group_id": number,"pp_supplier_group_id": number | null,"product_name": string | null,"purchase_request_id": number,"received_qty": number | null,"shipment_id": number | null,"status": string,"tenant_id": number,"tracking_url": string | null,"uk_lost_qty": number,"uk_refund_qty": number,"unit_price": number | null,"updated_at": string,"url": string,"web_purchase_price": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty": number,"origin_order_number"?: string | null,"payment_ref"?: string | null,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id": number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id": number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id": number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url": string
+                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty": number,"origin_order_number"?: string | null,"payment_ref"?: string | null,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id": number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id": number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id": number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url": string,"web_purchase_price"?: number | null
                   }
                   Update: {
-                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty"?: number,"origin_order_number"?: string | null,"payment_ref"?: string | null,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id"?: number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id"?: number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id"?: number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url"?: string
+                    "added_to_cart_at"?: string | null,"ar_bill_id"?: number | null,"bill_id"?: number | null,"created_at"?: string,"currency_code"?: string | null,"deleted_at"?: string | null,"description"?: string | null,"id"?: number,"image_url"?: string | null,"is_added_to_cart"?: boolean,"needed_qty"?: number,"origin_order_number"?: string | null,"payment_ref"?: string | null,"placed_qty"?: number | null,"placement_status"?: string,"pp_customer_group_id"?: number,"pp_supplier_group_id"?: number | null,"product_name"?: string | null,"purchase_request_id"?: number,"received_qty"?: number | null,"shipment_id"?: number | null,"status"?: string,"tenant_id"?: number,"tracking_url"?: string | null,"uk_lost_qty"?: number,"uk_refund_qty"?: number,"unit_price"?: number | null,"updated_at"?: string,"url"?: string,"web_purchase_price"?: number | null
                   }
                   Relationships: [
                     {
@@ -1931,14 +1931,14 @@ isOneToOne: false
                   ]
                 },"pp_shipment": {
                   Row: {
-                    "cargo_bill_id": number | null,"created_at": string,"deleted_at": string | null,"id": number,"name": string,"pp_cargo_group_id": number | null,"shipment_code": string,"status": string,"tenant_id": number,"updated_at": string,"_pp_shipment_to_json": Json | null
+                    "cargo_bill_id": number | null,"created_at": string,"deleted_at": string | null,"id": number,"name": string,"pp_cargo_group_id": number | null,"shipment_code": string,"status": string,"tenant_id": number,"total_weight_kg": number | null,"updated_at": string,"_pp_shipment_to_json": Json | null
                   }
                   ComputedFields: "_pp_shipment_to_json"
                   Insert: {
-                    "cargo_bill_id"?: number | null,"created_at"?: string,"deleted_at"?: string | null,"id"?: number,"name": string,"pp_cargo_group_id"?: number | null,"shipment_code": string,"status"?: string,"tenant_id": number,"updated_at"?: string
+                    "cargo_bill_id"?: number | null,"created_at"?: string,"deleted_at"?: string | null,"id"?: number,"name": string,"pp_cargo_group_id"?: number | null,"shipment_code": string,"status"?: string,"tenant_id": number,"total_weight_kg"?: number | null,"updated_at"?: string
                   }
                   Update: {
-                    "cargo_bill_id"?: number | null,"created_at"?: string,"deleted_at"?: string | null,"id"?: number,"name"?: string,"pp_cargo_group_id"?: number | null,"shipment_code"?: string,"status"?: string,"tenant_id"?: number,"updated_at"?: string
+                    "cargo_bill_id"?: number | null,"created_at"?: string,"deleted_at"?: string | null,"id"?: number,"name"?: string,"pp_cargo_group_id"?: number | null,"shipment_code"?: string,"status"?: string,"tenant_id"?: number,"total_weight_kg"?: number | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -6032,7 +6032,7 @@ isOneToOne: false
 { Args: { "p_bank_trx_id"?: string,"p_batch_id"?: number,"p_batch_no"?: string,"p_courier_charges_amount"?: number,"p_courier_service_id"?: string,"p_gross_cod_amount"?: number,"p_items"?: Json,"p_net_deposited_amount"?: number,"p_note"?: string,"p_payment_date"?: string,"p_tenant_id"?: number }; Returns: Json
                            },
 "create_pp_ap_bill_from_lines":
-{ Args: { "p_currency_code": string,"p_line_ids": (number)[],"p_note"?: string,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_currency_code": string,"p_line_ids": (number)[],"p_note"?: string,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tenant_id": number,"p_web_purchase_prices"?: Json }; Returns: Json
                            },
 "create_pp_ar_bill_from_lines":
 { Args: { "p_books_exchange_rate": number,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
@@ -6354,6 +6354,9 @@ isOneToOne: false
 "delete_my_push_subscription":
 { Args: { "p_fcm_token": string }; Returns: Json
                            },
+"delete_pp_cargo_bill_draft":
+{ Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: undefined
+                           },
 "delete_pp_order_line":
 { Args: { "p_line_id": number,"p_request_id": number,"p_tenant_id": number }; Returns: Json
                            },
@@ -6362,6 +6365,9 @@ isOneToOne: false
                            },
 "delete_pp_purchase_request_draft":
 { Args: { "p_request_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"delete_pp_shipment":
+{ Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: undefined
                            },
 "delete_shipment":
 { Args: { "p_id": number }; Returns: undefined
@@ -9214,7 +9220,7 @@ isOneToOne: false
 { Args: { "p_bd_bank_id"?: number,"p_cheque_date"?: string,"p_cheque_number"?: string,"p_instrument_id": number,"p_reference"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_ap_bill_draft":
-{ Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tenant_id": number,"p_web_purchase_prices"?: Json }; Returns: Json
                            },
 "update_pp_ar_bill_draft":
 { Args: { "p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
@@ -9237,7 +9243,7 @@ isOneToOne: false
 { Args: { "p_bucket_instructions": Json,"p_request_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_shipment":
-{ Args: { "p_clear_cargo_group"?: boolean,"p_name"?: string,"p_pp_cargo_group_id"?: number,"p_shipment_id": number,"p_status"?: string,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_clear_cargo_group"?: boolean,"p_name"?: string,"p_pp_cargo_group_id"?: number,"p_shipment_id": number,"p_status"?: string,"p_tenant_id": number,"p_total_weight_kg"?: number }; Returns: Json
                            },
 "update_product_based_costing_items":
 { Args: { "p_items": Json }; Returns: {

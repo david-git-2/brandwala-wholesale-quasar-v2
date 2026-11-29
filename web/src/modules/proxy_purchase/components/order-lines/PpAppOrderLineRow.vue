@@ -300,22 +300,35 @@
 
       <div
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--shipment"
+        :class="singleShipmentCellToneClass"
         @click.stop
       >
-        <div class="column items-center q-gutter-xs pp-app-order-line-row__shipments">
-          <q-chip
+        <div class="column items-center justify-center full-width q-gutter-xs pp-app-order-line-row__shipments">
+          <div
             v-for="alloc in line.shipment_allocations ?? []"
             :key="`${alloc.shipment_id}-${alloc.qty}`"
-            dense
-            size="sm"
-            class="q-ma-none"
+            class="pp-app-order-line-row__shipment-pill"
+            :class="hasSingleShipmentFill ? undefined : shipmentToneClass(alloc.status)"
           >
-            {{ shipmentAllocLabel(alloc) }}
-          </q-chip>
-          <span v-if="localReceivedSummary > 0" class="text-caption text-positive">
+            <div class="pp-app-order-line-row__shipment-status">
+              {{ shipmentAllocParts(alloc).status }}
+            </div>
+            <div class="pp-app-order-line-row__shipment-meta">
+              {{ shipmentAllocParts(alloc).codeQty }}<template v-if="shipmentAllocParts(alloc).extras"> · {{ shipmentAllocParts(alloc).extras }}</template>
+            </div>
+          </div>
+          <span
+            v-if="localReceivedSummary > 0"
+            class="text-caption"
+            :class="hasSingleShipmentFill ? 'text-weight-medium' : 'text-positive'"
+          >
             local {{ localReceivedSummary }}
           </span>
-          <span v-if="remainingShipQty > 0" class="text-caption text-grey-7">
+          <span
+            v-if="remainingShipQty > 0"
+            class="text-caption"
+            :class="hasSingleShipmentFill ? 'text-weight-medium' : 'text-grey-7'"
+          >
             +{{ remainingShipQty }} open
           </span>
           <span
@@ -397,7 +410,7 @@ import type {
 import {
   ppOrderLineLocalReceivedSum,
   ppOrderLineRemainingShipQty,
-  ppShipmentAllocationLabel,
+  ppShipmentAllocationParts,
 } from '../../utils/ppShipmentAllocations';
 
 type SelectOption = { label: string; value: number | string | null };
@@ -636,8 +649,28 @@ const onSupplierChange = (value: number | null) => {
 
 const remainingShipQty = computed(() => ppOrderLineRemainingShipQty(props.line));
 
-const shipmentAllocLabel = (alloc: NonNullable<PpOrderLine['shipment_allocations']>[number]) =>
-  ppShipmentAllocationLabel(alloc);
+const shipmentAllocParts = (alloc: NonNullable<PpOrderLine['shipment_allocations']>[number]) =>
+  ppShipmentAllocationParts(alloc);
+
+const shipmentToneClass = (status: string | null | undefined): string => {
+  const normalized =
+    status === 'in_transit'
+      ? 'in_flight'
+      : status === 'received'
+        ? 'local_warehouse'
+        : status || 'draft';
+  return `pp-order-line-tone--shipment-${normalized}`;
+};
+
+const hasSingleShipmentFill = computed(
+  () => (props.line.shipment_allocations?.length ?? 0) === 1,
+);
+
+const singleShipmentCellToneClass = computed(() => {
+  const allocs = props.line.shipment_allocations ?? [];
+  if (allocs.length !== 1) return undefined;
+  return shipmentToneClass(allocs[0]?.status);
+});
 
 const onCurrencyChange = (value: string | null) => {
   if (value === props.line.currency_code) return;
@@ -983,6 +1016,32 @@ const onCurrencyChange = (value: string | null) => {
 .pp-app-order-line-row__cell--placement {
   padding: 0;
   overflow: hidden;
+}
+
+.pp-app-order-line-row__cell--shipment {
+  padding: 4px 6px;
+}
+
+.pp-app-order-line-row__shipment-pill {
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 6px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pp-app-order-line-row__shipment-status {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pp-app-order-line-row__shipment-meta {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  opacity: 0.85;
 }
 
 .pp-app-order-line-row__select {

@@ -50,6 +50,8 @@ function parseShipment(row: unknown): PpShipment | null {
     pp_cargo_group_id: r.pp_cargo_group_id == null ? null : Number(r.pp_cargo_group_id),
     cargo_bill_id: r.cargo_bill_id == null ? null : Number(r.cargo_bill_id),
     total_weight_kg: r.total_weight_kg == null ? null : Number(r.total_weight_kg),
+    cargo_bill_invoice_no:
+      typeof r.cargo_bill_invoice_no === 'string' ? r.cargo_bill_invoice_no : null,
     cargo_bill_status: typeof r.cargo_bill_status === 'string' ? r.cargo_bill_status : null,
     cargo_bill_currency_code:
       typeof r.cargo_bill_currency_code === 'string' ? r.cargo_bill_currency_code : null,
@@ -188,6 +190,21 @@ const deleteShipment = async (tenantId: number, shipmentId: number): Promise<voi
   if (error) throw error;
 };
 
+const removeShipmentLine = async (
+  tenantId: number,
+  shipmentId: number,
+  orderLineId: number,
+  qty?: number | null,
+): Promise<void> => {
+  const { error } = await supabase.rpc('remove_pp_shipment_line', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+    p_order_line_id: orderLineId,
+    p_qty: qty ?? undefined,
+  });
+  if (error) throw error;
+};
+
 export const ppShipmentRepository = {
   getShipment,
   listShipments,
@@ -197,4 +214,5 @@ export const ppShipmentRepository = {
   addShipmentLines,
   setShipmentLineQty,
   setShipmentLineReceive,
+  removeShipmentLine,
 };

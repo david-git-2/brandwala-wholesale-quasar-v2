@@ -421,8 +421,8 @@ DECLARE
   v_uk_lost numeric;
   v_local numeric;
   v_damaged numeric;
-  v_allocated numeric;
   v_accounted numeric;
+  v_has_active_transit boolean;
   v_placement text;
 BEGIN
   SELECT * INTO v_line
@@ -447,8 +447,8 @@ BEGIN
   v_local := public._pp_order_line_local_received_sum(p_tenant_id, p_line_id);
 
   SELECT COALESCE(sum(sl.local_damaged_qty), 0),
-         COALESCE(sum(sl.qty), 0)
-  INTO v_damaged, v_allocated
+         COALESCE(bool_or(s.status <> 'delivered'), false)
+  INTO v_damaged, v_has_active_transit
   FROM public.pp_shipment_line sl
   INNER JOIN public.pp_shipment s
     ON s.id = sl.shipment_id
@@ -459,8 +459,18 @@ BEGIN
     AND sl.order_line_id = p_line_id
     AND sl.deleted_at IS NULL;
 
-  SELECT COALESCE(sum(sl.qty - sl.cargo_received_qty), 0)
-         + COALESCE(sum(sl.cargo_received_qty - sl.local_received_qty - sl.local_damaged_qty), 0)
+  SELECT COALESCE(sum(
+           CASE WHEN s.status IN ('cargo_warehouse', 'in_flight', 'local_warehouse', 'delivered')
+             THEN GREATEST(0, sl.qty - sl.cargo_received_qty)
+             ELSE 0
+           END
+         ), 0)
+         + COALESCE(sum(
+           CASE WHEN s.status IN ('local_warehouse', 'delivered')
+             THEN GREATEST(0, sl.cargo_received_qty - sl.local_received_qty - sl.local_damaged_qty)
+             ELSE 0
+           END
+         ), 0)
   INTO v_accounted
   FROM public.pp_shipment_line sl
   INNER JOIN public.pp_shipment s
@@ -472,18 +482,18 @@ BEGIN
     AND sl.order_line_id = p_line_id
     AND sl.deleted_at IS NULL;
 
-  IF v_refund + v_uk_lost + v_local + v_damaged + v_accounted >= v_needed THEN
+  IF NOT v_has_active_transit
+     AND v_refund + v_uk_lost + v_local + v_damaged + v_accounted >= v_needed THEN
     v_placement := 'delivered';
-  ELSIF v_local > 0 OR v_allocated > 0 THEN
-    v_placement := 'order_placed';
   ELSE
     v_placement := v_line.placement_status;
   END IF;
 
-  IF v_placement IN (
-    'added_to_cart', 'order_placed', 'cargo_warehouse', 'in_flight',
-    'local_warehouse', 'delivered', 'lost', 'processing'
-  ) THEN
+  IF v_placement IS DISTINCT FROM v_line.placement_status
+     AND v_placement IN (
+       'added_to_cart', 'order_placed', 'cargo_warehouse', 'in_flight',
+       'local_warehouse', 'delivered', 'lost', 'processing'
+     ) THEN
     UPDATE public.pp_order_lines l
     SET placement_status = v_placement,
         status = public.pp_derive_order_line_status_from_placement(v_placement),
@@ -592,6 +602,7 @@ BEGIN
   END IF;
 
   RETURN v_base || jsonb_build_object(
+    'cargo_bill_invoice_no', v_bill.invoice_no,
     'cargo_bill_status', v_bill.status,
     'cargo_bill_currency_code', v_bill.currency_code,
     'cargo_bill_total_amount', v_bill.total_amount,
@@ -4160,6 +4171,72 @@ $$;
 ALTER FUNCTION "public"."update_pp_cargo_bill_draft"(
   bigint, bigint, numeric, text, text
 ) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."delete_pp_cargo_bill_draft"(
+    "p_tenant_id" bigint,
+    "p_shipment_id" bigint
+) RETURNS "void"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_ship public.pp_shipment%ROWTYPE;
+  v_bill money_kernel.bills%ROWTYPE;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  SELECT * INTO v_ship
+  FROM public.pp_shipment s
+  WHERE s.id = p_shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Shipment not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_ship.cargo_bill_id IS NULL THEN
+    RAISE EXCEPTION 'invalid_state: shipment has no cargo bill';
+  END IF;
+
+  SELECT * INTO v_bill
+  FROM money_kernel.bills b
+  WHERE b.id = v_ship.cargo_bill_id
+    AND b.tenant_id = p_tenant_id
+    AND b.kind = 'proxy_purchase_cargo'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: cargo bill %', v_ship.cargo_bill_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_bill.status IS DISTINCT FROM 'draft' THEN
+    RAISE EXCEPTION 'invalid_state: only draft bills can be deleted (got %)', v_bill.status;
+  END IF;
+
+  PERFORM money_kernel.fn_kernel_settlement_delete_allowed();
+  DELETE FROM money_kernel.bill_lines
+  WHERE bill_id = v_ship.cargo_bill_id
+    AND tenant_id = p_tenant_id;
+  DELETE FROM money_kernel.bills
+  WHERE id = v_ship.cargo_bill_id
+    AND tenant_id = p_tenant_id;
+
+  UPDATE public.pp_shipment s
+  SET cargo_bill_id = NULL,
+      updated_at = now()
+  WHERE s.id = p_shipment_id
+    AND s.tenant_id = p_tenant_id;
+END;
+$$;
+
+ALTER FUNCTION "public"."delete_pp_cargo_bill_draft"(bigint, bigint) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."list_pp_ap_bills"(
     "p_tenant_id" bigint,

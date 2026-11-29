@@ -37,7 +37,11 @@ function shipmentStatusLabel(status: string | null | undefined): string {
   return status?.trim() || '—';
 }
 
-export function ppShipmentAllocationLabel(row: PpOrderLineShipmentAllocation): string {
+export function ppShipmentAllocationParts(row: PpOrderLineShipmentAllocation): {
+  codeQty: string;
+  status: string;
+  extras: string;
+} {
   const code = row.shipment_code?.trim() || row.name?.trim() || `#${row.shipment_id}`;
   const status = shipmentStatusLabel(row.status);
   const cargo = row.cargo_received_qty ?? 0;
@@ -47,8 +51,16 @@ export function ppShipmentAllocationLabel(row: PpOrderLineShipmentAllocation): s
   if (cargo > 0 || local > 0 || dmg > 0) {
     extras.push(`cr${cargo}·lo${local}${dmg > 0 ? `·dm${dmg}` : ''}`);
   }
-  const suffix = extras.length ? ` · ${extras.join(' ')}` : '';
-  return `${code}×${row.qty} · ${status}${suffix}`;
+  return {
+    codeQty: `${code}×${row.qty}`,
+    status,
+    extras: extras.join(' '),
+  };
+}
+
+export function ppShipmentAllocationLabel(row: PpOrderLineShipmentAllocation): string {
+  const { codeQty, status, extras } = ppShipmentAllocationParts(row);
+  return `${codeQty} · ${status}${extras ? ` · ${extras}` : ''}`;
 }
 
 export function ppOrderLineQtyOnShipment(line: PpOrderLine, shipmentId: number): number {

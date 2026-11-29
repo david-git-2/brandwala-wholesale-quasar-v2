@@ -278,6 +278,14 @@ export const ppBillsRepository = {
     return parseCreateBillResult(data);
   },
 
+  async deleteCargoBillDraft(tenantId: number, shipmentId: number): Promise<void> {
+    const { error } = await supabase.rpc('delete_pp_cargo_bill_draft', {
+      p_tenant_id: tenantId,
+      p_shipment_id: shipmentId,
+    });
+    if (error) throw error;
+  },
+
   async createArBillFromLines(
     tenantId: number,
     lineIds: number[],

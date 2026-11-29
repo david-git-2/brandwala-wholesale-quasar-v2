@@ -31,16 +31,6 @@
           :loading="addLine.isPending.value && addItemRequestId === filteredRequestId"
           @click="openAddItemForFilteredRequest"
         />
-        <TfBtn
-          v-if="activeTab === 'lines'"
-          variant="secondary"
-          size="sm"
-          label="Create AR bill"
-          icon="ph ph-file-text"
-          class="flex-shrink-0"
-          aria-label="Prepare AR bill for a customer group"
-          @click="openArBillPrepDialog"
-        />
         <q-btn
           v-if="activeTab === 'lines'"
           flat
@@ -64,23 +54,35 @@
         </q-btn>
       </div>
       <div v-if="activeTab === 'lines'" class="row items-center q-gutter-xs">
-        <q-btn
-          outline
-          dense
-          no-caps
-          size="sm"
+        <TfBtn
+          variant="primary"
+          size="md"
           color="primary"
           label="Store AP bill"
           :to="{ name: 'proxy-purchase-store-ap-bill-page' }"
         />
-        <q-btn
-          outline
-          dense
-          no-caps
-          size="sm"
-          color="primary"
+        <TfBtn
+          variant="primary"
+          size="md"
+          color="warning"
           label="Cargo AP bill"
-          :to="{ name: 'proxy-purchase-cargo-ap-bill-page' }"
+          :to="{ name: 'proxy-purchase-shipments-page' }"
+        />
+        <TfBtn
+          variant="primary"
+          size="md"
+          color="positive"
+          label="AR Product bill"
+          aria-label="Prepare AR product bill for a customer group"
+          @click="openArBillPrepDialog"
+        />
+        <TfBtn
+          variant="primary"
+          size="md"
+          color="info"
+          label="AR cargo bill"
+          aria-label="AR cargo bill"
+          @click="onArCargoBillClick"
         />
       </div>
       <q-btn
@@ -250,6 +252,7 @@
 import { date } from 'quasar';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { notify } from 'src/utils/tfNotify';
 import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfEntityListRow from 'src/components/ui/TfEntityListRow.vue';
@@ -528,6 +531,10 @@ const arPrepCustomerGroupOptions = computed(() =>
 const openArBillPrepDialog = () => {
   arPrepCustomerGroupId.value = appliedLineFilters.value.pp_customer_group_id;
   showArBillPrepDialog.value = true;
+};
+
+const onArCargoBillClick = () => {
+  notify.info('AR cargo bill is coming soon.');
 };
 
 const applyArBillPrepFilters = () => {

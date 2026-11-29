@@ -58,3 +58,34 @@
   background: #fca5a5;
   color: #7f1d1d;
 }
+
+/* Shipment allocation cell tones (distinct palette from fulfillment) */
+.pp-order-line-tone--shipment-draft {
+  background: #e7e5e4;
+  color: #44403c;
+}
+
+.pp-order-line-tone--shipment-cargo_warehouse {
+  background: #fde68a;
+  color: #78350f;
+}
+
+.pp-order-line-tone--shipment-in_flight {
+  background: #a5f3fc;
+  color: #164e63;
+}
+
+.pp-order-line-tone--shipment-local_warehouse {
+  background: #99f6e4;
+  color: #134e4a;
+}
+
+.pp-order-line-tone--shipment-delivered {
+  background: #6ee7b7;
+  color: #064e3b;
+}
+
+.pp-order-line-tone--shipment-cancelled {
+  background: #fecdd3;
+  color: #881337;
+}

@@ -81,7 +81,6 @@ import { usePpShipmentMutations } from '../composables/usePpShipmentMutations';
 import {
   PP_SHIPMENT_STATUS_LABELS,
   ppShipmentStatusSlug,
-  type PpShipmentStatus,
 } from '../types/ppShipment';
 
 const router = useRouter();
@@ -95,8 +94,11 @@ const { createShipment } = usePpShipmentMutations();
 
 const statusSlug = ppShipmentStatusSlug;
 
-const openShipment = (id: number) => {
-  void router.push({ name: 'proxy-purchase-shipment-page', params: { shipmentId: id } });
+const openShipment = (shipmentId?: number) => {
+  void router.push({
+    name: 'proxy-purchase-shipments-page',
+    query: shipmentId != null ? { shipmentId: String(shipmentId) } : undefined,
+  });
 };
 
 const openCargoBill = (billId: number) => {

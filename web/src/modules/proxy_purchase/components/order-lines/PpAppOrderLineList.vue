@@ -58,14 +58,6 @@
           :disable="bulkPending"
           @update:model-value="bulkCurrencyTouched = true"
         />
-        <TfBtn
-          variant="secondary"
-          size="sm"
-          icon="ph ph-package"
-          label="Add to shipment"
-          :disable="bulkPending || selectedLines.length === 0"
-          @click="addToShipmentOpen = true"
-        />
         <q-checkbox
           v-model="bulkSetPlacedFromNeeded"
           dense
@@ -81,30 +73,6 @@
           :loading="bulkPending"
           @click="applyBulkUpdate"
         />
-        <TfBtn
-          variant="secondary"
-          size="sm"
-          icon="ph ph-receipt"
-          label="Create AP bill"
-          :disable="bulkPending || !canCreateBill"
-          @click="onCreateBill"
-        >
-          <q-tooltip v-if="!canCreateBill && createBillBlockReason">
-            {{ createBillBlockReason }}
-          </q-tooltip>
-        </TfBtn>
-        <TfBtn
-          variant="secondary"
-          size="sm"
-          icon="ph ph-file-text"
-          label="Create AR bill"
-          :disable="bulkPending || !canCreateArBill"
-          @click="onCreateArBill"
-        >
-          <q-tooltip v-if="!canCreateArBill && createArBillBlockReason">
-            {{ createArBillBlockReason }}
-          </q-tooltip>
-        </TfBtn>
       </div>
     </div>
 
@@ -172,15 +140,6 @@
         :get-scroll-container="getTableScrollContainer"
       />
     </div>
-
-    <PpAddLinesToShipmentDialog
-      v-model="addToShipmentOpen"
-      :lines="selectedLines"
-      :shipment-options="shipmentSelectOptions"
-      :shipments-loading="shipmentsQuery.isPending.value"
-      :loading="addLinesToShipment.isPending.value"
-      @submit="onAddToShipment"
-    />
   </div>
 </template>
 
@@ -200,13 +159,9 @@ import type {
 } from '../../types/ppPurchaseRequest';
 import { PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS } from '../../utils/ppOrderLinePlacement';
 import { ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
-import { gatePpApBillSelection } from '../../utils/ppApBillSelection';
-import { gatePpArBillSelection } from '../../utils/ppArBillSelection';
 import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencies';
 import type { PpStaffOrderLineBulkPatch } from '../../types/ppPurchaseRequest';
 import PpAppOrderLineRow from './PpAppOrderLineRow.vue';
-import PpAddLinesToShipmentDialog from '../PpAddLinesToShipmentDialog.vue';
-import { usePpShipmentMutations } from '../../composables/usePpShipmentMutations';
 
 const props = withDefaults(
   defineProps<{
@@ -251,8 +206,6 @@ const emit = defineEmits<{
   patch: [payload: PpStaffOrderLineUpdatePayload];
   'delete-selected': [lineIds: number[]];
   'bulk-update': [payload: { ids: number[]; patch: PpStaffOrderLineBulkPatch }];
-  'create-bill': [lineIds: number[]];
-  'create-ar-bill': [lineIds: number[]];
 }>();
 
 const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
@@ -260,8 +213,6 @@ const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
 const selectedIds = ref<number[]>([]);
 const bulkPlacementDraft = ref<PpOrderLinePlacementStatus | null>(null);
 const bulkSupplierDraft = ref<number | null>(null);
-const addToShipmentOpen = ref(false);
-const { addLinesToShipment } = usePpShipmentMutations();
 const bulkSupplierTouched = ref(false);
 const bulkSetPlacedFromNeeded = ref(false);
 const bulkCurrencyDraft = ref<string | null>(null);
@@ -289,10 +240,6 @@ const shipmentOptions = computed(() =>
   buildPpShipmentSelectOptions(shipmentsQuery.data.value ?? []),
 );
 
-const shipmentSelectOptions = computed(() =>
-  shipmentOptions.value.filter((opt) => opt.value != null),
-);
-
 const allSelected = computed(
   () => props.lines.length > 0 && props.lines.every((line) => selectedSet.value.has(line.id)),
 );
@@ -300,51 +247,6 @@ const allSelected = computed(
 const someSelected = computed(() =>
   props.lines.some((line) => selectedSet.value.has(line.id)),
 );
-
-const selectedLines = computed(() =>
-  props.lines.filter((line) => selectedSet.value.has(line.id)),
-);
-
-const createBillGate = computed(() => gatePpApBillSelection(selectedLines.value));
-
-const canCreateBill = computed(() => createBillGate.value.ok);
-
-const createBillBlockReason = computed(() =>
-  createBillGate.value.ok ? '' : createBillGate.value.reason,
-);
-
-const createArBillGate = computed(() => gatePpArBillSelection(selectedLines.value));
-
-const canCreateArBill = computed(() => createArBillGate.value.ok);
-
-const createArBillBlockReason = computed(() =>
-  createArBillGate.value.ok ? '' : createArBillGate.value.reason,
-);
-
-const onCreateBill = () => {
-  if (!canCreateBill.value) return;
-  emit('create-bill', selectedLines.value.map((l) => l.id));
-};
-
-const onCreateArBill = () => {
-  if (!canCreateArBill.value) return;
-  emit('create-ar-bill', selectedLines.value.map((l) => l.id));
-};
-
-const onAddToShipment = async (payload: {
-  shipmentId: number;
-  allocations: { order_line_id: number; qty: number }[];
-}) => {
-  try {
-    await addLinesToShipment.mutateAsync({
-      shipmentId: payload.shipmentId,
-      allocations: payload.allocations,
-    });
-    addToShipmentOpen.value = false;
-  } catch {
-    /* notified */
-  }
-};
 
 watch(
   () => props.lines.map((line) => line.id).join(','),

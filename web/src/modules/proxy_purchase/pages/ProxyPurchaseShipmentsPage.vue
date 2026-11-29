@@ -2,16 +2,16 @@
   <q-page class="q-pa-sm page-fixed-layout column no-wrap overflow-hidden">
     <header class="row items-center justify-between q-pb-sm flex-shrink-0 q-gutter-sm">
       <div>
-        <h1 class="text-h6 q-ma-none">Cargo AP bill</h1>
+        <h1 class="text-h6 q-ma-none">Shipments</h1>
         <p class="text-caption q-ma-none tf-cargo-ap-bill__muted">
-          Select a shipment to record total weight (kg) and create a draft cargo AP bill.
+          Select a shipment to manage items, weight, status, and cargo AP bills.
         </p>
       </div>
     </header>
 
     <q-splitter
       v-model="splitterModel"
-      :limits="[20, 50]"
+      :limits="[18, 45]"
       class="col overflow-hidden"
     >
       <template #before>
@@ -99,6 +99,20 @@
                 </div>
               </div>
               <div class="row items-center q-gutter-sm">
+                <q-select
+                  :model-value="selectedShipment.status"
+                  dense
+                  outlined
+                  emit-value
+                  map-options
+                  options-dense
+                  label="Status"
+                  class="tf-shipments-page__status-select"
+                  :options="shipmentStatusOptions"
+                  :loading="updateStatusMutation.isPending.value"
+                  :disable="updateStatusMutation.isPending.value"
+                  @update:model-value="onStatusChange"
+                />
                 <TfBtn
                   variant="primary"
                   size="sm"
@@ -146,10 +160,238 @@
                 </div>
               </div>
 
-              <div v-if="selectedShipment.cargo_bill_id != null" class="q-mt-md">
-                <q-banner rounded class="tf-cargo-ap-bill__billed-banner">
-                  Cargo AP bill #{{ selectedShipment.cargo_bill_id }} is already linked to this shipment.
-                </q-banner>
+              <div class="q-pt-md">
+                <div class="text-subtitle2 q-mb-xs">Bills</div>
+                <q-separator />
+                <q-list v-if="shipmentBills.length > 0" separator>
+                  <q-item v-for="bill in shipmentBills" :key="bill.id" class="q-px-none">
+                    <q-item-section>
+                      <q-item-label class="row items-center q-gutter-xs">
+                        <span class="text-weight-medium">
+                          {{ bill.invoice_no || `Bill #${bill.id}` }}
+                        </span>
+                        <TfStatusBadge :status="bill.status" :label="bill.status" />
+                      </q-item-label>
+                      <q-item-label caption class="tf-cargo-ap-bill__muted">
+                        <span class="font-mono text-weight-medium">
+                          {{ bill.currency_code }} {{ bill.total_amount.toFixed(2) }}
+                        </span>
+                        <span v-if="bill.note"> · {{ bill.note }}</span>
+                      </q-item-label>
+                    </q-item-section>
+                    <q-item-section side>
+                      <div class="row items-center q-gutter-xs">
+                        <TfBtn
+                          v-if="bill.status === 'draft'"
+                          variant="secondary"
+                          size="sm"
+                          icon="ph ph-pencil-simple"
+                          label="Edit"
+                          @click="openEditBillDialog(bill)"
+                        />
+                        <TfBtn
+                          v-if="bill.status === 'draft'"
+                          variant="danger-trigger"
+                          size="sm"
+                          icon="ph ph-trash"
+                          label="Delete"
+                          :loading="deleteBillMutation.isPending.value"
+                          @click="openDeleteBillConfirm"
+                        />
+                        <TfBtn
+                          variant="tertiary"
+                          size="sm"
+                          icon="ph ph-arrow-square-out"
+                          label="View"
+                          @click="openBillInNewTab(bill.id)"
+                        />
+                      </div>
+                    </q-item-section>
+                  </q-item>
+                </q-list>
+                <TfEmptyState
+                  v-else
+                  icon="ph ph-receipt"
+                  title="No bills yet"
+                  message="Click Add cargo AP bill to create a draft bill for this shipment."
+                  class="q-py-md"
+                />
+              </div>
+
+              <div class="q-pt-md">
+                <div class="row items-center justify-between q-mb-xs">
+                  <div class="row items-center q-gutter-xs">
+                    <span class="text-subtitle2">Items</span>
+                    <span class="text-caption tf-cargo-ap-bill__muted">
+                      ({{ shipmentLines.length }})
+                    </span>
+                  </div>
+                  <div class="row items-center q-gutter-xs">
+                    <TfBtn
+                      v-if="hasQtyChanges && !addItemsDialogOpen"
+                      variant="primary"
+                      size="sm"
+                      icon="ph ph-check"
+                      label="Save"
+                      :loading="saveLineQtysMutation.isPending.value"
+                      :disable="!canSaveLineQtys"
+                      @click="onSaveLineQtys"
+                    />
+                    <TfBtn
+                      v-if="!addItemsDialogOpen"
+                      variant="secondary"
+                      size="sm"
+                      icon="ph ph-plus"
+                      label="Add item"
+                      @click="openAddItemsDialog"
+                    />
+                  </div>
+                </div>
+                <q-separator />
+
+                <PpAddShipmentItemsPanel
+                  v-if="addItemsDialogOpen"
+                  :shipment-id="selectedShipment.id"
+                  :existing-lines="shipmentLines"
+                  :lines="eligibleProcessingLines"
+                  :loading="eligibleLinesQuery.isPending.value"
+                  :submitting="addShipmentLinesMutation.isPending.value"
+                  @cancel="addItemsDialogOpen = false"
+                  @submit="onAddShipmentItems"
+                />
+
+                <TfSkeletonRows
+                  v-else-if="shipmentLinesQuery.isPending.value"
+                  :rows="4"
+                  :cols="1"
+                  class="q-py-sm"
+                />
+
+                <q-list v-else-if="shipmentLines.length > 0" separator>
+                  <q-item v-for="line in shipmentLines" :key="line.id" class="q-px-none">
+                    <q-item-section v-if="line.image_url" avatar>
+                      <q-avatar square size="96px" class="rounded-borders">
+                        <img :src="line.image_url" alt="" style="object-fit: cover" />
+                      </q-avatar>
+                    </q-item-section>
+                    <q-item-section>
+                      <q-item-label class="row items-center q-gutter-xs">
+                        <span class="text-weight-medium">
+                          {{ shipmentLineTitle(line) }}
+                        </span>
+                        <TfStatusBadge
+                          :status="line.placement_status"
+                          :label="ppOrderLineDisplayStatus(line)"
+                        />
+                      </q-item-label>
+                      <q-item-label caption class="tf-cargo-ap-bill__muted">
+                        <span>
+                          {{ ppOrderLineShippedQty(line) }}/{{ ppOrderLineAllocatableCap(line) }}
+                          shipped
+                        </span>
+                        <span v-if="line.request_number"> · {{ line.request_number }}</span>
+                        <span v-if="line.customer_group_name">
+                          · {{ line.customer_group_name }}
+                        </span>
+                      </q-item-label>
+                      <q-item-label
+                        v-if="receiveSummaryText(line)"
+                        caption
+                        class="tf-cargo-ap-bill__muted"
+                      >
+                        {{ receiveSummaryText(line) }}
+                      </q-item-label>
+                    </q-item-section>
+                    <q-item-section side>
+                      <div class="row items-center no-wrap q-gutter-xs">
+                        <q-input
+                          :model-value="getDraftQty(line)"
+                          type="number"
+                          dense
+                          outlined
+                          hide-bottom-space
+                          :disable="showReceiveInputs"
+                          :label="showReceiveInputs ? 'In ship' : undefined"
+                          class="tf-cargo-ap-bill__qty-input"
+                          input-class="text-right font-mono"
+                          :min="1"
+                          :max="maxEditableQty(line)"
+                          step="any"
+                          aria-label="Quantity in shipment"
+                          @update:model-value="(val) => setDraftQty(line, val)"
+                        />
+                        <q-input
+                          v-if="showReceiveInputs"
+                          :model-value="getDraftCargoReceived(line)"
+                          type="number"
+                          dense
+                          outlined
+                          hide-bottom-space
+                          :disable="selectedShipment.status !== 'cargo_warehouse'"
+                          label="Cargo"
+                          class="tf-cargo-ap-bill__qty-input"
+                          input-class="text-right font-mono"
+                          :min="0"
+                          :max="getDraftQty(line)"
+                          step="any"
+                          :error="selectedShipment.status === 'cargo_warehouse' && !isCargoReceivedValid(line)"
+                          aria-label="Cargo arrived quantity"
+                          @update:model-value="(val) => setDraftCargoReceived(line, val)"
+                        />
+                        <template v-if="selectedShipment.status === 'local_warehouse'">
+                          <q-input
+                            :model-value="getDraftLocalReceived(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            label="Arrived"
+                            class="tf-cargo-ap-bill__qty-input"
+                            input-class="text-right font-mono"
+                            :min="0"
+                            :max="Math.max(0, savedCargoQty(line) - getDraftLocalDamaged(line))"
+                            step="any"
+                            :error="!isLocalReceiveValid(line)"
+                            aria-label="Local arrived (good) quantity"
+                            @update:model-value="(val) => setDraftLocalReceived(line, val)"
+                          />
+                          <q-input
+                            :model-value="getDraftLocalDamaged(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            label="Damaged"
+                            class="tf-cargo-ap-bill__qty-input"
+                            input-class="text-right font-mono"
+                            :min="0"
+                            :max="Math.max(0, savedCargoQty(line) - getDraftLocalReceived(line))"
+                            step="any"
+                            :error="!isLocalReceiveValid(line)"
+                            aria-label="Local damaged quantity"
+                            @update:model-value="(val) => setDraftLocalDamaged(line, val)"
+                          />
+                        </template>
+                        <TfBtn
+                          variant="danger-trigger"
+                          size="sm"
+                          icon="ph ph-trash"
+                          aria-label="Remove item"
+                          :loading="removeLineMutation.isPending.value"
+                          @click="openRemoveLineConfirm(line)"
+                        />
+                      </div>
+                    </q-item-section>
+                  </q-item>
+                </q-list>
+
+                <TfEmptyState
+                  v-else
+                  icon="ph ph-package"
+                  title="No items in this shipment"
+                  message="Click Add item to link processing items to this shipment."
+                  class="q-py-md"
+                />
               </div>
             </div>
           </template>
@@ -210,16 +452,19 @@
       </q-card>
     </q-dialog>
 
-    <!-- Create cargo AP bill dialog -->
+    <!-- Create / Edit cargo AP bill dialog -->
     <q-dialog v-model="createDialogOpen">
       <q-card flat bordered style="min-width: 400px; max-width: 95vw">
         <q-card-section class="row items-center justify-between">
-          <div class="text-subtitle1 text-weight-medium">Create draft cargo AP bill</div>
+          <div class="text-subtitle1 text-weight-medium">
+            {{ isEditingBill ? 'Edit draft cargo AP bill' : 'Create draft cargo AP bill' }}
+          </div>
           <TfBtn v-close-popup variant="tertiary" size="sm" icon="ph ph-x" aria-label="Close" />
         </q-card-section>
         <q-separator />
         <q-card-section class="q-gutter-md">
           <q-select
+            v-if="!isEditingBill"
             v-model="billCargoGroupId"
             outlined
             dense
@@ -265,10 +510,10 @@
           <TfBtn
             variant="primary"
             size="md"
-            label="Create draft bill"
-            :loading="createBillMutation.isPending.value"
+            :label="isEditingBill ? 'Save changes' : 'Create draft bill'"
+            :loading="saveBillMutation.isPending.value"
             :disable="!canSubmitBill"
-            @click="onCreateDraftBill"
+            @click="onSubmitBill"
           />
         </q-card-actions>
       </q-card>
@@ -283,6 +528,26 @@
       :confirm-loading="deleteShipmentMutation.isPending.value"
       @confirm="onConfirmDeleteShipment"
     />
+
+    <TfConfirmDialog
+      v-model="deleteBillConfirmOpen"
+      title="Delete draft cargo AP bill"
+      :message="deleteBillConfirmMessage"
+      confirm-label="Delete"
+      confirm-variant="danger"
+      :confirm-loading="deleteBillMutation.isPending.value"
+      @confirm="onConfirmDeleteBill"
+    />
+
+    <TfConfirmDialog
+      v-model="removeLineConfirmOpen"
+      title="Remove item from shipment"
+      :message="removeLineConfirmMessage"
+      confirm-label="Remove"
+      confirm-variant="danger"
+      :confirm-loading="removeLineMutation.isPending.value"
+      @confirm="onConfirmRemoveLine"
+    />
   </q-page>
 </template>
 
@@ -290,18 +555,37 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { Notify } from 'quasar';
 import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
+import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { useGlobalCurrenciesQuery } from 'src/modules/tenant/submodules/global_reference/composables/useGlobalReferenceQuery';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import PpAddShipmentItemsPanel, {
+  type PpAddShipmentItemsSubmitPayload,
+} from '../components/PpAddShipmentItemsPanel.vue';
 import { ppBillsRepository } from '../repositories/ppBillsRepository';
 import { ppPeopleRepository } from '../repositories/ppPeopleRepository';
-import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
-import { PP_SHIPMENT_STATUS_LABELS } from '../types/ppShipment';
+import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
+import { ppShipmentRepository, type PpShipmentLineReceivePatch } from '../repositories/ppShipmentRepository';
+import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import { emptyPpAppOrderLineListFilters } from '../types/ppAppOrderLineFilters';
+import { PP_SHIPMENT_STATUS_LABELS, type PpShipmentStatus } from '../types/ppShipment';
+import { ppOrderLineDisplayStatus } from '../utils/ppOrderLineDisplayStatus';
+import {
+  ppOrderLineAllocatableCap,
+  ppOrderLineQtyOnShipment,
+  ppOrderLineRemainingShipQty,
+  ppOrderLineShipmentAllocation,
+  ppOrderLineShippedQty,
+  ppShipmentAllocationDerivedLoss,
+} from '../utils/ppShipmentAllocations';
 
+const route = useRoute();
+const router = useRouter();
 const authStore = useAuthStore();
 const queryClient = useQueryClient();
 const tenantId = computed(() => {
@@ -320,9 +604,20 @@ const shipmentsQuery = useQuery({
   enabled: computed(() => tenantId.value != null),
 });
 
-const splitterModel = ref(32);
+const splitterModel = ref(24);
 const shipments = computed(() => shipmentsQuery.data.value ?? []);
 const selectedShipmentId = ref<number | null>(null);
+
+watch(
+  () => route.query.shipmentId,
+  (raw) => {
+    const parsed = typeof raw === 'string' ? Number(raw) : NaN;
+    if (Number.isInteger(parsed) && parsed > 0) {
+      selectedShipmentId.value = parsed;
+    }
+  },
+  { immediate: true },
+);
 
 watch(
   shipments,
@@ -394,6 +689,67 @@ const saveWeightMutation = useMutation({
 
 const onSaveWeight = () => {
   saveWeightMutation.mutate();
+};
+
+const SHIPMENT_STATUS_ORDER: PpShipmentStatus[] = [
+  'draft',
+  'cargo_warehouse',
+  'in_flight',
+  'local_warehouse',
+  'delivered',
+  'cancelled',
+];
+
+const DRAFT_SKIP_BLOCKED_STATUSES = new Set<PpShipmentStatus>([
+  'in_flight',
+  'local_warehouse',
+  'delivered',
+]);
+
+const shipmentStatusOptions = computed(() => {
+  const current = selectedShipment.value?.status;
+  return SHIPMENT_STATUS_ORDER.map((status) => ({
+    label: PP_SHIPMENT_STATUS_LABELS[status],
+    value: status,
+    disable: current === 'draft' && DRAFT_SKIP_BLOCKED_STATUSES.has(status),
+  }));
+});
+
+const updateStatusMutation = useMutation({
+  mutationFn: async (status: PpShipmentStatus) => {
+    const id = tenantId.value;
+    const s = selectedShipment.value;
+    if (id == null || !s) throw new Error('Missing shipment');
+    return ppShipmentRepository.updateShipment(id, s.id, { status });
+  },
+  onSuccess: async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-cargo-ap-bill-shipment-lines', tenantId.value, selectedShipmentId.value],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-shipments', tenantId.value],
+      }),
+    ]);
+    Notify.create({ type: 'positive', message: 'Shipment status updated' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to update shipment status',
+    });
+  },
+});
+
+const onStatusChange = (status: PpShipmentStatus | null) => {
+  if (!status || status === selectedShipment.value?.status) return;
+  updateStatusMutation.mutate(status);
 };
 
 const cargoQuery = useQuery({
@@ -495,15 +851,45 @@ const onConfirmDeleteShipment = () => {
   deleteShipmentMutation.mutate(s.id);
 };
 
-const { currencies, loadingCurrencies } = useGlobalCurrenciesQuery();
+const { data: currencies, isLoading: loadingCurrencies } = useGlobalCurrenciesQuery();
 const currencyOptions = computed(() =>
-  currencies.value.map((c) => ({
+  (currencies.value ?? []).map((c) => ({
     code: c.code,
     label: `${c.code} — ${c.name}`,
   })),
 );
 
+type ShipmentBillRow = {
+  id: number;
+  invoice_no: string | null;
+  status: string;
+  currency_code: string;
+  total_amount: number;
+  note: string | null;
+};
+
+const shipmentBills = computed<ShipmentBillRow[]>(() => {
+  const s = selectedShipment.value;
+  if (!s || s.cargo_bill_id == null) return [];
+  return [
+    {
+      id: s.cargo_bill_id,
+      invoice_no: s.cargo_bill_invoice_no ?? null,
+      status: s.cargo_bill_status ?? 'draft',
+      currency_code: s.cargo_bill_currency_code ?? 'GBP',
+      total_amount: Number(s.cargo_bill_total_amount ?? 0),
+      note: s.cargo_bill_note ?? null,
+    },
+  ];
+});
+
+const openBillInNewTab = (billId: number) => {
+  const resolved = router.resolve(billDetailRoute(billId));
+  window.open(resolved.href, '_blank', 'noopener,noreferrer');
+};
+
 const createDialogOpen = ref(false);
+const isEditingBill = ref(false);
 const billCargoGroupId = ref<number | null>(null);
 const billTotalAmount = ref<number | null>(null);
 const billCurrencyCode = ref<string>('GBP');
@@ -512,6 +898,7 @@ const billNote = ref<string>('');
 const openCreateBillDialog = () => {
   const s = selectedShipment.value;
   if (!s) return;
+  isEditingBill.value = false;
   billCargoGroupId.value = s.pp_cargo_group_id ?? cargoOptions.value[0]?.id ?? null;
   billTotalAmount.value = null;
   billCurrencyCode.value = 'GBP';
@@ -519,21 +906,38 @@ const openCreateBillDialog = () => {
   createDialogOpen.value = true;
 };
 
+const openEditBillDialog = (bill: ShipmentBillRow) => {
+  isEditingBill.value = true;
+  billTotalAmount.value = bill.total_amount;
+  billCurrencyCode.value = bill.currency_code || 'GBP';
+  billNote.value = bill.note ?? '';
+  createDialogOpen.value = true;
+};
+
 const canSubmitBill = computed(
   () =>
-    billCargoGroupId.value != null &&
+    (isEditingBill.value || billCargoGroupId.value != null) &&
     billTotalAmount.value != null &&
     Number.isFinite(billTotalAmount.value) &&
     billTotalAmount.value > 0 &&
     Boolean(billCurrencyCode.value),
 );
 
-const createBillMutation = useMutation({
+const saveBillMutation = useMutation({
   mutationFn: async () => {
     const id = tenantId.value;
     const s = selectedShipment.value;
     if (id == null || !s || billTotalAmount.value == null) {
       throw new Error('Missing shipment or amount');
+    }
+    if (isEditingBill.value) {
+      return ppBillsRepository.updateCargoBillDraft(
+        id,
+        s.id,
+        Number(billTotalAmount.value),
+        billCurrencyCode.value,
+        billNote.value,
+      );
     }
     if (billCargoGroupId.value != null && billCargoGroupId.value !== s.pp_cargo_group_id) {
       await ppShipmentRepository.updateShipment(id, s.id, {
@@ -549,6 +953,7 @@ const createBillMutation = useMutation({
     );
   },
   onSuccess: async () => {
+    const wasEdit = isEditingBill.value;
     createDialogOpen.value = false;
     await queryClient.invalidateQueries({
       queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
@@ -556,18 +961,458 @@ const createBillMutation = useMutation({
     await queryClient.invalidateQueries({
       queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
     });
-    Notify.create({ type: 'positive', message: 'Draft cargo AP bill created' });
+    Notify.create({
+      type: 'positive',
+      message: wasEdit ? 'Draft cargo AP bill updated' : 'Draft cargo AP bill created',
+    });
   },
   onError: (err: unknown) => {
     Notify.create({
       type: 'negative',
-      message: err instanceof Error ? err.message : 'Failed to create draft cargo AP bill',
+      message: err instanceof Error ? err.message : 'Failed to save draft cargo AP bill',
     });
   },
 });
 
-const onCreateDraftBill = () => {
-  createBillMutation.mutate();
+const onSubmitBill = () => {
+  saveBillMutation.mutate();
+};
+
+const deleteBillConfirmOpen = ref(false);
+
+const deleteBillConfirmMessage = computed(() => {
+  const s = selectedShipment.value;
+  if (!s || s.cargo_bill_id == null) return '';
+  const label = s.cargo_bill_invoice_no || `Bill #${s.cargo_bill_id}`;
+  return `Delete draft cargo AP bill ${label}?`;
+});
+
+const openDeleteBillConfirm = () => {
+  if (!selectedShipment.value || selectedShipment.value.cargo_bill_id == null) return;
+  deleteBillConfirmOpen.value = true;
+};
+
+const deleteBillMutation = useMutation({
+  mutationFn: async (shipmentId: number) => {
+    const id = tenantId.value;
+    if (id == null) throw new Error('Missing tenant');
+    await ppBillsRepository.deleteCargoBillDraft(id, shipmentId);
+  },
+  onSuccess: async () => {
+    deleteBillConfirmOpen.value = false;
+    await queryClient.invalidateQueries({
+      queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+    });
+    await queryClient.invalidateQueries({
+      queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
+    });
+    Notify.create({ type: 'positive', message: 'Draft cargo AP bill deleted' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to delete draft cargo AP bill',
+    });
+  },
+});
+
+const onConfirmDeleteBill = () => {
+  const s = selectedShipment.value;
+  if (!s) return;
+  deleteBillMutation.mutate(s.id);
+};
+
+const shipmentLinesQuery = useQuery({
+  queryKey: computed(
+    () => ['pp-cargo-ap-bill-shipment-lines', tenantId.value, selectedShipmentId.value] as const,
+  ),
+  queryFn: () => {
+    const id = tenantId.value;
+    const shipmentId = selectedShipmentId.value;
+    if (id == null || shipmentId == null) return Promise.resolve([] as PpOrderLine[]);
+    return ppPurchaseRequestRepository.listLinesForStaff(id, {
+      ...emptyPpAppOrderLineListFilters(),
+      shipment_id: shipmentId,
+    });
+  },
+  enabled: computed(() => tenantId.value != null && selectedShipmentId.value != null),
+});
+
+const shipmentLines = computed(() => shipmentLinesQuery.data.value ?? []);
+
+const shipmentLineTitle = (line: PpOrderLine): string =>
+  line.product_name?.trim() || line.description?.trim() || line.url || `#${line.id}`;
+
+const invalidateShipmentItemQueries = async () => {
+  const tid = tenantId.value;
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: ['pp-cargo-ap-bill-shipment-lines', tid, selectedShipmentId.value],
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-cargo-ap-bill-eligible-lines', tid],
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-cargo-ap-bill-shipments', tid],
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-cargo-ap-bill-shipment-detail', tid, selectedShipmentId.value],
+    }),
+    queryClient.invalidateQueries({
+      predicate: (query) => {
+        const key = query.queryKey;
+        return (
+          Array.isArray(key) &&
+          typeof key[0] === 'string' &&
+          key[0].startsWith('pp-purchase-') &&
+          key[0].includes('order-lines') &&
+          key[1] === tid
+        );
+      },
+    }),
+  ]);
+};
+
+const addItemsDialogOpen = ref(false);
+
+watch(selectedShipmentId, () => {
+  addItemsDialogOpen.value = false;
+});
+
+const eligibleLinesQuery = useQuery({
+  queryKey: computed(() => ['pp-cargo-ap-bill-eligible-lines', tenantId.value] as const),
+  queryFn: () => {
+    const id = tenantId.value;
+    if (id == null) return Promise.resolve([] as PpOrderLine[]);
+    return ppPurchaseRequestRepository.listLinesForStaff(id);
+  },
+  enabled: computed(() => tenantId.value != null && addItemsDialogOpen.value),
+});
+
+const eligibleProcessingLines = computed(() =>
+  (eligibleLinesQuery.data.value ?? []).filter(
+    (line) => line.status === 'processing' && ppOrderLineRemainingShipQty(line) > 0,
+  ),
+);
+
+const openAddItemsDialog = () => {
+  if (!selectedShipment.value) return;
+  addItemsDialogOpen.value = true;
+  void eligibleLinesQuery.refetch();
+};
+
+const addShipmentLinesMutation = useMutation({
+  mutationFn: async (payload: PpAddShipmentItemsSubmitPayload) => {
+    const id = tenantId.value;
+    const s = selectedShipment.value;
+    if (id == null || !s) throw new Error('Missing shipment');
+    if (payload.additions.length > 0) {
+      await ppShipmentRepository.addShipmentLines(id, s.id, payload.additions);
+    }
+    if (payload.updates.length > 0) {
+      await Promise.all(
+        payload.updates.map((u) =>
+          ppShipmentRepository.setShipmentLineQty(id, s.id, u.order_line_id, u.qty),
+        ),
+      );
+    }
+    if (payload.removals.length > 0) {
+      await Promise.all(
+        payload.removals.map((lineId) =>
+          ppShipmentRepository.removeShipmentLine(id, s.id, lineId),
+        ),
+      );
+    }
+  },
+  onSuccess: async () => {
+    addItemsDialogOpen.value = false;
+    await invalidateShipmentItemQueries();
+    Notify.create({ type: 'positive', message: 'Shipment items updated' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to update shipment items',
+    });
+  },
+});
+
+const onAddShipmentItems = (payload: PpAddShipmentItemsSubmitPayload) => {
+  addShipmentLinesMutation.mutate(payload);
+};
+
+const draftQtyByLineId = ref<Record<number, number>>({});
+const draftCargoReceivedByLineId = ref<Record<number, number>>({});
+const draftLocalReceivedByLineId = ref<Record<number, number>>({});
+const draftLocalDamagedByLineId = ref<Record<number, number>>({});
+
+const clearLineDrafts = () => {
+  draftQtyByLineId.value = {};
+  draftCargoReceivedByLineId.value = {};
+  draftLocalReceivedByLineId.value = {};
+  draftLocalDamagedByLineId.value = {};
+};
+
+watch([shipmentLines, selectedShipmentId], clearLineDrafts);
+
+const showReceiveInputs = computed(() => {
+  const status = selectedShipment.value?.status;
+  return status === 'cargo_warehouse' || status === 'local_warehouse';
+});
+
+const parseDraftNumber = (raw: string | number | null): number => {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const maxEditableQty = (line: PpOrderLine): number => {
+  const s = selectedShipment.value;
+  if (!s) return 0;
+  return ppOrderLineQtyOnShipment(line, s.id) + ppOrderLineRemainingShipQty(line);
+};
+
+const getDraftQty = (line: PpOrderLine): number => {
+  const s = selectedShipment.value;
+  if (!s) return 0;
+  return draftQtyByLineId.value[line.id] ?? ppOrderLineQtyOnShipment(line, s.id);
+};
+
+const setDraftQty = (line: PpOrderLine, raw: string | number | null) => {
+  if (showReceiveInputs.value) return;
+  draftQtyByLineId.value = { ...draftQtyByLineId.value, [line.id]: parseDraftNumber(raw) };
+};
+
+const lineAllocation = (line: PpOrderLine) => {
+  const s = selectedShipment.value;
+  return s ? ppOrderLineShipmentAllocation(line, s.id) : undefined;
+};
+
+const savedCargoQty = (line: PpOrderLine): number =>
+  lineAllocation(line)?.cargo_received_qty ?? 0;
+
+const savedLocalReceivedQty = (line: PpOrderLine): number =>
+  lineAllocation(line)?.local_received_qty ?? 0;
+
+const savedLocalDamagedQty = (line: PpOrderLine): number =>
+  lineAllocation(line)?.local_damaged_qty ?? 0;
+
+const getDraftCargoReceived = (line: PpOrderLine): number =>
+  draftCargoReceivedByLineId.value[line.id] ?? savedCargoQty(line);
+
+const setDraftCargoReceived = (line: PpOrderLine, raw: string | number | null) => {
+  if (selectedShipment.value?.status !== 'cargo_warehouse') return;
+  draftCargoReceivedByLineId.value = {
+    ...draftCargoReceivedByLineId.value,
+    [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const getDraftLocalReceived = (line: PpOrderLine): number =>
+  draftLocalReceivedByLineId.value[line.id] ?? savedLocalReceivedQty(line);
+
+const setDraftLocalReceived = (line: PpOrderLine, raw: string | number | null) => {
+  draftLocalReceivedByLineId.value = {
+    ...draftLocalReceivedByLineId.value,
+    [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const getDraftLocalDamaged = (line: PpOrderLine): number =>
+  draftLocalDamagedByLineId.value[line.id] ?? savedLocalDamagedQty(line);
+
+const setDraftLocalDamaged = (line: PpOrderLine, raw: string | number | null) => {
+  draftLocalDamagedByLineId.value = {
+    ...draftLocalDamagedByLineId.value,
+    [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const isCargoReceivedValid = (line: PpOrderLine): boolean => {
+  const cargo = getDraftCargoReceived(line);
+  return Number.isFinite(cargo) && cargo >= 0 && cargo <= getDraftQty(line);
+};
+
+const isLocalReceiveValid = (line: PpOrderLine): boolean => {
+  const local = getDraftLocalReceived(line);
+  const dmg = getDraftLocalDamaged(line);
+  return (
+    Number.isFinite(local) &&
+    Number.isFinite(dmg) &&
+    local >= 0 &&
+    dmg >= 0 &&
+    local + dmg <= savedCargoQty(line)
+  );
+};
+
+const receiveSummaryText = (line: PpOrderLine): string | null => {
+  const s = selectedShipment.value;
+  if (!s) return null;
+  const alloc = lineAllocation(line);
+  if (!alloc) return null;
+  const cargo = alloc.cargo_received_qty ?? 0;
+  const local = alloc.local_received_qty ?? 0;
+  const dmg = alloc.local_damaged_qty ?? 0;
+
+  if (s.status === 'in_flight') {
+    return `Cargo arrived: ${cargo}`;
+  }
+  if (s.status === 'local_warehouse') {
+    const draftLocal = getDraftLocalReceived(line);
+    const draftDmg = getDraftLocalDamaged(line);
+    const lost = Math.max(0, cargo - draftLocal - draftDmg);
+    return lost > 0 ? `Cargo: ${cargo} · Lost: ${lost}` : `Cargo: ${cargo}`;
+  }
+  if (s.status === 'delivered') {
+    const lost = ppShipmentAllocationDerivedLoss(alloc);
+    const parts = [`Cargo: ${cargo}`, `Arrived: ${local}`, `Damaged: ${dmg}`];
+    if (lost > 0) parts.push(`Lost: ${lost}`);
+    return parts.join(' · ');
+  }
+  return null;
+};
+
+const dirtyLineUpdates = computed(() => {
+  const s = selectedShipment.value;
+  if (!s) return [];
+  const updates: { lineId: number; qty: number; valid: boolean }[] = [];
+  for (const line of shipmentLines.value) {
+    const draft = draftQtyByLineId.value[line.id];
+    if (draft == null) continue;
+    const saved = ppOrderLineQtyOnShipment(line, s.id);
+    if (draft !== saved) {
+      const max = maxEditableQty(line);
+      updates.push({
+        lineId: line.id,
+        qty: draft,
+        valid: Number.isFinite(draft) && draft > 0 && draft <= max,
+      });
+    }
+  }
+  return updates;
+});
+
+const dirtyReceiveUpdates = computed(() => {
+  const s = selectedShipment.value;
+  if (!s) return [];
+  const updates: { lineId: number; patch: PpShipmentLineReceivePatch; valid: boolean }[] = [];
+  if (s.status === 'cargo_warehouse') {
+    for (const line of shipmentLines.value) {
+      const draft = getDraftCargoReceived(line);
+      if (draft !== savedCargoQty(line)) {
+        updates.push({
+          lineId: line.id,
+          patch: { cargo_received_qty: draft },
+          valid: isCargoReceivedValid(line),
+        });
+      }
+    }
+  } else if (s.status === 'local_warehouse') {
+    for (const line of shipmentLines.value) {
+      const draftLocal = getDraftLocalReceived(line);
+      const draftDmg = getDraftLocalDamaged(line);
+      if (draftLocal !== savedLocalReceivedQty(line) || draftDmg !== savedLocalDamagedQty(line)) {
+        updates.push({
+          lineId: line.id,
+          patch: {
+            local_received_qty: draftLocal,
+            local_damaged_qty: draftDmg,
+          },
+          valid: isLocalReceiveValid(line),
+        });
+      }
+    }
+  }
+  return updates;
+});
+
+const hasQtyChanges = computed(
+  () => dirtyLineUpdates.value.length > 0 || dirtyReceiveUpdates.value.length > 0,
+);
+const canSaveLineQtys = computed(
+  () =>
+    hasQtyChanges.value &&
+    dirtyLineUpdates.value.every((u) => u.valid) &&
+    dirtyReceiveUpdates.value.every((u) => u.valid),
+);
+
+const saveLineQtysMutation = useMutation({
+  mutationFn: async () => {
+    const id = tenantId.value;
+    const s = selectedShipment.value;
+    if (id == null || !s) throw new Error('Missing shipment');
+    const qtyUpdates = dirtyLineUpdates.value.filter((u) => u.valid);
+    const receiveUpdates = dirtyReceiveUpdates.value.filter((u) => u.valid);
+    if (qtyUpdates.length > 0) {
+      await Promise.all(
+        qtyUpdates.map((u) =>
+          ppShipmentRepository.setShipmentLineQty(id, s.id, u.lineId, Number(u.qty)),
+        ),
+      );
+    }
+    if (receiveUpdates.length > 0) {
+      await Promise.all(
+        receiveUpdates.map((u) =>
+          ppShipmentRepository.setShipmentLineReceive(id, s.id, u.lineId, u.patch),
+        ),
+      );
+    }
+  },
+  onSuccess: async () => {
+    clearLineDrafts();
+    await invalidateShipmentItemQueries();
+    Notify.create({ type: 'positive', message: 'Item quantities saved' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to save item quantities',
+    });
+  },
+});
+
+const onSaveLineQtys = () => {
+  saveLineQtysMutation.mutate();
+};
+
+const removeLineConfirmOpen = ref(false);
+const removingLine = ref<PpOrderLine | null>(null);
+
+const removeLineConfirmMessage = computed(() => {
+  const line = removingLine.value;
+  if (!line) return '';
+  return `Remove ${shipmentLineTitle(line)} from this shipment?`;
+});
+
+const openRemoveLineConfirm = (line: PpOrderLine) => {
+  removingLine.value = line;
+  removeLineConfirmOpen.value = true;
+};
+
+const removeLineMutation = useMutation({
+  mutationFn: async (orderLineId: number) => {
+    const id = tenantId.value;
+    const s = selectedShipment.value;
+    if (id == null || !s) throw new Error('Missing shipment');
+    await ppShipmentRepository.removeShipmentLine(id, s.id, orderLineId);
+  },
+  onSuccess: async () => {
+    removeLineConfirmOpen.value = false;
+    removingLine.value = null;
+    await invalidateShipmentItemQueries();
+    Notify.create({ type: 'positive', message: 'Item removed from shipment' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to remove item from shipment',
+    });
+  },
+});
+
+const onConfirmRemoveLine = () => {
+  const line = removingLine.value;
+  if (!line) return;
+  removeLineMutation.mutate(line.id);
 };
 </script>
 
@@ -583,5 +1428,12 @@ const onCreateDraftBill = () => {
 .tf-cargo-ap-bill__billed-banner {
   background: rgba(var(--q-positive-rgb, 33, 186, 69), 0.12);
   border: 1px solid rgba(var(--q-positive-rgb, 33, 186, 69), 0.3);
+}
+
+.tf-cargo-ap-bill__qty-input {
+  width: 76px;
+}
+.tf-shipments-page__status-select {
+  min-width: 170px;
 }
 </style>

@@ -34,15 +34,6 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         },
       },
       {
-        path: 'config/shipments/:shipmentId',
-        name: 'proxy-purchase-shipment-page',
-        component: () => import('../pages/ProxyPurchaseShipmentPage.vue'),
-        meta: {
-          title: 'Shipment',
-          headerTitle: 'Shipment',
-        },
-      },
-      {
         path: 'create-ap-bill',
         name: 'proxy-purchase-create-ap-bill-page',
         component: () => import('../pages/ProxyPurchaseCreateApBillPage.vue'),
@@ -106,12 +97,12 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         },
       },
       {
-        path: 'cargo-ap-bill',
-        name: 'proxy-purchase-cargo-ap-bill-page',
-        component: () => import('../pages/ProxyPurchaseCargoApBillPage.vue'),
+        path: 'shipments',
+        name: 'proxy-purchase-shipments-page',
+        component: () => import('../pages/ProxyPurchaseShipmentsPage.vue'),
         meta: {
-          title: 'Cargo AP bill',
-          headerTitle: 'Cargo AP bill',
+          title: 'Shipments',
+          headerTitle: 'Shipments',
         },
       },
     ],
