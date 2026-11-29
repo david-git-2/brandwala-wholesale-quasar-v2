@@ -203,6 +203,7 @@
 
       <div
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--currency"
+        :style="currencyCellStyle"
         @click.stop
       >
         <q-select
@@ -216,6 +217,7 @@
           :disable="updating"
           dropdown-icon="none"
           class="pp-app-order-line-row__select pp-app-order-line-row__select--center"
+          :style="currencyCellStyle"
           @update:model-value="onCurrencyChange"
         />
       </div>
@@ -375,7 +377,10 @@ import {
 } from '../../utils/ppOrderLinePlacement';
 import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import { buildPpStaffOrderLineUpdate } from '../../utils/ppStaffOrderLineUpdate';
-import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencies';
+import {
+  PP_ORDER_LINE_CURRENCY_OPTIONS,
+  ppOrderLineCurrencyStyle,
+} from '../../utils/ppOrderLineCurrencies';
 import { ppBucketInstructionsForLine } from '../../utils/ppBucketInstructions';
 import type { PpShipmentSelectOption } from '../../types/ppShipment';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
@@ -427,6 +432,7 @@ const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
 const placementDerived = computed(() => ppStaffPlacementIsDerived(props.line.placement_status));
 const localReceivedSummary = computed(() => ppOrderLineLocalReceivedSum(props.line));
 const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
+const currencyCellStyle = computed(() => ppOrderLineCurrencyStyle(props.line.currency_code));
 
 const placementSelectValue = computed((): PpOrderLinePlacementStatus =>
   props.line.placement_status === 'none' ? 'requested' : props.line.placement_status,

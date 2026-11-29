@@ -27,7 +27,7 @@ export function ppBillQuantitiesAllPositive(lines: PpOrderLine[], qtyOf: (l: PpO
 export function normalizePpApBillWorkingLine(line: PpOrderLine): PpOrderLine {
   return {
     ...line,
-    placed_qty: line.placed_qty ?? line.needed_qty ?? 0,
+    placed_qty: line.placed_qty ?? 0,
   };
 }
 

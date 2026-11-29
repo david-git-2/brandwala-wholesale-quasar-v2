@@ -4,7 +4,7 @@ import type { PpOrderLine } from '../types/ppPurchaseRequest';
 export function ppApBillableQty(line: PpOrderLine): number {
   const cap = Math.max(
     0,
-    (line.placed_qty ?? line.needed_qty ?? 0) - (line.uk_refund_qty ?? 0),
+    (line.placed_qty ?? 0) - (line.uk_refund_qty ?? 0),
   );
   const billed = line.ap_billed_qty ?? 0;
   return Math.max(0, cap - billed);

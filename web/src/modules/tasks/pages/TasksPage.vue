@@ -3,16 +3,32 @@
     <q-card flat bordered class="q-pa-xs flex-shrink-0 list-toolbar-card">
       <div class="row items-center justify-between no-wrap q-gutter-xs">
         <div class="col-grow">
-          <TaskFiltersBar
-            v-model:filters="filters"
-            v-model:group-by="groupBy"
-            :projects="projects"
-            :members="members"
-          />
+          <q-input
+            v-model="filters.search"
+            outlined
+            rounded
+            dense
+            clearable
+            debounce="300"
+            placeholder="Search entries…"
+            hide-bottom-space
+          >
+            <template #prepend>
+              <q-icon name="ph ph-magnifying-glass" size="16px" />
+            </template>
+          </q-input>
         </div>
         <div class="row items-center no-wrap q-gutter-xs flex-shrink-0">
           <TfBtn
-            v-if="isOwner"
+            variant="icon"
+            size="md"
+            icon="ph ph-funnel"
+            aria-label="Group and filter"
+            @click="filterSidebarOpen = !filterSidebarOpen"
+          >
+            <q-tooltip>Group &amp; Filter</q-tooltip>
+          </TfBtn>
+          <TfBtn
             variant="icon"
             size="md"
             icon="ph ph-gear"
@@ -123,6 +139,19 @@
       </div>
     </div>
 
+    <FilterSidebar
+      v-model="filterSidebarOpen"
+      title="Group & Filter"
+      storage-key="tasks-filter-sidebar"
+    >
+      <TaskFiltersBar
+        v-model:filters="filters"
+        v-model:group-by="groupBy"
+        :projects="projects"
+        :members="members"
+      />
+    </FilterSidebar>
+
     <TaskDetailDrawer
       v-model="drawerOpen"
       :task="selectedTask"
@@ -131,7 +160,6 @@
     />
 
     <TaskConfigDialog
-      v-if="isOwner"
       v-model="configDialogOpen"
       :projects="projects"
     />
@@ -140,11 +168,11 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
-import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import TaskConfigDialog from '../components/TaskConfigDialog.vue';
 import TaskDetailDrawer from '../components/TaskDetailDrawer.vue';
 import TaskEntrySignifier from '../components/TaskEntrySignifier.vue';
@@ -155,8 +183,7 @@ import { useTaskProjects } from '../composables/useTaskProjects';
 import { useTasksQuery } from '../composables/useTasksQuery';
 import type { TaskFilters, TaskGroupBy, TaskItem } from '../types';
 
-const authStore = useAuthStore();
-const isOwner = computed(() => authStore.matchedRole === 'owner');
+const filterSidebarOpen = ref(false);
 
 const filters = ref<TaskFilters>({
   entryType: 'all',

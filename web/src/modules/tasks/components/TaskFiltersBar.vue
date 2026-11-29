@@ -1,97 +1,79 @@
 <template>
-  <div class="row items-center q-gutter-xs full-width">
-    <q-input
-      :model-value="filters.search"
-      outlined
-      rounded
-      dense
-      clearable
-      debounce="300"
-      placeholder="Search entries…"
-      class="col-grow"
-      style="min-width: 180px"
-      hide-bottom-space
-      @update:model-value="(val) => updateFilter('search', String(val ?? ''))"
-    >
-      <template #prepend>
-        <q-icon name="ph ph-magnifying-glass" size="16px" />
-      </template>
-    </q-input>
-
+  <div class="column q-gutter-sm full-width">
     <q-select
-      :model-value="filters.entryType"
-      :options="entryTypeOptions"
+      :model-value="groupBy"
+      :options="groupByOptions"
+      label="Group by"
       outlined
       dense
       emit-value
       map-options
       hide-bottom-space
-      style="min-width: 120px"
+      @update:model-value="(val) => emit('update:groupBy', val)"
+    />
+
+    <q-separator class="q-my-xs" />
+
+    <q-select
+      :model-value="filters.entryType"
+      :options="entryTypeOptions"
+      label="Type"
+      outlined
+      dense
+      emit-value
+      map-options
+      hide-bottom-space
       @update:model-value="(val) => updateFilter('entryType', val)"
     />
 
     <q-select
       :model-value="filters.status"
       :options="statusOptions"
+      label="Status"
       outlined
       dense
       emit-value
       map-options
       hide-bottom-space
-      style="min-width: 130px"
       @update:model-value="(val) => updateFilter('status', val)"
     />
 
     <q-select
       :model-value="filters.priority"
       :options="priorityOptions"
+      label="Priority"
       outlined
       dense
       emit-value
       map-options
       hide-bottom-space
-      style="min-width: 120px"
       @update:model-value="(val) => updateFilter('priority', val)"
     />
 
     <q-select
       :model-value="filters.assignedUserId"
       :options="memberOptions"
+      label="Assignee"
       outlined
       dense
       emit-value
       map-options
       clearable
       hide-bottom-space
-      placeholder="Assignee"
-      style="min-width: 150px"
       @update:model-value="(val) => updateFilter('assignedUserId', val ?? null)"
     />
 
     <q-select
       :model-value="filters.projectSlug"
       :options="projectOptions"
+      label="Project"
       outlined
       dense
       emit-value
       map-options
       clearable
       hide-bottom-space
-      placeholder="Project"
-      style="min-width: 140px"
       @update:model-value="(val) => updateFilter('projectSlug', val ?? null)"
-    />
-
-    <q-select
-      :model-value="groupBy"
-      :options="groupByOptions"
-      outlined
-      dense
-      emit-value
-      map-options
-      hide-bottom-space
-      style="min-width: 145px"
-      @update:model-value="(val) => emit('update:groupBy', val)"
     />
 
     <TfBtn

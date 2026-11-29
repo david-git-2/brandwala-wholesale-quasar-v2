@@ -17,16 +17,7 @@
             hide-bottom-space
             label="Project name"
             class="col"
-            @update:model-value="onNewNameInput"
-          />
-          <q-input
-            v-model="newSlug"
-            outlined
-            dense
-            hide-bottom-space
-            label="Slug"
-            class="col"
-            @update:model-value="slugTouched = true"
+            @keyup.enter="onCreate"
           />
           <TfBtn
             variant="primary"
@@ -48,10 +39,13 @@
           <q-item v-for="project in projects" :key="project.id">
             <template v-if="editingId === project.id">
               <q-item-section>
-                <div class="row items-center q-gutter-xs">
-                  <q-input v-model="editName" outlined dense hide-bottom-space class="col" />
-                  <q-input v-model="editSlug" outlined dense hide-bottom-space class="col" />
-                </div>
+                <q-input
+                  v-model="editName"
+                  outlined
+                  dense
+                  hide-bottom-space
+                  @keyup.enter="onSaveEdit(project.id)"
+                />
               </q-item-section>
               <q-item-section side>
                 <div class="row items-center q-gutter-xs">
@@ -59,7 +53,7 @@
                     variant="primary"
                     size="sm"
                     label="Save"
-                    :disable="!editName.trim() || !editSlug.trim()"
+                    :disable="!slugify(editName)"
                     :loading="updateProject.isPending.value"
                     @click="onSaveEdit(project.id)"
                   />
@@ -134,12 +128,9 @@ const open = computed({
 const { createProject, updateProject, deleteProject } = useTaskProjects();
 
 const newName = ref('');
-const newSlug = ref('');
-const slugTouched = ref(false);
 
 const editingId = ref<number | null>(null);
 const editName = ref('');
-const editSlug = ref('');
 
 const confirmDeleteOpen = ref(false);
 const deleteTarget = ref<TaskProject | null>(null);
@@ -152,37 +143,29 @@ function slugify(value: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-function onNewNameInput(val: string | number | null) {
-  if (!slugTouched.value) {
-    newSlug.value = slugify(String(val ?? ''));
-  }
-}
-
-const canAdd = computed(() => newName.value.trim().length > 0 && newSlug.value.trim().length > 0);
+const canAdd = computed(() => slugify(newName.value).length > 0);
 
 async function onCreate() {
   if (!canAdd.value) return;
   await createProject.mutateAsync({
     name: newName.value.trim(),
-    slug: newSlug.value.trim(),
+    slug: slugify(newName.value),
   });
   newName.value = '';
-  newSlug.value = '';
-  slugTouched.value = false;
 }
 
 function startEdit(project: TaskProject) {
   editingId.value = project.id;
   editName.value = project.name;
-  editSlug.value = project.slug;
 }
 
 async function onSaveEdit(projectId: number) {
-  if (!editName.value.trim() || !editSlug.value.trim()) return;
+  const slug = slugify(editName.value);
+  if (!editName.value.trim() || !slug) return;
   await updateProject.mutateAsync({
     projectId,
     name: editName.value.trim(),
-    slug: editSlug.value.trim(),
+    slug,
   });
   editingId.value = null;
 }

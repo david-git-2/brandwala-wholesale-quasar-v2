@@ -11,8 +11,9 @@
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="filter-sidebar__inner column full-height no-wrap overflow-hidden">
-      <div class="filter-sidebar__header row items-center justify-between no-wrap shrink-0">
+      <div class="filter-sidebar__header row items-center justify-between no-wrap shrink-0 q-gutter-x-sm">
         <div class="text-subtitle1 text-weight-bold">{{ title }}</div>
+        <slot name="header" />
         <q-btn flat round dense icon="ph ph-x" :aria-label="`Close ${title}`" @click="close" />
       </div>
 

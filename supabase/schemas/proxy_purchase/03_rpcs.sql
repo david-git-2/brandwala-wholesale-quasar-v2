@@ -376,7 +376,7 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ap_billable_qty"(
     STABLE
     AS $$
   SELECT GREATEST(
-    COALESCE(l.placed_qty, l.needed_qty, 0)
+    COALESCE(l.placed_qty, 0)
       - COALESCE(l.uk_refund_qty, 0)
       - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ap'),
     0
@@ -724,6 +724,7 @@ CREATE OR REPLACE FUNCTION "public"."set_pp_shipment_line_receive"(
     AS $$
 DECLARE
   v_row public.pp_shipment_line%ROWTYPE;
+  v_shipment_status text;
   v_cargo numeric;
   v_local numeric;
   v_damaged numeric;
@@ -742,6 +743,28 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Shipment line allocation not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT s.status INTO v_shipment_status
+  FROM public.pp_shipment s
+  WHERE s.id = p_shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Shipment not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF p_cargo_received_qty IS NOT NULL
+     AND p_cargo_received_qty IS DISTINCT FROM v_row.cargo_received_qty
+     AND v_shipment_status <> 'cargo_warehouse' THEN
+    RAISE EXCEPTION 'Cargo received can only be edited in cargo_warehouse status' USING ERRCODE = '22023';
+  END IF;
+
+  IF ((p_local_received_qty IS NOT NULL AND p_local_received_qty IS DISTINCT FROM v_row.local_received_qty)
+      OR (p_local_damaged_qty IS NOT NULL AND p_local_damaged_qty IS DISTINCT FROM v_row.local_damaged_qty))
+     AND v_shipment_status <> 'local_warehouse' THEN
+    RAISE EXCEPTION 'Local receive and damaged quantities can only be edited in local_warehouse status' USING ERRCODE = '22023';
   END IF;
 
   v_cargo := COALESCE(p_cargo_received_qty, v_row.cargo_received_qty);
@@ -833,6 +856,12 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Shipment not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_old_status = 'draft'
+     AND p_status IS NOT NULL
+     AND p_status IN ('in_flight', 'local_warehouse', 'delivered') THEN
+    RAISE EXCEPTION 'Cannot skip cargo_warehouse from draft' USING ERRCODE = '22023';
   END IF;
 
   UPDATE public.pp_shipment s
@@ -2404,6 +2433,21 @@ BEGIN
 
   IF v_uk_refund + v_uk_lost > v_qty THEN
     RAISE EXCEPTION 'UK refund and lost cannot exceed ordered qty' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_uk_refund + v_uk_lost + (
+    SELECT COALESCE(sum(sl.qty), 0)
+    FROM public.pp_shipment_line sl
+    INNER JOIN public.pp_shipment s
+      ON s.id = sl.shipment_id
+      AND s.tenant_id = p_tenant_id
+      AND s.deleted_at IS NULL
+      AND s.status <> 'cancelled'
+    WHERE sl.tenant_id = p_tenant_id
+      AND sl.order_line_id = p_line_id
+      AND sl.deleted_at IS NULL
+  ) > v_qty THEN
+    RAISE EXCEPTION 'UK refund, lost, and allocated qty cannot exceed ordered qty' USING ERRCODE = '22023';
   END IF;
 
   UPDATE public.pp_order_lines l

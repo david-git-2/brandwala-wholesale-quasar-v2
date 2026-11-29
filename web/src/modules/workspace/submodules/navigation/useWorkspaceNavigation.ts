@@ -109,6 +109,16 @@ const WORKSPACE_NAV_REGISTRY: readonly BaseWorkspaceLinkDefinition[] = [
     route: () => '/app/dashboard',
   },
   {
+    title: 'Tasks',
+    caption: 'Bullet Journal tasks, events, and notes',
+    icon: 'ph ph-check-square-offset',
+    navWeight: NAV_WEIGHT.dashboard + 1,
+    scopes: ['app'],
+    allowedRoles: ['admin', 'owner', 'manager', 'staff', 'viewer'],
+    requiresTenantContext: true,
+    route: () => '/app/tasks',
+  },
+  {
     title: 'Company',
     caption: 'Open company details and brands',
     icon: 'ph ph-buildings',

@@ -285,7 +285,6 @@ import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import {
   PP_SHIPMENT_STATUS_LABELS,
-  ppShipmentStatusAtLeast,
   ppShipmentStatusSlug,
   type PpShipmentStatus,
 } from '../types/ppShipment';
@@ -341,10 +340,10 @@ watch(
 const statusSlug = ppShipmentStatusSlug;
 
 const cargoReceiveEnabled = computed(
-  () => shipment.value != null && ppShipmentStatusAtLeast(shipment.value.status, 'cargo_warehouse'),
+  () => shipment.value != null && shipment.value.status === 'cargo_warehouse',
 );
 const localReceiveEnabled = computed(
-  () => shipment.value != null && ppShipmentStatusAtLeast(shipment.value.status, 'local_warehouse'),
+  () => shipment.value != null && shipment.value.status === 'local_warehouse',
 );
 
 const openCargoBill = (billId: number) => {

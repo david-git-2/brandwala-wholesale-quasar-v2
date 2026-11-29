@@ -1,28 +1,26 @@
 <template>
-  <TfSideSheet
+  <FilterSidebar
     v-model="open"
     :title="task ? 'Edit Entry' : 'New Entry'"
-    :subtitle="task ? `Created by ${task.created_by}` : 'Task, event, or note'"
-    :width="560"
+    width="560px"
+    storage-key="tasks-detail-panel"
   >
-    <div class="column q-gutter-md">
-      <!-- 1. entry_type -->
-      <div>
-        <div class="text-caption text-weight-medium q-mb-xs">Entry Type</div>
-        <q-btn-toggle
-          v-model="form.entryType"
-          spread
-          no-caps
-          unelevated
-          :ripple="false"
-          toggle-color="primary"
-          color="grey-2"
-          text-color="grey-9"
-          :options="entryTypeOptions"
-        />
-      </div>
+    <template #header>
+      <q-btn-toggle
+        v-model="form.entryType"
+        dense
+        no-caps
+        unelevated
+        :ripple="false"
+        toggle-color="primary"
+        color="grey-2"
+        text-color="grey-9"
+        :options="entryTypeOptions"
+      />
+    </template>
 
-      <!-- 2. title -->
+    <div class="column q-gutter-y-md">
+      <!-- 1. title -->
       <q-input
         v-model="form.title"
         outlined
@@ -35,16 +33,28 @@
 
       <!-- 3. metadata -->
       <div class="row q-col-gutter-sm">
-        <div class="col-12 col-sm-6">
+        <div v-if="form.entryType !== 'note'" class="col-12 col-sm-6">
           <q-input
             v-model="form.dueDate"
             outlined
             dense
             clearable
             hide-bottom-space
-            type="date"
+            mask="####-##-##"
             :label="form.entryType === 'event' ? 'Event Date' : 'Due Date'"
-          />
+          >
+            <template #append>
+              <q-icon name="ph ph-calendar" class="cursor-pointer">
+                <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                  <q-date v-model="form.dueDate" mask="YYYY-MM-DD">
+                    <div class="row items-center justify-end">
+                      <q-btn v-close-popup label="Close" color="primary" flat />
+                    </div>
+                  </q-date>
+                </q-popup-proxy>
+              </q-icon>
+            </template>
+          </q-input>
         </div>
 
         <div class="col-12 col-sm-6">
@@ -115,25 +125,30 @@
         label="Description"
         placeholder="Optional details or notes…"
       />
-
-      <!-- Comments on existing entries -->
-      <template v-if="task">
-        <q-separator />
-        <CommentPanel entity-type="task" :entity-id="String(task.id)" />
-      </template>
     </div>
 
     <template #footer>
       <div class="row items-center justify-between full-width">
-        <div>
+        <div class="row items-center q-gutter-xs">
           <TfBtn
             v-if="task"
-            variant="danger-trigger"
+            variant="icon"
             size="md"
+            color="negative"
             icon="ph ph-trash"
-            label="Delete"
+            aria-label="Delete entry"
             :disable="isSaving || softDeleteTask.isPending.value"
             @click="confirmDeleteOpen = true"
+          >
+            <q-tooltip>Delete</q-tooltip>
+          </TfBtn>
+          <TfBtn
+            v-if="task && form.entryType !== 'note'"
+            variant="tertiary"
+            size="md"
+            icon="ph ph-chat-circle-text"
+            label="Comments"
+            @click="commentsDialogOpen = true"
           />
         </div>
         <div class="row items-center q-gutter-sm">
@@ -149,7 +164,20 @@
         </div>
       </div>
     </template>
-  </TfSideSheet>
+  </FilterSidebar>
+
+  <q-dialog v-if="task && form.entryType !== 'note'" v-model="commentsDialogOpen">
+    <q-card flat bordered style="width: 520px; max-width: 95vw">
+      <q-card-section class="row items-center justify-between q-pb-sm">
+        <div class="text-subtitle1 text-weight-bold">Comments</div>
+        <TfBtn variant="icon" icon="ph ph-x" aria-label="Close" @click="commentsDialogOpen = false" />
+      </q-card-section>
+      <q-separator />
+      <q-card-section>
+        <CommentPanel entity-type="task" :entity-id="String(task.id)" />
+      </q-card-section>
+    </q-card>
+  </q-dialog>
 
   <TfConfirmDialog
     v-model="confirmDeleteOpen"
@@ -164,9 +192,9 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
+import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
-import TfSideSheet from 'src/components/ui/TfSideSheet.vue';
 import CommentPanel from 'src/modules/comments/components/CommentPanel.vue';
 import { useTaskMutations } from '../composables/useTaskMutations';
 import type {
@@ -196,6 +224,7 @@ const open = computed({
 
 const { createTask, updateTask, softDeleteTask } = useTaskMutations();
 const confirmDeleteOpen = ref(false);
+const commentsDialogOpen = ref(false);
 
 const form = reactive<{
   entryType: EntryType;
