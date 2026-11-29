@@ -60,9 +60,11 @@
           v-if="showMovementBar"
           class="q-mt-sm"
           :show-locations="showLocationsAction"
+          :show-manage-members="entityType === 'tenant'"
           @deposit="onDeposit"
           @withdraw="onWithdraw"
           @locations="openLocations"
+          @manage-members="membersSheetOpen = true"
         />
       </div>
 
@@ -121,6 +123,38 @@
       :party-name="partyName"
     />
 
+    <AppResizableOverlayPanel
+      v-if="entityType === 'tenant'"
+      v-model="membersSheetOpen"
+      storage-key="people.tenant-members-drawer-width"
+      :default-width="560"
+      :min-width="420"
+      :max-width="760"
+      aria-label="Tenant members"
+    >
+      <div class="column no-wrap full-height">
+        <div class="row items-center no-wrap q-pa-md shrink-0">
+          <div class="col min-width-0">
+            <div class="text-overline text-primary">Members</div>
+            <div v-if="partyName" class="text-subtitle1 text-weight-bold ellipsis">
+              {{ partyName }}
+            </div>
+          </div>
+          <TfBtn
+            variant="icon"
+            icon="ph ph-x"
+            aria-label="Close"
+            class="shrink-0"
+            @click="membersSheetOpen = false"
+          />
+        </div>
+        <q-separator />
+        <div class="col scroll q-pa-md">
+          <TenantMembersPanel />
+        </div>
+      </div>
+    </AppResizableOverlayPanel>
+
     <ProfilePayRevertDialog
       v-model="revertDialogOpen"
       :loading="revertMutation.isPending.value"
@@ -151,6 +185,9 @@ import { useProfilePayRevertMutation } from '../composables/useProfilePayRevertM
 import { payProfileKernelCanRevert } from '../utils/payListDisplay';
 import ProfileCashbookActionBar from 'src/modules/people/components/ProfileCashbookActionBar.vue';
 import ProfileCashLocationsPanel from 'src/modules/people/components/ProfileCashLocationsPanel.vue';
+import TenantMembersPanel from 'src/modules/people/components/TenantMembersPanel.vue';
+import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel.vue';
+import TfBtn from 'src/components/ui/TfBtn.vue';
 import { useProfileCashMovementDialog } from 'src/modules/people/composables/useProfileCashMovementDialog';
 import { useProfileCashMovementNav } from 'src/modules/people/composables/useProfileCashMovementNav';
 import { usePaymentProfileQuery } from '../composables/usePaymentProfileQuery';
@@ -198,6 +235,7 @@ const { goToCashMovement } = useProfileCashMovementNav();
 const revertDialogOpen = ref(false);
 const revertTargetId = ref<number | null>(null);
 const revertPendingId = ref<number | null>(null);
+const membersSheetOpen = ref(false);
 
 const movementEntityId = computed(() => props.entityId);
 const movementPartyName = computed(() => props.partyName);

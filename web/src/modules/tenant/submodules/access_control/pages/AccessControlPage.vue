@@ -97,6 +97,7 @@
                   :has-overrides-map="hasOverridesMap"
                   :investor-name-by-id="investorNameById"
                   @add-member="onClickAddMember"
+                  @edit-member="onClickEditMember"
                   @change-role="onChangeMemberRole"
                   @toggle-active="onToggleMemberActive"
                   @delete-member="onClickDeleteMember"
@@ -167,13 +168,15 @@
       <AddMemberDialog
         v-model="openAddMemberDialog"
         :selected-member-role="selectedMemberRole"
+        :app-roles="appRoles"
         :investor-options="tenantInvestorsOptions"
+        :initial-member="editingMember"
         @save="handleSaveMember"
       />
 
       <DeleteMemberDialog
         v-model="openDeleteMemberDialog"
-        :member-email="memberToDelete?.email"
+        :member-email="memberToDelete?.name || memberToDelete?.email"
         @confirm="confirmDeleteMember"
       />
 
@@ -516,6 +519,7 @@ const navigateToGrants = (roleId: number) => {
 // 3. TEAM FUNCTIONALITY (App Members)
 // -------------------------------------------------------------
 const openAddMemberDialog = ref(false);
+const editingMember = ref<Membership | null>(null);
 const openDeleteMemberDialog = ref(false);
 const memberToDelete = ref<Membership | null>(null);
 const selectedMemberRole = ref<TenantMembershipRole>('staff');
@@ -536,7 +540,13 @@ const loadTenantMembers = async () => {
 };
 
 const onClickAddMember = (roleType: TenantMembershipRole) => {
+  editingMember.value = null;
   selectedMemberRole.value = roleType;
+  openAddMemberDialog.value = true;
+};
+
+const onClickEditMember = (member: Membership) => {
+  editingMember.value = member;
   openAddMemberDialog.value = true;
 };
 
@@ -550,6 +560,45 @@ const handleSaveMember = async (payload: {
 }) => {
   if (!tenantId.value || !payload.email.trim()) return;
   try {
+    if (editingMember.value) {
+      const canDirectUpdate =
+        authStore.isSuperadmin ||
+        ['staff', 'viewer', 'investor'].includes(editingMember.value.role);
+      if (!canDirectUpdate) {
+        const { error } = await supabase.rpc('update_membership_name', {
+          p_membership_id: editingMember.value.id,
+          p_name: payload.name || '',
+        });
+        if (error) {
+          pageError.value = error.message || 'Failed to update member name.';
+          return;
+        }
+        showSuccessNotification('Member updated successfully.');
+        openAddMemberDialog.value = false;
+        editingMember.value = null;
+        await loadTenantMembers();
+        return;
+      }
+
+      const result = await membershipStore.updateMembership({
+        id: editingMember.value.id,
+        name: payload.name || null,
+        role: payload.role,
+        is_active: payload.isActive,
+        investor_id: payload.investorId || null,
+        tenant_role_id: payload.tenantRoleId || null,
+      });
+      if (result.success) {
+        showSuccessNotification('Member updated successfully.');
+        openAddMemberDialog.value = false;
+        editingMember.value = null;
+        await loadTenantMembers();
+      } else {
+        pageError.value = result.error || 'Failed to update member.';
+      }
+      return;
+    }
+
     const result = await membershipStore.createMembership({
       tenant_id: tenantId.value,
       name: payload.name || null,

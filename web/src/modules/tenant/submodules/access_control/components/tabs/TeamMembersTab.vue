@@ -102,7 +102,6 @@
               round
               icon="ph ph-pencil-simple"
               color="primary"
-              :disable="props.row.role === 'owner'"
               @click="emit('edit-member', props.row)"
             />
             <q-btn

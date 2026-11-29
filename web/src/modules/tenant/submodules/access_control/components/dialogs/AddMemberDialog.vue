@@ -76,6 +76,7 @@
           <q-toggle
             v-model="isActive"
             :label="isActive ? 'Active' : 'Inactive'"
+            :disable="isOwnerMember"
             color="positive"
             keep-color
           />

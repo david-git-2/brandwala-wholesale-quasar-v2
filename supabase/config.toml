@@ -46,6 +46,9 @@ schema_paths = [
   "./schemas/money_kernel_v2/28_money_kernel_bundle_triggers.sql",
   "./schemas/money_kernel_v2/29_money_kernel_bundle_grants.sql",
   "./schemas/reporting/01_customer_report_rpcs.sql",
+  "./schemas/tasks/02_tables.sql",
+  "./schemas/tasks/03_rpcs.sql",
+  "./schemas/tasks/04_rls.sql",
 ]
 
 [studio]

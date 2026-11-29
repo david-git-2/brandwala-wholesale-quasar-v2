@@ -3373,6 +3373,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"task_projects": {
+                  Row: {
+                    "created_at": string,"id": number,"name": string,"slug": string,"tenant_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: number,"name": string,"slug": string,"tenant_id": number
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: number,"name"?: string,"slug"?: string,"tenant_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "task_projects_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"tasks": {
+                  Row: {
+                    "assigned_user_ids": (string)[],"created_at": string,"created_by": string,"created_by_user_id": string,"deleted_at": string | null,"description": string | null,"due_date": string | null,"entry_type": string,"id": number,"priority": string | null,"project_slug": string | null,"status": string | null,"tenant_id": number,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "assigned_user_ids"?: (string)[],"created_at"?: string,"created_by"?: string,"created_by_user_id"?: string,"deleted_at"?: string | null,"description"?: string | null,"due_date"?: string | null,"entry_type"?: string,"id"?: number,"priority"?: string | null,"project_slug"?: string | null,"status"?: string | null,"tenant_id": number,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "assigned_user_ids"?: (string)[],"created_at"?: string,"created_by"?: string,"created_by_user_id"?: string,"deleted_at"?: string | null,"description"?: string | null,"due_date"?: string | null,"entry_type"?: string,"id"?: number,"priority"?: string | null,"project_slug"?: string | null,"status"?: string | null,"tenant_id"?: number,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tasks_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_tenant_project_slug_fkey"
+      columns: ["tenant_id","project_slug"]
+isOneToOne: false
+      referencedRelation: "task_projects"
+      referencedColumns: ["tenant_id","slug"]
+    }
+                  ]
                 },"tenant_data_purge_logs": {
                   Row: {
                     "confirmation_phrase": string,"created_at": string,"deleted_counts": NonNullable<Json>,"executed_by": string | null,"executor_email": string,"id": string,"scope": string,"target_tenant_id": number,"tenant_id": number
@@ -6180,6 +6226,12 @@ isOneToOne: false
 "create_stock_physical_count":
 { Args: { "p_location_id"?: number,"p_notes"?: string,"p_tenant_id": number }; Returns: Json
                            },
+"create_task":
+{ Args: { "p_assigned_user_ids"?: (string)[],"p_description"?: string,"p_due_date"?: string,"p_entry_type"?: string,"p_priority"?: string,"p_project_slug"?: string,"p_status"?: string,"p_tenant_id": number,"p_title"?: string }; Returns: Json
+                           },
+"create_task_project":
+{ Args: { "p_name": string,"p_slug": string,"p_tenant_id": number }; Returns: Json
+                           },
 "create_tenant_for_superadmin":
 { Args: { "p_is_active"?: boolean,"p_name": string,"p_parent_id"?: number,"p_public_domain"?: string,"p_slug": string }; Returns: {
               "created_at": string,"id": number,"is_active": boolean,"name": string,"parent_id": number,"preference": Json,"public_domain": string,"slug": string,"updated_at": string
@@ -6349,6 +6401,9 @@ isOneToOne: false
                            },
 "delete_store":
 { Args: { "p_id": number }; Returns: undefined
+                           },
+"delete_task_project":
+{ Args: { "p_project_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "delete_tenant_for_superadmin":
 { Args: { "p_tenant_id": number }; Returns: {
@@ -6927,6 +6982,9 @@ isOneToOne: false
               "costing_file_id": number,"costing_file_viewer_id": number,"created_at": string,"email": string,"is_active": boolean,"membership_id": number,"name": string,"role": Database["public"]['Enums']["app_role"],"updated_at": string
             }[]
                            },
+"has_active_app_tenant_membership":
+{ Args: { "p_tenant_id": number }; Returns: boolean
+                           },
 "has_active_tenant_membership":
 { Args: { "p_tenant_id": number }; Returns: boolean
                            },
@@ -6953,6 +7011,9 @@ isOneToOne: false
                            },
 "investor_uwl_flow_total_range":
 { Args: { "p_end_date": string,"p_flow": string,"p_investor_id": number,"p_start_date": string,"p_tenant_id": number }; Returns: number
+                           },
+"is_app_tenant_owner":
+{ Args: { "p_tenant_id": number }; Returns: boolean
                            },
 "is_assigned_costing_file_viewer":
 { Args: { "p_costing_file_id": number }; Returns: boolean
@@ -7264,6 +7325,9 @@ isOneToOne: false
                            },
 "list_ap_pay_profile_summaries":
 { Args: { "p_search"?: string,"p_tenant_id": number }; Returns: Json
+                           },
+"list_app_tenant_members":
+{ Args: { "p_tenant_id": number }; Returns: Json
                            },
 "list_bd_banks":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -7755,6 +7819,12 @@ isOneToOne: false
                            },
 "list_tags_for_category":
 { Args: { "p_category_id"?: number,"p_code"?: string,"p_module_key"?: string }; Returns: Json
+                           },
+"list_task_projects":
+{ Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"list_tasks_cursor":
+{ Args: { "p_assigned_user_id"?: string,"p_cursor_created_at"?: string,"p_cursor_id"?: number,"p_entry_type"?: string,"p_limit"?: number,"p_priority"?: string,"p_project_slug"?: string,"p_search"?: string,"p_status"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "list_tenant_module_submodules_for_superadmin":
 { Args: { "p_parent_module_key": string,"p_tenant_id": number }; Returns: {
@@ -8874,6 +8944,9 @@ isOneToOne: false
 "soft_delete_comment":
 { Args: { "p_comment_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"soft_delete_task":
+{ Args: { "p_task_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "staff_add_to_shop_cart":
 { Args: { "p_customer_group_id": number,"p_customer_sell_price_amount"?: number,"p_customer_sell_price_currency_id"?: number,"p_global_stock_allocation_id"?: number,"p_global_stock_id"?: number,"p_product_id": number,"p_quantity"?: number,"p_shop_id": number }; Returns: Json
                            },
@@ -9111,6 +9184,27 @@ isOneToOne: false
 "update_global_shipment_items_order":
 { Args: { "p_items": Json }; Returns: undefined
                            },
+"update_membership_name":
+{ Args: { "p_membership_id": number,"p_name": string }; Returns: {
+              "accent_color": string | null,
+"created_at": string,
+"email": string,
+"id": number,
+"investor_id": number | null,
+"is_active": boolean,
+"name": string | null,
+"preference": NonNullable<Json>,
+"role": Database["public"]['Enums']["app_role"],
+"tenant_id": number | null,
+"tenant_role_id": number | null,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "memberships"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "update_membership_preference_for_self":
 { Args: { "p_membership_id": number,"p_preference": Json }; Returns: {
               "created_at": string,"email": string,"id": number,"is_active": boolean,"preference": Json,"role": Database["public"]['Enums']["app_role"],"tenant_id": number,"updated_at": string
@@ -9295,6 +9389,12 @@ isOneToOne: false
                            },
 "update_shop_order_status_for_staff":
 { Args: { "p_order_id": number,"p_status": string,"p_tenant_id": number }; Returns: Json
+                           },
+"update_task":
+{ Args: { "p_assigned_user_ids"?: (string)[],"p_clear_description"?: boolean,"p_clear_due_date"?: boolean,"p_clear_project_slug"?: boolean,"p_description"?: string,"p_due_date"?: string,"p_entry_type"?: string,"p_priority"?: string,"p_project_slug"?: string,"p_status"?: string,"p_task_id": number,"p_tenant_id": number,"p_title"?: string }; Returns: Json
+                           },
+"update_task_project":
+{ Args: { "p_name": string,"p_project_id": number,"p_slug": string,"p_tenant_id": number }; Returns: Json
                            },
 "update_tenant_for_superadmin":
 { Args: { "p_is_active": boolean,"p_name": string,"p_parent_id"?: number,"p_public_domain"?: string,"p_slug": string,"p_tenant_id": number }; Returns: {

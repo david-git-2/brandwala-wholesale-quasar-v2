@@ -25,6 +25,15 @@
       data-test="profile-cashbook-locations"
       @click="emit('locations')"
     />
+    <TfBtn
+      v-if="showManageMembers"
+      variant="secondary"
+      size="sm"
+      icon="ph ph-users"
+      label="Manage Members"
+      data-test="profile-cashbook-manage-members"
+      @click="emit('manage-members')"
+    />
   </div>
 </template>
 
@@ -34,13 +43,15 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 withDefaults(
   defineProps<{
     showLocations?: boolean;
+    showManageMembers?: boolean;
   }>(),
-  { showLocations: true },
+  { showLocations: true, showManageMembers: false },
 );
 
 const emit = defineEmits<{
   deposit: [];
   withdraw: [];
   locations: [];
+  'manage-members': [];
 }>();
 </script>
