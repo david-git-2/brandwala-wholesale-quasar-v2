@@ -269,6 +269,7 @@ RETURNS "jsonb"
     'status', s.status,
     'pp_cargo_group_id', s.pp_cargo_group_id,
     'cargo_bill_id', s.cargo_bill_id,
+    'total_weight_kg', s.total_weight_kg,
     'created_at', s.created_at
   );
 $$;
@@ -808,7 +809,8 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_shipment"(
     "p_name" "text" DEFAULT NULL::"text",
     "p_status" "text" DEFAULT NULL::"text",
     "p_pp_cargo_group_id" bigint DEFAULT NULL::bigint,
-    "p_clear_cargo_group" boolean DEFAULT false
+    "p_clear_cargo_group" boolean DEFAULT false,
+    "p_total_weight_kg" numeric DEFAULT NULL::numeric
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -872,6 +874,7 @@ BEGIN
         WHEN p_pp_cargo_group_id IS NOT NULL THEN p_pp_cargo_group_id
         ELSE s.pp_cargo_group_id
       END,
+      total_weight_kg = COALESCE(p_total_weight_kg, s.total_weight_kg),
       updated_at = now()
   WHERE s.id = p_shipment_id
     AND s.tenant_id = p_tenant_id
@@ -927,8 +930,90 @@ END;
 $$;
 
 ALTER FUNCTION "public"."update_pp_shipment"(
-  bigint, bigint, text, text, bigint, boolean
+  bigint, bigint, text, text, bigint, boolean, numeric
 ) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."delete_pp_shipment"(
+    "p_tenant_id" bigint,
+    "p_shipment_id" bigint
+) RETURNS "void"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'money_kernel', 'public', 'pg_temp'
+    AS $$
+DECLARE
+  v_ship public.pp_shipment%ROWTYPE;
+  v_bill money_kernel.bills%ROWTYPE;
+  v_line_id bigint;
+  v_affected_line_ids bigint[];
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_ship
+  FROM public.pp_shipment s
+  WHERE s.id = p_shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Shipment not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_ship.cargo_bill_id IS NOT NULL THEN
+    SELECT * INTO v_bill
+    FROM money_kernel.bills b
+    WHERE b.id = v_ship.cargo_bill_id
+      AND b.tenant_id = p_tenant_id
+    FOR UPDATE;
+
+    IF FOUND THEN
+      IF v_bill.status IS DISTINCT FROM 'draft' THEN
+        RAISE EXCEPTION 'Cannot delete shipment: connected cargo bill #% is % (only draft bills can be deleted)',
+          v_ship.cargo_bill_id, v_bill.status USING ERRCODE = '22023';
+      END IF;
+
+      PERFORM money_kernel.fn_kernel_settlement_delete_allowed();
+      DELETE FROM money_kernel.bill_lines
+      WHERE bill_id = v_ship.cargo_bill_id
+        AND tenant_id = p_tenant_id;
+      DELETE FROM money_kernel.bills
+      WHERE id = v_ship.cargo_bill_id
+        AND tenant_id = p_tenant_id;
+    END IF;
+  END IF;
+
+  SELECT array_agg(DISTINCT sl.order_line_id) INTO v_affected_line_ids
+  FROM public.pp_shipment_line sl
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.shipment_id = p_shipment_id
+    AND sl.deleted_at IS NULL;
+
+  UPDATE public.pp_shipment_line sl
+  SET deleted_at = now(),
+      updated_at = now()
+  WHERE sl.tenant_id = p_tenant_id
+    AND sl.shipment_id = p_shipment_id
+    AND sl.deleted_at IS NULL;
+
+  UPDATE public.pp_shipment s
+  SET deleted_at = now(),
+      cargo_bill_id = NULL,
+      updated_at = now()
+  WHERE s.id = p_shipment_id
+    AND s.tenant_id = p_tenant_id;
+
+  IF v_affected_line_ids IS NOT NULL THEN
+    FOREACH v_line_id IN ARRAY v_affected_line_ids LOOP
+      PERFORM public.pp_recompute_order_line_placement(p_tenant_id, v_line_id);
+    END LOOP;
+  END IF;
+END;
+$$;
+
+ALTER FUNCTION "public"."delete_pp_shipment"(bigint, bigint) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."add_pp_shipment_lines"(
     "p_tenant_id" bigint,
@@ -1638,6 +1723,7 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_to_json"(
     'product_name', l.product_name,
     'image_url', l.image_url,
     'unit_price', l.unit_price,
+    'web_purchase_price', l.web_purchase_price,
     'currency_code', l.currency_code,
     'pp_supplier_group_id', l.pp_supplier_group_id,
     'shipment_id', p_shipment_id,
@@ -3374,7 +3460,9 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_ap_bill_from_lines"(
     "p_line_ids" bigint[],
     "p_currency_code" "text",
     "p_note" "text" DEFAULT NULL::"text",
-    "p_quantities" jsonb DEFAULT NULL::jsonb
+    "p_quantities" jsonb DEFAULT NULL::jsonb,
+    "p_web_purchase_prices" jsonb DEFAULT NULL::jsonb,
+    "p_shipping_fee" numeric DEFAULT 0
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -3389,7 +3477,9 @@ DECLARE
   v_currency      text;
   v_lines_json    jsonb := '[]'::jsonb;
   v_qty           numeric;
+  v_web_price     numeric;
   v_price         numeric;
+  v_shipping_fee  numeric;
   v_line_total    numeric;
   v_desc          text;
   v_note          text;
@@ -3407,6 +3497,16 @@ BEGIN
 
   IF p_line_ids IS NULL OR cardinality(p_line_ids) = 0 THEN
     RAISE EXCEPTION 'invalid_arguments: at least one line id required';
+  END IF;
+
+  v_shipping_fee := COALESCE(p_shipping_fee, 0);
+  IF v_shipping_fee < 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: shipping fee cannot be negative';
+  END IF;
+
+  v_shipping_fee := COALESCE(p_shipping_fee, 0);
+  IF v_shipping_fee < 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: shipping fee cannot be negative';
   END IF;
 
   v_currency := upper(btrim(COALESCE(p_currency_code, 'BDT')));
@@ -3452,7 +3552,12 @@ BEGIN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
     END IF;
 
-    v_price := COALESCE(v_line.unit_price, 0);
+    v_web_price := NULLIF((p_web_purchase_prices->>v_line.id::text)::numeric, NULL);
+    IF v_web_price IS NOT NULL AND v_web_price < 0 THEN
+      RAISE EXCEPTION 'invalid_arguments: web_purchase_price cannot be negative for line %', v_line.id;
+    END IF;
+
+    v_price := COALESCE(v_web_price, v_line.web_purchase_price, v_line.unit_price, 0);
     IF v_price <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no unit price', v_line.id;
     END IF;
@@ -3484,6 +3589,22 @@ BEGIN
 
   IF v_seen <> cardinality(p_line_ids) THEN
     RAISE EXCEPTION 'invalid_arguments: one or more line ids not found';
+  END IF;
+
+  IF v_shipping_fee > 0 THEN
+    v_lines_json := v_lines_json || jsonb_build_array(
+      jsonb_build_object(
+        'item_kind', 'charge',
+        'description', 'Store shipping fee',
+        'quantity', 1,
+        'unit_price', round(v_shipping_fee, 2),
+        'line_total', round(v_shipping_fee, 2),
+        'meta', jsonb_build_object(
+          'kind', 'store_shipping_fee',
+          'pp_store_host', v_url_host
+        )
+      )
+    );
   END IF;
 
   SELECT g.profile_id INTO v_to_profile
@@ -3540,6 +3661,10 @@ BEGIN
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.placed_qty, l.needed_qty)
       ),
+      web_purchase_price = COALESCE(
+        NULLIF((p_web_purchase_prices->>l.id::text)::numeric, NULL),
+        l.web_purchase_price
+      ),
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
     AND l.deleted_at IS NULL
@@ -3558,7 +3683,9 @@ ALTER FUNCTION "public"."create_pp_ap_bill_from_lines"(
   "p_line_ids" bigint[],
   "p_currency_code" "text",
   "p_note" "text",
-  "p_quantities" jsonb
+  "p_quantities" jsonb,
+  "p_web_purchase_prices" jsonb,
+  "p_shipping_fee" numeric
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."create_pp_ar_bill_from_lines"(
@@ -3604,6 +3731,11 @@ BEGIN
 
   IF p_line_ids IS NULL OR cardinality(p_line_ids) = 0 THEN
     RAISE EXCEPTION 'invalid_arguments: at least one line id required';
+  END IF;
+
+  v_shipping_fee := COALESCE(p_shipping_fee, 0);
+  IF v_shipping_fee < 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: shipping fee cannot be negative';
   END IF;
 
   v_profit := coalesce(p_profit_pct, 0);
@@ -3698,6 +3830,22 @@ BEGIN
 
   IF v_seen <> cardinality(p_line_ids) THEN
     RAISE EXCEPTION 'invalid_arguments: one or more line ids not found';
+  END IF;
+
+  IF v_shipping_fee > 0 THEN
+    v_lines_json := v_lines_json || jsonb_build_array(
+      jsonb_build_object(
+        'item_kind', 'charge',
+        'description', 'Store shipping fee',
+        'quantity', 1,
+        'unit_price', round(v_shipping_fee, 2),
+        'line_total', round(v_shipping_fee, 2),
+        'meta', jsonb_build_object(
+          'kind', 'store_shipping_fee',
+          'pp_store_host', v_url_host
+        )
+      )
+    );
   END IF;
 
   SELECT g.profile_id INTO v_from_profile
@@ -4059,6 +4207,7 @@ BEGIN
           'paid_amount', b.paid_amount,
           'due_amount', b.due_amount,
           'note', b.note,
+          'store_host', b.meta->>'pp_store_host',
           'created_at', b.created_at,
           'updated_at', b.updated_at
         ) AS row_json
@@ -4240,7 +4389,15 @@ BEGIN
       'invoice_date', v_bill.invoice_date,
       'due_date', v_bill.due_date,
       'total_amount', v_bill.total_amount,
-      'due_amount', v_bill.due_amount
+      'due_amount', v_bill.due_amount,
+      'store_host', v_bill.meta->>'pp_store_host',
+      'pp_supplier_group_id', NULLIF(v_bill.meta->>'pp_supplier_group_id', '')::bigint,
+      'shipping_fee', COALESCE((
+        SELECT SUM(bl.line_total)
+        FROM money_kernel.bill_lines bl
+        WHERE bl.bill_id = v_bill.id
+          AND bl.meta->>'kind' = 'store_shipping_fee'
+      ), 0)
     ),
     'lines', v_lines,
     'candidates', v_candidates
@@ -4257,7 +4414,9 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_ap_bill_draft"(
     "p_currency_code" "text",
     "p_note" "text" DEFAULT NULL::"text",
     "p_invoice_date" "date" DEFAULT NULL::"date",
-    "p_quantities" jsonb DEFAULT NULL::jsonb
+    "p_quantities" jsonb DEFAULT NULL::jsonb,
+    "p_web_purchase_prices" jsonb DEFAULT NULL::jsonb,
+    "p_shipping_fee" numeric DEFAULT 0
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -4271,7 +4430,9 @@ DECLARE
   v_currency      text;
   v_lines_json    jsonb := '[]'::jsonb;
   v_qty           numeric;
+  v_web_price     numeric;
   v_price         numeric;
+  v_shipping_fee  numeric;
   v_line_total    numeric;
   v_desc          text;
   v_note          text;
@@ -4287,6 +4448,11 @@ BEGIN
 
   IF p_line_ids IS NULL OR cardinality(p_line_ids) = 0 THEN
     RAISE EXCEPTION 'invalid_arguments: at least one line id required';
+  END IF;
+
+  v_shipping_fee := COALESCE(p_shipping_fee, 0);
+  IF v_shipping_fee < 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: shipping fee cannot be negative';
   END IF;
 
   SELECT * INTO v_bill
@@ -4351,7 +4517,12 @@ BEGIN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
     END IF;
 
-    v_price := COALESCE(v_line.unit_price, 0);
+    v_web_price := NULLIF((p_web_purchase_prices->>v_line.id::text)::numeric, NULL);
+    IF v_web_price IS NOT NULL AND v_web_price < 0 THEN
+      RAISE EXCEPTION 'invalid_arguments: web_purchase_price cannot be negative for line %', v_line.id;
+    END IF;
+
+    v_price := COALESCE(v_web_price, v_line.web_purchase_price, v_line.unit_price, 0);
     IF v_price <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no unit price', v_line.id;
     END IF;
@@ -4385,6 +4556,22 @@ BEGIN
     RAISE EXCEPTION 'invalid_arguments: one or more line ids not found';
   END IF;
 
+  IF v_shipping_fee > 0 THEN
+    v_lines_json := v_lines_json || jsonb_build_array(
+      jsonb_build_object(
+        'item_kind', 'charge',
+        'description', 'Store shipping fee',
+        'quantity', 1,
+        'unit_price', round(v_shipping_fee, 2),
+        'line_total', round(v_shipping_fee, 2),
+        'meta', jsonb_build_object(
+          'kind', 'store_shipping_fee',
+          'pp_store_host', v_url_host
+        )
+      )
+    );
+  END IF;
+
   UPDATE public.pp_order_lines l
   SET bill_id = NULL,
       updated_at = now()
@@ -4398,6 +4585,10 @@ BEGIN
       placed_qty = COALESCE(
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.placed_qty, l.needed_qty)
+      ),
+      web_purchase_price = COALESCE(
+        NULLIF((p_web_purchase_prices->>l.id::text)::numeric, NULL),
+        l.web_purchase_price
       ),
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
@@ -4438,7 +4629,9 @@ ALTER FUNCTION "public"."update_pp_ap_bill_draft"(
   "p_currency_code" text,
   "p_note" text,
   "p_invoice_date" date,
-  "p_quantities" jsonb
+  "p_quantities" jsonb,
+  "p_web_purchase_prices" jsonb,
+  "p_shipping_fee" numeric
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."get_pp_ar_bill"(
@@ -4644,6 +4837,11 @@ BEGIN
     RAISE EXCEPTION 'invalid_arguments: at least one line id required';
   END IF;
 
+  v_shipping_fee := COALESCE(p_shipping_fee, 0);
+  IF v_shipping_fee < 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: shipping fee cannot be negative';
+  END IF;
+
   v_profit := coalesce(p_profit_pct, 0);
   IF v_profit < 0 OR v_profit > 1000 THEN
     RAISE EXCEPTION 'invalid_arguments: profit_pct out of range';
@@ -4761,6 +4959,22 @@ BEGIN
     RAISE EXCEPTION 'invalid_arguments: one or more line ids not found';
   END IF;
 
+  IF v_shipping_fee > 0 THEN
+    v_lines_json := v_lines_json || jsonb_build_array(
+      jsonb_build_object(
+        'item_kind', 'charge',
+        'description', 'Store shipping fee',
+        'quantity', 1,
+        'unit_price', round(v_shipping_fee, 2),
+        'line_total', round(v_shipping_fee, 2),
+        'meta', jsonb_build_object(
+          'kind', 'store_shipping_fee',
+          'pp_store_host', v_url_host
+        )
+      )
+    );
+  END IF;
+
   UPDATE public.pp_order_lines l
   SET ar_bill_id = NULL,
       updated_at = now()
@@ -4820,8 +5034,8 @@ ALTER FUNCTION "public"."update_pp_ar_bill_draft"(
 
 GRANT EXECUTE ON FUNCTION "public"."get_pp_order_lines_by_ids"(bigint, bigint[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_order_lines_by_ids"(bigint, bigint[]) TO service_role;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb, jsonb, numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb, jsonb, numeric) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."bulk_update_pp_order_lines_staff"(bigint, bigint[], jsonb) TO authenticated;
@@ -4830,8 +5044,8 @@ GRANT EXECUTE ON FUNCTION "public"."list_pp_ap_bills"(bigint, integer, text, tex
 GRANT EXECUTE ON FUNCTION "public"."list_pp_ap_bills"(bigint, integer, text, text) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ap_bill"(bigint, bigint) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ap_bill"(bigint, bigint) TO service_role;
-GRANT EXECUTE ON FUNCTION "public"."update_pp_ap_bill_draft"(bigint, bigint, bigint[], text, text, date, jsonb) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."update_pp_ap_bill_draft"(bigint, bigint, bigint[], text, text, date, jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."update_pp_ap_bill_draft"(bigint, bigint, bigint[], text, text, date, jsonb, jsonb, numeric) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."update_pp_ap_bill_draft"(bigint, bigint, bigint[], text, text, date, jsonb, jsonb, numeric) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ar_bill"(bigint, bigint) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ar_bill"(bigint, bigint) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."update_pp_ar_bill_draft"(bigint, bigint, bigint[], numeric, numeric, text, date, jsonb) TO authenticated;

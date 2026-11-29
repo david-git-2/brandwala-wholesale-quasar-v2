@@ -17,6 +17,7 @@ export type PpKernelBillListRow = {
   paid_amount: number;
   due_amount: number;
   note: string | null;
+  store_host?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -28,6 +29,9 @@ export type CreatePpApBillResult = {
   kind: string;
   total_amount: number;
   due_amount: number;
+  store_host?: string | null;
+  pp_supplier_group_id?: number | null;
+  shipping_fee?: number;
 };
 
 export type PpApBillHeader = {
@@ -40,6 +44,9 @@ export type PpApBillHeader = {
   due_date: string | null;
   total_amount: number;
   due_amount: number;
+  store_host?: string | null;
+  pp_supplier_group_id?: number | null;
+  shipping_fee?: number;
 };
 
 export type PpArBillHeader = PpApBillHeader & {
@@ -78,6 +85,7 @@ function parseKernelBillRow(row: Record<string, unknown>): PpKernelBillListRow |
     paid_amount: Number(row.paid_amount ?? 0),
     due_amount: Number(row.due_amount ?? 0),
     note: typeof row.note === 'string' ? row.note : null,
+    store_host: typeof row.store_host === 'string' ? row.store_host : null,
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     updated_at: typeof row.updated_at === 'string' ? row.updated_at : '',
   };
@@ -96,6 +104,10 @@ function parseApBillHeader(row: Record<string, unknown>): PpApBillHeader | null 
     due_date: typeof row.due_date === 'string' ? row.due_date : null,
     total_amount: Number(row.total_amount ?? 0),
     due_amount: Number(row.due_amount ?? 0),
+    store_host: typeof row.store_host === 'string' ? row.store_host : null,
+    pp_supplier_group_id:
+      row.pp_supplier_group_id == null ? null : Number(row.pp_supplier_group_id),
+    shipping_fee: Number(row.shipping_fee ?? 0),
   };
 }
 
@@ -165,6 +177,10 @@ function parseCreateBillResult(data: unknown): CreatePpApBillResult {
     kind: typeof row.kind === 'string' ? row.kind : 'proxy_purchase_ap',
     total_amount: Number(row.total_amount ?? 0),
     due_amount: Number(row.due_amount ?? 0),
+    store_host: typeof row.store_host === 'string' ? row.store_host : null,
+    pp_supplier_group_id:
+      row.pp_supplier_group_id == null ? null : Number(row.pp_supplier_group_id),
+    shipping_fee: Number(row.shipping_fee ?? 0),
   };
 }
 
@@ -210,6 +226,8 @@ export const ppBillsRepository = {
     currencyCode: string,
     note?: string | null,
     quantities?: PpBillQuantitiesMap | null,
+    webPurchasePrices?: PpBillQuantitiesMap | null,
+    shippingFee?: number | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ap_bill_from_lines', {
       p_tenant_id: tenantId,
@@ -217,6 +235,8 @@ export const ppBillsRepository = {
       p_currency_code: currencyCode,
       p_note: note?.trim() || undefined,
       p_quantities: quantities ?? undefined,
+      p_web_purchase_prices: webPurchasePrices ?? undefined,
+      p_shipping_fee: shippingFee ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -295,6 +315,8 @@ export const ppBillsRepository = {
     note?: string | null,
     invoiceDate?: string | null,
     quantities?: PpBillQuantitiesMap | null,
+    webPurchasePrices?: PpBillQuantitiesMap | null,
+    shippingFee?: number | null,
   ): Promise<UpdatePpApBillDraftResult> {
     const { data, error } = await supabase.rpc('update_pp_ap_bill_draft', {
       p_tenant_id: tenantId,
@@ -304,6 +326,8 @@ export const ppBillsRepository = {
       p_note: note?.trim() || undefined,
       p_invoice_date: invoiceDate?.trim() || undefined,
       p_quantities: quantities ?? undefined,
+      p_web_purchase_prices: webPurchasePrices ?? undefined,
+      p_shipping_fee: shippingFee ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;

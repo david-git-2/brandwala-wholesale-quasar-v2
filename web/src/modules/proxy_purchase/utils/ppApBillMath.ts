@@ -11,5 +11,6 @@ export function ppApBillableQty(line: PpOrderLine): number {
 }
 
 export function ppApLineTotal(line: PpOrderLine): number {
-  return Math.round(ppApBillableQty(line) * Number(line.unit_price ?? 0) * 100) / 100;
+  const unitPrice = line.web_purchase_price ?? line.unit_price ?? 0;
+  return Math.round(ppApBillableQty(line) * Number(unitPrice) * 100) / 100;
 }

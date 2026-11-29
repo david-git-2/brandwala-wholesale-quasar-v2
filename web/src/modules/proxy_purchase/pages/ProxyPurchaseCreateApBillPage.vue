@@ -56,7 +56,7 @@
             <tr>
               <th class="text-left">Item</th>
               <th class="text-right">Qty</th>
-              <th class="text-right">Unit price</th>
+              <th class="text-right">Customer order unit price</th>
               <th class="text-right">Line total</th>
             </tr>
           </thead>

@@ -138,6 +138,7 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     product_name: typeof row.product_name === 'string' ? row.product_name : null,
     image_url: typeof row.image_url === 'string' ? row.image_url : null,
     unit_price: row.unit_price == null ? null : Number(row.unit_price),
+    web_purchase_price: row.web_purchase_price == null ? null : Number(row.web_purchase_price),
     currency_code: typeof row.currency_code === 'string' ? row.currency_code : null,
     pp_supplier_group_id: row.pp_supplier_group_id == null ? null : Number(row.pp_supplier_group_id),
     shipment_id: row.shipment_id == null ? null : Number(row.shipment_id),

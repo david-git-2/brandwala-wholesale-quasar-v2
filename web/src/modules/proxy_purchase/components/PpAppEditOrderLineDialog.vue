@@ -67,7 +67,7 @@
         type="number"
         min="0"
         step="0.01"
-        label="Unit price"
+        label="Customer order unit price"
       />
       <q-input
         v-model="trackingUrl"

@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_shipment" (
     "shipment_code" "text" NOT NULL,
     "pp_cargo_group_id" bigint,
     "cargo_bill_id" bigint,
+    "total_weight_kg" numeric(12,3),
     "status" "text" DEFAULT 'draft'::"text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -208,6 +209,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "product_name" "text",
     "image_url" "text",
     "unit_price" numeric,
+    "web_purchase_price" numeric,
     "currency_code" "text",
     "pp_supplier_group_id" bigint,
     "shipment_id" bigint,
@@ -233,7 +235,8 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     CONSTRAINT "pp_order_lines_received_qty_nonneg" CHECK (("received_qty" IS NULL OR "received_qty" >= (0)::numeric)),
     CONSTRAINT "pp_order_lines_uk_refund_qty_nonneg" CHECK (("uk_refund_qty" >= (0)::numeric)),
     CONSTRAINT "pp_order_lines_uk_lost_qty_nonneg" CHECK (("uk_lost_qty" >= (0)::numeric)),
-    CONSTRAINT "pp_order_lines_uk_qty_cap" CHECK (("uk_refund_qty" + "uk_lost_qty" <= "needed_qty"))
+    CONSTRAINT "pp_order_lines_uk_qty_cap" CHECK (("uk_refund_qty" + "uk_lost_qty" <= "needed_qty")),
+    CONSTRAINT "pp_order_lines_web_purchase_price_nonneg" CHECK (("web_purchase_price" IS NULL OR "web_purchase_price" >= (0)::numeric))
 );
 
 ALTER TABLE "public"."pp_order_lines" OWNER TO "postgres";

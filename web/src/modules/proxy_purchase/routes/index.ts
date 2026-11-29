@@ -78,6 +78,42 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
           headerTitle: 'Edit AR bill',
         },
       },
+      {
+        path: 'store-ap-bill',
+        name: 'proxy-purchase-store-ap-bill-page',
+        component: () => import('../pages/ProxyPurchaseStoreApBillPage.vue'),
+        meta: {
+          title: 'Store AP bill',
+          headerTitle: 'Store AP bill',
+        },
+      },
+      {
+        path: 'store-ap-bill/create',
+        name: 'proxy-purchase-store-ap-bill-create-page',
+        component: () => import('../pages/ProxyPurchaseStoreApBillCreatePage.vue'),
+        meta: {
+          title: 'Create store AP bill',
+          headerTitle: 'Create store AP bill',
+        },
+      },
+      {
+        path: 'store-ap-bill/edit/:billId',
+        name: 'proxy-purchase-store-ap-bill-edit-page',
+        component: () => import('../pages/ProxyPurchaseStoreApBillCreatePage.vue'),
+        meta: {
+          title: 'Edit store AP bill',
+          headerTitle: 'Edit store AP bill',
+        },
+      },
+      {
+        path: 'cargo-ap-bill',
+        name: 'proxy-purchase-cargo-ap-bill-page',
+        component: () => import('../pages/ProxyPurchaseCargoApBillPage.vue'),
+        meta: {
+          title: 'Cargo AP bill',
+          headerTitle: 'Cargo AP bill',
+        },
+      },
     ],
   },
 ];

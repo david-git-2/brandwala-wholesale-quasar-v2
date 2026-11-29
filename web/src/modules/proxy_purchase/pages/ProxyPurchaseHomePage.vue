@@ -63,6 +63,26 @@
           <q-tooltip>Filter &amp; group</q-tooltip>
         </q-btn>
       </div>
+      <div v-if="activeTab === 'lines'" class="row items-center q-gutter-xs">
+        <q-btn
+          outline
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          label="Store AP bill"
+          :to="{ name: 'proxy-purchase-store-ap-bill-page' }"
+        />
+        <q-btn
+          outline
+          dense
+          no-caps
+          size="sm"
+          color="primary"
+          label="Cargo AP bill"
+          :to="{ name: 'proxy-purchase-cargo-ap-bill-page' }"
+        />
+      </div>
       <q-btn
         flat
         round
@@ -262,9 +282,9 @@ import type {
   PpStaffOrderLineWritePayload,
 } from '../types/ppPurchaseRequest';
 
-type DashboardTab = 'requests' | 'lines';
+type DashboardTab = 'lines' | 'requests';
 
-const DASHBOARD_TABS = ['requests', 'lines'] as const satisfies readonly DashboardTab[];
+const DASHBOARD_TABS = ['lines', 'requests'] as const satisfies readonly DashboardTab[];
 
 const isDashboardTab = (value: string): value is DashboardTab =>
   (DASHBOARD_TABS as readonly string[]).includes(value);
@@ -272,14 +292,14 @@ const isDashboardTab = (value: string): value is DashboardTab =>
 const route = useRoute();
 const router = useRouter();
 
-const activeTab = ref<DashboardTab>('requests');
+const activeTab = ref<DashboardTab>('lines');
 
 const tabQueryValue = (tab: DashboardTab): string | undefined =>
-  tab === 'requests' ? undefined : tab;
+  tab === 'lines' ? undefined : tab;
 
 const syncTabFromQuery = () => {
   const raw = route.query.tab;
-  const next = typeof raw === 'string' && isDashboardTab(raw) ? raw : 'requests';
+  const next = typeof raw === 'string' && isDashboardTab(raw) ? raw : 'lines';
   if (activeTab.value !== next) {
     activeTab.value = next;
   }
@@ -307,8 +327,8 @@ onMounted(() => {
 });
 
 const tabOptions = [
-  { name: 'requests', label: 'Requests' },
   { name: 'lines', label: 'Order lines' },
+  { name: 'requests', label: 'Requests' },
 ];
 
 const staffRequestsQueryEnabled = computed(() => activeTab.value === 'requests');

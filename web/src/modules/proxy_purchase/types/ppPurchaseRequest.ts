@@ -74,6 +74,7 @@ export interface PpOrderLine {
   product_name: string | null;
   image_url: string | null;
   unit_price: number | null;
+  web_purchase_price?: number | null;
   currency_code?: string | null;
   pp_supplier_group_id: number | null;
   shipment_id: number | null;

@@ -49,6 +49,7 @@ function parseShipment(row: unknown): PpShipment | null {
     status: parseStatus(r.status),
     pp_cargo_group_id: r.pp_cargo_group_id == null ? null : Number(r.pp_cargo_group_id),
     cargo_bill_id: r.cargo_bill_id == null ? null : Number(r.cargo_bill_id),
+    total_weight_kg: r.total_weight_kg == null ? null : Number(r.total_weight_kg),
     cargo_bill_status: typeof r.cargo_bill_status === 'string' ? r.cargo_bill_status : null,
     cargo_bill_currency_code:
       typeof r.cargo_bill_currency_code === 'string' ? r.cargo_bill_currency_code : null,
@@ -110,6 +111,7 @@ const updateShipment = async (
     status?: PpShipmentStatus;
     pp_cargo_group_id?: number | null;
     clear_cargo_group?: boolean;
+    total_weight_kg?: number | null;
   },
 ): Promise<PpShipment> => {
   const { data, error } = await supabase.rpc('update_pp_shipment', {
@@ -119,6 +121,7 @@ const updateShipment = async (
     p_status: patch.status,
     p_pp_cargo_group_id: patch.pp_cargo_group_id ?? undefined,
     p_clear_cargo_group: patch.clear_cargo_group ?? false,
+    p_total_weight_kg: patch.total_weight_kg ?? undefined,
   });
   if (error) throw error;
   return parseShipmentOne(data);
@@ -177,11 +180,20 @@ const setShipmentLineReceive = async (
   if (error) throw error;
 };
 
+const deleteShipment = async (tenantId: number, shipmentId: number): Promise<void> => {
+  const { error } = await supabase.rpc('delete_pp_shipment', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+  });
+  if (error) throw error;
+};
+
 export const ppShipmentRepository = {
   getShipment,
   listShipments,
   createShipment,
   updateShipment,
+  deleteShipment,
   addShipmentLines,
   setShipmentLineQty,
   setShipmentLineReceive,

@@ -14,6 +14,7 @@ export type PpShipment = {
   status: PpShipmentStatus;
   pp_cargo_group_id?: number | null;
   cargo_bill_id?: number | null;
+  total_weight_kg?: number | null;
   cargo_bill_status?: string | null;
   cargo_bill_currency_code?: string | null;
   cargo_bill_total_amount?: number | null;
