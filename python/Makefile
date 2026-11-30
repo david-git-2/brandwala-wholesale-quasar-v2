@@ -86,8 +86,11 @@ koba-wholesale-sync:
 	CATALOG_REFRESH_SOURCE=koba_wholesale python scripts/uk/sync_pc_products_to_supabase.py --input "$(KOBA_WHOLESALE_JSON)" --vendor "$(KOBA_WHOLESALE_VENDOR)" --market "$(KOBA_WHOLESALE_MARKET)" --tenant-id 10 --catalog-source koba_wholesale --skip-image-upload
 
 ELF_JSON ?= data/uk/out/elf_data.json
+ELF_EXCEL_JSON ?= data/uk/out/elf_excel_data.json
 ELF_VENDOR ?= ELF
 ELF_MARKET ?= GB
+ELF_EXPORT_FLAGS ?=
+ELF_SYNC_FLAGS ?= --tenant-id 15 --vendor-id 5
 
 # Full pipeline: scrape → remap existing keys → sync (update/insert)
 # Locked scope: vendor_id=5, inserted_by_tenant_id=10, books tenant_id=15
@@ -123,3 +126,11 @@ elf-sync:
 		--vendor-id 5 \
 		--catalog-source elf \
 		--skip-image-upload
+
+elf-excel:
+	python scripts/uk/export_elf_excel.py $(ELF_EXPORT_FLAGS)
+	CATALOG_REFRESH_SOURCE=elf python scripts/uk/sync_elf_excel_to_supabase.py \
+		--input "$(ELF_EXCEL_JSON)" \
+		--market "$(ELF_MARKET)" \
+		--catalog-source elf \
+		$(ELF_SYNC_FLAGS)

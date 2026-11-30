@@ -2126,3 +2126,13 @@ body.body--dark {
   .bg-red-0, .bg-red-1, .bg-red-2 { background: var(--tf-error-soft) !important; color: var(--tf-neutral-ink) !important; }
   .text-blue-9, .text-blue-8, .text-green-9, .text-orange-9, .text-red-9 { color: var(--tf-neutral-ink) !important; }
 }
+
+/* Disabled fields: use normal arrow cursor instead of not-allowed / text cursor */
+.q-field--disabled,
+.q-field--disabled *,
+input:disabled,
+textarea:disabled,
+select:disabled {
+  cursor: default !important;
+  caret-color: transparent;
+}

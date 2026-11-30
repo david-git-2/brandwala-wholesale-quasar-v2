@@ -51,6 +51,7 @@ export default defineConfig((ctx) => {
       'vue-query',
       'appearance',
       'global-components',
+      'number-input-focus',
       'i18n',
       'phosphor',
     ],
