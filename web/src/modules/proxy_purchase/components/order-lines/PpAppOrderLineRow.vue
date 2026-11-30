@@ -211,7 +211,7 @@
         @click.stop
       >
         <q-select
-          :model-value="line.currency_code"
+          :model-value="line.currency_code || PP_ORDER_LINE_DEFAULT_CURRENCY"
           dense
           borderless
           emit-value
@@ -396,6 +396,7 @@ import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import { buildPpStaffOrderLineUpdate } from '../../utils/ppStaffOrderLineUpdate';
 import {
   PP_ORDER_LINE_CURRENCY_OPTIONS,
+  PP_ORDER_LINE_DEFAULT_CURRENCY,
   ppOrderLineCurrencyStyle,
 } from '../../utils/ppOrderLineCurrencies';
 import { ppBucketInstructionsForLine } from '../../utils/ppBucketInstructions';
@@ -479,7 +480,9 @@ const shipmentQtyColumns = computed(() => [
   },
 ]);
 const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
-const currencyCellStyle = computed(() => ppOrderLineCurrencyStyle(props.line.currency_code));
+const currencyCellStyle = computed(() =>
+  ppOrderLineCurrencyStyle(props.line.currency_code || PP_ORDER_LINE_DEFAULT_CURRENCY),
+);
 
 const placementSelectValue = computed((): PpOrderLinePlacementStatus =>
   props.line.placement_status === 'none' ? 'requested' : props.line.placement_status,

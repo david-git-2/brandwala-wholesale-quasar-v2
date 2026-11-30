@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "image_url" "text",
     "unit_price" numeric,
     "web_purchase_price" numeric,
-    "currency_code" "text",
+    "currency_code" "text" DEFAULT 'GBP'::"text",
     "pp_supplier_group_id" bigint,
     "shipment_id" bigint,
     "is_added_to_cart" boolean DEFAULT false NOT NULL,

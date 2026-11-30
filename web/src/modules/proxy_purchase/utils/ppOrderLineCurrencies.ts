@@ -1,7 +1,9 @@
+export const PP_ORDER_LINE_DEFAULT_CURRENCY = 'GBP' as const;
+
 export const PP_ORDER_LINE_CURRENCY_OPTIONS = [
-  { label: 'BDT', value: 'BDT' },
   { label: 'GBP', value: 'GBP' },
   { label: 'USD', value: 'USD' },
+  { label: 'BDT', value: 'BDT' },
 ] as const;
 
 export type PpOrderLineCurrencyCode = (typeof PP_ORDER_LINE_CURRENCY_OPTIONS)[number]['value'];

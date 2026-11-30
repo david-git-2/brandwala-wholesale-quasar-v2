@@ -32,6 +32,8 @@ export type CreatePpApBillResult = {
   store_host?: string | null;
   pp_supplier_group_id?: number | null;
   shipping_fee?: number;
+  tax_fee?: number;
+  other_fee?: number;
 };
 
 export type PpApBillHeader = {
@@ -47,12 +49,48 @@ export type PpApBillHeader = {
   store_host?: string | null;
   pp_supplier_group_id?: number | null;
   shipping_fee?: number;
+  tax_fee?: number;
+  other_fee?: number;
+};
+
+export type PpApExtrasSummaryRow = {
+  ap_bill_id: number;
+  invoice_no: string | null;
+  status: string;
+  currency_code: string;
+  store_host: string | null;
+  customer_count: number;
+  shipping_fee: number;
+  tax_fee: number;
+  other_fee: number;
+  billed_shipping_fee: number;
+  billed_tax_fee: number;
+  billed_other_fee: number;
+  remaining_shipping_fee: number;
+  remaining_tax_fee: number;
+  remaining_other_fee: number;
+};
+
+export type PpArApFeeAllocation = {
+  ap_bill_id: number;
+  shipping_fee: number;
+  tax_fee: number;
+  other_fee: number;
+};
+
+export type PpArStoreExtrasInput = {
+  shippingFee?: number | null;
+  taxFee?: number | null;
+  otherFee?: number | null;
+  applyProfitOnFees?: boolean;
+  apFeeAllocations?: PpArApFeeAllocation[] | null;
 };
 
 export type PpArBillHeader = PpApBillHeader & {
   profit_pct?: number | null;
   books_exchange_rate?: number | null;
   txn_currency_code?: string | null;
+  apply_profit_on_fees?: boolean;
 };
 
 export type PpApBillBundle = {
@@ -65,6 +103,7 @@ export type PpArBillBundle = {
   bill: PpArBillHeader;
   lines: PpOrderLine[];
   candidates: PpOrderLine[];
+  ap_extras_summary: PpApExtrasSummaryRow[];
 };
 
 export type PpArBillBundleSummary = {
@@ -155,7 +194,38 @@ function parseApBillHeader(row: Record<string, unknown>): PpApBillHeader | null 
     pp_supplier_group_id:
       row.pp_supplier_group_id == null ? null : Number(row.pp_supplier_group_id),
     shipping_fee: Number(row.shipping_fee ?? 0),
+    tax_fee: Number(row.tax_fee ?? 0),
+    other_fee: Number(row.other_fee ?? 0),
   };
+}
+
+function parseApExtrasSummary(raw: unknown): PpApExtrasSummaryRow[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PpApExtrasSummaryRow[] = [];
+  for (const item of raw) {
+    if (item == null || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    const apBillId = typeof row.ap_bill_id === 'number' ? row.ap_bill_id : Number(row.ap_bill_id);
+    if (!Number.isFinite(apBillId)) continue;
+    out.push({
+      ap_bill_id: apBillId,
+      invoice_no: typeof row.invoice_no === 'string' ? row.invoice_no : null,
+      status: typeof row.status === 'string' ? row.status : '',
+      currency_code: typeof row.currency_code === 'string' ? row.currency_code : 'GBP',
+      store_host: typeof row.store_host === 'string' ? row.store_host : null,
+      customer_count: Number(row.customer_count ?? 1),
+      shipping_fee: Number(row.shipping_fee ?? 0),
+      tax_fee: Number(row.tax_fee ?? 0),
+      other_fee: Number(row.other_fee ?? 0),
+      billed_shipping_fee: Number(row.billed_shipping_fee ?? 0),
+      billed_tax_fee: Number(row.billed_tax_fee ?? 0),
+      billed_other_fee: Number(row.billed_other_fee ?? 0),
+      remaining_shipping_fee: Number(row.remaining_shipping_fee ?? 0),
+      remaining_tax_fee: Number(row.remaining_tax_fee ?? 0),
+      remaining_other_fee: Number(row.remaining_other_fee ?? 0),
+    });
+  }
+  return out;
 }
 
 function parseArBillHeader(row: Record<string, unknown>): PpArBillHeader | null {
@@ -169,6 +239,7 @@ function parseArBillHeader(row: Record<string, unknown>): PpArBillHeader | null 
     profit_pct: profit == null || profit === '' ? null : Number(profit),
     books_exchange_rate: rate == null || rate === '' ? null : Number(rate),
     txn_currency_code: typeof txnCcy === 'string' ? txnCcy : null,
+    apply_profit_on_fees: Boolean(row.apply_profit_on_fees ?? false),
   };
 }
 
@@ -187,6 +258,7 @@ function parseApBillBundle(data: unknown): PpApBillBundle {
     bill,
     lines: parseLines(root.lines),
     candidates: parseLines(root.candidates),
+    ap_extras_summary: parseApExtrasSummary(root.ap_extras_summary),
   };
 }
 
@@ -205,6 +277,7 @@ function parseArBillBundle(data: unknown): PpArBillBundle {
     bill,
     lines: parseLines(root.lines),
     candidates: parseLines(root.candidates),
+    ap_extras_summary: parseApExtrasSummary(root.ap_extras_summary),
   };
 }
 
@@ -275,6 +348,8 @@ export const ppBillsRepository = {
     quantities?: PpBillQuantitiesMap | null,
     webPurchasePrices?: PpBillQuantitiesMap | null,
     shippingFee?: number | null,
+    taxFee?: number | null,
+    otherFee?: number | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ap_bill_from_lines', {
       p_tenant_id: tenantId,
@@ -284,6 +359,8 @@ export const ppBillsRepository = {
       p_quantities: quantities ?? undefined,
       p_web_purchase_prices: webPurchasePrices ?? undefined,
       p_shipping_fee: shippingFee ?? undefined,
+      p_tax_fee: taxFee ?? undefined,
+      p_other_fee: otherFee ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -333,6 +410,23 @@ export const ppBillsRepository = {
     if (error) throw error;
   },
 
+  async getArApExtrasSummary(
+    tenantId: number,
+    customerGroupId: number | null,
+    lineIds: number[],
+    excludeArBillId?: number | null,
+  ): Promise<PpApExtrasSummaryRow[]> {
+    if (lineIds.length === 0) return [];
+    const { data, error } = await supabase.rpc('get_pp_ar_ap_extras_summary', {
+      p_tenant_id: tenantId,
+      p_customer_group_id: customerGroupId ?? undefined,
+      p_line_ids: lineIds,
+      p_exclude_ar_bill_id: excludeArBillId ?? undefined,
+    });
+    if (error) throw error;
+    return parseApExtrasSummary(data);
+  },
+
   async createArBillFromLines(
     tenantId: number,
     lineIds: number[],
@@ -340,6 +434,7 @@ export const ppBillsRepository = {
     booksExchangeRate: number,
     note?: string | null,
     quantities?: PpBillQuantitiesMap | null,
+    extras?: PpArStoreExtrasInput | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ar_bill_from_lines', {
       p_tenant_id: tenantId,
@@ -348,6 +443,11 @@ export const ppBillsRepository = {
       p_books_exchange_rate: booksExchangeRate,
       p_note: note?.trim() || undefined,
       p_quantities: quantities ?? undefined,
+      p_shipping_fee: extras?.shippingFee ?? undefined,
+      p_tax_fee: extras?.taxFee ?? undefined,
+      p_other_fee: extras?.otherFee ?? undefined,
+      p_apply_profit_on_fees: extras?.applyProfitOnFees ?? false,
+      p_ap_fee_allocations: extras?.apFeeAllocations ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -372,6 +472,8 @@ export const ppBillsRepository = {
     quantities?: PpBillQuantitiesMap | null,
     webPurchasePrices?: PpBillQuantitiesMap | null,
     shippingFee?: number | null,
+    taxFee?: number | null,
+    otherFee?: number | null,
   ): Promise<UpdatePpApBillDraftResult> {
     const { data, error } = await supabase.rpc('update_pp_ap_bill_draft', {
       p_tenant_id: tenantId,
@@ -383,6 +485,8 @@ export const ppBillsRepository = {
       p_quantities: quantities ?? undefined,
       p_web_purchase_prices: webPurchasePrices ?? undefined,
       p_shipping_fee: shippingFee ?? undefined,
+      p_tax_fee: taxFee ?? undefined,
+      p_other_fee: otherFee ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;
@@ -406,6 +510,7 @@ export const ppBillsRepository = {
     note?: string | null,
     invoiceDate?: string | null,
     quantities?: PpBillQuantitiesMap | null,
+    extras?: PpArStoreExtrasInput | null,
   ): Promise<UpdatePpApBillDraftResult> {
     const { data, error } = await supabase.rpc('update_pp_ar_bill_draft', {
       p_tenant_id: tenantId,
@@ -416,6 +521,11 @@ export const ppBillsRepository = {
       p_note: note?.trim() || undefined,
       p_invoice_date: invoiceDate?.trim() || undefined,
       p_quantities: quantities ?? undefined,
+      p_shipping_fee: extras?.shippingFee ?? undefined,
+      p_tax_fee: extras?.taxFee ?? undefined,
+      p_other_fee: extras?.otherFee ?? undefined,
+      p_apply_profit_on_fees: extras?.applyProfitOnFees ?? false,
+      p_ap_fee_allocations: extras?.apFeeAllocations ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;

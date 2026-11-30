@@ -158,15 +158,18 @@
                     label="Profit %"
                     suffix="%"
                     :min="0"
+                    step="any"
                   />
                   <q-input
                     v-model.number="createRate"
-                    class="col-auto tf-ar-bills__field"
+                    class="col-auto tf-ar-bills__field-wide"
                     type="number"
                     dense
                     outlined
-                    :label="`BDT per 1 ${createSourceCurrency}`"
+                    :label="`Conversion rate (BDT per 1 ${createSourceCurrency})`"
                     :disable="createSourceCurrency === 'BDT'"
+                    :min="0"
+                    step="any"
                   />
                   <q-input
                     v-model="createNote"
@@ -176,22 +179,47 @@
                     label="Note"
                   />
                 </div>
-                <div class="row q-gutter-md q-mt-sm text-body2">
+                <q-separator class="q-my-sm" />
+                <div class="row items-center q-gutter-x-lg q-gutter-y-xs text-body2">
                   <span>
                     Selected items:
                     <strong class="font-mono">{{ createSelectedLines.length }}</strong>
                   </span>
                   <span>
-                    Source subtotal:
+                    Order lines total ({{ createSourceCurrency }}):
                     <strong class="font-mono">
                       {{ createSourceSubtotal.toFixed(2) }} {{ createSourceCurrency }}
                     </strong>
                   </span>
-                  <span class="text-weight-medium">
-                    Bill total:
-                    <strong class="font-mono">{{ createBdtTotal.toFixed(2) }} BDT</strong>
+                  <span>
+                    Profit ({{ Number(createProfitPct || 0) }}%):
+                    <strong class="font-mono">
+                      +{{ createProfitAmount.toFixed(2) }} {{ createSourceCurrency }}
+                    </strong>
+                    <span class="tf-ar-bills__muted font-mono">
+                      ({{ createAfterProfitSubtotal.toFixed(2) }} {{ createSourceCurrency }})
+                    </span>
+                  </span>
+                  <span v-if="createSourceCurrency !== 'BDT'" class="tf-ar-bills__muted">
+                    Rate: <strong class="font-mono">× {{ createEffectiveRate }}</strong>
+                  </span>
+                  <span class="text-subtitle2">
+                    Bill total (BDT):
+                    <strong class="font-mono text-primary">{{ createBdtTotal.toFixed(0) }} BDT</strong>
                   </span>
                 </div>
+                <PpArStoreExtrasCard
+                  v-if="createSelectedLines.length > 0"
+                  :summaries="createApExtrasSummary"
+                  :source-currency="createSourceCurrency"
+                  :profit-pct="Number(createProfitPct || 0)"
+                  :books-exchange-rate="createEffectiveRate"
+                  v-model:shipping-fee="createShippingFee"
+                  v-model:tax-fee="createTaxFee"
+                  v-model:other-fee="createOtherFee"
+                  v-model:apply-profit-on-fees="createApplyProfitOnFees"
+                  @update:allocations="createApFeeAllocations = $event"
+                />
                 <div v-if="!createGate.ok && createSelectedLines.length > 0" class="text-negative text-caption q-mt-xs">
                   {{ createGate.reason }}
                 </div>
@@ -232,6 +260,7 @@
                       <th class="text-right">Avail</th>
                       <th class="text-right">Bill Qty</th>
                       <th class="text-right">Source Price</th>
+                      <th class="text-right">After Profit</th>
                       <th class="text-right">Line (BDT)</th>
                     </tr>
                   </thead>
@@ -269,7 +298,20 @@
                         />
                       </td>
                       <td class="text-right font-mono">
-                        {{ Number(line.unit_price ?? 0) }} {{ line.currency_code || 'BDT' }}
+                        <q-badge
+                          dense
+                          class="q-mr-xs"
+                          :style="ppOrderLineCurrencyStyle(line.currency_code)"
+                          :label="(line.currency_code || 'BDT').toUpperCase()"
+                        />
+                        <span>{{ Number(line.unit_price ?? 0).toFixed(2) }}</span>
+                        <span class="tf-ar-bills__muted">
+                          (={{ (Number(line.unit_price ?? 0) * ppArBillWorkingQty(line)).toFixed(2) }})
+                        </span>
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ ppArBilledUnitSource(Number(line.unit_price ?? 0), createProfitPct).toFixed(4) }}
+                        {{ (line.currency_code || 'BDT').toUpperCase() }}
                       </td>
                       <td class="text-right font-mono text-weight-medium">
                         {{
@@ -278,7 +320,7 @@
                             createProfitPct,
                             createEffectiveRate,
                             ppArBillWorkingQty(line),
-                          ).toFixed(2)
+                          ).toFixed(0)
                         }}
                       </td>
                     </tr>
@@ -349,15 +391,19 @@
                       label="Profit %"
                       suffix="%"
                       :readonly="!isEditDraft"
+                      :min="0"
+                      step="any"
                     />
                     <q-input
                       v-model.number="editRate"
-                      class="col-auto tf-ar-bills__field"
+                      class="col-auto tf-ar-bills__field-wide"
                       type="number"
                       dense
                       outlined
-                      :label="`BDT per 1 ${editSourceCurrency}`"
+                      :label="`Conversion rate (BDT per 1 ${editSourceCurrency})`"
                       :readonly="!isEditDraft || editSourceCurrency === 'BDT'"
+                      :min="0"
+                      step="any"
                     />
                     <q-input
                       v-model="editInvoiceDate"
@@ -377,18 +423,43 @@
                       :readonly="!isEditDraft"
                     />
                   </div>
-                  <div class="row q-gutter-md q-mt-sm text-body2">
+                  <q-separator class="q-my-sm" />
+                  <div class="row items-center q-gutter-x-lg q-gutter-y-xs text-body2">
                     <span>
-                      Source subtotal:
+                      Order lines total ({{ editSourceCurrency }}):
                       <strong class="font-mono">
                         {{ editSourceSubtotal.toFixed(2) }} {{ editSourceCurrency }}
                       </strong>
                     </span>
-                    <span class="text-weight-medium">
-                      Bill total:
-                      <strong class="font-mono">{{ editBdtTotal.toFixed(2) }} BDT</strong>
+                    <span>
+                      Profit ({{ Number(editProfitPct || 0) }}%):
+                      <strong class="font-mono">
+                        +{{ editProfitAmount.toFixed(2) }} {{ editSourceCurrency }}
+                      </strong>
+                      <span class="tf-ar-bills__muted font-mono">
+                        ({{ editAfterProfitSubtotal.toFixed(2) }} {{ editSourceCurrency }})
+                      </span>
+                    </span>
+                    <span v-if="editSourceCurrency !== 'BDT'" class="tf-ar-bills__muted">
+                      Rate: <strong class="font-mono">× {{ editEffectiveRate }}</strong>
+                    </span>
+                    <span class="text-subtitle2">
+                      Bill total (BDT):
+                      <strong class="font-mono text-primary">{{ editBdtTotal.toFixed(0) }} BDT</strong>
                     </span>
                   </div>
+                  <PpArStoreExtrasCard
+                    :summaries="editApExtrasSummary"
+                    :source-currency="editSourceCurrency"
+                    :profit-pct="Number(editProfitPct || 0)"
+                    :books-exchange-rate="editEffectiveRate"
+                    :readonly="!isEditDraft"
+                    v-model:shipping-fee="editShippingFee"
+                    v-model:tax-fee="editTaxFee"
+                    v-model:other-fee="editOtherFee"
+                    v-model:apply-profit-on-fees="editApplyProfitOnFees"
+                    @update:allocations="editApFeeAllocations = $event"
+                  />
                 </q-card>
 
                 <q-card flat bordered>
@@ -428,10 +499,20 @@
                           <span v-else class="font-mono">{{ ppArBillWorkingQty(line) }}</span>
                         </td>
                         <td class="text-right font-mono">
-                          {{ Number(line.unit_price ?? 0) }} × {{ ppArBillWorkingQty(line) }}
+                          <q-badge
+                            dense
+                            class="q-mr-xs"
+                            :style="ppOrderLineCurrencyStyle(line.currency_code)"
+                            :label="(line.currency_code || 'BDT').toUpperCase()"
+                          />
+                          <span>{{ Number(line.unit_price ?? 0).toFixed(2) }} × {{ ppArBillWorkingQty(line) }}</span>
+                          <span class="tf-ar-bills__muted">
+                            (={{ (Number(line.unit_price ?? 0) * ppArBillWorkingQty(line)).toFixed(2) }})
+                          </span>
                         </td>
                         <td class="text-right font-mono">
                           {{ ppArBilledUnitSource(Number(line.unit_price ?? 0), editProfitPct).toFixed(4) }}
+                          {{ (line.currency_code || 'BDT').toUpperCase() }}
                         </td>
                         <td class="text-right font-mono text-weight-medium">
                           {{
@@ -440,7 +521,7 @@
                               editProfitPct,
                               editEffectiveRate,
                               ppArBillWorkingQty(line),
-                            ).toFixed(2)
+                            ).toFixed(0)
                           }}
                         </td>
                         <td v-if="isEditDraft" class="text-center">
@@ -536,20 +617,27 @@ import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authS
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import PpBillBundlePanel from '../components/PpBillBundlePanel.vue';
+import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
 import { usePpStaffOrderLineFilterOptionsQuery } from '../composables/usePpStaffOrderLineFilterOptionsQuery';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import {
   ppBillsRepository,
+  type PpApExtrasSummaryRow,
+  type PpArApFeeAllocation,
   type PpArBillableLine,
 } from '../repositories/ppBillsRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import {
+  ppArAfterProfitSubtotal,
   ppArBdtGrandTotal,
   ppArBillableQty,
   ppArBilledUnitSource,
+  ppArExtrasBdtTotal,
   ppArLineTotalBdt,
+  ppArProfitAmount,
   ppArSourceSubtotal,
 } from '../utils/ppArBillMath';
+import { ppOrderLineCurrencyStyle } from '../utils/ppOrderLineCurrencies';
 import { gatePpArBillSelection } from '../utils/ppArBillSelection';
 import {
   buildPpArBillQuantities,
@@ -627,6 +715,11 @@ const createCustomerId = ref<number | null>(null);
 const createProfitPct = ref<number>(0);
 const createRate = ref<number>(1);
 const createNote = ref('');
+const createShippingFee = ref<number>(0);
+const createTaxFee = ref<number>(0);
+const createOtherFee = ref<number>(0);
+const createApplyProfitOnFees = ref<boolean>(false);
+const createApFeeAllocations = ref<PpArApFeeAllocation[]>([]);
 const createWorkingLines = ref<(PpArBillWorkingLine & { ar_billable_qty: number })[]>([]);
 const createSelectedIds = ref<number[]>([]);
 
@@ -636,6 +729,11 @@ const enterCreateMode = () => {
   createProfitPct.value = 0;
   createRate.value = 1;
   createNote.value = '';
+  createShippingFee.value = 0;
+  createTaxFee.value = 0;
+  createOtherFee.value = 0;
+  createApplyProfitOnFees.value = false;
+  createApFeeAllocations.value = [];
   createSelectedIds.value = [];
 };
 
@@ -697,13 +795,55 @@ const createSourceSubtotal = computed(() =>
   ppArSourceSubtotal(createSelectedLines.value, createBillQty),
 );
 
-const createBdtTotal = computed(() =>
-  ppArBdtGrandTotal(
-    createSelectedLines.value,
-    createProfitPct.value,
-    createEffectiveRate.value,
-    createBillQty,
+const createProfitAmount = computed(() =>
+  ppArProfitAmount(createSourceSubtotal.value, Number(createProfitPct.value) || 0),
+);
+
+const createAfterProfitSubtotal = computed(() =>
+  ppArAfterProfitSubtotal(createSourceSubtotal.value, Number(createProfitPct.value) || 0),
+);
+
+const createApExtrasSummaryQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-ar-ap-extras-summary',
+    tenantId.value,
+    createCustomerId.value,
+    createSelectedIds.value.join(','),
+  ]),
+  queryFn: async () => {
+    const id = tenantId.value;
+    if (id == null || createSelectedIds.value.length === 0) {
+      return [] as PpApExtrasSummaryRow[];
+    }
+    return ppBillsRepository.getArApExtrasSummary(
+      id,
+      createCustomerId.value,
+      createSelectedIds.value,
+    );
+  },
+  enabled: computed(
+    () => isCreateMode.value && tenantId.value != null && createSelectedIds.value.length > 0,
   ),
+});
+
+const createApExtrasSummary = computed(() => createApExtrasSummaryQuery.data.value ?? []);
+
+const createBdtTotal = computed(
+  () =>
+    ppArBdtGrandTotal(
+      createSelectedLines.value,
+      createProfitPct.value,
+      createEffectiveRate.value,
+      createBillQty,
+    ) +
+    ppArExtrasBdtTotal(
+      createShippingFee.value,
+      createTaxFee.value,
+      createOtherFee.value,
+      createProfitPct.value,
+      createApplyProfitOnFees.value,
+      createEffectiveRate.value,
+    ),
 );
 
 const createGate = computed(() => gatePpArBillSelection(createSelectedLines.value));
@@ -729,6 +869,13 @@ const createMutation = useMutation({
       createEffectiveRate.value,
       createNote.value,
       buildPpArBillQuantities(createSelectedLines.value),
+      {
+        shippingFee: createShippingFee.value,
+        taxFee: createTaxFee.value,
+        otherFee: createOtherFee.value,
+        applyProfitOnFees: createApplyProfitOnFees.value,
+        apFeeAllocations: createApFeeAllocations.value,
+      },
     );
   },
   onSuccess: async (res) => {
@@ -771,6 +918,11 @@ const editProfitPct = ref<number>(0);
 const editRate = ref<number>(1);
 const editNote = ref('');
 const editInvoiceDate = ref('');
+const editShippingFee = ref<number>(0);
+const editTaxFee = ref<number>(0);
+const editOtherFee = ref<number>(0);
+const editApplyProfitOnFees = ref<boolean>(false);
+const editApFeeAllocations = ref<PpArApFeeAllocation[]>([]);
 const editWorkingLines = ref<PpArBillWorkingLine[]>([]);
 const showAddItemsDialog = ref(false);
 const addCandidateIds = ref<number[]>([]);
@@ -783,6 +935,11 @@ watch(
     editRate.value = Number(bundle.bill.books_exchange_rate ?? 1);
     editNote.value = bundle.bill.note ?? '';
     editInvoiceDate.value = bundle.bill.invoice_date ?? '';
+    editShippingFee.value = Number(bundle.bill.shipping_fee ?? 0);
+    editTaxFee.value = Number(bundle.bill.tax_fee ?? 0);
+    editOtherFee.value = Number(bundle.bill.other_fee ?? 0);
+    editApplyProfitOnFees.value = Boolean(bundle.bill.apply_profit_on_fees ?? false);
+    editApFeeAllocations.value = [];
     editWorkingLines.value = bundle.lines.map((l) =>
       normalizePpArBillWorkingLine({ ...l, ar_bill_id: bundle.bill.bill_id }),
     );
@@ -805,13 +962,32 @@ const editSourceSubtotal = computed(() =>
   ppArSourceSubtotal(editWorkingLines.value, createBillQty),
 );
 
-const editBdtTotal = computed(() =>
-  ppArBdtGrandTotal(
-    editWorkingLines.value,
-    editProfitPct.value,
-    editEffectiveRate.value,
-    createBillQty,
-  ),
+const editProfitAmount = computed(() =>
+  ppArProfitAmount(editSourceSubtotal.value, Number(editProfitPct.value) || 0),
+);
+
+const editAfterProfitSubtotal = computed(() =>
+  ppArAfterProfitSubtotal(editSourceSubtotal.value, Number(editProfitPct.value) || 0),
+);
+
+const editApExtrasSummary = computed(() => editBundle.value?.ap_extras_summary ?? []);
+
+const editBdtTotal = computed(
+  () =>
+    ppArBdtGrandTotal(
+      editWorkingLines.value,
+      editProfitPct.value,
+      editEffectiveRate.value,
+      createBillQty,
+    ) +
+    ppArExtrasBdtTotal(
+      editShippingFee.value,
+      editTaxFee.value,
+      editOtherFee.value,
+      editProfitPct.value,
+      editApplyProfitOnFees.value,
+      editEffectiveRate.value,
+    ),
 );
 
 const editCandidates = computed(() => {
@@ -865,6 +1041,13 @@ const updateMutation = useMutation({
       editNote.value,
       editInvoiceDate.value || null,
       buildPpArBillQuantities(editWorkingLines.value),
+      {
+        shippingFee: editShippingFee.value,
+        taxFee: editTaxFee.value,
+        otherFee: editOtherFee.value,
+        applyProfitOnFees: editApplyProfitOnFees.value,
+        apFeeAllocations: editApFeeAllocations.value,
+      },
     );
   },
   onSuccess: async () => {
@@ -904,6 +1087,11 @@ const openInBills = (billId: number) => {
 .tf-ar-bills__field {
   min-width: 7.5rem;
   max-width: 10rem;
+}
+
+.tf-ar-bills__field-wide {
+  min-width: 13rem;
+  max-width: 16rem;
 }
 
 .tf-ar-bills__qty {

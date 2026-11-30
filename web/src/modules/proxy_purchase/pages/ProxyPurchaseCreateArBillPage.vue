@@ -70,6 +70,17 @@
             <strong class="font-mono">{{ bdtGrandTotal.toFixed(2) }} BDT</strong>
           </span>
         </div>
+        <PpArStoreExtrasCard
+          :summaries="apExtrasSummary"
+          :source-currency="sourceCurrency"
+          :profit-pct="Number(profitPct || 0)"
+          :books-exchange-rate="effectiveRate"
+          v-model:shipping-fee="shippingFee"
+          v-model:tax-fee="taxFee"
+          v-model:other-fee="otherFee"
+          v-model:apply-profit-on-fees="applyProfitOnFees"
+          @update:allocations="apFeeAllocations = $event"
+        />
       </q-card>
 
       <q-card flat bordered class="col min-h-0 column no-wrap">
@@ -135,14 +146,20 @@ import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQuery } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
+import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
-import { ppBillsRepository } from '../repositories/ppBillsRepository';
+import {
+  ppBillsRepository,
+  type PpApExtrasSummaryRow,
+  type PpArApFeeAllocation,
+} from '../repositories/ppBillsRepository';
 import { gatePpArBillSelection } from '../utils/ppArBillSelection';
 import {
   ppArBdtGrandTotal,
   ppArBilledUnitSource,
+  ppArExtrasBdtTotal,
   ppArLineTotalBdt,
   ppArSourceSubtotal,
 } from '../utils/ppArBillMath';
@@ -162,6 +179,11 @@ const authStore = useAuthStore();
 const profitPct = ref<number>(0);
 const booksExchangeRate = ref<number>(1);
 const note = ref('');
+const shippingFee = ref<number>(0);
+const taxFee = ref<number>(0);
+const otherFee = ref<number>(0);
+const applyProfitOnFees = ref<boolean>(false);
+const apFeeAllocations = ref<PpArApFeeAllocation[]>([]);
 
 const tenantId = computed(() => {
   const tenant = authStore.selectedTenant;
@@ -240,8 +262,35 @@ const afterProfitSubtotal = computed(() =>
   }, 0),
 );
 
-const bdtGrandTotal = computed(() =>
-  ppArBdtGrandTotal(workingLines.value, profitPct.value, effectiveRate.value, billQty),
+const apExtrasSummaryQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-ar-ap-extras-summary-create',
+    tenantId.value,
+    workingLines.value[0]?.pp_customer_group_id ?? null,
+    lineIds.value.join(','),
+  ]),
+  queryFn: async () => {
+    const id = tenantId.value;
+    const custId = workingLines.value[0]?.pp_customer_group_id ?? null;
+    if (id == null || lineIds.value.length === 0) return [] as PpApExtrasSummaryRow[];
+    return ppBillsRepository.getArApExtrasSummary(id, custId, lineIds.value);
+  },
+  enabled: computed(() => tenantId.value != null && workingLines.value.length > 0),
+});
+
+const apExtrasSummary = computed(() => apExtrasSummaryQuery.data.value ?? []);
+
+const bdtGrandTotal = computed(
+  () =>
+    ppArBdtGrandTotal(workingLines.value, profitPct.value, effectiveRate.value, billQty) +
+    ppArExtrasBdtTotal(
+      shippingFee.value,
+      taxFee.value,
+      otherFee.value,
+      profitPct.value,
+      applyProfitOnFees.value,
+      effectiveRate.value,
+    ),
 );
 
 const selectionGate = computed(() => gatePpArBillSelection(workingLines.value));
@@ -272,6 +321,13 @@ const createMutation = useMutation({
       effectiveRate.value,
       note.value,
       buildPpArBillQuantities(workingLines.value),
+      {
+        shippingFee: shippingFee.value,
+        taxFee: taxFee.value,
+        otherFee: otherFee.value,
+        applyProfitOnFees: applyProfitOnFees.value,
+        apFeeAllocations: apFeeAllocations.value,
+      },
     );
   },
   onSuccess: (result) => {

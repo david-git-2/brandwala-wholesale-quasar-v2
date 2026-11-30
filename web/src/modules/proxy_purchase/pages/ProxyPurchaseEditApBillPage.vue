@@ -54,6 +54,39 @@
             label="Invoice date"
           />
           <q-input
+            v-model.number="shippingFee"
+            type="number"
+            class="pp-edit-ap-bill__fee col-auto"
+            dense
+            outlined
+            :min="0"
+            step="any"
+            input-class="text-right font-mono"
+            label="Shipping fee"
+          />
+          <q-input
+            v-model.number="taxFee"
+            type="number"
+            class="pp-edit-ap-bill__fee col-auto"
+            dense
+            outlined
+            :min="0"
+            step="any"
+            input-class="text-right font-mono"
+            label="Tax / VAT"
+          />
+          <q-input
+            v-model.number="otherFee"
+            type="number"
+            class="pp-edit-ap-bill__fee col-auto"
+            dense
+            outlined
+            :min="0"
+            step="any"
+            input-class="text-right font-mono"
+            label="Other fee"
+          />
+          <q-input
             v-model="note"
             class="col min-width-0"
             dense
@@ -218,6 +251,9 @@ const currencyOptions = [
 ] as const;
 
 const currencyCode = ref<string>('BDT');
+const shippingFee = ref<number>(0);
+const taxFee = ref<number>(0);
+const otherFee = ref<number>(0);
 const note = ref('');
 const invoiceDate = ref('');
 const workingLines = ref<PpOrderLine[]>([]);
@@ -262,6 +298,9 @@ watch(
       return;
     }
     currencyCode.value = bundle.bill.currency_code || 'BDT';
+    shippingFee.value = Number(bundle.bill.shipping_fee ?? 0);
+    taxFee.value = Number(bundle.bill.tax_fee ?? 0);
+    otherFee.value = Number(bundle.bill.other_fee ?? 0);
     note.value = bundle.bill.note ?? '';
     invoiceDate.value = bundle.bill.invoice_date?.slice(0, 10) ?? '';
     workingLines.value = bundle.lines.map((l) =>
@@ -283,9 +322,20 @@ const billQty = (line: PpOrderLine) => ppApBillableQty(line);
 
 const lineTotal = (line: PpOrderLine) => ppApLineTotal(line);
 
-const formatTotal = computed(() =>
-  workingLines.value.reduce((s, l) => s + lineTotal(l), 0).toFixed(2),
-);
+const normalizeFee = (raw: number | null | undefined) => {
+  const val = Number(raw ?? 0);
+  return Number.isFinite(val) && val > 0 ? val : 0;
+};
+
+const formatTotal = computed(() => {
+  const items = workingLines.value.reduce((s, l) => s + lineTotal(l), 0);
+  return (
+    items +
+    normalizeFee(shippingFee.value) +
+    normalizeFee(taxFee.value) +
+    normalizeFee(otherFee.value)
+  ).toFixed(2);
+});
 
 const selectionGate = computed(() =>
   gatePpApBillSelection(workingLines.value, { allowBillId: billId.value }),
@@ -299,6 +349,9 @@ const canSubmit = computed(
   () =>
     selectionGate.value.ok &&
     quantitiesOk.value &&
+    Number(shippingFee.value ?? 0) >= 0 &&
+    Number(taxFee.value ?? 0) >= 0 &&
+    Number(otherFee.value ?? 0) >= 0 &&
     tenantId.value != null &&
     billId.value != null,
 );
@@ -337,6 +390,10 @@ const saveMutation = useMutation({
       note.value,
       invoiceDate.value || null,
       buildPpApBillQuantities(workingLines.value),
+      null,
+      normalizeFee(shippingFee.value),
+      normalizeFee(taxFee.value),
+      normalizeFee(otherFee.value),
     );
   },
   onSuccess: async (result) => {
@@ -379,6 +436,11 @@ const onSubmit = () => {
 }
 
 .pp-edit-ap-bill__currency {
+  width: 7.5rem;
+  min-width: 7.5rem;
+}
+
+.pp-edit-ap-bill__fee {
   width: 7.5rem;
   min-width: 7.5rem;
 }

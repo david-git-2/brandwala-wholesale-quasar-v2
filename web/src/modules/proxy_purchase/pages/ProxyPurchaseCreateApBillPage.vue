@@ -41,6 +41,39 @@
             :options="currencyOptions"
           />
           <q-input
+            v-model.number="shippingFee"
+            type="number"
+            class="pp-create-ap-bill__fee col-auto"
+            dense
+            outlined
+            :min="0"
+            step="any"
+            input-class="text-right font-mono"
+            label="Shipping fee"
+          />
+          <q-input
+            v-model.number="taxFee"
+            type="number"
+            class="pp-create-ap-bill__fee col-auto"
+            dense
+            outlined
+            :min="0"
+            step="any"
+            input-class="text-right font-mono"
+            label="Tax / VAT"
+          />
+          <q-input
+            v-model.number="otherFee"
+            type="number"
+            class="pp-create-ap-bill__fee col-auto"
+            dense
+            outlined
+            :min="0"
+            step="any"
+            input-class="text-right font-mono"
+            label="Other fee"
+          />
+          <q-input
             v-model="note"
             class="col min-width-0"
             dense
@@ -135,6 +168,9 @@ const currencyOptions = [
 ] as const;
 
 const currencyCode = ref<string>('BDT');
+const shippingFee = ref<number>(0);
+const taxFee = ref<number>(0);
+const otherFee = ref<number>(0);
 const note = ref('');
 
 const tenantId = computed(() => {
@@ -179,9 +215,20 @@ watch(
 
 const lineTotal = (line: PpOrderLine) => ppApLineTotal(line);
 
-const formatTotal = computed(() =>
-  workingLines.value.reduce((s, l) => s + lineTotal(l), 0).toFixed(2),
-);
+const normalizeFee = (raw: number | null | undefined) => {
+  const val = Number(raw ?? 0);
+  return Number.isFinite(val) && val > 0 ? val : 0;
+};
+
+const formatTotal = computed(() => {
+  const items = workingLines.value.reduce((s, l) => s + lineTotal(l), 0);
+  return (
+    items +
+    normalizeFee(shippingFee.value) +
+    normalizeFee(taxFee.value) +
+    normalizeFee(otherFee.value)
+  ).toFixed(2);
+});
 
 const selectionGate = computed(() => gatePpApBillSelection(workingLines.value));
 
@@ -193,6 +240,9 @@ const canSubmit = computed(
   () =>
     selectionGate.value.ok &&
     quantitiesOk.value &&
+    Number(shippingFee.value ?? 0) >= 0 &&
+    Number(taxFee.value ?? 0) >= 0 &&
+    Number(otherFee.value ?? 0) >= 0 &&
     tenantId.value != null &&
     workingLines.value.length > 0,
 );
@@ -208,6 +258,10 @@ const createMutation = useMutation({
       currencyCode.value,
       note.value,
       buildPpApBillQuantities(workingLines.value),
+      null,
+      normalizeFee(shippingFee.value),
+      normalizeFee(taxFee.value),
+      normalizeFee(otherFee.value),
     );
   },
   onSuccess: (result) => {
@@ -252,7 +306,12 @@ const onSubmit = () => {
   min-width: 7.5rem;
 }
 
+.pp-create-ap-bill__fee {
+  width: 7.5rem;
+  min-width: 7.5rem;
+}
+
 .pp-create-ap-bill__meta-row {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 </style>

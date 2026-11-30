@@ -14,6 +14,12 @@
         <span v-if="normalizedShippingFee > 0">
           Shipping: <strong class="font-mono">{{ currencyCode }} {{ normalizedShippingFee.toFixed(2) }}</strong>
         </span>
+        <span v-if="normalizedTaxFee > 0">
+          Tax: <strong class="font-mono">{{ currencyCode }} {{ normalizedTaxFee.toFixed(2) }}</strong>
+        </span>
+        <span v-if="normalizedOtherFee > 0">
+          Other: <strong class="font-mono">{{ currencyCode }} {{ normalizedOtherFee.toFixed(2) }}</strong>
+        </span>
         <span class="text-subtitle1">
           Total: <strong class="font-mono">{{ currencyCode }} {{ grandTotal.toFixed(2) }}</strong>
         </span>
@@ -81,6 +87,28 @@
             step="any"
             input-class="text-right font-mono"
             label="Shipping fee"
+          />
+          <q-input
+            v-model.number="taxFee"
+            type="number"
+            class="pp-store-ap-bill-create__shipping col-auto"
+            dense
+            outlined
+            :min="0"
+            step="any"
+            input-class="text-right font-mono"
+            label="Tax / VAT"
+          />
+          <q-input
+            v-model.number="otherFee"
+            type="number"
+            class="pp-store-ap-bill-create__shipping col-auto"
+            dense
+            outlined
+            :min="0"
+            step="any"
+            input-class="text-right font-mono"
+            label="Other fee"
           />
           <q-input
             v-model="note"
@@ -260,6 +288,8 @@ const currencyOptions = [
 const currencyCode = ref<string>('BDT');
 const selectedSupplierId = ref<number | null>(null);
 const shippingFee = ref<number>(0);
+const taxFee = ref<number>(0);
+const otherFee = ref<number>(0);
 const note = ref(storeName.value ?? '');
 const selectedLineIds = ref<number[]>([]);
 const qtyByLineId = ref<Record<number, number>>({});
@@ -296,6 +326,8 @@ watch(
     currencyCode.value = bundle.bill.currency_code || 'BDT';
     note.value = bundle.bill.note ?? storeName.value ?? '';
     shippingFee.value = Number(bundle.bill.shipping_fee ?? 0);
+    taxFee.value = Number(bundle.bill.tax_fee ?? 0);
+    otherFee.value = Number(bundle.bill.other_fee ?? 0);
     selectedSupplierId.value =
       bundle.bill.pp_supplier_group_id ?? bundle.lines[0]?.pp_supplier_group_id ?? null;
 
@@ -440,16 +472,32 @@ const selectedItemsTotal = computed(() =>
   selectedLines.value.reduce((sum, line) => sum + selectedLineTotal(line), 0),
 );
 
-const normalizedShippingFee = computed(() => {
-  const val = Number(shippingFee.value ?? 0);
+const normalizeFee = (raw: number | null | undefined) => {
+  const val = Number(raw ?? 0);
   return Number.isFinite(val) && val > 0 ? val : 0;
-});
+};
 
-const grandTotal = computed(() => selectedItemsTotal.value + normalizedShippingFee.value);
+const normalizedShippingFee = computed(() => normalizeFee(shippingFee.value));
+const normalizedTaxFee = computed(() => normalizeFee(taxFee.value));
+const normalizedOtherFee = computed(() => normalizeFee(otherFee.value));
+
+const grandTotal = computed(
+  () =>
+    selectedItemsTotal.value +
+    normalizedShippingFee.value +
+    normalizedTaxFee.value +
+    normalizedOtherFee.value,
+);
 
 const canSubmit = computed(() => {
   if (!selectedLines.value.length) return false;
-  if (Number(shippingFee.value ?? 0) < 0) return false;
+  if (
+    Number(shippingFee.value ?? 0) < 0 ||
+    Number(taxFee.value ?? 0) < 0 ||
+    Number(otherFee.value ?? 0) < 0
+  ) {
+    return false;
+  }
   return selectedLines.value.every((line) => getLineQty(line) > 0 && getLineWebPrice(line) > 0);
 });
 
@@ -491,6 +539,8 @@ const saveMutation = useMutation({
         quantities,
         webPurchasePrices,
         normalizedShippingFee.value,
+        normalizedTaxFee.value,
+        normalizedOtherFee.value,
       );
     }
 
@@ -502,6 +552,8 @@ const saveMutation = useMutation({
       quantities,
       webPurchasePrices,
       normalizedShippingFee.value,
+      normalizedTaxFee.value,
+      normalizedOtherFee.value,
     );
   },
   onSuccess: async (res) => {

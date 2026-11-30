@@ -82,6 +82,17 @@
             <strong class="font-mono">{{ bdtGrandTotal.toFixed(2) }} BDT</strong>
           </span>
         </div>
+        <PpArStoreExtrasCard
+          :summaries="apExtrasSummary"
+          :source-currency="sourceCurrency"
+          :profit-pct="Number(profitPct || 0)"
+          :books-exchange-rate="effectiveRate"
+          v-model:shipping-fee="shippingFee"
+          v-model:tax-fee="taxFee"
+          v-model:other-fee="otherFee"
+          v-model:apply-profit-on-fees="applyProfitOnFees"
+          @update:allocations="apFeeAllocations = $event"
+        />
       </q-card>
 
       <ul class="row items-center q-gutter-sm q-ma-none q-pb-sm q-pl-none list-none">
@@ -217,14 +228,19 @@ import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
+import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
-import { ppBillsRepository } from '../repositories/ppBillsRepository';
+import {
+  ppBillsRepository,
+  type PpArApFeeAllocation,
+} from '../repositories/ppBillsRepository';
 import { gatePpArBillSelection } from '../utils/ppArBillSelection';
 import {
   ppArBdtGrandTotal,
   ppArBilledUnitSource,
+  ppArExtrasBdtTotal,
   ppArLineTotalBdt,
   ppArSourceSubtotal,
 } from '../utils/ppArBillMath';
@@ -247,6 +263,11 @@ const profitPct = ref<number>(0);
 const booksExchangeRate = ref<number>(1);
 const note = ref('');
 const invoiceDate = ref('');
+const shippingFee = ref<number>(0);
+const taxFee = ref<number>(0);
+const otherFee = ref<number>(0);
+const applyProfitOnFees = ref<boolean>(false);
+const apFeeAllocations = ref<PpArApFeeAllocation[]>([]);
 const workingLines = ref<PpArBillWorkingLine[]>([]);
 const candidatePool = ref<PpOrderLine[]>([]);
 const showAddDialog = ref(false);
@@ -292,6 +313,11 @@ watch(
     booksExchangeRate.value = bundle.bill.books_exchange_rate ?? 1;
     note.value = bundle.bill.note ?? '';
     invoiceDate.value = bundle.bill.invoice_date?.slice(0, 10) ?? '';
+    shippingFee.value = Number(bundle.bill.shipping_fee ?? 0);
+    taxFee.value = Number(bundle.bill.tax_fee ?? 0);
+    otherFee.value = Number(bundle.bill.other_fee ?? 0);
+    applyProfitOnFees.value = Boolean(bundle.bill.apply_profit_on_fees ?? false);
+    apFeeAllocations.value = [];
     workingLines.value = bundle.lines.map((l) =>
       normalizePpArBillWorkingLine({ ...l, ar_bill_id: bundle.bill.bill_id }),
     );
@@ -349,8 +375,19 @@ const afterProfitSubtotal = computed(() =>
   }, 0),
 );
 
-const bdtGrandTotal = computed(() =>
-  ppArBdtGrandTotal(workingLines.value, profitPct.value, effectiveRate.value, billQty),
+const apExtrasSummary = computed(() => bundleQuery.data.value?.ap_extras_summary ?? []);
+
+const bdtGrandTotal = computed(
+  () =>
+    ppArBdtGrandTotal(workingLines.value, profitPct.value, effectiveRate.value, billQty) +
+    ppArExtrasBdtTotal(
+      shippingFee.value,
+      taxFee.value,
+      otherFee.value,
+      profitPct.value,
+      applyProfitOnFees.value,
+      effectiveRate.value,
+    ),
 );
 
 const selectionGate = computed(() =>
@@ -407,6 +444,13 @@ const saveMutation = useMutation({
       note.value,
       invoiceDate.value || null,
       buildPpArBillQuantities(workingLines.value),
+      {
+        shippingFee: shippingFee.value,
+        taxFee: taxFee.value,
+        otherFee: otherFee.value,
+        applyProfitOnFees: applyProfitOnFees.value,
+        apFeeAllocations: apFeeAllocations.value,
+      },
     );
   },
   onSuccess: async (result) => {
