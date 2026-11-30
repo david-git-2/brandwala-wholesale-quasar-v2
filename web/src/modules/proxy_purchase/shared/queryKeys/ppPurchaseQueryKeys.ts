@@ -46,4 +46,21 @@ export const ppPurchaseQueryKeys = {
     ['pp-purchase-create-ap-bill-lines', tenantId, lineIdsKey] as const,
   createArBillLines: (tenantId: number | null | undefined, lineIdsKey: string) =>
     ['pp-purchase-create-ar-bill-lines', tenantId, lineIdsKey] as const,
+  arBillsList: (
+    tenantId: number | null | undefined,
+    customerGroupId: number | null | undefined,
+    kind: string,
+  ) => ['pp-purchase-ar-bills-list', tenantId, customerGroupId ?? 'all', kind] as const,
+  arBillableLines: (
+    tenantId: number | null | undefined,
+    customerGroupId: number | null | undefined,
+  ) => ['pp-purchase-ar-billable-lines', tenantId, customerGroupId ?? null] as const,
+  arCargoBill: (tenantId: number | null | undefined, billId: number | null | undefined) =>
+    ['pp-purchase-ar-cargo-bill', tenantId, billId ?? null] as const,
+  billBundles: (
+    tenantId: number | null | undefined,
+    counterpartyProfileId: number | null | undefined,
+  ) => ['pp-purchase-bill-bundles', tenantId, counterpartyProfileId ?? 'all'] as const,
+  billBundleDetail: (tenantId: number | null | undefined, bundleId: number | null | undefined) =>
+    ['pp-purchase-bill-bundle-detail', tenantId, bundleId ?? null] as const,
 };

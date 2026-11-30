@@ -105,6 +105,24 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
           headerTitle: 'Shipments',
         },
       },
+      {
+        path: 'ar-bills',
+        name: 'proxy-purchase-ar-bills-page',
+        component: () => import('../pages/ProxyPurchaseArBillsPage.vue'),
+        meta: {
+          title: 'AR Product Bills',
+          headerTitle: 'AR Product Bills',
+        },
+      },
+      {
+        path: 'ar-cargo-bills',
+        name: 'proxy-purchase-ar-cargo-bills-page',
+        component: () => import('../pages/ProxyPurchaseArCargoBillsPage.vue'),
+        meta: {
+          title: 'AR Cargo Bills',
+          headerTitle: 'AR Cargo Bills',
+        },
+      },
     ],
   },
 ];

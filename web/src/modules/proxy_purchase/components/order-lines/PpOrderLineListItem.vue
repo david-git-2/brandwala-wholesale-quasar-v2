@@ -76,8 +76,14 @@
           <TfStatusBadge
             v-if="showStatus"
             class="pp-order-line-item__status"
-            :status="line.status"
+            :status="fulfillStatusSlug"
             :label="displayStatus"
+          />
+          <TfStatusBadge
+            v-if="showStatus && shipmentStatusLabel"
+            class="pp-order-line-item__status"
+            :status="shipmentStatusBadgeSlug"
+            :label="`Shipment: ${shipmentStatusLabel}`"
           />
           <div v-if="$slots.actions" class="pp-order-line-item__actions row no-wrap">
             <slot name="actions" />
@@ -97,6 +103,11 @@ import {
   ppOrderLineHostLabel,
 } from '../../utils/ppOrderLineUrl';
 import { ppOrderLineDisplayStatus } from '../../utils/ppOrderLineDisplayStatus';
+import {
+  PP_SHIPMENT_STATUS_LABELS,
+  ppShipmentStatusSlug,
+  type PpShipmentStatus,
+} from '../../types/ppShipment';
 import type { PpOrderLine } from '../../types/ppPurchaseRequest';
 
 const props = withDefaults(
@@ -126,6 +137,32 @@ const props = withDefaults(
 const descriptionText = computed(() => props.line.description?.trim() || '');
 
 const displayStatus = computed(() => ppOrderLineDisplayStatus(props.line));
+
+const fulfillStatusSlug = computed(() => {
+  const { placement_status, status } = props.line;
+  if (placement_status === 'cancelled' || status === 'cancelled') return 'cancelled';
+  if (placement_status === 'delivered' || status === 'done') return 'delivered';
+  if (placement_status !== 'none') return placement_status;
+  return status;
+});
+
+const shipmentStatusLabel = computed(() => {
+  const raw = props.line.shipment_status?.trim();
+  if (!raw) return null;
+  if (raw in PP_SHIPMENT_STATUS_LABELS) {
+    return PP_SHIPMENT_STATUS_LABELS[raw as PpShipmentStatus];
+  }
+  return raw;
+});
+
+const shipmentStatusBadgeSlug = computed(() => {
+  const raw = props.line.shipment_status?.trim();
+  if (!raw) return 'draft';
+  if (raw in PP_SHIPMENT_STATUS_LABELS) {
+    return ppShipmentStatusSlug(raw as PpShipmentStatus);
+  }
+  return raw;
+});
 
 const showMetaRow = computed(
   () =>

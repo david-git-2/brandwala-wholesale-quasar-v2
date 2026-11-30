@@ -381,10 +381,10 @@ defineExpose({
   display: grid;
   grid-template-columns:
     2.5rem
-    minmax(15rem, 2.4fr)
+    minmax(12rem, 1.8fr)
     minmax(11rem, 1.2fr)
     minmax(6.5rem, 0.65fr)
-    minmax(11rem, 1.25fr)
+    minmax(14.5rem, 1.55fr)
     4.25rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
@@ -399,7 +399,7 @@ defineExpose({
 .pp-app-order-line-table__head {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   background: var(--tf-disabled-bg);
   border-bottom: 1px solid var(--tf-neutral-border);
   font-size: 10px;
@@ -407,6 +407,20 @@ defineExpose({
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--tf-neutral-muted);
+}
+
+.pp-app-order-line-table__head > span:nth-child(1) {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--tf-disabled-bg);
+}
+
+.pp-app-order-line-table__head > span:nth-child(2) {
+  position: sticky;
+  left: 2.5rem;
+  z-index: 3;
+  background: var(--tf-disabled-bg);
 }
 
 .pp-app-order-line-table__head > span {

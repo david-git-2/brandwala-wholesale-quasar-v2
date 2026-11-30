@@ -22,8 +22,8 @@
               <span class="text-caption tf-cargo-ap-bill__muted">({{ shipments.length }})</span>
             </div>
             <TfBtn
-              variant="secondary"
-              size="sm"
+              variant="primary"
+              size="md"
               icon="ph ph-plus"
               label="Create shipment"
               @click="openCreateShipmentDialog"
@@ -114,18 +114,10 @@
                   @update:model-value="onStatusChange"
                 />
                 <TfBtn
-                  variant="primary"
-                  size="sm"
-                  icon="ph ph-plus"
-                  label="Add cargo AP bill"
-                  :disable="selectedShipment.cargo_bill_id != null"
-                  @click="openCreateBillDialog"
-                />
-                <TfBtn
-                  variant="danger"
-                  size="sm"
+                  variant="danger-trigger"
+                  size="md"
                   icon="ph ph-trash"
-                  label="Delete"
+                  aria-label="Delete shipment"
                   :loading="deleteShipmentMutation.isPending.value"
                   @click="openDeleteConfirm"
                 />
@@ -134,34 +126,47 @@
 
             <q-separator />
 
-            <div class="q-pt-md q-gutter-md">
-              <div class="row q-col-gutter-md items-end">
-                <div class="col-12 col-sm-6">
-                  <q-input
-                    v-model.number="weightKgInput"
-                    type="number"
-                    outlined
-                    dense
-                    label="Total weight"
-                    suffix="kg"
-                    :min="0"
-                    step="any"
-                  />
-                </div>
-                <div class="col-auto">
-                  <TfBtn
-                    variant="secondary"
-                    size="md"
-                    label="Save weight"
-                    :loading="saveWeightMutation.isPending.value"
-                    :disable="weightKgInput == null || !Number.isFinite(weightKgInput) || weightKgInput < 0"
-                    @click="onSaveWeight"
-                  />
-                </div>
+            <div class="q-pt-md column q-gutter-y-md">
+              <div class="row items-center q-gutter-sm">
+                <q-input
+                  v-model.number="weightKgInput"
+                  type="number"
+                  outlined
+                  dense
+                  label="Total weight"
+                  suffix="kg"
+                  :min="0"
+                  step="any"
+                  :disable="selectedShipment.status === 'in_flight'"
+                  style="width: 200px"
+                />
+                <TfBtn
+                  variant="primary"
+                  size="md"
+                  label="Save weight"
+                  :loading="saveWeightMutation.isPending.value"
+                  :disable="
+                    selectedShipment.status === 'in_flight' ||
+                    weightKgInput == null ||
+                    !Number.isFinite(weightKgInput) ||
+                    weightKgInput < 0
+                  "
+                  @click="onSaveWeight"
+                />
               </div>
 
-              <div class="q-pt-md">
-                <div class="text-subtitle2 q-mb-xs">Bills</div>
+              <div class="q-pt-sm">
+                <div class="row items-center justify-between q-mb-xs">
+                  <div class="text-subtitle2">Bills</div>
+                  <TfBtn
+                    variant="primary"
+                    size="md"
+                    icon="ph ph-plus"
+                    label="Add cargo AP bill"
+                    :disable="selectedShipment.cargo_bill_id != null"
+                    @click="openCreateBillDialog"
+                  />
+                </div>
                 <q-separator />
                 <q-list v-if="shipmentBills.length > 0" separator>
                   <q-item v-for="bill in shipmentBills" :key="bill.id" class="q-px-none">
@@ -183,10 +188,10 @@
                       <div class="row items-center q-gutter-xs">
                         <TfBtn
                           v-if="bill.status === 'draft'"
-                          variant="secondary"
+                          variant="tertiary"
                           size="sm"
                           icon="ph ph-pencil-simple"
-                          label="Edit"
+                          aria-label="Edit bill"
                           @click="openEditBillDialog(bill)"
                         />
                         <TfBtn
@@ -194,7 +199,7 @@
                           variant="danger-trigger"
                           size="sm"
                           icon="ph ph-trash"
-                          label="Delete"
+                          aria-label="Delete bill"
                           :loading="deleteBillMutation.isPending.value"
                           @click="openDeleteBillConfirm"
                         />
@@ -202,7 +207,7 @@
                           variant="tertiary"
                           size="sm"
                           icon="ph ph-arrow-square-out"
-                          label="View"
+                          aria-label="View bill"
                           @click="openBillInNewTab(bill.id)"
                         />
                       </div>
@@ -230,7 +235,7 @@
                     <TfBtn
                       v-if="hasQtyChanges && !addItemsDialogOpen"
                       variant="primary"
-                      size="sm"
+                      size="md"
                       icon="ph ph-check"
                       label="Save"
                       :loading="saveLineQtysMutation.isPending.value"
@@ -239,8 +244,8 @@
                     />
                     <TfBtn
                       v-if="!addItemsDialogOpen"
-                      variant="secondary"
-                      size="sm"
+                      variant="primary"
+                      size="md"
                       icon="ph ph-plus"
                       label="Add item"
                       @click="openAddItemsDialog"
@@ -312,7 +317,7 @@
                           hide-bottom-space
                           :disable="showReceiveInputs"
                           :label="showReceiveInputs ? 'In ship' : undefined"
-                          class="tf-cargo-ap-bill__qty-input"
+                          class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--in-ship"
                           input-class="text-right font-mono"
                           :min="1"
                           :max="maxEditableQty(line)"
@@ -329,7 +334,7 @@
                           hide-bottom-space
                           :disable="selectedShipment.status !== 'cargo_warehouse'"
                           label="Cargo"
-                          class="tf-cargo-ap-bill__qty-input"
+                          class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--cargo"
                           input-class="text-right font-mono"
                           :min="0"
                           :max="getDraftQty(line)"
@@ -346,7 +351,7 @@
                             outlined
                             hide-bottom-space
                             label="Arrived"
-                            class="tf-cargo-ap-bill__qty-input"
+                            class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--arrived"
                             input-class="text-right font-mono"
                             :min="0"
                             :max="Math.max(0, savedCargoQty(line) - getDraftLocalDamaged(line))"
@@ -362,7 +367,7 @@
                             outlined
                             hide-bottom-space
                             label="Damaged"
-                            class="tf-cargo-ap-bill__qty-input"
+                            class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--damaged"
                             input-class="text-right font-mono"
                             :min="0"
                             :max="Math.max(0, savedCargoQty(line) - getDraftLocalReceived(line))"
@@ -370,6 +375,42 @@
                             :error="!isLocalReceiveValid(line)"
                             aria-label="Local damaged quantity"
                             @update:model-value="(val) => setDraftLocalDamaged(line, val)"
+                          />
+                        </template>
+                        <template v-if="showUkInputs">
+                          <q-input
+                            :model-value="getDraftUkRefund(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            :disable="selectedShipment.status === 'in_flight'"
+                            label="UK refund"
+                            class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--uk-refund"
+                            input-class="text-right font-mono"
+                            :min="0"
+                            :max="maxUkRefundQty(line)"
+                            step="any"
+                            :error="selectedShipment.status !== 'in_flight' && !isUkQuantitiesValid(line)"
+                            aria-label="UK refund quantity"
+                            @update:model-value="(val) => setDraftUkRefund(line, val)"
+                          />
+                          <q-input
+                            :model-value="getDraftUkLost(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            :disable="selectedShipment.status === 'in_flight'"
+                            label="UK lost"
+                            class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--uk-lost"
+                            input-class="text-right font-mono"
+                            :min="0"
+                            :max="maxUkLostQty(line)"
+                            step="any"
+                            :error="selectedShipment.status !== 'in_flight' && !isUkQuantitiesValid(line)"
+                            aria-label="UK lost quantity"
+                            @update:model-value="(val) => setDraftUkLost(line, val)"
                           />
                         </template>
                         <TfBtn
@@ -427,14 +468,14 @@
             v-model="newShipmentCargoGroupId"
             outlined
             dense
-            clearable
-            label="Cargo (optional)"
+            label="Cargo *"
             :options="cargoOptions"
             option-value="id"
             option-label="name"
             emit-value
             map-options
             :loading="cargoQuery.isPending.value"
+            :rules="[(v) => v != null || 'Cargo is required']"
           />
         </q-card-section>
         <q-separator />
@@ -445,7 +486,7 @@
             size="md"
             label="Create"
             :loading="createShipmentMutation.isPending.value"
-            :disable="!newShipmentName.trim()"
+            :disable="!newShipmentName.trim() || newShipmentCargoGroupId == null"
             @click="onCreateShipment"
           />
         </q-card-actions>
@@ -573,7 +614,11 @@ import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRe
 import { ppShipmentRepository, type PpShipmentLineReceivePatch } from '../repositories/ppShipmentRepository';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { emptyPpAppOrderLineListFilters } from '../types/ppAppOrderLineFilters';
-import { PP_SHIPMENT_STATUS_LABELS, type PpShipmentStatus } from '../types/ppShipment';
+import {
+  PP_SHIPMENT_STATUS_LABELS,
+  ppShipmentStatusAtLeast,
+  type PpShipmentStatus,
+} from '../types/ppShipment';
 import { ppOrderLineDisplayStatus } from '../utils/ppOrderLineDisplayStatus';
 import {
   ppOrderLineAllocatableCap,
@@ -583,6 +628,8 @@ import {
   ppOrderLineShippedQty,
   ppShipmentAllocationDerivedLoss,
 } from '../utils/ppShipmentAllocations';
+import { buildPpStaffOrderLineUpdate } from '../utils/ppStaffOrderLineUpdate';
+import '../styles/ppQtyFieldTones.css';
 
 const route = useRoute();
 const router = useRouter();
@@ -1145,19 +1192,28 @@ const draftQtyByLineId = ref<Record<number, number>>({});
 const draftCargoReceivedByLineId = ref<Record<number, number>>({});
 const draftLocalReceivedByLineId = ref<Record<number, number>>({});
 const draftLocalDamagedByLineId = ref<Record<number, number>>({});
+const draftUkRefundByLineId = ref<Record<number, number>>({});
+const draftUkLostByLineId = ref<Record<number, number>>({});
 
 const clearLineDrafts = () => {
   draftQtyByLineId.value = {};
   draftCargoReceivedByLineId.value = {};
   draftLocalReceivedByLineId.value = {};
   draftLocalDamagedByLineId.value = {};
+  draftUkRefundByLineId.value = {};
+  draftUkLostByLineId.value = {};
 };
 
 watch([shipmentLines, selectedShipmentId], clearLineDrafts);
 
 const showReceiveInputs = computed(() => {
   const status = selectedShipment.value?.status;
-  return status === 'cargo_warehouse' || status === 'local_warehouse';
+  return status === 'in_flight' || status === 'cargo_warehouse' || status === 'local_warehouse';
+});
+
+const showUkInputs = computed(() => {
+  const status = selectedShipment.value?.status;
+  return status != null && ppShipmentStatusAtLeast(status, 'cargo_warehouse');
 });
 
 const parseDraftNumber = (raw: string | number | null): number => {
@@ -1244,6 +1300,56 @@ const isLocalReceiveValid = (line: PpOrderLine): boolean => {
   );
 };
 
+const savedUkRefundQty = (line: PpOrderLine): number => line.uk_refund_qty ?? 0;
+
+const savedUkLostQty = (line: PpOrderLine): number => line.uk_lost_qty ?? 0;
+
+const getDraftUkRefund = (line: PpOrderLine): number =>
+  draftUkRefundByLineId.value[line.id] ?? savedUkRefundQty(line);
+
+const setDraftUkRefund = (line: PpOrderLine, raw: string | number | null) => {
+  if (selectedShipment.value?.status === 'in_flight') return;
+  draftUkRefundByLineId.value = {
+    ...draftUkRefundByLineId.value,
+    [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const getDraftUkLost = (line: PpOrderLine): number =>
+  draftUkLostByLineId.value[line.id] ?? savedUkLostQty(line);
+
+const setDraftUkLost = (line: PpOrderLine, raw: string | number | null) => {
+  if (selectedShipment.value?.status === 'in_flight') return;
+  draftUkLostByLineId.value = {
+    ...draftUkLostByLineId.value,
+    [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const effectiveShippedQty = (line: PpOrderLine): number => {
+  const s = selectedShipment.value;
+  if (!s) return ppOrderLineShippedQty(line);
+  return ppOrderLineShippedQty(line) + (getDraftQty(line) - ppOrderLineQtyOnShipment(line, s.id));
+};
+
+const maxUkRefundQty = (line: PpOrderLine): number =>
+  Math.max(0, line.needed_qty - effectiveShippedQty(line) - getDraftUkLost(line));
+
+const maxUkLostQty = (line: PpOrderLine): number =>
+  Math.max(0, line.needed_qty - effectiveShippedQty(line) - getDraftUkRefund(line));
+
+const isUkQuantitiesValid = (line: PpOrderLine): boolean => {
+  const refund = getDraftUkRefund(line);
+  const lost = getDraftUkLost(line);
+  return (
+    Number.isFinite(refund) &&
+    Number.isFinite(lost) &&
+    refund >= 0 &&
+    lost >= 0 &&
+    refund + lost + effectiveShippedQty(line) <= line.needed_qty
+  );
+};
+
 const receiveSummaryText = (line: PpOrderLine): string | null => {
   const s = selectedShipment.value;
   if (!s) return null;
@@ -1325,14 +1431,41 @@ const dirtyReceiveUpdates = computed(() => {
   return updates;
 });
 
+const dirtyUkUpdates = computed(() => {
+  if (!showUkInputs.value) return [];
+  const updates: {
+    line: PpOrderLine;
+    uk_refund_qty: number;
+    uk_lost_qty: number;
+    valid: boolean;
+  }[] = [];
+  for (const line of shipmentLines.value) {
+    const draftRefund = getDraftUkRefund(line);
+    const draftLost = getDraftUkLost(line);
+    if (draftRefund !== savedUkRefundQty(line) || draftLost !== savedUkLostQty(line)) {
+      updates.push({
+        line,
+        uk_refund_qty: draftRefund,
+        uk_lost_qty: draftLost,
+        valid: isUkQuantitiesValid(line),
+      });
+    }
+  }
+  return updates;
+});
+
 const hasQtyChanges = computed(
-  () => dirtyLineUpdates.value.length > 0 || dirtyReceiveUpdates.value.length > 0,
+  () =>
+    dirtyLineUpdates.value.length > 0 ||
+    dirtyReceiveUpdates.value.length > 0 ||
+    dirtyUkUpdates.value.length > 0,
 );
 const canSaveLineQtys = computed(
   () =>
     hasQtyChanges.value &&
     dirtyLineUpdates.value.every((u) => u.valid) &&
-    dirtyReceiveUpdates.value.every((u) => u.valid),
+    dirtyReceiveUpdates.value.every((u) => u.valid) &&
+    dirtyUkUpdates.value.every((u) => u.valid),
 );
 
 const saveLineQtysMutation = useMutation({
@@ -1342,6 +1475,7 @@ const saveLineQtysMutation = useMutation({
     if (id == null || !s) throw new Error('Missing shipment');
     const qtyUpdates = dirtyLineUpdates.value.filter((u) => u.valid);
     const receiveUpdates = dirtyReceiveUpdates.value.filter((u) => u.valid);
+    const ukUpdates = dirtyUkUpdates.value.filter((u) => u.valid);
     if (qtyUpdates.length > 0) {
       await Promise.all(
         qtyUpdates.map((u) =>
@@ -1353,6 +1487,19 @@ const saveLineQtysMutation = useMutation({
       await Promise.all(
         receiveUpdates.map((u) =>
           ppShipmentRepository.setShipmentLineReceive(id, s.id, u.lineId, u.patch),
+        ),
+      );
+    }
+    if (ukUpdates.length > 0) {
+      await Promise.all(
+        ukUpdates.map((u) =>
+          ppPurchaseRequestRepository.updateLineForStaff(
+            id,
+            buildPpStaffOrderLineUpdate(u.line, {
+              uk_refund_qty: u.uk_refund_qty,
+              uk_lost_qty: u.uk_lost_qty,
+            }),
+          ),
         ),
       );
     }

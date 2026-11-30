@@ -73,8 +73,8 @@
           size="md"
           color="positive"
           label="AR Product bill"
-          aria-label="Prepare AR product bill for a customer group"
-          @click="openArBillPrepDialog"
+          aria-label="AR Product bill"
+          :to="{ name: 'proxy-purchase-ar-bills-page' }"
         />
         <TfBtn
           variant="primary"
@@ -82,7 +82,7 @@
           color="info"
           label="AR cargo bill"
           aria-label="AR cargo bill"
-          @click="onArCargoBillClick"
+          :to="{ name: 'proxy-purchase-ar-cargo-bills-page' }"
         />
       </div>
       <q-btn
@@ -205,35 +205,6 @@
       :loading="updateLine.isPending.value"
       @submit="onLineDialogSubmit"
     />
-    <q-dialog v-model="showArBillPrepDialog">
-      <q-card class="q-pa-md" style="min-width: 320px">
-        <div class="text-h6 q-mb-sm">Create AR bill</div>
-        <p class="text-body2 text-grey-8 q-mb-md">
-          Choose a customer group. The line list will filter to local warehouse items for that group.
-        </p>
-        <q-select
-          v-model="arPrepCustomerGroupId"
-          dense
-          outlined
-          emit-value
-          map-options
-          options-dense
-          label="Customer group"
-          :options="arPrepCustomerGroupOptions"
-          :loading="lineFilterOptionsQuery.isPending.value"
-        />
-        <div class="row justify-end q-gutter-sm q-mt-md">
-          <TfBtn variant="secondary" size="sm" label="Cancel" @click="showArBillPrepDialog = false" />
-          <TfBtn
-            variant="primary"
-            size="sm"
-            label="Apply filter"
-            :disable="arPrepCustomerGroupId == null"
-            @click="applyArBillPrepFilters"
-          />
-        </div>
-      </q-card>
-    </q-dialog>
 
     <TfConfirmDialog
       v-model="showDeleteSelectedConfirm"
@@ -252,7 +223,6 @@
 import { date } from 'quasar';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { notify } from 'src/utils/tfNotify';
 import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfEntityListRow from 'src/components/ui/TfEntityListRow.vue';
@@ -516,41 +486,6 @@ const onCreateArBillFromSelection = (lineIds: number[]) => {
     name: 'proxy-purchase-create-ar-bill-page',
     query: { ids: lineIds.join(',') },
   });
-};
-
-const showArBillPrepDialog = ref(false);
-const arPrepCustomerGroupId = ref<number | null>(null);
-
-const arPrepCustomerGroupOptions = computed(() =>
-  (lineFilterOptionsQuery.data.value?.customer_groups ?? []).map((g) => ({
-    label: g.name,
-    value: g.id,
-  })),
-);
-
-const openArBillPrepDialog = () => {
-  arPrepCustomerGroupId.value = appliedLineFilters.value.pp_customer_group_id;
-  showArBillPrepDialog.value = true;
-};
-
-const onArCargoBillClick = () => {
-  notify.info('AR cargo bill is coming soon.');
-};
-
-const applyArBillPrepFilters = () => {
-  const groupId = arPrepCustomerGroupId.value;
-  if (groupId == null) return;
-  const next: PpAppOrderLineListFilters = {
-    ...appliedLineFilters.value,
-    pp_customer_group_id: groupId,
-    placement_statuses: [],
-    unbilled_ap: false,
-    unbilled_ar: true,
-  };
-  appliedLineFilters.value = next;
-  draftLineFilters.value = { ...next };
-  activeTab.value = 'lines';
-  showArBillPrepDialog.value = false;
 };
 
 const requestLabel = (row: PpPurchaseRequestStaffListItem) =>

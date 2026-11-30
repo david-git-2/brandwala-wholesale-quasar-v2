@@ -15,6 +15,7 @@
         @click="openEdit"
       >
         <div class="pp-app-order-line-row__product row items-center">
+          <span class="pp-app-order-line-row__id shrink-0">#{{ line.id }}</span>
           <div class="pp-app-order-line-row__thumb shrink-0">
             <q-img
               v-if="line.image_url?.trim()"
@@ -31,8 +32,6 @@
               {{ titleLabel }}
             </div>
             <div class="pp-app-order-line-row__meta row items-center wrap">
-              <span class="pp-app-order-line-row__id">#{{ line.id }}</span>
-              <span v-if="line.url.trim()" class="pp-app-order-line-row__dot" aria-hidden="true">·</span>
               <TfBtn
                 v-if="line.url.trim()"
                 variant="link"
@@ -120,81 +119,86 @@
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--quantities tf-num"
         @click.stop
       >
-        <div class="pp-app-order-line-row__qty-tier">
-          <span class="pp-app-order-line-row__qty-tier-label">Customer</span>
-          <q-input
-            :model-value="neededQtyDraft"
-            type="number"
-            min="1"
-            step="1"
-            dense
-            borderless
-            hide-bottom-space
-            input-class="font-mono text-center excel-cell-input-native"
-            class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
-            :disable="updating"
-            @update:model-value="onNeededQtyInput"
-            @blur="saveNeededQty"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-          />
-        </div>
-        <div class="pp-app-order-line-row__qty-tier">
-          <span class="pp-app-order-line-row__qty-tier-label">Ordered</span>
-          <q-input
-            :model-value="placedQtyDisplay"
-            type="number"
-            min="0"
-            step="1"
-            dense
-            borderless
-            hide-bottom-space
-            placeholder="—"
-            input-class="font-mono text-center excel-cell-input-native"
-            class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
-            :disable="updating"
-            @update:model-value="onPlacedQtyInput"
-            @blur="savePlacedQty"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-          />
-        </div>
-        <div class="pp-app-order-line-row__qty-tier">
-          <span class="pp-app-order-line-row__qty-tier-label">UK refund</span>
-          <q-input
-            :model-value="ukRefundDisplay"
-            type="number"
-            min="0"
-            step="1"
-            dense
-            borderless
-            hide-bottom-space
-            placeholder="0"
-            input-class="font-mono text-center excel-cell-input-native"
-            class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
-            :disable="updating"
-            @update:model-value="onUkRefundInput"
-            @blur="saveUkRefund"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-          />
-        </div>
-        <div class="pp-app-order-line-row__qty-tier">
-          <span class="pp-app-order-line-row__qty-tier-label">UK lost</span>
-          <q-input
-            :model-value="ukLostDisplay"
-            type="number"
-            min="0"
-            step="1"
-            dense
-            borderless
-            hide-bottom-space
-            placeholder="0"
-            input-class="font-mono text-center excel-cell-input-native"
-            class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
-            :disable="updating"
-            @update:model-value="onUkLostInput"
-            @blur="saveUkLost"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-          />
-        </div>
+        <q-input
+          :model-value="neededQtyDraft"
+          type="number"
+          min="1"
+          step="1"
+          dense
+          outlined
+          hide-bottom-space
+          label="Customer"
+          input-class="font-mono text-right"
+          class="pp-app-order-line-row__qty-input"
+          :disable="updating"
+          @update:model-value="onNeededQtyInput"
+          @blur="saveNeededQty"
+          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        />
+        <q-input
+          :model-value="placedQtyDisplay"
+          type="number"
+          min="0"
+          step="1"
+          dense
+          outlined
+          hide-bottom-space
+          placeholder="—"
+          label="Ordered"
+          input-class="font-mono text-right"
+          class="pp-app-order-line-row__qty-input"
+          :disable="updating"
+          @update:model-value="onPlacedQtyInput"
+          @blur="savePlacedQty"
+          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        />
+        <q-input
+          :model-value="ukRefundDisplay"
+          type="number"
+          min="0"
+          step="1"
+          dense
+          outlined
+          hide-bottom-space
+          placeholder="0"
+          label="UK refund"
+          input-class="font-mono text-right"
+          class="pp-app-order-line-row__qty-input pp-qty-tone pp-qty-tone--uk-refund"
+          :disable="updating"
+          @update:model-value="onUkRefundInput"
+          @blur="saveUkRefund"
+          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        />
+        <q-input
+          :model-value="ukLostDisplay"
+          type="number"
+          min="0"
+          step="1"
+          dense
+          outlined
+          hide-bottom-space
+          placeholder="0"
+          label="UK lost"
+          input-class="font-mono text-right"
+          class="pp-app-order-line-row__qty-input pp-qty-tone pp-qty-tone--uk-lost"
+          :disable="updating"
+          @update:model-value="onUkLostInput"
+          @blur="saveUkLost"
+          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        />
+        <q-input
+          v-for="col in shipmentQtyColumns"
+          :key="col.key"
+          :model-value="col.value"
+          readonly
+          dense
+          outlined
+          hide-bottom-space
+          :label="col.label"
+          input-class="font-mono text-right"
+          class="pp-app-order-line-row__qty-input pp-qty-tone"
+          :class="col.toneClass"
+        />
       </div>
 
       <div class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--price tf-num">
@@ -408,10 +412,14 @@ import type {
   PpStaffOrderLineUpdatePayload,
 } from '../../types/ppPurchaseRequest';
 import {
+  ppOrderLineCargoReceivedSum,
+  ppOrderLineLocalDamagedSum,
   ppOrderLineLocalReceivedSum,
   ppOrderLineRemainingShipQty,
+  ppOrderLineShippedQty,
   ppShipmentAllocationParts,
 } from '../../utils/ppShipmentAllocations';
+import '../../styles/ppQtyFieldTones.css';
 
 type SelectOption = { label: string; value: number | string | null };
 
@@ -444,6 +452,32 @@ const closeAdditionalInfoMenu = () => {
 const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
 const placementDerived = computed(() => ppStaffPlacementIsDerived(props.line.placement_status));
 const localReceivedSummary = computed(() => ppOrderLineLocalReceivedSum(props.line));
+const shipmentQtyColumns = computed(() => [
+  {
+    key: 'in-ship',
+    label: 'In ship',
+    value: ppOrderLineShippedQty(props.line),
+    toneClass: 'pp-qty-tone--in-ship',
+  },
+  {
+    key: 'cargo',
+    label: 'Cargo',
+    value: ppOrderLineCargoReceivedSum(props.line),
+    toneClass: 'pp-qty-tone--cargo',
+  },
+  {
+    key: 'arrived',
+    label: 'Arrived',
+    value: localReceivedSummary.value,
+    toneClass: 'pp-qty-tone--arrived',
+  },
+  {
+    key: 'damaged',
+    label: 'Damaged',
+    value: ppOrderLineLocalDamagedSum(props.line),
+    toneClass: 'pp-qty-tone--damaged',
+  },
+]);
 const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
 const currencyCellStyle = computed(() => ppOrderLineCurrencyStyle(props.line.currency_code));
 
@@ -688,7 +722,7 @@ const onCurrencyChange = (value: string | null) => {
   display: grid;
   grid-template-columns:
     2.5rem
-    minmax(15rem, 2.4fr)
+    minmax(12rem, 1.8fr)
     minmax(11rem, 1.2fr)
     minmax(6.5rem, 0.65fr)
     minmax(11rem, 1.25fr)
@@ -727,6 +761,10 @@ const onCurrencyChange = (value: string | null) => {
 }
 
 .pp-app-order-line-row__cell--product {
+  position: sticky;
+  left: 2.5rem;
+  z-index: 1;
+  background: var(--tf-neutral-surface);
   align-items: center;
   padding-top: 0.45rem;
   padding-bottom: 0.45rem;
@@ -771,6 +809,10 @@ const onCurrencyChange = (value: string | null) => {
 }
 
 .pp-app-order-line-row__cell--select {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--tf-neutral-surface);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -924,31 +966,12 @@ const onCurrencyChange = (value: string | null) => {
 }
 
 .pp-app-order-line-row__cell--quantities {
-  flex-direction: column;
-  justify-content: center;
-  align-items: stretch;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  gap: 5px 4px;
   padding-top: 0.35rem;
   padding-bottom: 0.35rem;
-}
-
-.pp-app-order-line-row__qty-tier {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.pp-app-order-line-row__qty-tier-label {
-  flex: 0 0 4.5rem;
-  font-size: 9px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--tf-neutral-muted);
-  text-align: left;
-  line-height: 1.2;
 }
 
 .pp-app-order-line-row__customer-text {
@@ -1137,45 +1160,35 @@ const onCurrencyChange = (value: string | null) => {
 }
 
 .pp-app-order-line-row__cell--quantities {
-  padding-left: 0.2rem;
-  padding-right: 0.2rem;
+  padding-left: 0.3rem;
+  padding-right: 0.3rem;
 }
 
-.pp-app-order-line-row__qty-tier .pp-app-order-line-row__qty-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  width: auto;
-}
-
-.pp-app-order-line-row__qty-tier :deep(.q-field) {
+.pp-app-order-line-row__qty-input {
   width: 100%;
+  min-width: 0;
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.q-field__control),
-.pp-app-order-line-row__cell--quantities :deep(.q-field__control) {
-  min-height: 28px !important;
-  height: 28px !important;
-  padding: 0 4px !important;
-  border-radius: 6px;
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense .q-field__control),
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense .q-field__marginal) {
+  height: 30px;
+  min-height: 30px;
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input .q-field__control),
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input .q-field__control) {
-  border: none !important;
-  background-color: transparent !important;
-  transition: background-color 0.1s ease-in-out, border-color 0.1s ease-in-out;
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense .q-field__control) {
+  padding: 0 5px;
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input .q-field__control:before),
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input .q-field__control:after),
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input .q-field__control:before),
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input .q-field__control:after) {
-  border: none !important;
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense.q-field--labeled .q-field__native) {
+  padding-top: 11px;
+  padding-bottom: 1px;
+  font-size: 12px;
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input--qty-tint .q-field__control),
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input--qty-tint .q-field__control) {
-  background-color: color-mix(in srgb, var(--tf-ops-hue-qty) 42%, var(--tf-neutral-surface)) !important;
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense.q-field--float .q-field__label) {
+  top: 2px;
+  font-size: 10px;
+  transform: translateY(0) scale(0.85);
 }
 
 .pp-app-order-line-row__cell--quantities :deep(.excel-cell-input--qty-tint:hover .q-field__control),

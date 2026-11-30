@@ -118,8 +118,8 @@
                 />
               </th>
               <th class="text-left">Item</th>
-              <th class="text-right">Billable</th>
-              <th class="text-right">Added qty</th>
+              <th class="text-right">Remaining qty</th>
+              <th class="text-right">Bill qty</th>
               <th class="text-right">Customer order unit price</th>
               <th class="text-right">Web purchase price</th>
               <th class="text-right">Line total</th>

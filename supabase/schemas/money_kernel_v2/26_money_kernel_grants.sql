@@ -12,6 +12,8 @@ ALTER TABLE money_kernel.pay_bundle_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE money_kernel.bill_settlements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE money_kernel.invoice_no_counters ENABLE ROW LEVEL SECURITY;
 ALTER TABLE money_kernel.money_outbox ENABLE ROW LEVEL SECURITY;
+ALTER TABLE money_kernel.bill_bundles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE money_kernel.bill_bundle_items ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS mk_cashbooks_select ON money_kernel.cashbooks;
 DROP POLICY IF EXISTS mk_cash_locations_select ON money_kernel.cash_locations;
@@ -52,6 +54,16 @@ CREATE POLICY mk_bill_kind_registry_select ON money_kernel.bill_kind_registry
   FOR SELECT TO authenticated
   USING (true);
 
+DROP POLICY IF EXISTS mk_bill_bundles_select ON money_kernel.bill_bundles;
+CREATE POLICY mk_bill_bundles_select ON money_kernel.bill_bundles
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.auth_tenant_id()));
+
+DROP POLICY IF EXISTS mk_bill_bundle_items_select ON money_kernel.bill_bundle_items;
+CREATE POLICY mk_bill_bundle_items_select ON money_kernel.bill_bundle_items
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.auth_tenant_id()));
+
 REVOKE INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA money_kernel FROM authenticated;
 
 GRANT SELECT ON ALL TABLES IN SCHEMA money_kernel TO authenticated;
@@ -80,7 +92,10 @@ BEGIN
          'rpc_close_cash_bundle', 'rpc_list_profile_cashbook_bundles',
          'rpc_get_bill', 'rpc_query_bills', 'rpc_get_pot_balance', 'rpc_get_pot_balances',
          'rpc_profile_transactions', 'rpc_list_bill_kinds',
-         'list_money_kernel_currencies'
+         'list_money_kernel_currencies',
+         'rpc_create_bill_bundle', 'rpc_add_bills_to_bundle',
+         'rpc_remove_bill_from_bundle', 'rpc_update_bill_bundle',
+         'rpc_get_bill_bundle', 'rpc_list_bill_bundles'
        )
   LOOP
     EXECUTE format(

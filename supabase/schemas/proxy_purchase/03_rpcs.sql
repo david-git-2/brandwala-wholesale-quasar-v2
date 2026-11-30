@@ -5137,3 +5137,528 @@ GRANT EXECUTE ON FUNCTION "public"."pp_recompute_order_line_placement"(bigint, b
 GRANT EXECUTE ON FUNCTION "public"."pp_recompute_order_line_placement"(bigint, bigint) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."update_pp_cargo_bill_draft"(bigint, bigint, numeric, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."update_pp_cargo_bill_draft"(bigint, bigint, numeric, text, text) TO service_role;
+
+CREATE OR REPLACE FUNCTION "public"."list_pp_ar_bills"(
+    "p_tenant_id" bigint,
+    "p_customer_group_id" bigint DEFAULT NULL::bigint,
+    "p_status_bucket" "text" DEFAULT NULL::"text",
+    "p_kind" "text" DEFAULT 'proxy_purchase_ar'::"text",
+    "p_limit" integer DEFAULT 100
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    STABLE
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_limit integer;
+  v_bucket text;
+  v_kind text;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  v_limit := greatest(1, least(COALESCE(p_limit, 100), 500));
+  v_bucket := nullif(lower(btrim(COALESCE(p_status_bucket, ''))), '');
+  v_kind := nullif(lower(btrim(COALESCE(p_kind, 'proxy_purchase_ar'))), '');
+
+  IF v_bucket IS NOT NULL AND v_bucket NOT IN ('draft', 'issued', 'paid') THEN
+    RAISE EXCEPTION 'invalid_arguments: status_bucket must be draft, issued, paid, or null';
+  END IF;
+
+  IF v_kind IS NOT NULL AND v_kind NOT IN ('all', 'proxy_purchase_ar', 'proxy_purchase_ar_cargo') THEN
+    RAISE EXCEPTION 'invalid_arguments: p_kind must be all, proxy_purchase_ar, or proxy_purchase_ar_cargo';
+  END IF;
+
+  RETURN (
+    SELECT COALESCE(jsonb_agg(q.row_json ORDER BY q.bill_id DESC), '[]'::jsonb)
+    FROM (
+      SELECT
+        b.id AS bill_id,
+        jsonb_build_object(
+          'bill_id', b.id,
+          'kind', b.kind,
+          'status', b.status,
+          'invoice_no', b.invoice_no,
+          'invoice_date', b.invoice_date,
+          'currency_code', b.currency_code,
+          'total_amount', b.total_amount,
+          'paid_amount', b.paid_amount,
+          'due_amount', b.due_amount,
+          'note', b.note,
+          'meta', b.meta,
+          'counterparty_profile_id', b.counterparty_profile_id,
+          'pp_customer_group_id', COALESCE(
+            nullif(b.meta->>'pp_customer_group_id', '')::bigint,
+            cg.id
+          ),
+          'customer_group_name', cg.name,
+          'bundles', COALESCE(bnd.bundles, '[]'::jsonb),
+          'created_at', b.created_at,
+          'updated_at', b.updated_at
+        ) AS row_json
+      FROM money_kernel.bills b
+      LEFT JOIN public.pp_people_group cg
+        ON cg.tenant_id = b.tenant_id
+        AND cg.type = 'customer'
+        AND cg.deleted_at IS NULL
+        AND (
+          cg.id = nullif(b.meta->>'pp_customer_group_id', '')::bigint
+          OR (
+            nullif(b.meta->>'pp_customer_group_id', '') IS NULL
+            AND cg.profile_id = b.counterparty_profile_id
+          )
+        )
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(
+          jsonb_agg(
+            jsonb_build_object(
+              'bundle_id', bb.id,
+              'bundle_no', bb.bundle_no,
+              'title', bb.title,
+              'status', bb.status
+            )
+            ORDER BY bb.id DESC
+          ),
+          '[]'::jsonb
+        ) AS bundles
+        FROM money_kernel.bill_bundle_items bi
+        JOIN money_kernel.bill_bundles bb
+          ON bb.id = bi.bundle_id
+          AND bb.tenant_id = bi.tenant_id
+          AND bb.status <> 'voided'
+        WHERE bi.tenant_id = b.tenant_id
+          AND bi.bill_id = b.id
+      ) bnd ON true
+      WHERE b.tenant_id = p_tenant_id
+        AND b.status <> 'voided'
+        AND (
+          (v_kind = 'all' AND b.kind IN ('proxy_purchase_ar', 'proxy_purchase_ar_cargo'))
+          OR (v_kind <> 'all' AND b.kind = v_kind)
+        )
+        AND (
+          p_customer_group_id IS NULL
+          OR nullif(b.meta->>'pp_customer_group_id', '')::bigint = p_customer_group_id
+          OR cg.id = p_customer_group_id
+        )
+        AND (
+          v_bucket IS NULL
+          OR (v_bucket = 'draft' AND b.status = 'draft')
+          OR (v_bucket = 'issued' AND b.status IN ('issued', 'partial'))
+          OR (v_bucket = 'paid' AND b.status IN ('paid', 'written_off'))
+        )
+      ORDER BY b.id DESC
+      LIMIT v_limit
+    ) q
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION "public"."list_pp_ar_billable_lines"(
+    "p_tenant_id" bigint,
+    "p_customer_group_id" bigint
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    STABLE
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  IF p_customer_group_id IS NULL THEN
+    RETURN '[]'::jsonb;
+  END IF;
+
+  RETURN (
+    SELECT COALESCE(
+      jsonb_agg(
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
+        || jsonb_build_object(
+          'customer_group_name', cg.name,
+          'supplier_group_name', sg.name,
+          'request_number', req.request_number,
+          'request_bucket_instructions', req.bucket_instructions,
+          'ar_billable_qty', public._pp_order_line_ar_billable_qty(p_tenant_id, l.id)
+        )
+        ORDER BY l.id ASC
+      ),
+      '[]'::jsonb
+    )
+    FROM public.pp_order_lines l
+    LEFT JOIN LATERAL (
+      SELECT s.id AS shipment_id, s.status::text AS shipment_status
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = l.tenant_id
+        AND s.deleted_at IS NULL
+      WHERE sl.tenant_id = l.tenant_id
+        AND sl.order_line_id = l.id
+        AND sl.deleted_at IS NULL
+      ORDER BY s.created_at DESC, s.id DESC
+      LIMIT 1
+    ) ship ON true
+    LEFT JOIN public.pp_people_group cg ON cg.id = l.pp_customer_group_id AND cg.deleted_at IS NULL
+    LEFT JOIN public.pp_people_group sg ON sg.id = l.pp_supplier_group_id AND sg.deleted_at IS NULL
+    LEFT JOIN public.pp_purchase_requests req
+      ON req.id = l.purchase_request_id
+      AND req.tenant_id = p_tenant_id
+      AND req.deleted_at IS NULL
+    WHERE l.tenant_id = p_tenant_id
+      AND l.deleted_at IS NULL
+      AND l.pp_customer_group_id = p_customer_group_id
+      AND public._pp_order_line_ar_billable_qty(p_tenant_id, l.id) > 0
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION "public"."create_pp_ar_cargo_bill"(
+    "p_tenant_id" bigint,
+    "p_customer_group_id" bigint,
+    "p_weight_kg" numeric,
+    "p_cargo_rate_per_kg" numeric,
+    "p_txn_currency_code" "text",
+    "p_books_exchange_rate" numeric,
+    "p_note" "text" DEFAULT NULL::"text",
+    "p_invoice_date" "date" DEFAULT NULL::"date",
+    "p_bundle_id" bigint DEFAULT NULL::bigint
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_from_profile  bigint;
+  v_to_profile    bigint;
+  v_txn_ccy       text;
+  v_weight        numeric;
+  v_rate_per_kg   numeric;
+  v_fx_rate       numeric;
+  v_bdt_total     numeric;
+  v_note          text;
+  v_desc          text;
+  v_payload       jsonb;
+  v_result        jsonb;
+  v_bill_id       bigint;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  v_weight := coalesce(p_weight_kg, 0);
+  IF v_weight <= 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: weight_kg must be positive';
+  END IF;
+
+  v_rate_per_kg := coalesce(p_cargo_rate_per_kg, 0);
+  IF v_rate_per_kg <= 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: cargo_rate_per_kg must be positive';
+  END IF;
+
+  v_txn_ccy := upper(btrim(coalesce(p_txn_currency_code, 'BDT')));
+  IF NOT EXISTS (SELECT 1 FROM public.global_currencies c WHERE c.code = v_txn_ccy) THEN
+    RAISE EXCEPTION 'invalid_arguments: currency % not in global_currencies', v_txn_ccy;
+  END IF;
+
+  v_fx_rate := CASE
+    WHEN v_txn_ccy = 'BDT' THEN 1
+    ELSE coalesce(p_books_exchange_rate, 0)
+  END;
+  IF v_fx_rate <= 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: books_exchange_rate must be positive';
+  END IF;
+
+  SELECT g.profile_id INTO v_from_profile
+  FROM public.pp_people_group g
+  WHERE g.id = p_customer_group_id
+    AND g.tenant_id = p_tenant_id
+    AND g.type = 'customer'
+    AND g.deleted_at IS NULL;
+
+  IF v_from_profile IS NULL THEN
+    RAISE EXCEPTION 'invalid_state: customer group % has no profile', p_customer_group_id;
+  END IF;
+
+  v_to_profile := public._kernel_tenant_mirror_profile_id(p_tenant_id);
+  IF v_to_profile IS NULL THEN
+    RAISE EXCEPTION 'invalid_state: tenant self profile missing';
+  END IF;
+
+  v_bdt_total := round(v_weight * v_rate_per_kg * v_fx_rate, 2);
+  v_note := nullif(btrim(coalesce(p_note, '')), '');
+  v_desc := format(
+    'AR Cargo (%s kg @ %s %s/kg × %s)',
+    round(v_weight, 4),
+    round(v_rate_per_kg, 4),
+    v_txn_ccy,
+    round(v_fx_rate, 4)
+  );
+
+  v_payload := jsonb_build_object(
+    'tenant_id', p_tenant_id,
+    'kind', 'proxy_purchase_ar_cargo',
+    'currency_code', 'BDT',
+    'invoice_date', COALESCE(p_invoice_date, CURRENT_DATE),
+    'from_profile_id', v_from_profile,
+    'to_profile_id', v_to_profile,
+    'counterparty_profile_id', v_from_profile,
+    'source_type', 'proxy_purchase',
+    'note', v_note,
+    'meta', jsonb_build_object(
+      'pp_customer_group_id', p_customer_group_id,
+      'weight_kg', v_weight,
+      'cargo_rate_per_kg', v_rate_per_kg,
+      'txn_currency_code', v_txn_ccy,
+      'books_exchange_rate', v_fx_rate
+    ),
+    'lines', jsonb_build_array(
+      jsonb_build_object(
+        'item_kind', 'charge',
+        'description', v_desc,
+        'quantity', v_weight,
+        'unit_price', round(v_rate_per_kg * v_fx_rate, 4),
+        'line_total', v_bdt_total,
+        'meta', jsonb_build_object(
+          'weight_kg', v_weight,
+          'cargo_rate_per_kg', v_rate_per_kg,
+          'txn_currency_code', v_txn_ccy,
+          'books_exchange_rate', v_fx_rate
+        )
+      )
+    )
+  );
+
+  v_result := public.rpc_create_bill(v_payload);
+  v_bill_id := nullif(v_result->>'bill_id', '')::bigint;
+
+  IF v_bill_id IS NULL THEN
+    RAISE EXCEPTION 'create_bill_failed: missing bill_id';
+  END IF;
+
+  IF p_bundle_id IS NOT NULL THEN
+    PERFORM public.rpc_add_bills_to_bundle(p_tenant_id, p_bundle_id, ARRAY[v_bill_id]);
+  END IF;
+
+  RETURN v_result || jsonb_build_object(
+    'pp_customer_group_id', p_customer_group_id,
+    'weight_kg', v_weight,
+    'cargo_rate_per_kg', v_rate_per_kg,
+    'txn_currency_code', v_txn_ccy,
+    'books_exchange_rate', v_fx_rate,
+    'total_amount', v_bdt_total
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION "public"."update_pp_ar_cargo_bill_draft"(
+    "p_tenant_id" bigint,
+    "p_bill_id" bigint,
+    "p_weight_kg" numeric,
+    "p_cargo_rate_per_kg" numeric,
+    "p_txn_currency_code" "text",
+    "p_books_exchange_rate" numeric,
+    "p_note" "text" DEFAULT NULL::"text",
+    "p_invoice_date" "date" DEFAULT NULL::"date"
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_bill          money_kernel.bills;
+  v_txn_ccy       text;
+  v_weight        numeric;
+  v_rate_per_kg   numeric;
+  v_fx_rate       numeric;
+  v_bdt_total     numeric;
+  v_note          text;
+  v_desc          text;
+  v_payload       jsonb;
+  v_result        jsonb;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  SELECT * INTO v_bill
+  FROM money_kernel.bills b
+  WHERE b.id = p_bill_id
+    AND b.tenant_id = p_tenant_id
+    AND b.kind = 'proxy_purchase_ar_cargo'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: proxy purchase AR cargo bill %', p_bill_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_bill.status <> 'draft' THEN
+    RAISE EXCEPTION 'invalid_state: only draft bills can be updated (got %)', v_bill.status;
+  END IF;
+
+  v_weight := coalesce(p_weight_kg, 0);
+  IF v_weight <= 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: weight_kg must be positive';
+  END IF;
+
+  v_rate_per_kg := coalesce(p_cargo_rate_per_kg, 0);
+  IF v_rate_per_kg <= 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: cargo_rate_per_kg must be positive';
+  END IF;
+
+  v_txn_ccy := upper(btrim(coalesce(p_txn_currency_code, 'BDT')));
+  IF NOT EXISTS (SELECT 1 FROM public.global_currencies c WHERE c.code = v_txn_ccy) THEN
+    RAISE EXCEPTION 'invalid_arguments: currency % not in global_currencies', v_txn_ccy;
+  END IF;
+
+  v_fx_rate := CASE
+    WHEN v_txn_ccy = 'BDT' THEN 1
+    ELSE coalesce(p_books_exchange_rate, 0)
+  END;
+  IF v_fx_rate <= 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: books_exchange_rate must be positive';
+  END IF;
+
+  v_bdt_total := round(v_weight * v_rate_per_kg * v_fx_rate, 2);
+  v_note := nullif(btrim(coalesce(p_note, '')), '');
+  v_desc := format(
+    'AR Cargo (%s kg @ %s %s/kg × %s)',
+    round(v_weight, 4),
+    round(v_rate_per_kg, 4),
+    v_txn_ccy,
+    round(v_fx_rate, 4)
+  );
+
+  v_payload := jsonb_build_object(
+    'currency_code', 'BDT',
+    'invoice_date', COALESCE(p_invoice_date, v_bill.invoice_date),
+    'note', v_note,
+    'meta', COALESCE(v_bill.meta, '{}'::jsonb) || jsonb_build_object(
+      'weight_kg', v_weight,
+      'cargo_rate_per_kg', v_rate_per_kg,
+      'txn_currency_code', v_txn_ccy,
+      'books_exchange_rate', v_fx_rate
+    ),
+    'lines', jsonb_build_array(
+      jsonb_build_object(
+        'item_kind', 'charge',
+        'description', v_desc,
+        'quantity', v_weight,
+        'unit_price', round(v_rate_per_kg * v_fx_rate, 4),
+        'line_total', v_bdt_total,
+        'meta', jsonb_build_object(
+          'weight_kg', v_weight,
+          'cargo_rate_per_kg', v_rate_per_kg,
+          'txn_currency_code', v_txn_ccy,
+          'books_exchange_rate', v_fx_rate
+        )
+      )
+    )
+  );
+
+  v_result := public.rpc_update_draft_bill_v2(p_tenant_id, p_bill_id, v_payload);
+
+  RETURN v_result || jsonb_build_object(
+    'weight_kg', v_weight,
+    'cargo_rate_per_kg', v_rate_per_kg,
+    'txn_currency_code', v_txn_ccy,
+    'books_exchange_rate', v_fx_rate,
+    'total_amount', v_bdt_total
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION "public"."get_pp_ar_cargo_bill"(
+    "p_tenant_id" bigint,
+    "p_bill_id" bigint
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    STABLE
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_bill          money_kernel.bills;
+  v_customer_id   bigint;
+  v_customer_name text;
+  v_bundles       jsonb;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_bill
+  FROM money_kernel.bills b
+  WHERE b.id = p_bill_id
+    AND b.tenant_id = p_tenant_id
+    AND b.kind = 'proxy_purchase_ar_cargo';
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: proxy purchase AR cargo bill %', p_bill_id USING ERRCODE = 'P0002';
+  END IF;
+
+  v_customer_id := nullif(v_bill.meta->>'pp_customer_group_id', '')::bigint;
+
+  SELECT g.name INTO v_customer_name
+  FROM public.pp_people_group g
+  WHERE g.tenant_id = p_tenant_id
+    AND g.type = 'customer'
+    AND g.deleted_at IS NULL
+    AND (g.id = v_customer_id OR (v_customer_id IS NULL AND g.profile_id = v_bill.counterparty_profile_id))
+  LIMIT 1;
+
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'bundle_id', bb.id,
+        'bundle_no', bb.bundle_no,
+        'title', bb.title,
+        'status', bb.status
+      )
+      ORDER BY bb.id DESC
+    ),
+    '[]'::jsonb
+  )
+  INTO v_bundles
+  FROM money_kernel.bill_bundle_items bi
+  JOIN money_kernel.bill_bundles bb
+    ON bb.id = bi.bundle_id
+    AND bb.tenant_id = bi.tenant_id
+    AND bb.status <> 'voided'
+  WHERE bi.tenant_id = p_tenant_id
+    AND bi.bill_id = p_bill_id;
+
+  RETURN jsonb_build_object(
+    'bill', jsonb_build_object(
+      'bill_id', v_bill.id,
+      'kind', v_bill.kind,
+      'status', v_bill.status,
+      'invoice_no', v_bill.invoice_no,
+      'invoice_date', v_bill.invoice_date,
+      'currency_code', v_bill.currency_code,
+      'total_amount', v_bill.total_amount,
+      'paid_amount', v_bill.paid_amount,
+      'due_amount', v_bill.due_amount,
+      'note', v_bill.note,
+      'meta', COALESCE(v_bill.meta, '{}'::jsonb),
+      'counterparty_profile_id', v_bill.counterparty_profile_id,
+      'pp_customer_group_id', v_customer_id,
+      'customer_group_name', v_customer_name
+    ),
+    'bundles', v_bundles
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_bills"(bigint, bigint, text, text, integer) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_billable_lines"(bigint, bigint) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_cargo_bill"(bigint, bigint, numeric, numeric, text, numeric, text, date, bigint) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION "public"."update_pp_ar_cargo_bill_draft"(bigint, bigint, numeric, numeric, text, numeric, text, date) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION "public"."get_pp_ar_cargo_bill"(bigint, bigint) TO authenticated, service_role;

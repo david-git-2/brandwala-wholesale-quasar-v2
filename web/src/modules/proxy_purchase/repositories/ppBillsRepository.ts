@@ -67,6 +67,53 @@ export type PpArBillBundle = {
   candidates: PpOrderLine[];
 };
 
+export type PpArBillBundleSummary = {
+  bundle_id: number;
+  bundle_no: string | null;
+  title: string | null;
+  status: string;
+};
+
+export type PpArBillListRow = PpKernelBillListRow & {
+  meta: Record<string, unknown>;
+  counterparty_profile_id: number | null;
+  pp_customer_group_id: number | null;
+  customer_group_name: string | null;
+  bundles: PpArBillBundleSummary[];
+};
+
+export type PpArCargoBillDetail = {
+  bill: {
+    bill_id: number;
+    kind: string;
+    status: string;
+    invoice_no: string | null;
+    invoice_date: string | null;
+    currency_code: string;
+    total_amount: number;
+    paid_amount: number;
+    due_amount: number;
+    note: string | null;
+    meta: Record<string, unknown>;
+    counterparty_profile_id: number | null;
+    pp_customer_group_id: number | null;
+    customer_group_name: string | null;
+  };
+  bundles: PpArBillBundleSummary[];
+};
+
+export type PpArCargoBillMutationResult = CreatePpApBillResult & {
+  pp_customer_group_id?: number | null;
+  weight_kg?: number;
+  cargo_rate_per_kg?: number;
+  txn_currency_code?: string;
+  books_exchange_rate?: number;
+};
+
+export type PpArBillableLine = PpOrderLine & {
+  ar_billable_qty: number;
+};
+
 export type UpdatePpApBillDraftResult = CreatePpApBillResult & {
   updated?: boolean;
 };
@@ -372,5 +419,164 @@ export const ppBillsRepository = {
     });
     if (error) throw error;
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;
+  },
+
+  async listArBills(
+    tenantId: number,
+    customerGroupId?: number | null,
+    statusBucket?: Exclude<PpApBillStatusFilter, 'all'> | null,
+    kind: 'all' | 'proxy_purchase_ar' | 'proxy_purchase_ar_cargo' = 'proxy_purchase_ar',
+    limit = 100,
+  ): Promise<PpArBillListRow[]> {
+    const { data, error } = await supabase.rpc('list_pp_ar_bills', {
+      p_tenant_id: tenantId,
+      p_customer_group_id: customerGroupId ?? undefined,
+      p_status_bucket: statusBucket ?? undefined,
+      p_kind: kind,
+      p_limit: limit,
+    });
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    const out: PpArBillListRow[] = [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object') continue;
+      const r = raw as Record<string, unknown>;
+      const base = parseKernelBillRow(r);
+      if (!base) continue;
+      const bundlesRaw = Array.isArray(r.bundles) ? r.bundles : [];
+      out.push({
+        ...base,
+        meta: (r.meta && typeof r.meta === 'object' ? r.meta : {}) as Record<string, unknown>,
+        counterparty_profile_id:
+          r.counterparty_profile_id == null ? null : Number(r.counterparty_profile_id),
+        pp_customer_group_id:
+          r.pp_customer_group_id == null ? null : Number(r.pp_customer_group_id),
+        customer_group_name:
+          typeof r.customer_group_name === 'string' ? r.customer_group_name : null,
+        bundles: bundlesRaw.map((b) => {
+          const br = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+          return {
+            bundle_id: Number(br.bundle_id ?? 0),
+            bundle_no: typeof br.bundle_no === 'string' ? br.bundle_no : null,
+            title: typeof br.title === 'string' ? br.title : null,
+            status: typeof br.status === 'string' ? br.status : 'open',
+          };
+        }),
+      });
+    }
+    return out;
+  },
+
+  async listArBillableLines(
+    tenantId: number,
+    customerGroupId: number,
+  ): Promise<PpArBillableLine[]> {
+    const { data, error } = await supabase.rpc('list_pp_ar_billable_lines', {
+      p_tenant_id: tenantId,
+      p_customer_group_id: customerGroupId,
+    });
+    if (error) throw error;
+    const rawRows = Array.isArray(data) ? data : [];
+    const parsed = parseLines(rawRows);
+    return parsed.map((line, idx) => {
+      const raw = (rawRows[idx] && typeof rawRows[idx] === 'object'
+        ? rawRows[idx]
+        : {}) as Record<string, unknown>;
+      return {
+        ...line,
+        ar_billable_qty: Number(raw.ar_billable_qty ?? 0),
+      };
+    });
+  },
+
+  async createArCargoBill(params: {
+    tenantId: number;
+    customerGroupId: number;
+    weightKg: number;
+    cargoRatePerKg: number;
+    txnCurrencyCode: string;
+    booksExchangeRate: number;
+    note?: string | null;
+    invoiceDate?: string | null;
+    bundleId?: number | null;
+  }): Promise<PpArCargoBillMutationResult> {
+    const { data, error } = await supabase.rpc('create_pp_ar_cargo_bill', {
+      p_tenant_id: params.tenantId,
+      p_customer_group_id: params.customerGroupId,
+      p_weight_kg: params.weightKg,
+      p_cargo_rate_per_kg: params.cargoRatePerKg,
+      p_txn_currency_code: params.txnCurrencyCode,
+      p_books_exchange_rate: params.booksExchangeRate,
+      p_note: params.note?.trim() || undefined,
+      p_invoice_date: params.invoiceDate?.trim() || undefined,
+      p_bundle_id: params.bundleId ?? undefined,
+    });
+    if (error) throw error;
+    return parseCreateBillResult(data) as PpArCargoBillMutationResult;
+  },
+
+  async updateArCargoBillDraft(params: {
+    tenantId: number;
+    billId: number;
+    weightKg: number;
+    cargoRatePerKg: number;
+    txnCurrencyCode: string;
+    booksExchangeRate: number;
+    note?: string | null;
+    invoiceDate?: string | null;
+  }): Promise<PpArCargoBillMutationResult> {
+    const { data, error } = await supabase.rpc('update_pp_ar_cargo_bill_draft', {
+      p_tenant_id: params.tenantId,
+      p_bill_id: params.billId,
+      p_weight_kg: params.weightKg,
+      p_cargo_rate_per_kg: params.cargoRatePerKg,
+      p_txn_currency_code: params.txnCurrencyCode,
+      p_books_exchange_rate: params.booksExchangeRate,
+      p_note: params.note?.trim() || undefined,
+      p_invoice_date: params.invoiceDate?.trim() || undefined,
+    });
+    if (error) throw error;
+    return parseCreateBillResult(data) as PpArCargoBillMutationResult;
+  },
+
+  async getArCargoBill(tenantId: number, billId: number): Promise<PpArCargoBillDetail> {
+    const { data, error } = await supabase.rpc('get_pp_ar_cargo_bill', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const b = (obj.bill && typeof obj.bill === 'object' ? obj.bill : {}) as Record<string, unknown>;
+    const bundlesRaw = Array.isArray(obj.bundles) ? obj.bundles : [];
+    return {
+      bill: {
+        bill_id: Number(b.bill_id ?? 0),
+        kind: typeof b.kind === 'string' ? b.kind : 'proxy_purchase_ar_cargo',
+        status: typeof b.status === 'string' ? b.status : 'draft',
+        invoice_no: typeof b.invoice_no === 'string' ? b.invoice_no : null,
+        invoice_date: typeof b.invoice_date === 'string' ? b.invoice_date : null,
+        currency_code: typeof b.currency_code === 'string' ? b.currency_code : 'BDT',
+        total_amount: Number(b.total_amount ?? 0),
+        paid_amount: Number(b.paid_amount ?? 0),
+        due_amount: Number(b.due_amount ?? 0),
+        note: typeof b.note === 'string' ? b.note : null,
+        meta: (b.meta && typeof b.meta === 'object' ? b.meta : {}) as Record<string, unknown>,
+        counterparty_profile_id:
+          b.counterparty_profile_id == null ? null : Number(b.counterparty_profile_id),
+        pp_customer_group_id:
+          b.pp_customer_group_id == null ? null : Number(b.pp_customer_group_id),
+        customer_group_name:
+          typeof b.customer_group_name === 'string' ? b.customer_group_name : null,
+      },
+      bundles: bundlesRaw.map((item) => {
+        const br = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          bundle_id: Number(br.bundle_id ?? 0),
+          bundle_no: typeof br.bundle_no === 'string' ? br.bundle_no : null,
+          title: typeof br.title === 'string' ? br.title : null,
+          status: typeof br.status === 'string' ? br.status : 'open',
+        };
+      }),
+    };
   },
 };
