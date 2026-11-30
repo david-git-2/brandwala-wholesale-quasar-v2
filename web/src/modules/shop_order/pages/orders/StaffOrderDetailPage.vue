@@ -25,12 +25,14 @@
             :is-loading="isLoading"
             :visible-columns="catalogVisibleColumns"
             :can-download-excel="canDownloadCatalogExcel"
+            :can-fill-wts-excel="hasWtsProducts"
             :updating="isCatalogWorkflowUpdating"
             :target-status="catalogTargetUpdatingStatus"
             :is-refreshing="isReloadingOrder"
             :saving-rates="isSavingRates"
             @update:visible-columns="onCatalogVisibleColumnsUpdate"
             @download-excel="handleCatalogDownloadExcel"
+            @fill-wts-excel="openWtsFilePicker"
             @refresh="reloadOrderDetails"
             @open-settings="showCatalogSettingsDialog = true"
             @open-bulk-paste="openCatalogBulkPaste"
@@ -227,6 +229,20 @@
       :loading="isUpdatingStatus"
       @apply="handleStatusOverride"
     />
+
+    <input
+      ref="wtsFileInputRef"
+      type="file"
+      accept=".xlsx,.csv"
+      class="hidden"
+      @change="handleWtsFileSelected"
+    />
+
+    <WtsOrderExcelReportDialog
+      v-model="wtsReportDialogOpen"
+      :report="wtsReportData"
+      @download-report="downloadWtsReportExcel"
+    />
   </q-page>
 </template>
 
@@ -261,6 +277,10 @@ import {
   useStaffSetCatalogOrderedQtyMutation,
 } from '../../composables/useCatalogOrderMutations';
 import { useCatalogOrderExcelDownload } from '../../composables/useCatalogOrderExcelDownload';
+import {
+  fetchWtsProductIds,
+  useWtsOrderExcelFill,
+} from '../../composables/useWtsOrderExcelFill';
 import {
   calculateItemFirstOfferPrice,
   calculateItemFinalOfferPrice,
@@ -299,6 +319,7 @@ import CatalogOrderStaffActions from '../../components/CatalogOrderStaffActions.
 import CatalogOrderStatusOverrideDialog from '../../components/CatalogOrderStatusOverrideDialog.vue';
 import CatalogOrderSettingsDialog from '../../components/CatalogOrderSettingsDialog.vue';
 import CatalogBacklogDrawer from '../../components/CatalogBacklogDrawer.vue';
+import WtsOrderExcelReportDialog from '../../components/WtsOrderExcelReportDialog.vue';
 import type { ShopOrderBillListItem } from '../../types/shopOrderBillList';
 import { useMembershipColumnPreference } from 'src/modules/tenant/submodules/membership/composables/useMembershipColumnPreference';
 import {
@@ -315,6 +336,12 @@ const shopOrderStore = useShopOrderStore();
 const { t } = useI18n();
 const $q = useQuasar();
 const { downloadCatalogOrderExcel } = useCatalogOrderExcelDownload();
+const {
+  reportDialogOpen: wtsReportDialogOpen,
+  reportData: wtsReportData,
+  processWtsOrderFile,
+  downloadReportExcel: downloadWtsReportExcel,
+} = useWtsOrderExcelFill();
 
 const orderId = computed(() => Number(route.params.id || 0));
 
@@ -541,6 +568,59 @@ const targetUpdatingStatus = ref<string | null>(null);
 const orderItems = ref<any[]>([]);
 
 const canDownloadCatalogExcel = computed(() => orderItems.value.length > 0);
+const hasWtsProducts = ref(false);
+const wtsFileInputRef = ref<HTMLInputElement | null>(null);
+const checkedWtsOrderKey = ref('');
+
+watch(
+  [isCatalogShop, () => currentOrder.value?.id ?? 0, () => orderItems.value.map((i) => i.product_id).join(',')],
+  async ([catalog, oid, productIdsKey]) => {
+    if (!catalog || !oid || !productIdsKey) {
+      hasWtsProducts.value = false;
+      checkedWtsOrderKey.value = '';
+      return;
+    }
+    const key = `${oid}:${productIdsKey}`;
+    if (key === checkedWtsOrderKey.value) return;
+    checkedWtsOrderKey.value = key;
+    try {
+      const wtsIds = await fetchWtsProductIds(orderItems.value.map((i) => i.product_id));
+      if (checkedWtsOrderKey.value === key) {
+        hasWtsProducts.value = wtsIds.size > 0;
+      }
+    } catch {
+      if (checkedWtsOrderKey.value === key) {
+        hasWtsProducts.value = false;
+      }
+    }
+  },
+  { immediate: true },
+);
+
+const ensureAllCatalogItemsLoaded = async () => {
+  while (hasNextItemsPage.value) {
+    await fetchNextItemsPage();
+  }
+};
+
+function openWtsFilePicker() {
+  if (!wtsFileInputRef.value) return;
+  wtsFileInputRef.value.value = '';
+  wtsFileInputRef.value.click();
+}
+
+function handleWtsFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement | null;
+  const file = input?.files?.[0];
+  if (!file) return;
+  void processWtsOrderFile(
+    $q,
+    file,
+    currentOrder.value,
+    () => orderItems.value,
+    ensureAllCatalogItemsLoaded,
+  );
+}
 
 function handleCatalogDownloadExcel(payload: { includeImages: boolean }) {
   void downloadCatalogOrderExcel($q, currentOrder.value, orderItems.value, {

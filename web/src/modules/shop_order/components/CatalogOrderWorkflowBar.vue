@@ -102,6 +102,21 @@
           </q-list>
         </q-btn-dropdown>
         <q-btn
+          v-if="canFillWtsExcel"
+          flat
+          dense
+          no-caps
+          color="positive"
+          icon="ph ph-file-arrow-up"
+          label="WTS Excel"
+          size="sm"
+          class="q-px-xs"
+          :disable="!canDownloadExcel"
+          @click="emit('fill-wts-excel')"
+        >
+          <q-tooltip>Upload WTS Excel/CSV and fill Qty Req from confirmed quantities</q-tooltip>
+        </q-btn>
+        <q-btn
           flat
           round
           dense
@@ -141,6 +156,7 @@ const props = defineProps<{
   isLoading?: boolean;
   visibleColumns?: string[];
   canDownloadExcel?: boolean;
+  canFillWtsExcel?: boolean;
   isRefreshing?: boolean;
   updating?: boolean;
   targetStatus?: string | null;
@@ -150,6 +166,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:visible-columns', columns: string[]): void;
   (e: 'download-excel', payload: { includeImages: boolean }): void;
+  (e: 'fill-wts-excel'): void;
   (e: 'refresh'): void;
   (e: 'open-settings'): void;
   (e: 'open-bulk-paste'): void;

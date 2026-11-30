@@ -625,38 +625,6 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"definition_of_done_items": {
-                  Row: {
-                    "criterion": string,"goal_id": number,"id": number,"milestone_id": number | null,"sort_order": number
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "criterion": string,"goal_id": number,"id"?: never,"milestone_id"?: number | null,"sort_order"?: number
-                  }
-                  Update: {
-                    "criterion"?: string,"goal_id"?: number,"id"?: never,"milestone_id"?: number | null,"sort_order"?: number
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "definition_of_done_items_goal_id_fkey"
-      columns: ["goal_id"]
-isOneToOne: false
-      referencedRelation: "goal_summaries"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "definition_of_done_items_goal_id_fkey"
-      columns: ["goal_id"]
-isOneToOne: false
-      referencedRelation: "goals"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "definition_of_done_items_milestone_id_fkey"
-      columns: ["milestone_id"]
-isOneToOne: false
-      referencedRelation: "milestones"
-      referencedColumns: ["id"]
-    }
-                  ]
                 },"document_number_configs": {
                   Row: {
                     "date_format": string | null,"doc_type": string,"id": number,"is_active": boolean,"padding": number,"period": string,"prefix": string,"separator": string,"sub_type_literal": string | null,"sub_type_mode": string,"tenant_id": number | null,"timezone": string
@@ -1099,60 +1067,6 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"goal_modules": {
-                  Row: {
-                    "description": string | null,"id": number,"milestone_id": number,"sort_order": number,"status": string,"title": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "description"?: string | null,"id"?: never,"milestone_id": number,"sort_order"?: number,"status"?: string,"title": string
-                  }
-                  Update: {
-                    "description"?: string | null,"id"?: never,"milestone_id"?: number,"sort_order"?: number,"status"?: string,"title"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "goal_modules_milestone_id_fkey"
-      columns: ["milestone_id"]
-isOneToOne: false
-      referencedRelation: "milestones"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"goal_tasks": {
-                  Row: {
-                    "acceptance_note": string | null,"actual_minutes": number | null,"completed_at": string | null,"due_date": string | null,"estimated_minutes": number,"id": number,"module_id": number,"sort_order": number,"status": string,"title": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "acceptance_note"?: string | null,"actual_minutes"?: number | null,"completed_at"?: string | null,"due_date"?: string | null,"estimated_minutes"?: number,"id"?: never,"module_id": number,"sort_order"?: number,"status"?: string,"title": string
-                  }
-                  Update: {
-                    "acceptance_note"?: string | null,"actual_minutes"?: number | null,"completed_at"?: string | null,"due_date"?: string | null,"estimated_minutes"?: number,"id"?: never,"module_id"?: number,"sort_order"?: number,"status"?: string,"title"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "goal_tasks_module_id_fkey"
-      columns: ["module_id"]
-isOneToOne: false
-      referencedRelation: "goal_modules"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"goals": {
-                  Row: {
-                    "created_at": string,"final_outcome": string | null,"id": number,"north_star": string | null,"start_date": string | null,"status": string,"target_end_date": string | null,"title": string,"updated_at": string,"user_id": string,"weekly_hours_budget": number | null
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "created_at"?: string,"final_outcome"?: string | null,"id"?: never,"north_star"?: string | null,"start_date"?: string | null,"status"?: string,"target_end_date"?: string | null,"title": string,"updated_at"?: string,"user_id": string,"weekly_hours_budget"?: number | null
-                  }
-                  Update: {
-                    "created_at"?: string,"final_outcome"?: string | null,"id"?: never,"north_star"?: string | null,"start_date"?: string | null,"status"?: string,"target_end_date"?: string | null,"title"?: string,"updated_at"?: string,"user_id"?: string,"weekly_hours_budget"?: number | null
-                  }
-                  Relationships: [
-                    
-                  ]
                 },"investors": {
                   Row: {
                     "address": string | null,"created_at": string,"currency_code": string,"email": string | null,"id": number,"is_active": boolean,"name": string,"notes": string | null,"phone": string | null,"tenant_id": number,"updated_at": string
@@ -1478,32 +1392,6 @@ isOneToOne: false
       columns: ["tenant_role_id"]
 isOneToOne: false
       referencedRelation: "tenant_roles"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"milestones": {
-                  Row: {
-                    "due_date": string | null,"goal_id": number,"id": number,"passed_at": string | null,"retrospective_note": string | null,"sort_order": number,"start_date": string | null,"status": string,"title": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "due_date"?: string | null,"goal_id": number,"id"?: never,"passed_at"?: string | null,"retrospective_note"?: string | null,"sort_order"?: number,"start_date"?: string | null,"status"?: string,"title": string
-                  }
-                  Update: {
-                    "due_date"?: string | null,"goal_id"?: number,"id"?: never,"passed_at"?: string | null,"retrospective_note"?: string | null,"sort_order"?: number,"start_date"?: string | null,"status"?: string,"title"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "milestones_goal_id_fkey"
-      columns: ["goal_id"]
-isOneToOne: false
-      referencedRelation: "goal_summaries"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "milestones_goal_id_fkey"
-      columns: ["goal_id"]
-isOneToOne: false
-      referencedRelation: "goals"
       referencedColumns: ["id"]
     }
                   ]
@@ -4340,14 +4228,6 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"goal_summaries": {
-                  Row: {
-                    "created_at": string | null,"id": number | null,"north_star": string | null,"passed_milestones": number | null,"start_date": string | null,"status": string | null,"target_end_date": string | null,"title": string | null,"total_milestones": number | null,"updated_at": string | null,"user_id": string | null,"weekly_hours_budget": number | null
-                  }
-                  ComputedFields: never
-                  Relationships: [
-                    
-                  ]
                 },"v_bill_events": {
                   Row: {
                     "actor_id": string | null,"bill_id": number | null,"bill_kind": string | null,"bill_status_current": string | null,"created_at": string | null,"event_id": number | null,"event_type": string | null,"invoice_no": string | null,"payload": Json | null,"tenant_id": number | null
@@ -4879,6 +4759,15 @@ isOneToOne: false
               "available_atp": number,"global_stock_id": number,"location_name": string,"shipment_name": string
             }[]
                            },
+"_pp_ap_bills_extras_summary":
+{ Args: { "p_customer_group_id": number,"p_exclude_ar_bill_id"?: number,"p_line_ids": (number)[],"p_tenant_id": number }; Returns: Json
+                           },
+"_pp_ap_store_extra_lines_json":
+{ Args: { "p_other_fee": number,"p_shipping_fee": number,"p_store_host": string,"p_tax_fee": number }; Returns: Json
+                           },
+"_pp_ar_store_extra_lines_json":
+{ Args: { "p_ap_fee_allocations"?: Json,"p_apply_profit_on_fees": boolean,"p_books_exchange_rate": number,"p_other_fee": number,"p_profit_pct": number,"p_shipping_fee": number,"p_tax_fee": number,"p_txn_ccy": string }; Returns: Json
+                           },
 "_pp_assert_customer_request_access":
 { Args: { "p_request_id": number,"p_tenant_id": number }; Returns: {
               "member_id": number,"people_group_id": number,"request_status": string
@@ -5030,48 +4919,6 @@ isOneToOne: false
                            },
 "_sync_dropship_courier_ar_bill_details":
 { Args: { "p_allow_line_sync"?: boolean,"p_bill_id": number,"p_order_id": number }; Returns: undefined
-                           },
-"_test_bootstrap_dropship_golden_a":
-{ Args: { "p_ctx": Json }; Returns: Json
-                           },
-"_test_bootstrap_shipment_s45":
-{ Args: { "p_tenant_id": number }; Returns: Json
-                           },
-"_test_bootstrap_shipment_s54":
-{ Args: { "p_tenant_id": number }; Returns: Json
-                           },
-"_test_enable_tenant_module":
-{ Args: { "p_module_key": string,"p_tenant_id": number }; Returns: undefined
-                           },
-"_test_ensure_global_currency":
-{ Args: { "p_code": string,"p_name"?: string,"p_symbol"?: string }; Returns: number
-                           },
-"_test_flush_kernel_pays":
-{ Args: Record<PropertyKey, never>; Returns: undefined
-                           },
-"_test_fund_cashbook_pot":
-{ Args: { "p_amount": number,"p_currency_code"?: string,"p_point_id": number,"p_tenant_id": number }; Returns: undefined
-                           },
-"_test_issue_ar_bill":
-{ Args: { "p_amount": number,"p_customer_profile_id": number,"p_invoice_no"?: string,"p_tenant_id": number }; Returns: number
-                           },
-"_test_kernel_service_role":
-{ Args: Record<PropertyKey, never>; Returns: undefined
-                           },
-"_test_money_kernel_bootstrap":
-{ Args: Record<PropertyKey, never>; Returns: Json
-                           },
-"_test_pgtap_auth":
-{ Args: Record<PropertyKey, never>; Returns: undefined
-                           },
-"_test_set_workspace_tenant":
-{ Args: { "p_tenant_id": number }; Returns: undefined
-                           },
-"_test_shipment_s45_fund_pay_and_credit":
-{ Args: { "p_ctx": Json }; Returns: Json
-                           },
-"_test_shipment_s54_fund_and_pay":
-{ Args: { "p_ctx": Json }; Returns: Json
                            },
 "_undo_wallet_ledger_row_before_delete":
 { Args: { "p_row": Omit<Database["public"]['Tables']["cashbook_entries"]['Row'], Database["public"]['Tables']["cashbook_entries"]['ComputedFields']> }; Returns: undefined
@@ -6032,10 +5879,13 @@ isOneToOne: false
 { Args: { "p_bank_trx_id"?: string,"p_batch_id"?: number,"p_batch_no"?: string,"p_courier_charges_amount"?: number,"p_courier_service_id"?: string,"p_gross_cod_amount"?: number,"p_items"?: Json,"p_net_deposited_amount"?: number,"p_note"?: string,"p_payment_date"?: string,"p_tenant_id"?: number }; Returns: Json
                            },
 "create_pp_ap_bill_from_lines":
-{ Args: { "p_currency_code": string,"p_line_ids": (number)[],"p_note"?: string,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tenant_id": number,"p_web_purchase_prices"?: Json }; Returns: Json
+{ Args: { "p_currency_code": string,"p_line_ids": (number)[],"p_note"?: string,"p_other_fee"?: number,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tax_fee"?: number,"p_tenant_id": number,"p_web_purchase_prices"?: Json }; Returns: Json
                            },
 "create_pp_ar_bill_from_lines":
-{ Args: { "p_books_exchange_rate": number,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_ap_fee_allocations"?: Json,"p_apply_profit_on_fees"?: boolean,"p_books_exchange_rate": number,"p_line_ids": (number)[],"p_note"?: string,"p_other_fee"?: number,"p_profit_pct": number,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tax_fee"?: number,"p_tenant_id": number }; Returns: Json
+                           },
+"create_pp_ar_cargo_bill":
+{ Args: { "p_books_exchange_rate": number,"p_bundle_id"?: number,"p_cargo_rate_per_kg": number,"p_customer_group_id": number,"p_invoice_date"?: string,"p_note"?: string,"p_tenant_id": number,"p_txn_currency_code": string,"p_weight_kg": number }; Returns: Json
                            },
 "create_pp_cargo_bill_from_shipment":
 { Args: { "p_amount": number,"p_currency_code": string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
@@ -6744,7 +6594,13 @@ isOneToOne: false
 "get_pp_ap_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"get_pp_ar_ap_extras_summary":
+{ Args: { "p_customer_group_id": number,"p_exclude_ar_bill_id"?: number,"p_line_ids": (number)[],"p_tenant_id": number }; Returns: Json
+                           },
 "get_pp_ar_bill":
+{ Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_ar_cargo_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "get_pp_order_lines_by_ids":
@@ -7584,6 +7440,12 @@ isOneToOne: false
                            },
 "list_pp_ap_bills":
 { Args: { "p_limit"?: number,"p_side"?: string,"p_status_bucket"?: string,"p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_ar_billable_lines":
+{ Args: { "p_customer_group_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_ar_bills":
+{ Args: { "p_customer_group_id"?: number,"p_kind"?: string,"p_limit"?: number,"p_status_bucket"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_order_lines":
 { Args: { "p_placement_statuses"?: (string)[],"p_pp_customer_group_id"?: number,"p_pp_supplier_group_id"?: number,"p_purchase_request_id"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_unbilled_ap"?: boolean,"p_unbilled_ar"?: boolean,"p_url_hosts"?: (string)[] }; Returns: Json
@@ -8725,6 +8587,9 @@ isOneToOne: false
 "round_bdt_up_to_zero_or_five":
 { Args: { "p_value": number }; Returns: number
                            },
+"rpc_add_bills_to_bundle":
+{ Args: { "p_bill_ids": (number)[],"p_bundle_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "rpc_allocate_invoice_no":
 { Args: { "p_kind": string,"p_tenant_id": number }; Returns: string
                            },
@@ -8737,11 +8602,17 @@ isOneToOne: false
 "rpc_create_bill":
 { Args: { "p_payload": Json }; Returns: Json
                            },
+"rpc_create_bill_bundle":
+{ Args: { "p_bill_ids"?: (number)[],"p_bundle_kind"?: string,"p_counterparty_profile_id"?: number,"p_currency_code"?: string,"p_meta"?: Json,"p_note"?: string,"p_tenant_id": number,"p_title"?: string }; Returns: Json
+                           },
 "rpc_deposit":
 { Args: { "p_amount": number,"p_books_rate"?: number,"p_currency_code"?: string,"p_idempotency_key"?: string,"p_location_code"?: string,"p_meta"?: Json,"p_pot_id"?: number,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "rpc_get_bill":
 { Args: { "p_bill_id": number,"p_include"?: (string)[],"p_tenant_id": number }; Returns: Json
+                           },
+"rpc_get_bill_bundle":
+{ Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "rpc_get_pot_balance":
 { Args: { "p_currency"?: string,"p_entity_id"?: number,"p_entity_type"?: string,"p_pot_id"?: number,"p_tenant_id": number }; Returns: Json
@@ -8751,6 +8622,9 @@ isOneToOne: false
                            },
 "rpc_issue_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"rpc_list_bill_bundles":
+{ Args: { "p_bundle_kind"?: string,"p_counterparty_profile_id"?: number,"p_limit"?: number,"p_status"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "rpc_list_bill_kinds":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -8778,6 +8652,9 @@ isOneToOne: false
 "rpc_query_bills":
 { Args: { "p_changed_since"?: string,"p_counterparty_profile_id"?: number,"p_counterparty_tenant_id"?: number,"p_cursor"?: Json,"p_due_before"?: string,"p_from_date"?: string,"p_group_by"?: string,"p_has_due"?: boolean,"p_include"?: (string)[],"p_include_voided"?: boolean,"p_invoice_no"?: string,"p_kinds"?: (string)[],"p_limit"?: number,"p_order_by"?: string,"p_parent_bill_id"?: number,"p_source_id"?: string,"p_source_key"?: string,"p_source_type"?: string,"p_statuses"?: (string)[],"p_tenant_id": number,"p_to_date"?: string }; Returns: Json
                            },
+"rpc_remove_bill_from_bundle":
+{ Args: { "p_bill_id": number,"p_bundle_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "rpc_revert_pays":
 { Args: { "p_idempotency_key"?: string,"p_pays_id": number,"p_reason": string,"p_tenant_id": number }; Returns: Json
                            },
@@ -8786,6 +8663,9 @@ isOneToOne: false
                            },
 "rpc_transfer_same_profile":
 { Args: { "p_amount": number,"p_from_pot_id": number,"p_idempotency_key"?: string,"p_meta"?: Json,"p_tenant_id": number,"p_to_pot_id": number }; Returns: Json
+                           },
+"rpc_update_bill_bundle":
+{ Args: { "p_bundle_id": number,"p_meta"?: Json,"p_note"?: string,"p_status"?: string,"p_tenant_id": number,"p_title"?: string }; Returns: Json
                            },
 "rpc_update_draft_bill_v2":
 { Args: { "p_bill_id": number,"p_payload": Json,"p_tenant_id": number }; Returns: Json
@@ -9220,10 +9100,13 @@ isOneToOne: false
 { Args: { "p_bd_bank_id"?: number,"p_cheque_date"?: string,"p_cheque_number"?: string,"p_instrument_id": number,"p_reference"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_ap_bill_draft":
-{ Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tenant_id": number,"p_web_purchase_prices"?: Json }; Returns: Json
+{ Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_other_fee"?: number,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tax_fee"?: number,"p_tenant_id": number,"p_web_purchase_prices"?: Json }; Returns: Json
                            },
 "update_pp_ar_bill_draft":
-{ Args: { "p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_profit_pct": number,"p_quantities"?: Json,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_ap_fee_allocations"?: Json,"p_apply_profit_on_fees"?: boolean,"p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_other_fee"?: number,"p_profit_pct": number,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tax_fee"?: number,"p_tenant_id": number }; Returns: Json
+                           },
+"update_pp_ar_cargo_bill_draft":
+{ Args: { "p_bill_id": number,"p_books_exchange_rate": number,"p_cargo_rate_per_kg": number,"p_invoice_date"?: string,"p_note"?: string,"p_tenant_id": number,"p_txn_currency_code": string,"p_weight_kg": number }; Returns: Json
                            },
 "update_pp_cargo_bill_draft":
 { Args: { "p_amount": number,"p_currency_code": string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
