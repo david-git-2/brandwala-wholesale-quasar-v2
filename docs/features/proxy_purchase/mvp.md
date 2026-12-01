@@ -92,9 +92,9 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 - [x] **2.1 Purchase Batches (`pp_purchase_batches`) & Tracking Sync**
   - [x] Create `pp_purchase_batches` table (`order_line_id`, `pp_supplier_group_id`, `origin_order_number`, `currency_code`, `placed_qty`, `web_purchase_price`, store fee metadata) with conservation constraint `Σ placed_qty ≤ needed_qty`.
   - [x] Update supplier checkout RPCs (`update_pp_order_line_supplier`, `bulk_place_pp_order_lines_supplier`) and Brandwala on-behalf-of RPCs to create/update `pp_purchase_batches` and sync tracking IDs (auto-add newly entered tracking IDs and auto-remove unreceived rows when a tracking ID is removed).
-- [ ] **2.2 UK Parcel Receiving (`pp_origin_parcels` & `pp_origin_parcel_items`)**
-  - [ ] Create `pp_origin_parcels` (with `tracking_number` pre-populated/synced from order confirmation) and `pp_origin_parcel_items` (`parcel_id`, `purchase_batch_id`, `received_qty`, `item_condition = 'good'`) supporting 1 order → N boxes.
-  - [ ] Add supplier and Brandwala (on-behalf-of) RPCs to mark incoming boxes received in the UK warehouse and compute `uk_good_received` and `uk_ready_qty = uk_good_received − Σ shipment_line.qty`.
+- [x] **2.2 UK Parcel Receiving (`pp_origin_parcels` & `pp_origin_parcel_items`)**
+  - [x] Create `pp_origin_parcels` (with `tracking_number` pre-populated/synced from order confirmation) and `pp_origin_parcel_items` (`parcel_id`, `purchase_batch_id`, `received_qty`, `item_condition = 'good'`) supporting 1 order → N boxes.
+  - [x] Add supplier and Brandwala (on-behalf-of) RPCs to mark incoming boxes received in the UK warehouse and compute `uk_good_received` and `uk_ready_qty = uk_good_received − Σ shipment_line.qty`.
 - [x] **2.3 Cargo Manifest & Flight Lifecycle (`pp_shipment` & `pp_shipment_line`)**
   - [x] Link `pp_shipment_line` to `purchase_batch_id` (preserving `pp_supplier_group_id` isolation on manifest RPCs) and enforce `qty ≤ uk_ready_qty`.
   - [x] Update flight status transitions (`draft` → `cargo_warehouse` → `in_flight` → `local_warehouse` → `delivered`) and check-in / BD arrival RPCs (`cargo_received_qty`, `local_received_qty`).
@@ -108,22 +108,22 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Verify `create_pp_ar_cargo_bill` computes `round(bundle_weight_kg × rate_per_kg × exchange_rate, 0)` in `BDT` and staples to the customer's `bill_bundle`.
 
 #### 3. UI — End-to-End MVP 1 Flows
-- [ ] **3.1 Customer Portal (`ProxyPurchaseRequestCreatePage.vue`, `ProxyDashboardPage.vue`)**
-  - [ ] Ensure customers can create `draft` requests, edit/cancel items only in `draft`, submit (`requested`), and view order progress + bundles/AR bills.
-- [ ] **3.2 Brandwala Item Enrichment, Cart Prep & On-Behalf-Of Actions (`ProxyPurchaseHomePage.vue`)**
-  - [ ] Support Tenant App enrichment of customer-submitted lines (`image_url`, `product_name`, estimated `unit_price`, `currency_code`), recording cart prep (`cart_qty`, `is_added_to_cart`), Brandwala acting on behalf of customers/suppliers, and viewing batch-level split placements (`pp_purchase_batches`).
-- [ ] **3.3 UK Supplier Portal & Tenant On-Behalf-Of (Order Placement, Tracking, UK Receiving & Cargo Handover)**
-  - [ ] Update checkout confirmation UI (for supplier and Brandwala on-behalf-of) to record `origin_order_number`, `placed_qty`, `web_purchase_price`, currency, store fees, and add/remove tracking IDs (auto-syncing the tracking/parcel table) into `pp_purchase_batches`.
-  - [ ] Build UK Parcel Receiving UI (`pp_origin_parcels` / `pp_origin_parcel_items` — `good` items only, using synced tracking IDs) scoped to the supplier's own orders (with Brandwala on-behalf-of support).
-  - [ ] Update Cargo Handover UI so each supplier (or Brandwala on-behalf-of) only sees/manifests their own `uk_ready_qty` stock onto a `pp_shipment` flight.
-- [ ] **3.4 Store AP Bills UI (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`)**
-  - [ ] Group Store AP bills by `(supplier, store_host, origin_order_number)`, show dynamic source currency, `web_purchase_price`, and 1st-bill store fees.
-- [ ] **3.5 Shipments & Cargo AP UI (`ProxyPurchaseShipmentsPage.vue`, `PpCreateCargoBillDialog.vue`)**
-  - [ ] Support multi-supplier flight manifests, Brandwala check-in (`cargo_received_qty`) & BD arrival (`local_received_qty`), and Cargo AP Bill creation in selectable currency.
-- [ ] **3.6 Customer Bundle First → Store AR Bills, Bundle Cargo AR & Handover UI (`ProxyPurchaseArBillsPage.vue`, `PpBillBundlePanel.vue`, `ppArBillMath.ts`)**
-  - [ ] Build Customer Bundle creation, BD packing & weighing UI first (`bill_bundles`, `bill_bundle_shipment_lines`, `packed_qty` from `local_received_qty`, `bundle_weight_kg`) before generating AR bills.
-  - [ ] Based on the bundle's packed items, generate separate **Store AR Bills (`BDT`)** per `(customer, supplier, store_host, origin_order_number)` and add the **Bundle Cargo AR Bill (`BDT`)** to the bundle; update `ppArBillMath.ts` and AR live preview to read `web_purchase_price` + batch `currency_code` (matching server rounding) and cap at `packed_qty − ar_billed_qty`.
-  - [ ] Wire Bundle handover (`delivered_qty`) and customer payment recording on underlying AR `bills`.
+- [x] **3.1 Customer Portal (`ProxyPurchaseRequestCreatePage.vue`, `ProxyDashboardPage.vue`)**
+  - [x] Ensure customers can create `draft` requests, edit/cancel items only in `draft`, submit (`requested`), and view order progress + bundles/AR bills.
+- [x] **3.2 Brandwala Item Enrichment, Cart Prep & On-Behalf-Of Actions (`ProxyPurchaseHomePage.vue`)**
+  - [x] Support Tenant App enrichment of customer-submitted lines (`image_url`, `product_name`, estimated `unit_price`, `currency_code`), recording cart prep (`cart_qty`, `is_added_to_cart`), Brandwala acting on behalf of customers/suppliers, and viewing batch-level split placements (`pp_purchase_batches`).
+- [x] **3.3 UK Supplier Portal & Tenant On-Behalf-Of (Order Placement, Tracking, UK Receiving & Cargo Handover)**
+  - [x] Update checkout confirmation UI (for supplier and Brandwala on-behalf-of) to record `origin_order_number`, `placed_qty`, `web_purchase_price`, currency, store fees, and add/remove tracking IDs (auto-syncing the tracking/parcel table) into `pp_purchase_batches`.
+  - [x] Build UK Parcel Receiving UI (`pp_origin_parcels` / `pp_origin_parcel_items` — `good` items only, using synced tracking IDs) scoped to the supplier's own orders (with Brandwala on-behalf-of support).
+  - [x] Update Cargo Handover UI so each supplier (or Brandwala on-behalf-of) only sees/manifests their own `uk_ready_qty` stock onto a `pp_shipment` flight.
+- [x] **3.4 Store AP Bills UI (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`)**
+  - [x] Group Store AP bills by `(supplier, store_host, origin_order_number)`, show dynamic source currency, `web_purchase_price`, and 1st-bill store fees.
+- [x] **3.5 Shipments & Cargo AP UI (`ProxyPurchaseShipmentsPage.vue`, `PpCreateCargoBillDialog.vue`)**
+  - [x] Support multi-supplier flight manifests, Brandwala check-in (`cargo_received_qty`) & BD arrival (`local_received_qty`), and Cargo AP Bill creation in selectable currency.
+- [x] **3.6 Customer Bundle First → Store AR Bills, Bundle Cargo AR & Handover UI (`ProxyPurchaseArBillsPage.vue`, `PpBillBundlePanel.vue`, `ppArBillMath.ts`)**
+  - [x] Build Customer Bundle creation, BD packing & weighing UI first (`bill_bundles`, `bill_bundle_shipment_lines`, `packed_qty` from `local_received_qty`, `bundle_weight_kg`) before generating AR bills.
+  - [x] Based on the bundle's packed items, generate separate **Store AR Bills (`BDT`)** per `(customer, supplier, store_host, origin_order_number)` and add the **Bundle Cargo AR Bill (`BDT`)** to the bundle; update `ppArBillMath.ts` and AR live preview to read `web_purchase_price` + batch `currency_code` (matching server rounding) and cap at `packed_qty − ar_billed_qty`.
+  - [x] Wire Bundle handover (`delivered_qty`) and customer payment recording on underlying AR `bills`.
 
 #### 4. Verification
 - [ ] **4.1 Run Typecheck, Lint & Local Supabase Migration Check**

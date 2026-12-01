@@ -155,6 +155,34 @@
         label="Ordered quantity"
       />
     </div>
+
+    <div v-if="!isAddMode && editLine" class="q-mt-md">
+      <div class="text-caption text-grey-7 q-mb-xs">
+        Split placements (batches)
+      </div>
+      <div v-if="batchesQuery.isPending.value" class="text-caption text-grey-6">
+        Loading batches…
+      </div>
+      <div v-else-if="!batches.length" class="text-caption text-grey-6">
+        No split batches recorded yet.
+      </div>
+      <q-list v-else dense bordered separator class="rounded-borders">
+        <q-item v-for="b in batches" :key="b.id">
+          <q-item-section>
+            <q-item-label class="text-weight-medium">
+              Order #{{ b.origin_order_number || '—' }}
+            </q-item-label>
+            <q-item-label caption>
+              Placed: {{ b.placed_qty }} · UK Good: {{ b.uk_good_received }}
+              <span v-if="b.web_purchase_price != null">
+                · {{ b.currency_code || '' }} {{ b.web_purchase_price }}
+              </span>
+            </q-item-label>
+          </q-item-section>
+        </q-item>
+      </q-list>
+    </div>
+
     <template #footer>
       <div class="row items-center justify-between q-gutter-sm">
         <TfBtn
@@ -186,10 +214,13 @@
 </template>
 
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { usePpPeopleGroupsQuery } from '../composables/usePpPeopleGroupsQuery';
+import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import type {
   PpOrderLine,
   PpOrderLinePlacementStatus,
@@ -223,6 +254,21 @@ const emit = defineEmits<{
 }>();
 
 const isAddMode = computed(() => props.addMode === true);
+const authStore = useAuthStore();
+
+const batchesQuery = useQuery({
+  queryKey: computed(() => ['pp-line-batches', authStore.tenantId, props.editLine?.id]),
+  queryFn: async () => {
+    const tid = authStore.tenantId;
+    const lid = props.editLine?.id;
+    if (tid == null || lid == null) return [];
+    return ppPurchaseRequestRepository.listPurchaseBatchesForLine(tid, lid);
+  },
+  enabled: computed(
+    () => props.modelValue && !isAddMode.value && props.editLine?.id != null && authStore.tenantId != null,
+  ),
+});
+const batches = computed(() => batchesQuery.data.value ?? []);
 
 const supplierType = ref<'supplier'>('supplier');
 const supplierGroupsQuery = usePpPeopleGroupsQuery(supplierType);

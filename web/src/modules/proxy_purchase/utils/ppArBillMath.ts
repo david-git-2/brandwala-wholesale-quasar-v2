@@ -1,17 +1,20 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppOrderLineLocalReceivedSum } from './ppShipmentAllocations';
 
-/** AR bills: remaining local received (good in hand) after prior AR bills. */
+/** AR bills: remaining packed qty (or local received) after prior AR bills. */
 export function ppArBillableQty(
-  line: PpOrderLine & { ar_billable_qty?: number | null },
+  line: PpOrderLine & { ar_billable_qty?: number | null; packed_qty?: number | null },
 ): number {
   if (line.ar_billable_qty != null && Number.isFinite(Number(line.ar_billable_qty))) {
     return Math.max(0, Number(line.ar_billable_qty));
   }
+  const billed = line.ar_billed_qty ?? 0;
+  if (line.packed_qty != null && Number.isFinite(Number(line.packed_qty))) {
+    return Math.max(0, Number(line.packed_qty) - billed);
+  }
   const hasAllocations = (line.shipment_allocations?.length ?? 0) > 0;
   const localReceived = hasAllocations ? ppOrderLineLocalReceivedSum(line) : (line.received_qty ?? 0);
   const cap = Math.max(localReceived, line.local_warehouse_qty ?? 0);
-  const billed = line.ar_billed_qty ?? 0;
   return Math.max(0, cap - billed);
 }
 
@@ -26,7 +29,7 @@ export function ppArLineTotalBdt(
   qtyOverride?: number,
 ): number {
   const qty = qtyOverride ?? ppArBillableQty(line);
-  const source = Number(line.unit_price ?? 0);
+  const source = Number(line.web_purchase_price ?? 0);
   const billedSrc = ppArBilledUnitSource(source, profitPct);
   const unitBdt = billedSrc * booksExchangeRate;
   return Math.round(unitBdt * qty);
@@ -36,7 +39,7 @@ export function ppArSourceSubtotal(
   lines: PpOrderLine[],
   qtyOf: (l: PpOrderLine) => number = ppArBillableQty,
 ): number {
-  return lines.reduce((sum, l) => sum + qtyOf(l) * Number(l.unit_price ?? 0), 0);
+  return lines.reduce((sum, l) => sum + qtyOf(l) * Number(l.web_purchase_price ?? 0), 0);
 }
 
 export function ppArProfitAmount(sourceSubtotal: number, profitPct: number): number {

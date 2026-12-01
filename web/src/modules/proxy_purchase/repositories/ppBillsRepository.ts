@@ -321,6 +321,60 @@ function parseCreateBillResult(data: unknown): CreatePpApBillResult {
 }
 
 export const ppBillsRepository = {
+  async packBundleLines(
+    tenantId: number,
+    bundleId: number,
+    lines: Array<{ shipment_line_id: number; packed_qty: number; item_weight_kg?: number | null }>,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('pack_pp_bundle_lines', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+      p_lines: lines,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async setBundleWeight(
+    tenantId: number,
+    bundleId: number,
+    weightKg: number,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('set_pp_bundle_weight', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+      p_weight_kg: weightKg,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async handoverBundle(
+    tenantId: number,
+    bundleId: number,
+    deliveries?: Array<{ shipment_line_id: number; delivered_qty: number }> | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('handover_pp_bundle', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+      p_deliveries: deliveries ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
   async listProxyPurchaseApBills(
     tenantId: number,
     options?: {

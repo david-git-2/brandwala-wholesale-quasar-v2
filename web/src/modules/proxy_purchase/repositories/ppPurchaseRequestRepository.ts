@@ -608,4 +608,90 @@ export const ppPurchaseRequestRepository = {
     });
     if (error) throw error;
   },
+
+  async listPurchaseBatchesForLine(
+    tenantId: number,
+    lineId: number,
+  ): Promise<
+    Array<{
+      id: number;
+      origin_order_number: string;
+      placed_qty: number;
+      web_purchase_price: number | null;
+      currency_code: string | null;
+      uk_good_received: number;
+      created_at: string;
+    }>
+  > {
+    const { data, error } = await supabase
+      .from('pp_purchase_batches')
+      .select(
+        'id, origin_order_number, placed_qty, web_purchase_price, currency_code, uk_good_received, created_at',
+      )
+      .eq('tenant_id', tenantId)
+      .eq('order_line_id', lineId)
+      .order('id', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: Number(r.id),
+      origin_order_number: String(r.origin_order_number ?? ''),
+      placed_qty: Number(r.placed_qty ?? 0),
+      web_purchase_price: r.web_purchase_price == null ? null : Number(r.web_purchase_price),
+      currency_code: typeof r.currency_code === 'string' ? r.currency_code : null,
+      uk_good_received: Number(r.uk_good_received ?? 0),
+      created_at: String(r.created_at ?? ''),
+    }));
+  },
+
+  async listOriginParcels(
+    tenantId: number,
+    supplierGroupId?: number | null,
+  ): Promise<
+    Array<{
+      id: number;
+      order_line_id: number;
+      tracking_number: string;
+      status: 'pending' | 'received';
+      received_at: string | null;
+      pp_supplier_group_id: number | null;
+      product_name: string | null;
+      batches: Array<{
+        purchase_batch_id: number;
+        origin_order_number: string;
+        placed_qty: number;
+        uk_good_received: number;
+        uk_ready_qty: number;
+        received_in_parcel_qty: number;
+      }>;
+    }>
+  > {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('list_pp_origin_parcels', {
+      p_tenant_id: tenantId,
+      p_supplier_group_id: supplierGroupId ?? null,
+    });
+    if (error) throw error;
+    return Array.isArray(data) ? (data as never[]) : [];
+  },
+
+  async receiveOriginParcel(
+    tenantId: number,
+    parcelId: number,
+    items: Array<{ purchase_batch_id: number; received_qty: number }>,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('receive_pp_origin_parcel', {
+      p_tenant_id: tenantId,
+      p_parcel_id: parcelId,
+      p_items: items,
+    });
+    if (error) throw error;
+    return data;
+  },
 };
