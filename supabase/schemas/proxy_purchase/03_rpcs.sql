@@ -398,19 +398,8 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty"(
     STABLE
     AS $$
   SELECT GREATEST(
-    GREATEST(
-      public._pp_order_line_local_received_sum(p_tenant_id, p_line_id),
-      COALESCE(
-        (
-          SELECT l.local_warehouse_qty
-          FROM public.pp_order_lines l
-          WHERE l.id = p_line_id
-            AND l.tenant_id = p_tenant_id
-            AND l.deleted_at IS NULL
-        ),
-        0
-      )
-    ) - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
+    public._pp_order_line_local_received_sum(p_tenant_id, p_line_id)
+      - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
     0
   );
 $$;
@@ -3760,7 +3749,8 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_ap_bill_from_lines"(
     "p_web_purchase_prices" jsonb DEFAULT NULL::jsonb,
     "p_shipping_fee" numeric DEFAULT 0,
     "p_tax_fee" numeric DEFAULT 0,
-    "p_other_fee" numeric DEFAULT 0
+    "p_other_fee" numeric DEFAULT 0,
+    "p_request_nonce" uuid DEFAULT NULL::uuid
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -3925,7 +3915,7 @@ BEGIN
   )::text;
 
   v_idem := 'pp-ap-lines-' || p_tenant_id::text || '-'
-    || md5(array_to_string(ARRAY(SELECT unnest(p_line_ids) ORDER BY 1), ','));
+    || COALESCE(p_request_nonce, gen_random_uuid())::text;
 
   v_payload := jsonb_build_object(
     'tenant_id', p_tenant_id,
@@ -3952,8 +3942,7 @@ BEGIN
   END IF;
 
   UPDATE public.pp_order_lines l
-  SET bill_id = v_bill_id,
-      placed_qty = COALESCE(
+  SET placed_qty = COALESCE(
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.placed_qty, l.needed_qty)
       ),
@@ -3983,7 +3972,8 @@ ALTER FUNCTION "public"."create_pp_ap_bill_from_lines"(
   "p_web_purchase_prices" jsonb,
   "p_shipping_fee" numeric,
   "p_tax_fee" numeric,
-  "p_other_fee" numeric
+  "p_other_fee" numeric,
+  "p_request_nonce" uuid
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."_pp_ap_store_extra_lines_json"(
@@ -4125,7 +4115,8 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_ar_bill_from_lines"(
     "p_tax_fee" numeric DEFAULT 0,
     "p_other_fee" numeric DEFAULT 0,
     "p_apply_profit_on_fees" boolean DEFAULT false,
-    "p_ap_fee_allocations" jsonb DEFAULT NULL::jsonb
+    "p_ap_fee_allocations" jsonb DEFAULT NULL::jsonb,
+    "p_request_nonce" uuid DEFAULT NULL::uuid
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -4337,15 +4328,7 @@ BEGIN
   v_has_charges := (v_shipping_fee > 0 OR v_tax_fee > 0 OR v_other_fee > 0);
 
   v_idem := 'pp-ar-lines-' || p_tenant_id::text || '-'
-    || md5(
-      array_to_string(ARRAY(SELECT unnest(p_line_ids) ORDER BY 1), ',')
-      || '-' || v_profit::text
-      || '-' || v_rate::text
-      || '-' || COALESCE(p_quantities::text, '{}')
-      || '-' || v_shipping_fee::text
-      || '-' || v_tax_fee::text
-      || '-' || v_other_fee::text
-    );
+    || COALESCE(p_request_nonce, gen_random_uuid())::text;
 
   v_payload := jsonb_build_object(
     'tenant_id', p_tenant_id,
@@ -4379,8 +4362,7 @@ BEGIN
   END IF;
 
   UPDATE public.pp_order_lines l
-  SET ar_bill_id = v_bill_id,
-      received_qty = COALESCE(
+  SET received_qty = COALESCE(
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.received_qty, l.placed_qty, l.needed_qty)
       ),
@@ -4410,7 +4392,8 @@ ALTER FUNCTION "public"."create_pp_ar_bill_from_lines"(
   "p_tax_fee" numeric,
   "p_other_fee" numeric,
   "p_apply_profit_on_fees" boolean,
-  "p_ap_fee_allocations" jsonb
+  "p_ap_fee_allocations" jsonb,
+  "p_request_nonce" uuid
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."create_pp_cargo_bill_from_shipment"(
@@ -4741,13 +4724,6 @@ BEGIN
     RAISE EXCEPTION 'invalid_state: only draft bills can be deleted (got %)', v_bill.status;
   END IF;
 
-  UPDATE public.pp_order_lines l
-  SET bill_id = NULL,
-      updated_at = now()
-  WHERE l.tenant_id = p_tenant_id
-    AND l.bill_id = p_bill_id
-    AND l.deleted_at IS NULL;
-
   DELETE FROM public.pp_report_ap_bill_snapshot s
   WHERE s.tenant_id = p_tenant_id
     AND s.ap_bill_id = p_bill_id;
@@ -5033,7 +5009,8 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_ap_bill_draft"(
     "p_web_purchase_prices" jsonb DEFAULT NULL::jsonb,
     "p_shipping_fee" numeric DEFAULT 0,
     "p_tax_fee" numeric DEFAULT 0,
-    "p_other_fee" numeric DEFAULT 0
+    "p_other_fee" numeric DEFAULT 0,
+    "p_request_nonce" uuid DEFAULT NULL::uuid
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -5193,16 +5170,7 @@ BEGIN
   );
 
   UPDATE public.pp_order_lines l
-  SET bill_id = NULL,
-      updated_at = now()
-  WHERE l.tenant_id = p_tenant_id
-    AND l.deleted_at IS NULL
-    AND l.bill_id = p_bill_id
-    AND NOT (l.id = ANY(p_line_ids));
-
-  UPDATE public.pp_order_lines l
-  SET bill_id = p_bill_id,
-      placed_qty = COALESCE(
+  SET placed_qty = COALESCE(
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.placed_qty, l.needed_qty)
       ),
@@ -5253,7 +5221,8 @@ ALTER FUNCTION "public"."update_pp_ap_bill_draft"(
   "p_web_purchase_prices" jsonb,
   "p_shipping_fee" numeric,
   "p_tax_fee" numeric,
-  "p_other_fee" numeric
+  "p_other_fee" numeric,
+  "p_request_nonce" uuid
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."get_pp_ar_bill"(
@@ -5469,7 +5438,8 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_ar_bill_draft"(
     "p_tax_fee" numeric DEFAULT 0,
     "p_other_fee" numeric DEFAULT 0,
     "p_apply_profit_on_fees" boolean DEFAULT false,
-    "p_ap_fee_allocations" jsonb DEFAULT NULL::jsonb
+    "p_ap_fee_allocations" jsonb DEFAULT NULL::jsonb,
+    "p_request_nonce" uuid DEFAULT NULL::uuid
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -5651,16 +5621,7 @@ BEGIN
   );
 
   UPDATE public.pp_order_lines l
-  SET ar_bill_id = NULL,
-      updated_at = now()
-  WHERE l.tenant_id = p_tenant_id
-    AND l.deleted_at IS NULL
-    AND l.ar_bill_id = p_bill_id
-    AND NOT (l.id = ANY(p_line_ids));
-
-  UPDATE public.pp_order_lines l
-  SET ar_bill_id = p_bill_id,
-      received_qty = COALESCE(
+  SET received_qty = COALESCE(
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.received_qty, l.placed_qty, l.needed_qty)
       ),
@@ -5710,17 +5671,18 @@ ALTER FUNCTION "public"."update_pp_ar_bill_draft"(
   "p_tax_fee" numeric,
   "p_other_fee" numeric,
   "p_apply_profit_on_fees" boolean,
-  "p_ap_fee_allocations" jsonb
+  "p_ap_fee_allocations" jsonb,
+  "p_request_nonce" uuid
 ) OWNER TO "postgres";
 
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ar_ap_extras_summary"(bigint, bigint, bigint[], bigint) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_ar_ap_extras_summary"(bigint, bigint, bigint[], bigint) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_order_lines_by_ids"(bigint, bigint[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."get_pp_order_lines_by_ids"(bigint, bigint[]) TO service_role;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb, jsonb, numeric, numeric, numeric) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb, jsonb, numeric, numeric, numeric) TO service_role;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text, jsonb, numeric, numeric, numeric, boolean, jsonb) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text, jsonb, numeric, numeric, numeric, boolean, jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb, jsonb, numeric, numeric, numeric, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ap_bill_from_lines"(bigint, bigint[], text, text, jsonb, jsonb, numeric, numeric, numeric, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text, jsonb, numeric, numeric, numeric, boolean, jsonb, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_bill_from_lines"(bigint, bigint[], numeric, numeric, text, jsonb, numeric, numeric, numeric, boolean, jsonb, uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."bulk_update_pp_order_lines_staff"(bigint, bigint[], jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."bulk_update_pp_order_lines_staff"(bigint, bigint[], jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION "public"."list_pp_ap_bills"(bigint, integer, text, text) TO authenticated;

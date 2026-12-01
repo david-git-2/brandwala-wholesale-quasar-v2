@@ -528,7 +528,7 @@ const onBulkUpdate = async (payload: { ids: number[]; patch: PpStaffOrderLineBul
 const onCreateBillFromSelection = (lineIds: number[]) => {
   if (lineIds.length === 0) return;
   void router.push({
-    name: 'proxy-purchase-create-ap-bill-page',
+    name: 'proxy-purchase-store-ap-bill-create-page',
     query: { ids: lineIds.join(',') },
   });
 };

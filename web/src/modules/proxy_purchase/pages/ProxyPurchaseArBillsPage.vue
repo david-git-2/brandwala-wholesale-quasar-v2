@@ -628,7 +628,7 @@
                         <span v-else class="text-caption tf-ar-bills__muted font-mono">—</span>
                       </td>
                       <td class="text-right font-mono">
-                        {{ (line.unit_price ?? 0).toFixed(2) }} {{ line.currency_code || 'GBP' }}
+                        {{ (line.unit_price ?? 0).toFixed(2) }} {{ line.currency_code || '' }}
                       </td>
                       <td class="text-right font-mono">
                         {{ ((line.unit_price ?? 0) * (1 + Number(createProfitPct || 0) / 100)).toFixed(2) }}
@@ -1021,7 +1021,7 @@
                           <span v-else class="font-mono">{{ line.ar_bill_qty }}</span>
                         </td>
                         <td class="text-right font-mono">
-                          {{ (line.unit_price ?? 0).toFixed(2) }} {{ line.currency_code || 'GBP' }}
+                          {{ (line.unit_price ?? 0).toFixed(2) }} {{ line.currency_code || '' }}
                         </td>
                         <td class="text-right font-mono">
                           {{ ((line.unit_price ?? 0) * (1 + Number(editProfitPct || 0) / 100)).toFixed(2) }}
@@ -1632,7 +1632,7 @@ const setCreateBillQty = (lineId: number, raw: string | number | null, max: numb
 
 const createSourceCurrency = computed(() => {
   const first = createSelectedLines.value[0]?.currency_code?.trim().toUpperCase();
-  return first || 'GBP';
+  return first || '';
 });
 
 const createEffectiveRate = computed(() =>
@@ -2079,7 +2079,7 @@ watch(
 const editSourceCurrency = computed(() => {
   const fromBill = editBillHeader.value?.txn_currency_code?.trim().toUpperCase();
   if (fromBill) return fromBill;
-  return editWorkingLines.value[0]?.currency_code?.trim().toUpperCase() || 'GBP';
+  return editWorkingLines.value[0]?.currency_code?.trim().toUpperCase() || '';
 });
 
 const editEffectiveRate = computed(() =>

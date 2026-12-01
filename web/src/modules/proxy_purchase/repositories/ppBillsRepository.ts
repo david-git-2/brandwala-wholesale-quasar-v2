@@ -226,7 +226,7 @@ function parseApExtrasSummary(raw: unknown): PpApExtrasSummaryRow[] {
       ap_bill_id: apBillId,
       invoice_no: typeof row.invoice_no === 'string' ? row.invoice_no : null,
       status: typeof row.status === 'string' ? row.status : '',
-      currency_code: typeof row.currency_code === 'string' ? row.currency_code : 'GBP',
+      currency_code: typeof row.currency_code === 'string' ? row.currency_code : '',
       store_host: typeof row.store_host === 'string' ? row.store_host : null,
       customer_count: Number(row.customer_count ?? 1),
       existing_group_ar_bill_count: Number(row.existing_group_ar_bill_count ?? 0),
@@ -381,6 +381,7 @@ export const ppBillsRepository = {
       p_other_fee: otherFee ?? undefined,
       p_origin_order_number: originOrderNumber?.trim() || undefined,
       p_supplier_group_id: supplierGroupId ?? undefined,
+      p_request_nonce: crypto.randomUUID(),
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -484,6 +485,7 @@ export const ppBillsRepository = {
       p_other_fee: extras?.otherFee ?? undefined,
       p_apply_profit_on_fees: extras?.applyProfitOnFees ?? false,
       p_ap_fee_allocations: extras?.apFeeAllocations ?? undefined,
+      p_request_nonce: crypto.randomUUID(),
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -562,6 +564,7 @@ export const ppBillsRepository = {
       p_other_fee: extras?.otherFee ?? undefined,
       p_apply_profit_on_fees: extras?.applyProfitOnFees ?? false,
       p_ap_fee_allocations: extras?.apFeeAllocations ?? undefined,
+      p_request_nonce: crypto.randomUUID(),
     });
     if (error) throw error;
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;

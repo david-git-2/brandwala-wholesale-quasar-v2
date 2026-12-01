@@ -395,7 +395,7 @@
                   </div>
                 </td>
                 <td class="text-right font-mono">
-                  {{ line.currency_code || 'GBP' }}
+                  {{ line.currency_code || '' }}
                   {{ (line.web_purchase_price ?? line.unit_price ?? 0).toFixed(2) }}
                 </td>
                 <td class="text-center">
@@ -848,14 +848,14 @@ const saveLineQty = (line: PpOrderLine, field: QtyFieldKey) => {
 
 // Generate bill (inline supplier or dialog)
 const inlineSupplierId = ref<number | null>(null);
-const inlineCurrency = ref('GBP');
+const inlineCurrency = ref('');
 const inlineShippingFee = ref<number | null>(0);
 const inlineTaxFee = ref<number | null>(0);
 const inlineOtherFee = ref<number | null>(0);
 const generateDialogOpen = ref(false);
 const generateTarget = ref<OrderGroup | null>(null);
 const generateSupplierId = ref<number | null>(null);
-const generateCurrency = ref('GBP');
+const generateCurrency = ref('');
 const generateShippingFee = ref<number | null>(0);
 const generateTaxFee = ref<number | null>(0);
 const generateOtherFee = ref<number | null>(0);
@@ -870,7 +870,7 @@ watch(
   (group) => {
     if (!group) {
       inlineSupplierId.value = null;
-      inlineCurrency.value = 'GBP';
+      inlineCurrency.value = '';
       inlineShippingFee.value = 0;
       inlineTaxFee.value = 0;
       inlineOtherFee.value = 0;
@@ -880,7 +880,7 @@ watch(
       ?.pp_supplier_group_id;
     inlineSupplierId.value = existingSupplier ?? null;
     inlineCurrency.value =
-      group.lines.find((l) => l.currency_code)?.currency_code ?? 'GBP';
+      group.lines.find((l) => l.currency_code)?.currency_code ?? '';
     inlineShippingFee.value = 0;
     inlineTaxFee.value = 0;
     inlineOtherFee.value = 0;
@@ -905,7 +905,7 @@ const openGenerateDialog = (group: OrderGroup) => {
     ?.pp_supplier_group_id;
   generateSupplierId.value = existingSupplier ?? null;
   generateCurrency.value =
-    group.lines.find((l) => l.currency_code)?.currency_code ?? 'GBP';
+    group.lines.find((l) => l.currency_code)?.currency_code ?? '';
   generateShippingFee.value = 0;
   generateTaxFee.value = 0;
   generateOtherFee.value = 0;

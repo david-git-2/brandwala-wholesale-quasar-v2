@@ -923,7 +923,7 @@ const shipmentBills = computed<ShipmentBillRow[]>(() => {
       id: s.cargo_bill_id,
       invoice_no: s.cargo_bill_invoice_no ?? null,
       status: s.cargo_bill_status ?? 'draft',
-      currency_code: s.cargo_bill_currency_code ?? 'GBP',
+      currency_code: s.cargo_bill_currency_code ?? '',
       total_amount: Number(s.cargo_bill_total_amount ?? 0),
       note: s.cargo_bill_note ?? null,
     },
@@ -939,7 +939,7 @@ const createDialogOpen = ref(false);
 const isEditingBill = ref(false);
 const billCargoGroupId = ref<number | null>(null);
 const billTotalAmount = ref<number | null>(null);
-const billCurrencyCode = ref<string>('GBP');
+const billCurrencyCode = ref<string>('');
 const billNote = ref<string>('');
 
 const openCreateBillDialog = () => {
@@ -948,7 +948,7 @@ const openCreateBillDialog = () => {
   isEditingBill.value = false;
   billCargoGroupId.value = s.pp_cargo_group_id ?? cargoOptions.value[0]?.id ?? null;
   billTotalAmount.value = null;
-  billCurrencyCode.value = 'GBP';
+  billCurrencyCode.value = '';
   billNote.value = '';
   createDialogOpen.value = true;
 };
@@ -956,7 +956,7 @@ const openCreateBillDialog = () => {
 const openEditBillDialog = (bill: ShipmentBillRow) => {
   isEditingBill.value = true;
   billTotalAmount.value = bill.total_amount;
-  billCurrencyCode.value = bill.currency_code || 'GBP';
+  billCurrencyCode.value = bill.currency_code || '';
   billNote.value = bill.note ?? '';
   createDialogOpen.value = true;
 };

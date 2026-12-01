@@ -445,13 +445,9 @@ type FunnelQtyKey =
   | 'cart_qty'
   | 'placed_qty'
   | 'received_qty'
-  | 'uk_refund_qty'
-  | 'uk_lost_qty'
   | 'in_flight_qty'
   | 'local_warehouse_qty'
-  | 'delivered_qty'
-  | 'local_lost_qty'
-  | 'local_damaged_qty';
+  | 'delivered_qty';
 
 const qtyFields: ReadonlyArray<{
   key: FunnelQtyKey;
@@ -463,13 +459,9 @@ const qtyFields: ReadonlyArray<{
   { key: 'cart_qty', label: 'Cart', min: 0 },
   { key: 'placed_qty', label: 'Ordered', min: 0 },
   { key: 'received_qty', label: 'UK recv', min: 0 },
-  { key: 'uk_refund_qty', label: 'UK refund', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--uk-refund' },
-  { key: 'uk_lost_qty', label: 'UK lost', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--uk-lost' },
   { key: 'in_flight_qty', label: 'In flight', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--in-ship' },
   { key: 'local_warehouse_qty', label: 'Local WH', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--cargo-recv' },
   { key: 'delivered_qty', label: 'Delivered', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--local-recv' },
-  { key: 'local_lost_qty', label: 'Local lost', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--uk-lost' },
-  { key: 'local_damaged_qty', label: 'Local dmg', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--damaged' },
 ];
 
 const readLineQty = (line: PpOrderLine, key: FunnelQtyKey): number => Number(line[key] ?? 0);
@@ -479,13 +471,9 @@ const qtyFieldDrafts = reactive<Record<FunnelQtyKey, number>>({
   cart_qty: readLineQty(props.line, 'cart_qty'),
   placed_qty: readLineQty(props.line, 'placed_qty'),
   received_qty: readLineQty(props.line, 'received_qty'),
-  uk_refund_qty: readLineQty(props.line, 'uk_refund_qty'),
-  uk_lost_qty: readLineQty(props.line, 'uk_lost_qty'),
   in_flight_qty: readLineQty(props.line, 'in_flight_qty'),
   local_warehouse_qty: readLineQty(props.line, 'local_warehouse_qty'),
   delivered_qty: readLineQty(props.line, 'delivered_qty'),
-  local_lost_qty: readLineQty(props.line, 'local_lost_qty'),
-  local_damaged_qty: readLineQty(props.line, 'local_damaged_qty'),
 });
 
 watch(
