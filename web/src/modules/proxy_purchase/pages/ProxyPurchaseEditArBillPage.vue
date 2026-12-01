@@ -356,7 +356,6 @@ import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import PpArCreditNoteDialog from '../components/PpArCreditNoteDialog.vue';
 import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
-import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';

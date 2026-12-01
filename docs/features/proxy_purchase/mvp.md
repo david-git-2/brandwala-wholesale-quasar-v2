@@ -129,9 +129,10 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Wire Bundle handover (`delivered_qty`) and customer payment recording on underlying AR `bills`.
 
 #### 4. User Manual & Operating Guide (MVP 1)
-- [x] **4.1 In-App Operating Manual — Core Happy Path (`ProxyPurchaseManualPage.vue`, `ProxyPurchaseHomePage.vue`)**
-  - [x] Add a **Manual** button on the Order Line page (`ProxyPurchaseHomePage.vue`) that opens the full-page operating manual (`ProxyPurchaseManualPage.vue`) in a new tab.
-  - [x] Document the end-to-end MVP 1 flow: Customer requests, Item enrichment & batch placement (`pp_purchase_batches`), Store AP grouping, UK Parcel Receiving (`Good`), Cargo flight manifesting, BD packing/weighing (`bill_bundles`), Store AR & Bundle Cargo AR (`BDT`), and handover.
+- [x] **4.1 In-App Plain-English User Manual — Core Happy Path (`ProxyPurchaseManualPage.vue`, `ProxyPurchaseHomePage.vue`)**
+  - [x] Add a **Manual** button on the Order Line page (`ProxyPurchaseHomePage.vue`) that opens the full-page user manual (`ProxyPurchaseManualPage.vue`) in a new tab.
+  - [x] Redesign `ProxyPurchaseManualPage.vue` as a **two-column master-detail manual** (left = chapters + indented sub-topics, right = selected chapter with Previous/Next buttons), using flat grey/soft-colored boxes (no `<q-card>`, no left pipe lines), larger readable typography, and plain 15-year-old-friendly English (zero database jargon).
+  - [x] Document **Welcome & Core Roles** (**App Tenant**, **Supplier**, **Customer**, **Cargo**) and **Steps 1–8**: Creating a Request (Customer Draft/Submit, App Tenant on-behalf-of, Excel `.xlsx` import), Item Details/Supplier/Cart, Placing the Order (`Order #` & `Processing`), Store AP Bills (`Supplier + Store + Order #` grouping, `Shipping fee`/`Tax fee`/`Other fee`), Cargo Flights & Cargo AP Bills, Local Warehouse & Customer Bundles (pack & weigh), and Customer AR Bills & Delivery (including once-per-`Order #` store charges across split shipments).
 
 #### 5. Verification
 - [ ] **4.1 Run Typecheck, Lint & Local Supabase Migration Check**
@@ -210,9 +211,8 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Add **AP Vendor Credit Notes** list/badge & creation flow linked to resolved complaints, and disable/tooltip-guard **Void** on `paid`/partially paid bills.
 
 #### 3. User Manual & Operating Guide (MVP 2)
-- [x] **3.1 In-App Operating Manual — UK Exceptions, Stage Breakdown & Store AP (`ProxyPurchaseManualPage.vue`)**
-  - [x] Document where legacy inline quantity inputs moved (`Edit order line` drawer + `UK Parcels` tab + `PpOrderLineStageBreakdown` badges/popover).
-  - [x] Document post-submit unplaced cancellations, post-checkout store cancellations, UK Parcel condition flagging (`Damaged`, `Wrong Item`, `Missing`, `Parcel Lost`), UK Complaint resolution (`Replaced`, `Refunded`, `Written Off`), and Store AP draft sync / AP Vendor Credit Notes.
+- [x] **3.1 In-App User Manual — Step 5: Receiving Boxes & Store Problems (`ProxyPurchaseManualPage.vue`)**
+  - [x] Document UK Parcel condition checking (`Good`, `Damaged`, `Wrong Item`), **Flag Missing Item**, **Mark Parcel Lost**, **Supplier ↔ Store** communication (**Return tracking #** & comments), and **App Tenant** resolution in **UK Complaints** (`Replaced`, `Refunded`, `Written Off`) plus Store AP draft updates / **AP Vendor Credit Notes** in plain English.
 
 #### 4. Verification (MVP 2)
 - [x] **3.1 Typecheck, Lint & Local Supabase Migration Check**
@@ -276,8 +276,8 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Surface and auto-apply available Cargo Company debit balance when creating/updating subsequent Cargo AP Bills.
 
 #### 3. User Manual & Operating Guide (MVP 3)
-- [x] **3.1 In-App Operating Manual — Cargo Exceptions, BD Arrival & Claims (`ProxyPurchaseManualPage.vue`)**
-  - [x] Document immutable `Manifested Qty`, flight cancellation guards, Airport Check-In short-receive splits (`cargo_received_qty`, `returned_to_uk_qty`, `cargo_handoff_lost_qty`), BD arrival inspection (`local_received_qty`, `local_damaged_qty`, `flight_lost_qty`), BD warehouse loss (`local_lost_qty`), and Cargo AP Claim Deductions & debit offsets.
+- [x] **3.1 In-App User Manual — Step 6: Cargo Flights, Shipments & Cargo Bills (`ProxyPurchaseManualPage.vue`)**
+  - [x] Document **UK Ready** flight eligibility, **Create shipment** → **Add item**, locking after **Draft** / **Cancel Flight**, Airport Check-In (`Cargo`, `Return UK`, `Handoff Lost`), BD Arrival (`BD Warehouse`, `BD Damaged`, `Flight Lost`), **Total weight** (`Save weight`), **Add cargo AP bill**, and **Cargo Claims** deductions in plain English.
 
 #### 4. Verification (MVP 3)
 - [ ] **3.1 Typecheck, Lint & Local Supabase Migration Check**
@@ -338,15 +338,17 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Keep **Order #** (`origin_order_number`) and **Tracking** (`tracking_ids` / `tracking_urls`) as dedicated inline Excel-style cells and update `ProxyPurchaseManualPage.vue` Quick-Reference docs accordingly.
 
 #### 3. User Manual & Operating Guide (MVP 4)
-- [ ] **3.1 In-App Operating Manual — Staggered AR, Bundle Rollovers & AR Corrections (`ProxyPurchaseManualPage.vue`)**
-  - [ ] Document partial packing from a flight (`bd_warehouse_qty` remainder), split Store AR Bills, Customer Bundle Rollovers (`rolled_over` locking fully paid bills & rolling over unpaid/partially paid balances), voiding unpaid AR bills, and issuing AR Credit Notes.
+- [ ] **3.1 In-App User Manual — Split Orders, Staggered AR, Bundle Rollovers & AR Corrections (`ProxyPurchaseManualPage.vue`)**
+  - [ ] Document **Split Orders / Batches** (splitting 1 requested line across multiple Suppliers, Store Order #s, or currencies), partial packing from BD Warehouse, split Store AR Bills across flights, **Customer Bundle Rollovers** (locking fully paid bills & rolling over unpaid/partially paid balances), voiding unpaid AR bills, and issuing **AR Credit Notes** in plain English (zero database jargon).
+- [ ] **3.2 Rewrite Order Lines Quick Reference in Plain English & Same Box UI (`ProxyPurchaseManualPage.vue`)**
+  - [ ] Rewrite **Chapter 9 (`9. Order Lines Quick Reference`)** — stage badges, inline Excel-style edits, Edit drawer, and unplaced/post-checkout cancellations — in the same 15-year-old-friendly plain English and flat grey/colored box UI (removing remaining database/code terms like `needed_qty`, `placed_qty`, `draft`, `web_purchase_price`).
 
 #### 4. Verification (MVP 4)
 - [ ] **4.1 Typecheck, Lint & Local Supabase Migration Check**
   - [ ] Run `vue-tsc` and ESLint on `web/src/modules/proxy_purchase/`.
-  - [ ] Apply incremental local migrations (`supabase migration up`, never resetting the local DB) and verify schema + RPCs.
-- [ ] **4.2 End-to-End MVP 4 Smoke Test**
-  - [ ] Verify: Partial packing preserves remaining `bd_warehouse_qty` (Case 23) → Two identical-parameter split Store AR Bills from Flight 1 & Flight 2 create two distinct bills without collision (Case 31) → Bundle rollover locks fully paid bill in `rolled_over` bundle and carries only `due_amount > 0` bills to new bundle without double-counting (Case 35) → Unpaid AR bill void restores `Avail` + 1st-bill store extras + unlinks from `open` bundle, while paid/partial AR bill blocks void and settles via AR Credit Note (Case 36) → Unpack + BD warehouse `local_lost_qty` succeeds after AR void/credit (Case 25).
+  - [x] Apply incremental local migrations (`supabase migration up`, never resetting the local DB) and verify schema + RPCs.
+- [x] **4.2 End-to-End MVP 4 Smoke Test**
+  - [x] Verify: Partial packing preserves remaining `bd_warehouse_qty` (Case 23) → Two identical-parameter split Store AR Bills from Flight 1 & Flight 2 create two distinct bills without collision (Case 31) → Bundle rollover locks fully paid bill in `rolled_over` bundle and carries only `due_amount > 0` bills to new bundle without double-counting (Case 35) → Unpaid AR bill void restores `Avail` + 1st-bill store extras + unlinks from `open` bundle, while paid/partial AR bill blocks void and settles via AR Credit Note (Case 36) → Unpack + BD warehouse `local_lost_qty` succeeds after AR void/credit (Case 25).
 
 ---
 
@@ -369,5 +371,5 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 
 ### Tasks
 #### 1. User Manual & Operating Guide (MVP 5)
-- [ ] **1.1 In-App Operating Manual — Supplier Profit-Share Settlement (`ProxyPurchaseManualPage.vue`)**
-  - [ ] Document order closure detection, `BDT` Whole-Profit Pool calculation, per-supplier `profit_share_pct`, generating `BDT` Supplier Profit-Share AP Bills, and void/AP Vendor Credit Note offsets when linked Store AR Bills change.
+- [ ] **1.1 In-App User Manual — Supplier Profit-Share Settlement (`ProxyPurchaseManualPage.vue`)**
+  - [ ] Document in plain English (zero database jargon) how closed store orders are detected, how the `BDT` profit pool and Supplier profit-share percentage work, how Supplier Profit-Share AP Bills (`BDT`) are created, and what happens if a linked Store AR Bill is voided or credited.

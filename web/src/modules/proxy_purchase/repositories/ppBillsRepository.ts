@@ -805,59 +805,6 @@ export const ppBillsRepository = {
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;
   },
 
-  async voidArBill(
-    tenantId: number,
-    billId: number,
-    reason?: string | null,
-  ): Promise<unknown> {
-    const { data, error } = await supabase.rpc('void_pp_ar_bill', {
-      p_tenant_id: tenantId,
-      p_bill_id: billId,
-      p_reason: reason?.trim() || undefined,
-    });
-    if (error) throw error;
-    return data;
-  },
-
-  async createArCreditNote(params: {
-    tenantId: number;
-    parentBillId: number;
-    amount?: number | null;
-    lineQuantities?: Record<string, number> | null;
-    note?: string | null;
-    applyToParent?: boolean;
-  }): Promise<CreatePpApBillResult & { credit_amount?: number }> {
-    const { data, error } = await supabase.rpc('create_pp_ar_credit_note', {
-      p_tenant_id: params.tenantId,
-      p_parent_bill_id: params.parentBillId,
-      p_amount: params.amount ?? undefined,
-      p_line_quantities: params.lineQuantities ?? undefined,
-      p_note: params.note?.trim() || undefined,
-      p_apply_to_parent: params.applyToParent ?? true,
-      p_request_nonce: crypto.randomUUID(),
-    });
-    if (error) throw error;
-    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-    return {
-      ...parseCreateBillResult(data),
-      credit_amount: obj.credit_amount == null ? undefined : Number(obj.credit_amount),
-    };
-  },
-
-  async listArCreditNotes(
-    tenantId: number,
-    parentBillIds: number[],
-  ): Promise<PpArCreditNoteSummary[]> {
-    const ids = parentBillIds.filter((id) => Number.isFinite(id) && id > 0);
-    if (!ids.length) return [];
-    const { data, error } = await supabase.rpc('list_pp_ar_credit_notes', {
-      p_tenant_id: tenantId,
-      p_parent_bill_ids: ids,
-    });
-    if (error) throw error;
-    return parseArCreditNotes(data);
-  },
-
   async getArBill(tenantId: number, billId: number): Promise<PpArBillBundle> {
     const { data, error } = await supabase.rpc('get_pp_ar_bill', {
       p_tenant_id: tenantId,
