@@ -390,6 +390,31 @@ $$;
 
 ALTER FUNCTION "public"."_pp_order_line_ap_billable_qty"(bigint, bigint) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_packed_sum"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT COALESCE(sum(bbsl.packed_qty), 0)
+  FROM public.bill_bundle_shipment_lines bbsl
+  INNER JOIN public.pp_shipment_line sl
+    ON sl.id = bbsl.shipment_line_id
+    AND sl.tenant_id = p_tenant_id
+    AND sl.deleted_at IS NULL
+  INNER JOIN public.pp_shipment s
+    ON s.id = sl.shipment_id
+    AND s.tenant_id = p_tenant_id
+    AND s.deleted_at IS NULL
+    AND s.status <> 'cancelled'
+  WHERE bbsl.tenant_id = p_tenant_id
+    AND bbsl.deleted_at IS NULL
+    AND sl.order_line_id = p_line_id;
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_packed_sum"(bigint, bigint) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty"(
     "p_tenant_id" bigint,
     "p_line_id" bigint
@@ -398,7 +423,7 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty"(
     STABLE
     AS $$
   SELECT GREATEST(
-    public._pp_order_line_local_received_sum(p_tenant_id, p_line_id)
+    public._pp_order_line_packed_sum(p_tenant_id, p_line_id)
       - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
     0
   );
@@ -506,6 +531,48 @@ $$;
 
 ALTER FUNCTION "public"."pp_recompute_order_line_placement"(bigint, bigint) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."_pp_shipment_line_ar_billed_qty"(
+    "p_tenant_id" bigint,
+    "p_shipment_line_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT GREATEST(
+    COALESCE((
+      SELECT sum(bl.quantity)
+      FROM money_kernel.bill_lines bl
+      INNER JOIN money_kernel.bills b
+        ON b.tenant_id = bl.tenant_id
+        AND b.id = bl.bill_id
+      WHERE bl.tenant_id = p_tenant_id
+        AND bl.source_entity = 'public.pp_shipment_line'
+        AND bl.source_id = p_shipment_line_id::text
+        AND b.kind = 'proxy_purchase_ar'
+        AND b.status <> 'voided'
+    ), 0)
+    - COALESCE((
+      SELECT sum(bl.quantity)
+      FROM money_kernel.bill_lines bl
+      INNER JOIN money_kernel.bills b
+        ON b.tenant_id = bl.tenant_id
+        AND b.id = bl.bill_id
+      INNER JOIN money_kernel.bills pb
+        ON pb.tenant_id = b.tenant_id
+        AND pb.id = b.parent_bill_id
+      WHERE bl.tenant_id = p_tenant_id
+        AND bl.source_entity = 'public.pp_shipment_line'
+        AND bl.source_id = p_shipment_line_id::text
+        AND b.kind = 'credit_note'
+        AND b.status <> 'voided'
+        AND pb.kind = 'proxy_purchase_ar'
+    ), 0),
+    0
+  );
+$$;
+
+ALTER FUNCTION "public"."_pp_shipment_line_ar_billed_qty"(bigint, bigint) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."_pp_order_line_billed_qty"(
     "p_tenant_id" bigint,
     "p_line_id" bigint,
@@ -514,16 +581,66 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_billed_qty"(
     LANGUAGE "sql"
     STABLE
     AS $$
-  SELECT COALESCE(sum(bl.quantity), 0)
-  FROM money_kernel.bill_lines bl
-  INNER JOIN money_kernel.bills b
-    ON b.tenant_id = bl.tenant_id
-    AND b.id = bl.bill_id
-  WHERE bl.tenant_id = p_tenant_id
-    AND bl.source_entity = 'public.pp_order_lines'
-    AND bl.source_id = p_line_id::text
-    AND b.kind = p_kind
-    AND b.status <> 'voided';
+  SELECT GREATEST(
+    COALESCE((
+      SELECT sum(bl.quantity)
+      FROM money_kernel.bill_lines bl
+      INNER JOIN money_kernel.bills b
+        ON b.tenant_id = bl.tenant_id
+        AND b.id = bl.bill_id
+      WHERE bl.tenant_id = p_tenant_id
+        AND b.kind = p_kind
+        AND b.status <> 'voided'
+        AND (
+          (bl.source_entity = 'public.pp_order_lines' AND bl.source_id = p_line_id::text)
+          OR (
+            p_kind = 'proxy_purchase_ar'
+            AND bl.source_entity = 'public.pp_shipment_line'
+            AND EXISTS (
+              SELECT 1
+              FROM public.pp_shipment_line sl
+              WHERE sl.tenant_id = p_tenant_id
+                AND sl.id::text = bl.source_id
+                AND sl.order_line_id = p_line_id
+                AND sl.deleted_at IS NULL
+            )
+          )
+        )
+    ), 0)
+    - CASE
+        WHEN p_kind = 'proxy_purchase_ar' THEN
+          COALESCE((
+            SELECT sum(bl.quantity)
+            FROM money_kernel.bill_lines bl
+            INNER JOIN money_kernel.bills b
+              ON b.tenant_id = bl.tenant_id
+              AND b.id = bl.bill_id
+            INNER JOIN money_kernel.bills pb
+              ON pb.tenant_id = b.tenant_id
+              AND pb.id = b.parent_bill_id
+            WHERE bl.tenant_id = p_tenant_id
+              AND b.kind = 'credit_note'
+              AND b.status <> 'voided'
+              AND pb.kind = 'proxy_purchase_ar'
+              AND (
+                (bl.source_entity = 'public.pp_order_lines' AND bl.source_id = p_line_id::text)
+                OR (
+                  bl.source_entity = 'public.pp_shipment_line'
+                  AND EXISTS (
+                    SELECT 1
+                    FROM public.pp_shipment_line sl
+                    WHERE sl.tenant_id = p_tenant_id
+                      AND sl.id::text = bl.source_id
+                      AND sl.order_line_id = p_line_id
+                      AND sl.deleted_at IS NULL
+                  )
+                )
+              )
+          ), 0)
+        ELSE 0
+      END,
+    0
+  );
 $$;
 
 ALTER FUNCTION "public"."_pp_order_line_billed_qty"(bigint, bigint, text) OWNER TO "postgres";
@@ -4124,6 +4241,7 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_ar_bill_from_lines"(
     AS $$
 DECLARE
   v_line            public.pp_order_lines%ROWTYPE;
+  v_sl              record;
   v_customer_id     bigint;
   v_txn_ccy         text;
   v_from_profile    bigint;
@@ -4135,7 +4253,10 @@ DECLARE
   v_tax_fee         numeric;
   v_other_fee       numeric;
   v_lines_json      jsonb := '[]'::jsonb;
+  v_avail           numeric;
   v_qty             numeric;
+  v_rem             numeric;
+  v_take_qty        numeric;
   v_source_price    numeric;
   v_billed_src      numeric;
   v_unit_bdt        numeric;
@@ -4205,8 +4326,9 @@ BEGIN
   LOOP
     v_seen := v_seen + 1;
 
-    IF public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id) <= 0 THEN
-      RAISE EXCEPTION 'invalid_state: line % has no local received quantity to bill', v_line.id;
+    v_avail := public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id);
+    IF v_avail <= 0 THEN
+      RAISE EXCEPTION 'invalid_state: line % has no packed quantity available to bill', v_line.id;
     END IF;
 
     IF v_customer_id IS NULL THEN
@@ -4242,10 +4364,14 @@ BEGIN
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id)
+      v_avail
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
+    END IF;
+    IF v_qty > v_avail THEN
+      RAISE EXCEPTION 'invalid_state: requested qty (%) exceeds ar_billable_qty (%) for line %',
+        v_qty, v_avail, v_line.id;
     END IF;
 
     v_source_price := coalesce(v_line.unit_price, 0);
@@ -4253,9 +4379,12 @@ BEGIN
       RAISE EXCEPTION 'invalid_state: line % has no unit price', v_line.id;
     END IF;
 
+    IF upper(v_txn_ccy) = 'BDT' AND v_rate <> 1 THEN
+      v_rate := 1;
+    END IF;
+
     v_billed_src := round(v_source_price * (1 + v_profit / 100), 4);
     v_unit_bdt := round(v_billed_src * v_rate, 4);
-    v_line_total := round(v_unit_bdt * v_qty, 0);
 
     v_desc := coalesce(
       nullif(btrim(v_line.product_name), ''),
@@ -4264,26 +4393,71 @@ BEGIN
       'Proxy purchase line'
     );
 
-    v_lines_json := v_lines_json || jsonb_build_array(
-      jsonb_build_object(
-        'item_kind', 'charge',
-        'description', v_desc,
-        'quantity', v_qty,
-        'unit_price', v_unit_bdt,
-        'line_total', v_line_total,
-        'source_entity', 'public.pp_order_lines',
-        'source_id', v_line.id::text,
-        'meta', jsonb_build_object(
-          'pp_order_line_id', v_line.id,
-          'url', v_line.url,
-          'source_unit_price', v_source_price,
-          'source_currency', v_txn_ccy,
-          'billed_unit_source', v_billed_src,
-          'profit_pct', v_profit,
-          'books_exchange_rate', v_rate
+    v_rem := v_qty;
+    FOR v_sl IN
+      SELECT
+        sl.id AS shipment_line_id,
+        sl.shipment_id,
+        GREATEST(
+          COALESCE(SUM(bbsl.packed_qty), 0)
+            - public._pp_shipment_line_ar_billed_qty(p_tenant_id, sl.id),
+          0
+        ) AS sl_avail
+      FROM public.pp_shipment_line sl
+      INNER JOIN public.pp_shipment s
+        ON s.id = sl.shipment_id
+        AND s.tenant_id = p_tenant_id
+        AND s.deleted_at IS NULL
+        AND s.status <> 'cancelled'
+      INNER JOIN public.bill_bundle_shipment_lines bbsl
+        ON bbsl.shipment_line_id = sl.id
+        AND bbsl.tenant_id = p_tenant_id
+        AND bbsl.deleted_at IS NULL
+      WHERE sl.tenant_id = p_tenant_id
+        AND sl.order_line_id = v_line.id
+        AND sl.deleted_at IS NULL
+      GROUP BY sl.id, sl.shipment_id, s.created_at
+      HAVING GREATEST(
+        COALESCE(SUM(bbsl.packed_qty), 0)
+          - public._pp_shipment_line_ar_billed_qty(p_tenant_id, sl.id),
+        0
+      ) > 0
+      ORDER BY s.created_at ASC, sl.id ASC
+    LOOP
+      EXIT WHEN v_rem <= 0;
+      v_take_qty := LEAST(v_rem, v_sl.sl_avail);
+      v_line_total := round(v_unit_bdt * v_take_qty, 0);
+
+      v_lines_json := v_lines_json || jsonb_build_array(
+        jsonb_build_object(
+          'item_kind', 'charge',
+          'description', v_desc,
+          'quantity', v_take_qty,
+          'unit_price', v_unit_bdt,
+          'line_total', v_line_total,
+          'source_entity', 'public.pp_shipment_line',
+          'source_id', v_sl.shipment_line_id::text,
+          'meta', jsonb_build_object(
+            'pp_order_line_id', v_line.id,
+            'pp_shipment_line_id', v_sl.shipment_line_id,
+            'pp_shipment_id', v_sl.shipment_id,
+            'url', v_line.url,
+            'source_unit_price', v_source_price,
+            'source_currency', v_txn_ccy,
+            'billed_unit_source', v_billed_src,
+            'profit_pct', v_profit,
+            'books_exchange_rate', v_rate
+          )
         )
-      )
-    );
+      );
+
+      v_rem := v_rem - v_take_qty;
+    END LOOP;
+
+    IF v_rem > 0 THEN
+      RAISE EXCEPTION 'invalid_state: insufficient packed shipment line quantity for line % (remaining %)',
+        v_line.id, v_rem;
+    END IF;
   END LOOP;
 
   IF v_seen <> cardinality(p_line_ids) THEN
@@ -4360,16 +4534,6 @@ BEGIN
   IF v_bill_id IS NULL THEN
     RAISE EXCEPTION 'create_bill_failed: missing bill_id';
   END IF;
-
-  UPDATE public.pp_order_lines l
-  SET received_qty = COALESCE(
-        NULLIF((p_quantities->>l.id::text)::numeric, NULL),
-        COALESCE(l.received_qty, l.placed_qty, l.needed_qty)
-      ),
-      updated_at = now()
-  WHERE l.tenant_id = p_tenant_id
-    AND l.deleted_at IS NULL
-    AND l.id = ANY(p_line_ids);
 
   RETURN v_result || jsonb_build_object(
     'line_ids', to_jsonb(p_line_ids),
@@ -5264,22 +5428,48 @@ BEGIN
 
   v_meta := COALESCE(v_bill.meta, '{}'::jsonb);
 
-  SELECT COALESCE(
-    jsonb_agg(
-      public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
-      || jsonb_build_object(
-        'customer_group_name', cg.name,
-        'supplier_group_name', sg.name,
-        'request_number', req.request_number,
-        'request_bucket_instructions', req.bucket_instructions,
-        'ar_invoice_no', b2.invoice_no
-      )
-      ORDER BY l.id ASC
-    ),
-    '[]'::jsonb
+  WITH bill_order_lines AS (
+    SELECT
+      COALESCE(
+        NULLIF(bl.meta->>'pp_order_line_id', '')::bigint,
+        sl.order_line_id,
+        CASE WHEN bl.source_entity = 'public.pp_order_lines' THEN NULLIF(bl.source_id, '')::bigint ELSE NULL END
+      ) AS order_line_id,
+      SUM(bl.quantity) AS billed_qty
+    FROM money_kernel.bill_lines bl
+    LEFT JOIN public.pp_shipment_line sl
+      ON bl.source_entity = 'public.pp_shipment_line'
+      AND sl.id::text = bl.source_id
+      AND sl.tenant_id = p_tenant_id
+      AND sl.deleted_at IS NULL
+    WHERE bl.tenant_id = p_tenant_id
+      AND bl.bill_id = p_bill_id
+      AND bl.source_entity IN ('public.pp_shipment_line', 'public.pp_order_lines')
+    GROUP BY 1
   )
-  INTO v_lines
-  FROM public.pp_order_lines l
+  SELECT
+    COALESCE(
+      jsonb_agg(
+        public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
+        || jsonb_build_object(
+          'customer_group_name', cg.name,
+          'supplier_group_name', sg.name,
+          'request_number', req.request_number,
+          'request_bucket_instructions', req.bucket_instructions,
+          'ar_invoice_no', v_bill.invoice_no,
+          'billed_qty', bol.billed_qty
+        )
+        ORDER BY l.id ASC
+      ),
+      '[]'::jsonb
+    ),
+    COALESCE(array_agg(l.id ORDER BY l.id ASC), ARRAY[]::bigint[])
+  INTO v_lines, v_bill_line_ids
+  FROM bill_order_lines bol
+  INNER JOIN public.pp_order_lines l
+    ON l.id = bol.order_line_id
+    AND l.tenant_id = p_tenant_id
+    AND l.deleted_at IS NULL
   LEFT JOIN LATERAL (
     SELECT s.id AS shipment_id, s.status::text AS shipment_status
     FROM public.pp_shipment_line sl
@@ -5298,20 +5488,14 @@ BEGIN
   LEFT JOIN public.pp_purchase_requests req
     ON req.id = l.purchase_request_id
     AND req.tenant_id = p_tenant_id
-    AND req.deleted_at IS NULL
-  LEFT JOIN money_kernel.bills b2
-    ON b2.id = l.ar_bill_id
-    AND b2.tenant_id = p_tenant_id
-  WHERE l.tenant_id = p_tenant_id
-    AND l.deleted_at IS NULL
-    AND l.ar_bill_id = p_bill_id;
+    AND req.deleted_at IS NULL;
 
   SELECT l.pp_customer_group_id, upper(btrim(l.currency_code))
   INTO v_customer_id, v_txn_ccy
   FROM public.pp_order_lines l
   WHERE l.tenant_id = p_tenant_id
     AND l.deleted_at IS NULL
-    AND l.ar_bill_id = p_bill_id
+    AND l.id = ANY(v_bill_line_ids)
   ORDER BY l.id
   LIMIT 1;
 
@@ -5361,7 +5545,6 @@ BEGIN
     WHERE l.tenant_id = p_tenant_id
       AND l.deleted_at IS NULL
       AND public._pp_order_line_ar_billable_qty(p_tenant_id, l.id) > 0
-      AND (l.ar_bill_id IS NULL OR l.ar_bill_id = p_bill_id)
       AND l.pp_customer_group_id = v_customer_id
       AND upper(btrim(l.currency_code)) = v_txn_ccy;
   ELSE
@@ -5369,13 +5552,6 @@ BEGIN
   END IF;
 
   v_rate := COALESCE(NULLIF(v_meta->>'books_exchange_rate', '')::numeric, 1);
-
-  SELECT COALESCE(array_agg(l.id), ARRAY[]::bigint[])
-  INTO v_bill_line_ids
-  FROM public.pp_order_lines l
-  WHERE l.tenant_id = p_tenant_id
-    AND l.deleted_at IS NULL
-    AND l.ar_bill_id = p_bill_id;
 
   SELECT
     COALESCE(SUM(COALESCE(NULLIF(bl.meta->>'source_amount', '')::numeric, CASE WHEN v_rate > 0 THEN bl.line_total / v_rate ELSE 0 END)) FILTER (WHERE bl.meta->>'kind' = 'store_shipping_fee'), 0),
@@ -7229,3 +7405,346 @@ GRANT ALL ON FUNCTION "public"."refresh_pp_billing_snapshots"(bigint) TO "anon",
 GRANT ALL ON FUNCTION "public"."get_pp_billing_reconciliation_report"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_customer_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_supplier_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
+
+CREATE OR REPLACE FUNCTION "public"."void_pp_ar_bill"(
+    "p_tenant_id" bigint,
+    "p_bill_id" bigint,
+    "p_reason" "text" DEFAULT NULL::"text"
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_bill          money_kernel.bills%ROWTYPE;
+  v_void_res      jsonb;
+  v_unlinked_cnt  int := 0;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'void');
+
+  SELECT * INTO v_bill
+  FROM money_kernel.bills b
+  WHERE b.id = p_bill_id
+    AND b.tenant_id = p_tenant_id
+    AND b.kind = 'proxy_purchase_ar'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: Store AR Bill %', p_bill_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_bill.status = 'voided' THEN
+    RETURN jsonb_build_object(
+      'ok', true,
+      'bill_id', p_bill_id,
+      'status', 'voided',
+      'idempotent', true
+    );
+  END IF;
+
+  IF COALESCE(v_bill.paid_amount, 0) > 0 THEN
+    RAISE EXCEPTION 'invalid_state: Cannot void Store AR Bill % with paid_amount > 0; issue an AR Credit Note instead',
+      p_bill_id USING ERRCODE = '22023';
+  END IF;
+
+  v_void_res := public.rpc_void_bill(
+    p_tenant_id,
+    p_bill_id,
+    COALESCE(NULLIF(btrim(p_reason), ''), 'Voided Store AR Bill'),
+    false
+  );
+
+  DELETE FROM money_kernel.bill_bundle_items bi
+  USING money_kernel.bill_bundles bb
+  WHERE bi.tenant_id = p_tenant_id
+    AND bi.bill_id = p_bill_id
+    AND bb.tenant_id = bi.tenant_id
+    AND bb.id = bi.bundle_id
+    AND bb.status = 'open';
+  GET DIAGNOSTICS v_unlinked_cnt = ROW_COUNT;
+
+  RETURN v_void_res || jsonb_build_object(
+    'ok', true,
+    'unlinked_open_bundles', v_unlinked_cnt
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION "public"."void_pp_ar_bill"(bigint, bigint, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "public"."void_pp_ar_bill"(bigint, bigint, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."void_pp_ar_bill"(bigint, bigint, text) TO service_role;
+
+CREATE OR REPLACE FUNCTION "public"."create_pp_ar_credit_note"(
+    "p_tenant_id" bigint,
+    "p_parent_bill_id" bigint,
+    "p_amount" numeric DEFAULT NULL::numeric,
+    "p_line_quantities" jsonb DEFAULT NULL::jsonb,
+    "p_note" "text" DEFAULT NULL::"text",
+    "p_apply_to_parent" boolean DEFAULT true,
+    "p_request_nonce" uuid DEFAULT NULL::uuid
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_parent              money_kernel.bills%ROWTYPE;
+  v_bl                  money_kernel.bill_lines%ROWTYPE;
+  v_lines_json          jsonb := '[]'::jsonb;
+  v_prior_credited      numeric := 0;
+  v_rem_bill_total      numeric := 0;
+  v_line_credited_qty   numeric := 0;
+  v_line_credited_amt   numeric := 0;
+  v_rem_line_qty        numeric := 0;
+  v_rem_line_amt        numeric := 0;
+  v_cred_qty            numeric;
+  v_line_total          numeric;
+  v_total               numeric := 0;
+  v_note                text;
+  v_idem                text;
+  v_payload             jsonb;
+  v_res                 jsonb;
+  v_cn_bill_id          bigint;
+  v_apply_amt           numeric;
+  v_settle_res          jsonb := NULL;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  SELECT * INTO v_parent
+  FROM money_kernel.bills b
+  WHERE b.id = p_parent_bill_id
+    AND b.tenant_id = p_tenant_id
+    AND b.kind = 'proxy_purchase_ar'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: Store AR Bill %', p_parent_bill_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_parent.status NOT IN ('issued', 'partial', 'paid', 'written_off') THEN
+    RAISE EXCEPTION 'invalid_state: AR Credit Note parent bill % must be issued/partial/paid/written_off, got %',
+      p_parent_bill_id, v_parent.status USING ERRCODE = '22023';
+  END IF;
+
+  SELECT COALESCE(SUM(b.total_amount), 0)
+  INTO v_prior_credited
+  FROM money_kernel.bills b
+  WHERE b.tenant_id = p_tenant_id
+    AND b.parent_bill_id = p_parent_bill_id
+    AND b.kind = 'credit_note'
+    AND b.status <> 'voided';
+
+  v_rem_bill_total := GREATEST(0, v_parent.total_amount - v_prior_credited);
+  IF v_rem_bill_total <= 0 THEN
+    RAISE EXCEPTION 'invalid_state: Store AR Bill % is already fully credited',
+      p_parent_bill_id USING ERRCODE = '22023';
+  END IF;
+
+  IF p_line_quantities IS NOT NULL AND jsonb_typeof(p_line_quantities) = 'object' THEN
+    FOR v_bl IN
+      SELECT bl.*
+      FROM money_kernel.bill_lines bl
+      WHERE bl.tenant_id = p_tenant_id
+        AND bl.bill_id = p_parent_bill_id
+      ORDER BY bl.id ASC
+    LOOP
+      v_cred_qty := COALESCE(
+        NULLIF((p_line_quantities->>v_bl.id::text)::numeric, NULL),
+        CASE WHEN v_bl.source_id IS NOT NULL THEN NULLIF((p_line_quantities->>v_bl.source_id)::numeric, NULL) ELSE NULL END,
+        0
+      );
+
+      IF v_cred_qty > 0 THEN
+        SELECT
+          COALESCE(SUM(cbl.quantity), 0),
+          COALESCE(SUM(cbl.line_total), 0)
+        INTO v_line_credited_qty, v_line_credited_amt
+        FROM money_kernel.bill_lines cbl
+        INNER JOIN money_kernel.bills cb
+          ON cb.tenant_id = cbl.tenant_id
+          AND cb.id = cbl.bill_id
+        WHERE cb.tenant_id = p_tenant_id
+          AND cb.parent_bill_id = p_parent_bill_id
+          AND cb.kind = 'credit_note'
+          AND cb.status <> 'voided'
+          AND (
+            NULLIF(cbl.meta->>'parent_bill_line_id', '')::bigint = v_bl.id
+            OR (
+              NULLIF(cbl.meta->>'parent_bill_line_id', '') IS NULL
+              AND v_bl.source_entity IS NOT NULL
+              AND cbl.source_entity = v_bl.source_entity
+              AND cbl.source_id = v_bl.source_id
+            )
+          );
+
+        v_rem_line_qty := GREATEST(0, v_bl.quantity - v_line_credited_qty);
+        v_rem_line_amt := GREATEST(0, v_bl.line_total - v_line_credited_amt);
+
+        IF v_cred_qty > v_rem_line_qty THEN
+          RAISE EXCEPTION 'invalid_arguments: credit qty (%) exceeds remaining creditable qty (%) for bill line %',
+            v_cred_qty, v_rem_line_qty, v_bl.id USING ERRCODE = '22023';
+        END IF;
+
+        v_line_total := CASE
+          WHEN v_cred_qty = v_rem_line_qty THEN v_rem_line_amt
+          ELSE LEAST(v_rem_line_amt, round(v_bl.unit_price * v_cred_qty, 0))
+        END;
+
+        v_lines_json := v_lines_json || jsonb_build_array(
+          jsonb_build_object(
+            'item_kind', 'credit',
+            'description', COALESCE(v_bl.description, 'AR Credit Note'),
+            'quantity', v_cred_qty,
+            'unit_price', CASE WHEN v_cred_qty > 0 THEN round(v_line_total / v_cred_qty, 4) ELSE v_bl.unit_price END,
+            'line_total', v_line_total,
+            'source_entity', v_bl.source_entity,
+            'source_id', v_bl.source_id,
+            'meta', COALESCE(v_bl.meta, '{}'::jsonb) || jsonb_build_object(
+              'parent_bill_line_id', v_bl.id,
+              'credited_qty', v_cred_qty
+            )
+          )
+        );
+        v_total := v_total + v_line_total;
+      END IF;
+    END LOOP;
+  ELSIF p_amount IS NULL OR round(p_amount, 2) = v_rem_bill_total THEN
+    -- Full remaining credit: copy remaining uncredited parent lines so item ar_billed_qty is released
+    FOR v_bl IN
+      SELECT bl.*
+      FROM money_kernel.bill_lines bl
+      WHERE bl.tenant_id = p_tenant_id
+        AND bl.bill_id = p_parent_bill_id
+      ORDER BY bl.id ASC
+    LOOP
+      SELECT
+        COALESCE(SUM(cbl.quantity), 0),
+        COALESCE(SUM(cbl.line_total), 0)
+      INTO v_line_credited_qty, v_line_credited_amt
+      FROM money_kernel.bill_lines cbl
+      INNER JOIN money_kernel.bills cb
+        ON cb.tenant_id = cbl.tenant_id
+        AND cb.id = cbl.bill_id
+      WHERE cb.tenant_id = p_tenant_id
+        AND cb.parent_bill_id = p_parent_bill_id
+        AND cb.kind = 'credit_note'
+        AND cb.status <> 'voided'
+        AND (
+          NULLIF(cbl.meta->>'parent_bill_line_id', '')::bigint = v_bl.id
+          OR (
+            NULLIF(cbl.meta->>'parent_bill_line_id', '') IS NULL
+            AND v_bl.source_entity IS NOT NULL
+            AND cbl.source_entity = v_bl.source_entity
+            AND cbl.source_id = v_bl.source_id
+          )
+        );
+
+      v_rem_line_qty := GREATEST(0, v_bl.quantity - v_line_credited_qty);
+      v_rem_line_amt := GREATEST(0, v_bl.line_total - v_line_credited_amt);
+
+      IF v_rem_line_amt > 0 THEN
+        v_cred_qty := CASE WHEN v_rem_line_qty > 0 THEN v_rem_line_qty ELSE v_bl.quantity END;
+        v_lines_json := v_lines_json || jsonb_build_array(
+          jsonb_build_object(
+            'item_kind', 'credit',
+            'description', COALESCE(v_bl.description, 'AR Credit Note'),
+            'quantity', v_cred_qty,
+            'unit_price', CASE WHEN v_cred_qty > 0 THEN round(v_rem_line_amt / v_cred_qty, 4) ELSE v_bl.unit_price END,
+            'line_total', v_rem_line_amt,
+            'source_entity', v_bl.source_entity,
+            'source_id', v_bl.source_id,
+            'meta', COALESCE(v_bl.meta, '{}'::jsonb) || jsonb_build_object(
+              'parent_bill_line_id', v_bl.id,
+              'credited_qty', v_cred_qty
+            )
+          )
+        );
+        v_total := v_total + v_rem_line_amt;
+      END IF;
+    END LOOP;
+  ELSE
+    v_total := round(p_amount, 2);
+    IF v_total <= 0 OR v_total > v_rem_bill_total THEN
+      RAISE EXCEPTION 'invalid_arguments: credit note amount (%) must be > 0 and <= remaining creditable total (%)',
+        v_total, v_rem_bill_total USING ERRCODE = '22023';
+    END IF;
+
+    v_lines_json := jsonb_build_array(
+      jsonb_build_object(
+        'item_kind', 'credit',
+        'description', COALESCE(NULLIF(btrim(p_note), ''), 'AR Credit Note for ' || COALESCE(v_parent.invoice_no, p_parent_bill_id::text)),
+        'quantity', 1,
+        'unit_price', v_total,
+        'line_total', v_total,
+        'meta', jsonb_build_object('pp_ar_credit_scope', 'bill_amount')
+      )
+    );
+  END IF;
+
+  IF jsonb_array_length(v_lines_json) = 0 OR v_total <= 0 THEN
+    RAISE EXCEPTION 'invalid_arguments: AR Credit Note must have positive total' USING ERRCODE = '22023';
+  END IF;
+
+  IF v_total > v_rem_bill_total THEN
+    RAISE EXCEPTION 'invalid_arguments: credit note total (%) exceeds remaining creditable total (%)',
+      v_total, v_rem_bill_total USING ERRCODE = '22023';
+  END IF;
+
+  v_note := NULLIF(btrim(COALESCE(p_note, '')), '');
+  v_idem := 'pp-ar-cn-' || p_tenant_id::text || '-' || COALESCE(p_request_nonce, gen_random_uuid())::text;
+
+  v_payload := jsonb_build_object(
+    'tenant_id', p_tenant_id,
+    'kind', 'credit_note',
+    'parent_bill_id', p_parent_bill_id,
+    'counterparty_profile_id', v_parent.counterparty_profile_id,
+    'source_type', 'proxy_purchase',
+    'note', COALESCE(v_note, 'AR Credit Note for ' || COALESCE(v_parent.invoice_no, p_parent_bill_id::text)),
+    'idempotency_key', v_idem,
+    'auto_issue', true,
+    'meta', jsonb_build_object(
+      'reason', COALESCE(v_note, 'AR Credit Note for ' || COALESCE(v_parent.invoice_no, p_parent_bill_id::text)),
+      'pp_ar_credit_note', true,
+      'parent_bill_id', p_parent_bill_id,
+      'parent_invoice_no', v_parent.invoice_no,
+      'pp_customer_group_id', v_parent.meta->'pp_customer_group_id'
+    ),
+    'lines', v_lines_json
+  );
+
+  v_res := public.rpc_create_bill(v_payload);
+  v_cn_bill_id := NULLIF(v_res->>'bill_id', '')::bigint;
+
+  IF COALESCE(p_apply_to_parent, true) AND v_cn_bill_id IS NOT NULL AND v_parent.due_amount > 0 THEN
+    v_apply_amt := LEAST(v_total, v_parent.due_amount);
+    IF v_apply_amt > 0 THEN
+      v_settle_res := public.rpc_apply_document_settlement(
+        p_tenant_id,
+        v_cn_bill_id,
+        p_parent_bill_id,
+        v_apply_amt,
+        'pp-ar-cn-apply-' || v_cn_bill_id::text
+      );
+    END IF;
+  END IF;
+
+  RETURN v_res || jsonb_build_object(
+    'ok', true,
+    'parent_bill_id', p_parent_bill_id,
+    'credit_amount', v_total,
+    'settlement', v_settle_res
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION "public"."create_pp_ar_credit_note"(bigint, bigint, numeric, jsonb, text, boolean, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_credit_note"(bigint, bigint, numeric, jsonb, text, boolean, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_credit_note"(bigint, bigint, numeric, jsonb, text, boolean, uuid) TO service_role;

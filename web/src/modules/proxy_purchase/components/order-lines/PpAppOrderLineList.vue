@@ -95,7 +95,10 @@
             <span class="pp-app-order-line-table__head-product">Product</span>
             <span class="pp-app-order-line-table__head-text">Description</span>
             <span class="text-center">Store</span>
-            <span class="text-center">Quantity</span>
+            <span class="text-center">Need</span>
+            <span class="text-center">Cart</span>
+            <span class="text-center">Ordered</span>
+            <span class="text-center">Stages</span>
             <span class="text-center">Price</span>
             <span class="text-center">Cur</span>
             <span class="text-center">Customer</span>
@@ -371,7 +374,7 @@ defineExpose({
 }
 
 .pp-app-order-line-table__sheet {
-  min-width: 2050px;
+  min-width: 2220px;
 }
 
 .pp-app-order-line-table__scroll-footer {
@@ -386,7 +389,10 @@ defineExpose({
     minmax(12rem, 1.8fr)
     minmax(11rem, 1.2fr)
     minmax(6.5rem, 0.65fr)
-    minmax(14.5rem, 1.55fr)
+    4.25rem
+    4.25rem
+    4.5rem
+    minmax(11rem, 1.15fr)
     4.25rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)

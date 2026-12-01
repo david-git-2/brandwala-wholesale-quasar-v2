@@ -34,6 +34,15 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'manual',
+        name: 'proxy-purchase-manual-page',
+        component: () => import('../pages/ProxyPurchaseManualPage.vue'),
+        meta: {
+          title: 'Proxy Purchase Manual',
+          headerTitle: 'Proxy Purchase Manual',
+        },
+      },
+      {
         path: 'create-ap-bill',
         name: 'proxy-purchase-create-ap-bill-page',
         redirect: (to) => ({

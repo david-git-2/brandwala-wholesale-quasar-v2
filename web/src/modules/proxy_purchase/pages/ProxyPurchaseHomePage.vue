@@ -50,6 +50,15 @@
           class="flex-shrink-0"
           @click="complaintsDrawerOpen = true"
         />
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          label="Manual"
+          icon="ph ph-book-open"
+          class="flex-shrink-0"
+          aria-label="Open operating manual in new tab"
+          @click="openManualInNewTab"
+        />
         <q-btn
           v-if="activeTab === 'lines'"
           flat
@@ -398,6 +407,10 @@ const appliedLineFilters = ref<PpAppOrderLineListFilters>(emptyPpAppOrderLineLis
 const draftLineFilters = ref<PpAppOrderLineListFilters>(emptyPpAppOrderLineListFilters());
 const draftLineGroupBy = ref<PpAppOrderLineGroupBy>('none');
 const lineFilterDrawerOpen = ref(false);
+const openManualInNewTab = () => {
+  const href = router.resolve({ name: 'proxy-purchase-manual-page' }).href;
+  window.open(href, '_blank', 'noopener,noreferrer');
+};
 const lineGroupBy = ref<PpAppOrderLineGroupBy>('none');
 const activeRequestFilterLabel = ref<string | null>(null);
 

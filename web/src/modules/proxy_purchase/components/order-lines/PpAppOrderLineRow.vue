@@ -116,30 +116,91 @@
       </div>
 
       <div
-        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--quantities tf-num"
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--quantities pp-app-order-line-row__cell--qty-input tf-num"
         @click.stop
       >
-        <div class="column items-start q-gutter-y-xs full-width">
-          <div class="row items-center q-gutter-x-sm text-caption text-grey-7">
-            <span>Need: <strong class="text-body2">{{ line.needed_qty }}</strong></span>
-            <span v-if="(line.cart_qty ?? 0) > 0">Cart: <strong>{{ line.cart_qty }}</strong></span>
-            <span>Ord: <strong>{{ line.placed_qty ?? 0 }}</strong></span>
-          </div>
-          <PpOrderLineStageBreakdown
-            :tenant-id="Number(authStore.tenantId ?? 0)"
-            :order-line-id="line.id"
-            :needed-qty="line.needed_qty"
-            :unplaced-open-qty="stageBreakdownProps.unplacedOpenQty"
-            :uk-pending-qty="stageBreakdownProps.ukPendingQty"
-            :uk-ready-qty="stageBreakdownProps.ukReadyQty"
-            :in-flight-qty="stageBreakdownProps.inFlightQty"
-            :open-complaint-qty="stageBreakdownProps.openComplaintQty"
-            :cancelled-qty="stageBreakdownProps.cancelledQty"
-            :uk-refund-qty="stageBreakdownProps.ukRefundQty"
-            :uk-lost-qty="stageBreakdownProps.ukLostQty"
-            @open-complaints="emit('open-complaints')"
-          />
-        </div>
+        <q-input
+          :model-value="neededQtyDisplay"
+          type="number"
+          min="1"
+          step="1"
+          dense
+          borderless
+          hide-bottom-space
+          input-class="font-mono text-center excel-cell-input-native"
+          class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
+          :disable="updating"
+          aria-label="Needed quantity"
+          @update:model-value="onNeededQtyInput"
+          @blur="saveNeededQty"
+          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        />
+      </div>
+
+      <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--quantities pp-app-order-line-row__cell--qty-input tf-num"
+        @click.stop
+      >
+        <q-input
+          :model-value="cartQtyDisplay"
+          type="number"
+          min="0"
+          step="1"
+          dense
+          borderless
+          hide-bottom-space
+          placeholder="0"
+          input-class="font-mono text-center excel-cell-input-native"
+          class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
+          :disable="updating"
+          aria-label="Cart quantity"
+          @update:model-value="onCartQtyInput"
+          @blur="saveCartQty"
+          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        />
+      </div>
+
+      <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--quantities pp-app-order-line-row__cell--qty-input tf-num"
+        @click.stop
+      >
+        <q-input
+          :model-value="placedQtyDisplay"
+          type="number"
+          min="0"
+          step="1"
+          dense
+          borderless
+          hide-bottom-space
+          placeholder="—"
+          input-class="font-mono text-center excel-cell-input-native"
+          class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
+          :disable="updating"
+          aria-label="Ordered quantity"
+          @update:model-value="onPlacedQtyInput"
+          @blur="savePlacedQty"
+          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        />
+      </div>
+
+      <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--stages tf-num"
+        @click.stop
+      >
+        <PpOrderLineStageBreakdown
+          :tenant-id="Number(authStore.tenantId ?? 0)"
+          :order-line-id="line.id"
+          :needed-qty="line.needed_qty"
+          :unplaced-open-qty="stageBreakdownProps.unplacedOpenQty"
+          :uk-pending-qty="stageBreakdownProps.ukPendingQty"
+          :uk-ready-qty="stageBreakdownProps.ukReadyQty"
+          :in-flight-qty="stageBreakdownProps.inFlightQty"
+          :open-complaint-qty="stageBreakdownProps.openComplaintQty"
+          :cancelled-qty="stageBreakdownProps.cancelledQty"
+          :uk-refund-qty="stageBreakdownProps.ukRefundQty"
+          :uk-lost-qty="stageBreakdownProps.ukLostQty"
+          @open-complaints="emit('open-complaints')"
+        />
       </div>
 
       <div class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--price tf-num">
@@ -481,6 +542,79 @@ const stageBreakdownProps = computed(() => {
     ukLostQty: ukLost,
   };
 });
+const neededQtyDraft = ref<number | null>(props.line.needed_qty);
+const cartQtyDraft = ref<number | null>(props.line.cart_qty ?? 0);
+const placedQtyDraft = ref<number | null>(props.line.placed_qty);
+
+watch(
+  () => props.line.needed_qty,
+  (value) => {
+    neededQtyDraft.value = value;
+  },
+);
+watch(
+  () => props.line.cart_qty,
+  (value) => {
+    cartQtyDraft.value = value ?? 0;
+  },
+);
+watch(
+  () => props.line.placed_qty,
+  (value) => {
+    placedQtyDraft.value = value;
+  },
+);
+
+const neededQtyDisplay = computed(() => (neededQtyDraft.value == null ? '' : neededQtyDraft.value));
+const cartQtyDisplay = computed(() => (cartQtyDraft.value == null ? '' : cartQtyDraft.value));
+const placedQtyDisplay = computed(() => (placedQtyDraft.value == null ? '' : placedQtyDraft.value));
+
+const parseOptionalQty = (value: string | number | null | undefined): number | null => {
+  if (value === '' || value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+const onNeededQtyInput = (value: string | number | null) => {
+  neededQtyDraft.value = parseOptionalQty(value);
+};
+const onCartQtyInput = (value: string | number | null) => {
+  cartQtyDraft.value = parseOptionalQty(value);
+};
+const onPlacedQtyInput = (value: string | number | null) => {
+  placedQtyDraft.value = parseOptionalQty(value);
+};
+
+const saveNeededQty = () => {
+  const next = neededQtyDraft.value;
+  if (next == null || !Number.isFinite(next) || next <= 0) {
+    neededQtyDraft.value = props.line.needed_qty;
+    return;
+  }
+  if (next === props.line.needed_qty) return;
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { needed_qty: next }));
+};
+
+const saveCartQty = () => {
+  const next = cartQtyDraft.value ?? 0;
+  if (!Number.isFinite(next) || next < 0) {
+    cartQtyDraft.value = props.line.cart_qty ?? 0;
+    return;
+  }
+  if (next === (props.line.cart_qty ?? 0)) return;
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { cart_qty: next }));
+};
+
+const savePlacedQty = () => {
+  const next = placedQtyDraft.value;
+  if (next != null && (!Number.isFinite(next) || next < 0)) {
+    placedQtyDraft.value = props.line.placed_qty;
+    return;
+  }
+  if (next === props.line.placed_qty) return;
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { placed_qty: next }));
+};
+
 const originOrderNumberDraft = ref(props.line.origin_order_number?.trim() ?? '');
 const syncTrackerDrafts = (
   urls?: readonly (string | null | undefined)[] | null,
@@ -623,7 +757,10 @@ const onCurrencyChange = (value: string | null) => {
     minmax(12rem, 1.8fr)
     minmax(11rem, 1.2fr)
     minmax(6.5rem, 0.65fr)
-    minmax(11rem, 1.25fr)
+    4.25rem
+    4.25rem
+    4.5rem
+    minmax(11rem, 1.15fr)
     4.25rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)

@@ -154,6 +154,17 @@
         :options="placementOptions"
       />
       <q-input
+        v-model.number="cartQty"
+        outlined
+        dense
+        hide-bottom-space
+        type="number"
+        min="0"
+        step="1"
+        clearable
+        label="Cart quantity"
+      />
+      <q-input
         v-model.number="placedQty"
         outlined
         dense
@@ -477,6 +488,7 @@ const imageUrl = ref('');
 const unitPrice = ref<number | null>(null);
 const supplierGroupId = ref<number | null>(null);
 const placementStatus = ref<PpOrderLinePlacementStatus>('requested');
+const cartQty = ref<number | null>(null);
 const placedQty = ref<number | null>(null);
 
 const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
@@ -502,6 +514,7 @@ const resetForm = () => {
   unitPrice.value = null;
   supplierGroupId.value = null;
   placementStatus.value = 'requested';
+  cartQty.value = null;
   placedQty.value = null;
 };
 
@@ -522,6 +535,7 @@ const populateFromEdit = () => {
   unitPrice.value = line.unit_price == null ? null : Number(line.unit_price);
   supplierGroupId.value = line.pp_supplier_group_id;
   placementStatus.value = line.placement_status === 'none' ? 'requested' : line.placement_status;
+  cartQty.value = line.cart_qty == null ? null : Number(line.cart_qty);
   placedQty.value = line.placed_qty == null ? null : Number(line.placed_qty);
 };
 
@@ -595,6 +609,7 @@ const formInput = () => {
     unit_price: unitPrice.value,
     pp_supplier_group_id: supplierGroupId.value,
     placement_status: placementStatus.value,
+    cart_qty: cartQty.value ?? 0,
     placed_qty: placedQty.value,
   };
 };
