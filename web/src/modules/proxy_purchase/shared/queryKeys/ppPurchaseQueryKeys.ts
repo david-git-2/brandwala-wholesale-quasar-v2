@@ -63,4 +63,10 @@ export const ppPurchaseQueryKeys = {
   ) => ['pp-purchase-bill-bundles', tenantId, counterpartyProfileId ?? 'all'] as const,
   billBundleDetail: (tenantId: number | null | undefined, bundleId: number | null | undefined) =>
     ['pp-purchase-bill-bundle-detail', tenantId, bundleId ?? null] as const,
+  billingReport: (tenantId: number | null | undefined) =>
+    ['pp-purchase-billing-report', tenantId] as const,
+  customerBillingSummary: (tenantId: number | null | undefined) =>
+    ['pp-purchase-customer-billing-summary', tenantId] as const,
+  supplierBillingSummary: (tenantId: number | null | undefined) =>
+    ['pp-purchase-supplier-billing-summary', tenantId] as const,
 };

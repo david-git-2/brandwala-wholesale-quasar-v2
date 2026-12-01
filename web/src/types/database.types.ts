@@ -1817,6 +1817,72 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"pp_report_ap_bill_snapshot": {
+                  Row: {
+                    "ap_bill_id": number,"currency_code": string,"customer_status_json": NonNullable<Json>,"due_amount": number,"invoice_date": string | null,"invoice_no": string | null,"items_paid": number,"lines_json": NonNullable<Json>,"net_extras_profit": number,"other_paid": number,"paid_amount": number,"pp_supplier_group_id": number | null,"refreshed_at": string,"shipping_paid": number,"status": string,"store_host": string | null,"supplier_name": string | null,"tax_paid": number,"tenant_id": number,"total_amount": number,"total_extras_collected_ar": number,"total_extras_paid": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ap_bill_id": number,"currency_code"?: string,"customer_status_json"?: NonNullable<Json>,"due_amount"?: number,"invoice_date"?: string | null,"invoice_no"?: string | null,"items_paid"?: number,"lines_json"?: NonNullable<Json>,"net_extras_profit"?: number,"other_paid"?: number,"paid_amount"?: number,"pp_supplier_group_id"?: number | null,"refreshed_at"?: string,"shipping_paid"?: number,"status": string,"store_host"?: string | null,"supplier_name"?: string | null,"tax_paid"?: number,"tenant_id": number,"total_amount"?: number,"total_extras_collected_ar"?: number,"total_extras_paid"?: number
+                  }
+                  Update: {
+                    "ap_bill_id"?: number,"currency_code"?: string,"customer_status_json"?: NonNullable<Json>,"due_amount"?: number,"invoice_date"?: string | null,"invoice_no"?: string | null,"items_paid"?: number,"lines_json"?: NonNullable<Json>,"net_extras_profit"?: number,"other_paid"?: number,"paid_amount"?: number,"pp_supplier_group_id"?: number | null,"refreshed_at"?: string,"shipping_paid"?: number,"status"?: string,"store_host"?: string | null,"supplier_name"?: string | null,"tax_paid"?: number,"tenant_id"?: number,"total_amount"?: number,"total_extras_collected_ar"?: number,"total_extras_paid"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pp_report_ap_bill_snapshot_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"pp_report_customer_snapshot": {
+                  Row: {
+                    "ap_breakdown_json": NonNullable<Json>,"bills_json": NonNullable<Json>,"bundles_json": NonNullable<Json>,"cargo_billed_bdt": number,"customer_name": string,"due_bdt": number,"items_billed_bdt": number,"items_billed_source": number,"items_count": number,"items_source_cost": number,"paid_bdt": number,"pp_customer_group_id": number,"refreshed_at": string,"store_charges_billed_bdt": number,"store_charges_billed_source": number,"tenant_id": number,"total_billed_bdt": number,"unbilled_store_charges_remaining": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ap_breakdown_json"?: NonNullable<Json>,"bills_json"?: NonNullable<Json>,"bundles_json"?: NonNullable<Json>,"cargo_billed_bdt"?: number,"customer_name": string,"due_bdt"?: number,"items_billed_bdt"?: number,"items_billed_source"?: number,"items_count"?: number,"items_source_cost"?: number,"paid_bdt"?: number,"pp_customer_group_id": number,"refreshed_at"?: string,"store_charges_billed_bdt"?: number,"store_charges_billed_source"?: number,"tenant_id": number,"total_billed_bdt"?: number,"unbilled_store_charges_remaining"?: number
+                  }
+                  Update: {
+                    "ap_breakdown_json"?: NonNullable<Json>,"bills_json"?: NonNullable<Json>,"bundles_json"?: NonNullable<Json>,"cargo_billed_bdt"?: number,"customer_name"?: string,"due_bdt"?: number,"items_billed_bdt"?: number,"items_billed_source"?: number,"items_count"?: number,"items_source_cost"?: number,"paid_bdt"?: number,"pp_customer_group_id"?: number,"refreshed_at"?: string,"store_charges_billed_bdt"?: number,"store_charges_billed_source"?: number,"tenant_id"?: number,"total_billed_bdt"?: number,"unbilled_store_charges_remaining"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pp_report_customer_snapshot_customer_fkey"
+      columns: ["pp_customer_group_id"]
+isOneToOne: false
+      referencedRelation: "pp_people_group"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pp_report_customer_snapshot_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"pp_report_snapshot_meta": {
+                  Row: {
+                    "is_stale": boolean,"kpis": NonNullable<Json>,"refreshed_at": string | null,"refreshed_by": string | null,"tenant_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "is_stale"?: boolean,"kpis"?: NonNullable<Json>,"refreshed_at"?: string | null,"refreshed_by"?: string | null,"tenant_id": number
+                  }
+                  Update: {
+                    "is_stale"?: boolean,"kpis"?: NonNullable<Json>,"refreshed_at"?: string | null,"refreshed_by"?: string | null,"tenant_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pp_report_snapshot_meta_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: true
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"pp_shipment": {
                   Row: {
                     "cargo_bill_id": number | null,"created_at": string,"deleted_at": string | null,"id": number,"name": string,"pp_cargo_group_id": number | null,"shipment_code": string,"status": string,"tenant_id": number,"total_weight_kg": number | null,"updated_at": string,"_pp_shipment_to_json": Json | null
@@ -4773,6 +4839,9 @@ isOneToOne: false
               "member_id": number,"people_group_id": number,"request_status": string
             }[]
                            },
+"_pp_mark_report_snapshot_stale":
+{ Args: { "p_tenant_id": number }; Returns: undefined
+                           },
 "_pp_normalize_bucket_instructions":
 { Args: { "p_payload": Json }; Returns: Json
                            },
@@ -6603,6 +6672,12 @@ isOneToOne: false
 "get_pp_ar_cargo_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"get_pp_billing_reconciliation_report":
+{ Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_customer_billing_summary":
+{ Args: { "p_tenant_id": number }; Returns: Json
+                           },
 "get_pp_order_lines_by_ids":
 { Args: { "p_line_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
@@ -6611,6 +6686,9 @@ isOneToOne: false
                            },
 "get_pp_shipment":
 { Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_supplier_billing_summary":
+{ Args: { "p_tenant_id": number }; Returns: Json
                            },
 "get_procurement_dashboard_metrics":
 { Args: { "p_tenant_id": number }; Returns: Json
@@ -8468,6 +8546,9 @@ isOneToOne: false
                            },
 "refresh_global_shipment_fx_from_ap_payments":
 { Args: { "p_shipment_id": number }; Returns: Json
+                           },
+"refresh_pp_billing_snapshots":
+{ Args: { "p_tenant_id": number }; Returns: Json
                            },
 "refresh_shipment_inventory_accounting":
 { Args: { "p_shipment_id"?: number,"p_tenant_id": number }; Returns: number

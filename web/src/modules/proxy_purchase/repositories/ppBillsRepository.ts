@@ -689,4 +689,504 @@ export const ppBillsRepository = {
       }),
     };
   },
+
+  async refreshBillingSnapshots(tenantId: number): Promise<PpRefreshBillingSnapshotsResult> {
+    const { data, error } = await supabase.rpc('refresh_pp_billing_snapshots', {
+      p_tenant_id: tenantId,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    return {
+      refreshed_at: typeof obj.refreshed_at === 'string' ? obj.refreshed_at : new Date().toISOString(),
+      refreshed_by: typeof obj.refreshed_by === 'string' ? obj.refreshed_by : null,
+      customer_rows: Number(obj.customer_rows ?? 0),
+      ap_bill_rows: Number(obj.ap_bill_rows ?? 0),
+    };
+  },
+
+  async getBillingReconciliationReport(tenantId: number): Promise<PpBillingReport> {
+    const { data, error } = await supabase.rpc('get_pp_billing_reconciliation_report', {
+      p_tenant_id: tenantId,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const metaRaw = (obj.meta && typeof obj.meta === 'object' ? obj.meta : {}) as Record<string, unknown>;
+    const kpisRaw = (obj.kpis && typeof obj.kpis === 'object' ? obj.kpis : {}) as Record<string, unknown>;
+    const paidByCcyRaw = Array.isArray(kpisRaw.paid_to_stores_by_currency)
+      ? kpisRaw.paid_to_stores_by_currency
+      : [];
+    const byCustRaw = Array.isArray(obj.by_customer) ? obj.by_customer : [];
+    const byApRaw = Array.isArray(obj.by_ap_bill) ? obj.by_ap_bill : [];
+
+    return {
+      meta: {
+        refreshed_at: typeof metaRaw.refreshed_at === 'string' ? metaRaw.refreshed_at : null,
+        refreshed_by: typeof metaRaw.refreshed_by === 'string' ? metaRaw.refreshed_by : null,
+        is_stale: metaRaw.is_stale !== false,
+      },
+      kpis: {
+        paid_to_stores_by_currency: paidByCcyRaw.map((c) => {
+          const r = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
+          return {
+            currency_code: typeof r.currency_code === 'string' ? r.currency_code : 'BDT',
+            bill_count: Number(r.bill_count ?? 0),
+            items_paid: Number(r.items_paid ?? 0),
+            extras_paid: Number(r.extras_paid ?? 0),
+            extras_collected_ar: Number(r.extras_collected_ar ?? 0),
+            net_extras_profit: Number(r.net_extras_profit ?? 0),
+            total_amount: Number(r.total_amount ?? 0),
+            paid_amount: Number(r.paid_amount ?? 0),
+            due_amount: Number(r.due_amount ?? 0),
+          };
+        }),
+        items_billed_bdt: Number(kpisRaw.items_billed_bdt ?? 0),
+        store_charges_billed_bdt: Number(kpisRaw.store_charges_billed_bdt ?? 0),
+        cargo_billed_bdt: Number(kpisRaw.cargo_billed_bdt ?? 0),
+        total_billed_bdt: Number(kpisRaw.total_billed_bdt ?? 0),
+        total_paid_bdt: Number(kpisRaw.total_paid_bdt ?? 0),
+        total_due_bdt: Number(kpisRaw.total_due_bdt ?? 0),
+        total_unbilled_store_charges: Number(kpisRaw.total_unbilled_store_charges ?? 0),
+        ap_bill_count: Number(kpisRaw.ap_bill_count ?? 0),
+        customer_count: Number(kpisRaw.customer_count ?? 0),
+      },
+      by_customer: byCustRaw.map((item) => {
+        const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const billsRaw = Array.isArray(r.bills_json) ? r.bills_json : [];
+        const apBreakRaw = Array.isArray(r.ap_breakdown_json) ? r.ap_breakdown_json : [];
+        return {
+          pp_customer_group_id: Number(r.pp_customer_group_id ?? 0),
+          customer_name: typeof r.customer_name === 'string' ? r.customer_name : '',
+          items_count: Number(r.items_count ?? 0),
+          items_source_cost: Number(r.items_source_cost ?? 0),
+          items_billed_source: Number(r.items_billed_source ?? 0),
+          items_billed_bdt: Number(r.items_billed_bdt ?? 0),
+          store_charges_billed_source: Number(r.store_charges_billed_source ?? 0),
+          store_charges_billed_bdt: Number(r.store_charges_billed_bdt ?? 0),
+          cargo_billed_bdt: Number(r.cargo_billed_bdt ?? 0),
+          total_billed_bdt: Number(r.total_billed_bdt ?? 0),
+          paid_bdt: Number(r.paid_bdt ?? 0),
+          due_bdt: Number(r.due_bdt ?? 0),
+          unbilled_store_charges_remaining: Number(r.unbilled_store_charges_remaining ?? 0),
+          bills_json: billsRaw.map((b) => {
+            const br = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+            return {
+              bill_id: Number(br.bill_id ?? 0),
+              kind: typeof br.kind === 'string' ? br.kind : 'proxy_purchase_ar',
+              status: typeof br.status === 'string' ? br.status : 'issued',
+              invoice_no: typeof br.invoice_no === 'string' ? br.invoice_no : null,
+              invoice_date: typeof br.invoice_date === 'string' ? br.invoice_date : null,
+              currency_code: typeof br.currency_code === 'string' ? br.currency_code : 'BDT',
+              total_amount: Number(br.total_amount ?? 0),
+              paid_amount: Number(br.paid_amount ?? 0),
+              due_amount: Number(br.due_amount ?? 0),
+            };
+          }),
+          ap_breakdown_json: apBreakRaw.map((b) => {
+            const br = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+            return {
+              ap_bill_id: Number(br.ap_bill_id ?? 0),
+              invoice_no: typeof br.invoice_no === 'string' ? br.invoice_no : null,
+              store_host: typeof br.store_host === 'string' ? br.store_host : null,
+              currency_code: typeof br.currency_code === 'string' ? br.currency_code : 'BDT',
+              items_count: Number(br.items_count ?? 0),
+              items_source_cost: Number(br.items_source_cost ?? 0),
+              expected_extras_share: Number(br.expected_extras_share ?? 0),
+              billed_extras: Number(br.billed_extras ?? 0),
+              remaining_extras: Number(br.remaining_extras ?? 0),
+            };
+          }),
+        };
+      }),
+      by_ap_bill: byApRaw.map((item) => {
+        const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const custStatRaw = Array.isArray(r.customer_status_json) ? r.customer_status_json : [];
+        return {
+          ap_bill_id: Number(r.ap_bill_id ?? 0),
+          pp_supplier_group_id: r.pp_supplier_group_id == null ? null : Number(r.pp_supplier_group_id),
+          supplier_name: typeof r.supplier_name === 'string' ? r.supplier_name : null,
+          invoice_no: typeof r.invoice_no === 'string' ? r.invoice_no : null,
+          store_host: typeof r.store_host === 'string' ? r.store_host : null,
+          currency_code: typeof r.currency_code === 'string' ? r.currency_code : 'BDT',
+          status: typeof r.status === 'string' ? r.status : 'draft',
+          invoice_date: typeof r.invoice_date === 'string' ? r.invoice_date : null,
+          items_paid: Number(r.items_paid ?? 0),
+          shipping_paid: Number(r.shipping_paid ?? 0),
+          tax_paid: Number(r.tax_paid ?? 0),
+          other_paid: Number(r.other_paid ?? 0),
+          total_extras_paid: Number(r.total_extras_paid ?? 0),
+          total_amount: Number(r.total_amount ?? 0),
+          paid_amount: Number(r.paid_amount ?? 0),
+          due_amount: Number(r.due_amount ?? 0),
+          total_extras_collected_ar: Number(r.total_extras_collected_ar ?? 0),
+          net_extras_profit: Number(r.net_extras_profit ?? 0),
+          customer_status_json: custStatRaw.map((cs) => {
+            const cr = (cs && typeof cs === 'object' ? cs : {}) as Record<string, unknown>;
+            return {
+              pp_customer_group_id: Number(cr.pp_customer_group_id ?? 0),
+              customer_name: typeof cr.customer_name === 'string' ? cr.customer_name : '',
+              items_count: Number(cr.items_count ?? 0),
+              items_source_cost: Number(cr.items_source_cost ?? 0),
+              expected_extras_share: Number(cr.expected_extras_share ?? 0),
+              billed_shipping: Number(cr.billed_shipping ?? 0),
+              billed_tax: Number(cr.billed_tax ?? 0),
+              billed_other: Number(cr.billed_other ?? 0),
+              billed_total: Number(cr.billed_total ?? 0),
+              remaining_extras: Number(cr.remaining_extras ?? 0),
+            };
+          }),
+        };
+      }),
+    };
+  },
+
+  async getCustomerBillingSummary(tenantId: number): Promise<PpCustomerBillingSummary> {
+    const { data, error } = await supabase.rpc('get_pp_customer_billing_summary', {
+      p_tenant_id: tenantId,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const sumRaw = (obj.summary && typeof obj.summary === 'object' ? obj.summary : {}) as Record<string, unknown>;
+    const billsRaw = Array.isArray(obj.bills) ? obj.bills : [];
+    const bundlesRaw = Array.isArray(obj.bundles) ? obj.bundles : [];
+    return {
+      refreshed_at: typeof obj.refreshed_at === 'string' ? obj.refreshed_at : null,
+      summary: {
+        customer_name: typeof sumRaw.customer_name === 'string' ? sumRaw.customer_name : null,
+        items_count: Number(sumRaw.items_count ?? 0),
+        items_billed_source: Number(sumRaw.items_billed_source ?? 0),
+        items_billed_bdt: Number(sumRaw.items_billed_bdt ?? 0),
+        store_charges_billed_source: Number(sumRaw.store_charges_billed_source ?? 0),
+        store_charges_billed_bdt: Number(sumRaw.store_charges_billed_bdt ?? 0),
+        cargo_billed_bdt: Number(sumRaw.cargo_billed_bdt ?? 0),
+        total_billed_bdt: Number(sumRaw.total_billed_bdt ?? 0),
+        paid_bdt: Number(sumRaw.paid_bdt ?? 0),
+        due_bdt: Number(sumRaw.due_bdt ?? 0),
+      },
+      bills: billsRaw.map((b) => {
+        const br = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+        const linesRaw = Array.isArray(br.lines) ? br.lines : [];
+        return {
+          bill_id: Number(br.bill_id ?? 0),
+          kind: typeof br.kind === 'string' ? br.kind : 'proxy_purchase_ar',
+          status: typeof br.status === 'string' ? br.status : 'issued',
+          invoice_no: typeof br.invoice_no === 'string' ? br.invoice_no : null,
+          invoice_date: typeof br.invoice_date === 'string' ? br.invoice_date : null,
+          currency_code: typeof br.currency_code === 'string' ? br.currency_code : 'BDT',
+          total_amount: Number(br.total_amount ?? 0),
+          paid_amount: Number(br.paid_amount ?? 0),
+          due_amount: Number(br.due_amount ?? 0),
+          note: typeof br.note === 'string' ? br.note : null,
+          txn_currency_code: typeof br.txn_currency_code === 'string' ? br.txn_currency_code : null,
+          books_exchange_rate: br.books_exchange_rate == null ? null : Number(br.books_exchange_rate),
+          lines: linesRaw.map((ln) => {
+            const lr = (ln && typeof ln === 'object' ? ln : {}) as Record<string, unknown>;
+            return {
+              line_id: Number(lr.line_id ?? 0),
+              description: typeof lr.description === 'string' ? lr.description : '',
+              qty: Number(lr.qty ?? 0),
+              unit_price: Number(lr.unit_price ?? 0),
+              line_total: Number(lr.line_total ?? 0),
+              kind: typeof lr.kind === 'string' ? lr.kind : 'item',
+            };
+          }),
+        };
+      }),
+      bundles: bundlesRaw.map((bnd) => {
+        const bnr = (bnd && typeof bnd === 'object' ? bnd : {}) as Record<string, unknown>;
+        const billIdsRaw = Array.isArray(bnr.bill_ids) ? bnr.bill_ids : [];
+        return {
+          bundle_id: Number(bnr.bundle_id ?? 0),
+          bundle_no: typeof bnr.bundle_no === 'string' ? bnr.bundle_no : null,
+          title: typeof bnr.title === 'string' ? bnr.title : null,
+          status: typeof bnr.status === 'string' ? bnr.status : 'open',
+          currency_code: typeof bnr.currency_code === 'string' ? bnr.currency_code : 'BDT',
+          created_at: typeof bnr.created_at === 'string' ? bnr.created_at : '',
+          total_amount: Number(bnr.total_amount ?? 0),
+          paid_amount: Number(bnr.paid_amount ?? 0),
+          due_amount: Number(bnr.due_amount ?? 0),
+          bill_ids: billIdsRaw.map((id) => Number(id)),
+        };
+      }),
+    };
+  },
+
+  async getSupplierBillingSummary(tenantId: number): Promise<PpSupplierBillingSummary> {
+    const { data, error } = await supabase.rpc('get_pp_supplier_billing_summary', {
+      p_tenant_id: tenantId,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const summaryRaw = Array.isArray(obj.summary) ? obj.summary : [];
+    const apBillsRaw = Array.isArray(obj.ap_bills) ? obj.ap_bills : [];
+    const byStoreRaw = Array.isArray(obj.by_store) ? obj.by_store : [];
+    return {
+      refreshed_at: typeof obj.refreshed_at === 'string' ? obj.refreshed_at : null,
+      summary: summaryRaw.map((s) => {
+        const sr = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+        return {
+          currency_code: typeof sr.currency_code === 'string' ? sr.currency_code : 'BDT',
+          bill_count: Number(sr.bill_count ?? 0),
+          items_paid: Number(sr.items_paid ?? 0),
+          store_extras_paid: Number(sr.store_extras_paid ?? 0),
+          total_amount: Number(sr.total_amount ?? 0),
+          paid_amount: Number(sr.paid_amount ?? 0),
+          due_amount: Number(sr.due_amount ?? 0),
+        };
+      }),
+      ap_bills: apBillsRaw.map((b) => {
+        const br = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
+        const linesRaw = Array.isArray(br.lines) ? br.lines : [];
+        return {
+          ap_bill_id: Number(br.ap_bill_id ?? 0),
+          invoice_no: typeof br.invoice_no === 'string' ? br.invoice_no : null,
+          store_host: typeof br.store_host === 'string' ? br.store_host : null,
+          currency_code: typeof br.currency_code === 'string' ? br.currency_code : 'BDT',
+          status: typeof br.status === 'string' ? br.status : 'draft',
+          invoice_date: typeof br.invoice_date === 'string' ? br.invoice_date : null,
+          items_paid: Number(br.items_paid ?? 0),
+          shipping_paid: Number(br.shipping_paid ?? 0),
+          tax_paid: Number(br.tax_paid ?? 0),
+          other_paid: Number(br.other_paid ?? 0),
+          total_extras_paid: Number(br.total_extras_paid ?? 0),
+          total_amount: Number(br.total_amount ?? 0),
+          paid_amount: Number(br.paid_amount ?? 0),
+          due_amount: Number(br.due_amount ?? 0),
+          lines: linesRaw.map((ln) => {
+            const lr = (ln && typeof ln === 'object' ? ln : {}) as Record<string, unknown>;
+            return {
+              line_id: Number(lr.line_id ?? 0),
+              description: typeof lr.description === 'string' ? lr.description : '',
+              qty: Number(lr.qty ?? 0),
+              unit_price: Number(lr.unit_price ?? 0),
+              line_total: Number(lr.line_total ?? 0),
+              kind: typeof lr.kind === 'string' ? lr.kind : 'item',
+            };
+          }),
+        };
+      }),
+      by_store: byStoreRaw.map((st) => {
+        const str = (st && typeof st === 'object' ? st : {}) as Record<string, unknown>;
+        return {
+          store_host: typeof str.store_host === 'string' ? str.store_host : 'unknown',
+          currency_code: typeof str.currency_code === 'string' ? str.currency_code : 'BDT',
+          bill_count: Number(str.bill_count ?? 0),
+          items_paid: Number(str.items_paid ?? 0),
+          store_extras_paid: Number(str.store_extras_paid ?? 0),
+          total_amount: Number(str.total_amount ?? 0),
+          paid_amount: Number(str.paid_amount ?? 0),
+          due_amount: Number(str.due_amount ?? 0),
+        };
+      }),
+    };
+  },
+};
+
+export type PpRefreshBillingSnapshotsResult = {
+  refreshed_at: string;
+  refreshed_by: string | null;
+  customer_rows: number;
+  ap_bill_rows: number;
+};
+
+export type PpBillingReportCurrencyKpi = {
+  currency_code: string;
+  bill_count: number;
+  items_paid: number;
+  extras_paid: number;
+  extras_collected_ar: number;
+  net_extras_profit: number;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+};
+
+export type PpBillingReportCustomerApBreakdown = {
+  ap_bill_id: number;
+  invoice_no: string | null;
+  store_host: string | null;
+  currency_code: string;
+  items_count: number;
+  items_source_cost: number;
+  expected_extras_share: number;
+  billed_extras: number;
+  remaining_extras: number;
+};
+
+export type PpBillingReportCustomerBill = {
+  bill_id: number;
+  kind: string;
+  status: string;
+  invoice_no: string | null;
+  invoice_date: string | null;
+  currency_code: string;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+};
+
+export type PpBillingReportCustomerRow = {
+  pp_customer_group_id: number;
+  customer_name: string;
+  items_count: number;
+  items_source_cost: number;
+  items_billed_source: number;
+  items_billed_bdt: number;
+  store_charges_billed_source: number;
+  store_charges_billed_bdt: number;
+  cargo_billed_bdt: number;
+  total_billed_bdt: number;
+  paid_bdt: number;
+  due_bdt: number;
+  unbilled_store_charges_remaining: number;
+  bills_json: PpBillingReportCustomerBill[];
+  ap_breakdown_json: PpBillingReportCustomerApBreakdown[];
+};
+
+export type PpBillingReportApCustomerStatus = {
+  pp_customer_group_id: number;
+  customer_name: string;
+  items_count: number;
+  items_source_cost: number;
+  expected_extras_share: number;
+  billed_shipping: number;
+  billed_tax: number;
+  billed_other: number;
+  billed_total: number;
+  remaining_extras: number;
+};
+
+export type PpBillingReportApBillRow = {
+  ap_bill_id: number;
+  pp_supplier_group_id: number | null;
+  supplier_name: string | null;
+  invoice_no: string | null;
+  store_host: string | null;
+  currency_code: string;
+  status: string;
+  invoice_date: string | null;
+  items_paid: number;
+  shipping_paid: number;
+  tax_paid: number;
+  other_paid: number;
+  total_extras_paid: number;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  total_extras_collected_ar: number;
+  net_extras_profit: number;
+  customer_status_json: PpBillingReportApCustomerStatus[];
+};
+
+export type PpBillingReport = {
+  meta: {
+    refreshed_at: string | null;
+    refreshed_by: string | null;
+    is_stale: boolean;
+  };
+  kpis: {
+    paid_to_stores_by_currency: PpBillingReportCurrencyKpi[];
+    items_billed_bdt: number;
+    store_charges_billed_bdt: number;
+    cargo_billed_bdt: number;
+    total_billed_bdt: number;
+    total_paid_bdt: number;
+    total_due_bdt: number;
+    total_unbilled_store_charges: number;
+    ap_bill_count: number;
+    customer_count: number;
+  };
+  by_customer: PpBillingReportCustomerRow[];
+  by_ap_bill: PpBillingReportApBillRow[];
+};
+
+export type PpReportSafeLine = {
+  line_id: number;
+  description: string;
+  qty: number;
+  unit_price: number;
+  line_total: number;
+  kind: string;
+};
+
+export type PpCustomerBillingSummary = {
+  refreshed_at: string | null;
+  summary: {
+    customer_name: string | null;
+    items_count: number;
+    items_billed_source: number;
+    items_billed_bdt: number;
+    store_charges_billed_source: number;
+    store_charges_billed_bdt: number;
+    cargo_billed_bdt: number;
+    total_billed_bdt: number;
+    paid_bdt: number;
+    due_bdt: number;
+  };
+  bills: Array<{
+    bill_id: number;
+    kind: string;
+    status: string;
+    invoice_no: string | null;
+    invoice_date: string | null;
+    currency_code: string;
+    total_amount: number;
+    paid_amount: number;
+    due_amount: number;
+    note: string | null;
+    txn_currency_code: string | null;
+    books_exchange_rate: number | null;
+    lines: PpReportSafeLine[];
+  }>;
+  bundles: Array<{
+    bundle_id: number;
+    bundle_no: string | null;
+    title: string | null;
+    status: string;
+    currency_code: string;
+    created_at: string;
+    total_amount: number;
+    paid_amount: number;
+    due_amount: number;
+    bill_ids: number[];
+  }>;
+};
+
+export type PpSupplierBillingSummary = {
+  refreshed_at: string | null;
+  summary: Array<{
+    currency_code: string;
+    bill_count: number;
+    items_paid: number;
+    store_extras_paid: number;
+    total_amount: number;
+    paid_amount: number;
+    due_amount: number;
+  }>;
+  ap_bills: Array<{
+    ap_bill_id: number;
+    invoice_no: string | null;
+    store_host: string | null;
+    currency_code: string;
+    status: string;
+    invoice_date: string | null;
+    items_paid: number;
+    shipping_paid: number;
+    tax_paid: number;
+    other_paid: number;
+    total_extras_paid: number;
+    total_amount: number;
+    paid_amount: number;
+    due_amount: number;
+    lines: PpReportSafeLine[];
+  }>;
+  by_store: Array<{
+    store_host: string;
+    currency_code: string;
+    bill_count: number;
+    items_paid: number;
+    store_extras_paid: number;
+    total_amount: number;
+    paid_amount: number;
+    due_amount: number;
+  }>;
 };

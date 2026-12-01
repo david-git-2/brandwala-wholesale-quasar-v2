@@ -15,14 +15,23 @@
             :tabs="tabOptions"
             aria-label="Customer dashboard sections"
           />
-          <TfBtn
-            variant="primary"
-            size="md"
-            label="Add request"
-            icon="ph ph-plus"
-            :loading="createDraft.isPending.value"
-            @click="onAddRequest"
-          />
+          <div class="row items-center no-wrap q-gutter-xs">
+            <TfBtn
+              variant="secondary"
+              size="md"
+              label="Report"
+              icon="ph ph-chart-bar"
+              :to="{ name: 'proxy-report-page' }"
+            />
+            <TfBtn
+              variant="primary"
+              size="md"
+              label="Add request"
+              icon="ph ph-plus"
+              :loading="createDraft.isPending.value"
+              @click="onAddRequest"
+            />
+          </div>
         </header>
 
         <template v-if="activeTab === 'requests'">
@@ -96,17 +105,25 @@
               {{ supplierGroupName }}
             </p>
           </div>
-          <q-btn
-            flat
-            round
-            dense
-            color="primary"
-            icon="ph ph-faders"
-            class="flex-shrink-0"
-            :ripple="false"
-            aria-label="Filter order lines"
-            @click="openSupplierLineFilterDrawer"
-          >
+          <div class="row items-center no-wrap q-gutter-xs flex-shrink-0">
+            <TfBtn
+              variant="secondary"
+              size="sm"
+              label="Report"
+              icon="ph ph-chart-bar"
+              :to="{ name: 'proxy-report-page' }"
+            />
+            <q-btn
+              flat
+              round
+              dense
+              color="primary"
+              icon="ph ph-faders"
+              class="flex-shrink-0"
+              :ripple="false"
+              aria-label="Filter order lines"
+              @click="openSupplierLineFilterDrawer"
+            >
             <q-badge
               v-if="activeSupplierLineFilterCount > 0"
               color="primary"
@@ -116,6 +133,7 @@
             />
             <q-tooltip>Filter</q-tooltip>
           </q-btn>
+          </div>
         </header>
         <TfSkeletonRows v-if="supplierOrderLinesQuery.isPending.value" :rows="6" :cols="1" />
         <TfEmptyState

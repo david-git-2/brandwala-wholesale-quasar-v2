@@ -52,6 +52,12 @@ const proxyPortalRoutes: RouteRecordRaw[] = [
         component: () => import('../pages/portal/ProxyPurchaseRequestCreatePage.vue'),
         meta: { authScope: 'proxy' },
       },
+      {
+        path: 'report',
+        name: 'proxy-report-page',
+        component: () => import('../pages/portal/ProxyReportPage.vue'),
+        meta: { authScope: 'proxy' },
+      },
     ],
   },
 ];

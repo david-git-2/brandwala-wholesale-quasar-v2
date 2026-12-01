@@ -349,3 +349,75 @@ CREATE INDEX IF NOT EXISTS "pp_shipment_line_order_line_active_idx"
 CREATE OR REPLACE TRIGGER "trg_pp_shipment_line_updated_at"
     BEFORE UPDATE ON "public"."pp_shipment_line"
     FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+-- Proxy purchase: billing & profit report snapshots
+
+CREATE TABLE IF NOT EXISTS "public"."pp_report_snapshot_meta" (
+    "tenant_id" bigint NOT NULL,
+    "kpis" jsonb DEFAULT '{}'::jsonb NOT NULL,
+    "refreshed_at" timestamp with time zone,
+    "refreshed_by" uuid,
+    "is_stale" boolean DEFAULT true NOT NULL,
+    CONSTRAINT "pp_report_snapshot_meta_pkey" PRIMARY KEY ("tenant_id"),
+    CONSTRAINT "pp_report_snapshot_meta_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE
+);
+
+ALTER TABLE "public"."pp_report_snapshot_meta" OWNER TO "postgres";
+
+CREATE TABLE IF NOT EXISTS "public"."pp_report_customer_snapshot" (
+    "tenant_id" bigint NOT NULL,
+    "pp_customer_group_id" bigint NOT NULL,
+    "customer_name" text NOT NULL,
+    "items_count" integer DEFAULT 0 NOT NULL,
+    "items_source_cost" numeric(18,4) DEFAULT 0 NOT NULL,
+    "items_billed_source" numeric(18,4) DEFAULT 0 NOT NULL,
+    "items_billed_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "store_charges_billed_source" numeric(18,4) DEFAULT 0 NOT NULL,
+    "store_charges_billed_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "cargo_billed_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "total_billed_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "paid_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "due_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "unbilled_store_charges_remaining" numeric(18,4) DEFAULT 0 NOT NULL,
+    "bills_json" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "bundles_json" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "ap_breakdown_json" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "refreshed_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "pp_report_customer_snapshot_pkey" PRIMARY KEY ("tenant_id", "pp_customer_group_id"),
+    CONSTRAINT "pp_report_customer_snapshot_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE,
+    CONSTRAINT "pp_report_customer_snapshot_customer_fkey" FOREIGN KEY ("pp_customer_group_id") REFERENCES "public"."pp_people_group"("id") ON DELETE CASCADE
+);
+
+ALTER TABLE "public"."pp_report_customer_snapshot" OWNER TO "postgres";
+
+CREATE TABLE IF NOT EXISTS "public"."pp_report_ap_bill_snapshot" (
+    "tenant_id" bigint NOT NULL,
+    "ap_bill_id" bigint NOT NULL,
+    "pp_supplier_group_id" bigint,
+    "supplier_name" text,
+    "invoice_no" text,
+    "store_host" text,
+    "currency_code" text DEFAULT 'BDT' NOT NULL,
+    "status" text NOT NULL,
+    "invoice_date" date,
+    "items_paid" numeric(18,4) DEFAULT 0 NOT NULL,
+    "shipping_paid" numeric(18,4) DEFAULT 0 NOT NULL,
+    "tax_paid" numeric(18,4) DEFAULT 0 NOT NULL,
+    "other_paid" numeric(18,4) DEFAULT 0 NOT NULL,
+    "total_extras_paid" numeric(18,4) DEFAULT 0 NOT NULL,
+    "total_amount" numeric(18,4) DEFAULT 0 NOT NULL,
+    "paid_amount" numeric(18,4) DEFAULT 0 NOT NULL,
+    "due_amount" numeric(18,4) DEFAULT 0 NOT NULL,
+    "lines_json" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "total_extras_collected_ar" numeric(18,4) DEFAULT 0 NOT NULL,
+    "net_extras_profit" numeric(18,4) DEFAULT 0 NOT NULL,
+    "customer_status_json" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "refreshed_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "pp_report_ap_bill_snapshot_pkey" PRIMARY KEY ("tenant_id", "ap_bill_id"),
+    CONSTRAINT "pp_report_ap_bill_snapshot_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE
+);
+
+ALTER TABLE "public"."pp_report_ap_bill_snapshot" OWNER TO "postgres";
+
+CREATE INDEX IF NOT EXISTS "pp_report_ap_bill_snapshot_supplier_idx"
+    ON "public"."pp_report_ap_bill_snapshot" ("tenant_id", "pp_supplier_group_id");

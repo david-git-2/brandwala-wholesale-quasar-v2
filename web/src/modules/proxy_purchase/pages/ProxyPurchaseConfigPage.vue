@@ -20,7 +20,7 @@
         </q-list>
       </nav>
 
-      <q-separator vertical class="q-mx-md" />
+      <q-separator vertical class="q-mx-sm" />
 
       <section v-if="activeSection === 'people'" class="col scroll config-panel">
         <ProxyPeopleGroupsPanel />
@@ -30,6 +30,9 @@
       </section>
       <section v-else-if="activeSection === 'bills'" class="col scroll config-panel">
         <ProxyPurchaseBillsPanel />
+      </section>
+      <section v-else-if="activeSection === 'report'" class="col column no-wrap overflow-hidden config-panel">
+        <ProxyPurchaseBillingReportPanel />
       </section>
     </div>
   </q-page>
@@ -41,15 +44,17 @@ import { useRoute, useRouter } from 'vue-router';
 import ProxyPeopleGroupsPanel from '../components/ProxyPeopleGroupsPanel.vue';
 import ProxyShipmentManagementPanel from '../components/ProxyShipmentManagementPanel.vue';
 import ProxyPurchaseBillsPanel from '../components/ProxyPurchaseBillsPanel.vue';
+import ProxyPurchaseBillingReportPanel from '../components/ProxyPurchaseBillingReportPanel.vue';
 
-type ConfigSection = 'people' | 'shipment' | 'bills';
+type ConfigSection = 'people' | 'shipment' | 'bills' | 'report';
 
-const CONFIG_SECTIONS: readonly ConfigSection[] = ['people', 'shipment', 'bills'];
+const CONFIG_SECTIONS: readonly ConfigSection[] = ['people', 'shipment', 'bills', 'report'];
 
 const menuItems = [
   { key: 'people' as const, label: 'People management' },
   { key: 'shipment' as const, label: 'Shipment management' },
   { key: 'bills' as const, label: 'Bills' },
+  { key: 'report' as const, label: 'Report' },
 ];
 
 const route = useRoute();
@@ -94,18 +99,23 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.page-fixed-layout {
+  height: calc(100vh - 55px);
+  width: 100%;
+}
+
 .config-layout {
   min-height: 0;
+  width: 100%;
 }
 
 .config-nav {
-  width: 220px;
+  width: 164px;
 }
 
 .config-nav__list :deep(.q-item) {
-  min-height: 56px;
-  padding-top: 14px;
-  padding-bottom: 14px;
+  min-height: 44px;
+  padding: 10px;
 }
 
 .config-nav__item--active {
@@ -115,7 +125,8 @@ onMounted(() => {
 }
 
 .config-panel {
+  min-width: 0;
+  height: 100%;
   padding-top: 2px;
 }
-
 </style>

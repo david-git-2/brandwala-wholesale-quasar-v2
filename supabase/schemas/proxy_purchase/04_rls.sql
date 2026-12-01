@@ -123,3 +123,29 @@ GRANT ALL ON FUNCTION "public"."_pp_normalize_bucket_instructions"(jsonb) TO "an
 GRANT ALL ON FUNCTION "public"."update_pp_purchase_request_instructions"(bigint, bigint, jsonb) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."post_pp_purchase_request"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."delete_pp_purchase_request_draft"(bigint, bigint) TO "anon", "authenticated", "service_role";
+
+ALTER TABLE "public"."pp_report_snapshot_meta" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."pp_report_customer_snapshot" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."pp_report_ap_bill_snapshot" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "pp_report_snapshot_meta_select" ON "public"."pp_report_snapshot_meta"
+    FOR SELECT TO "authenticated"
+    USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+CREATE POLICY "pp_report_customer_snapshot_select" ON "public"."pp_report_customer_snapshot"
+    FOR SELECT TO "authenticated"
+    USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+CREATE POLICY "pp_report_ap_bill_snapshot_select" ON "public"."pp_report_ap_bill_snapshot"
+    FOR SELECT TO "authenticated"
+    USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+GRANT ALL ON TABLE "public"."pp_report_snapshot_meta" TO "anon", "authenticated", "service_role";
+GRANT ALL ON TABLE "public"."pp_report_customer_snapshot" TO "anon", "authenticated", "service_role";
+GRANT ALL ON TABLE "public"."pp_report_ap_bill_snapshot" TO "anon", "authenticated", "service_role";
+
+GRANT ALL ON FUNCTION "public"."_pp_mark_report_snapshot_stale"(bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."refresh_pp_billing_snapshots"(bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."get_pp_billing_reconciliation_report"(bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."get_pp_customer_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."get_pp_supplier_billing_summary"(bigint) TO "anon", "authenticated", "service_role";

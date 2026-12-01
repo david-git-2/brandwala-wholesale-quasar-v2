@@ -123,6 +123,15 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
           headerTitle: 'AR Cargo Bills',
         },
       },
+      {
+        path: 'billing-report',
+        name: 'proxy-purchase-billing-report-page',
+        component: () => import('../pages/ProxyPurchaseBillingReportPage.vue'),
+        meta: {
+          title: 'Billing & Profit Report',
+          headerTitle: 'Billing & Profit Report',
+        },
+      },
     ],
   },
 ];
