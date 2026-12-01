@@ -448,8 +448,6 @@ export const ppPurchaseRequestRepository = {
       p_tracking_urls: payload.tracking_urls ?? undefined,
       p_tracking_id: payload.tracking_id ?? undefined,
       p_tracking_ids: payload.tracking_ids ?? undefined,
-      p_tracking_id: payload.tracking_id ?? undefined,
-      p_tracking_ids: payload.tracking_ids ?? undefined,
       p_origin_order_number:
         payload.origin_order_number !== undefined
           ? payload.origin_order_number ?? ''
@@ -500,8 +498,6 @@ export const ppPurchaseRequestRepository = {
       p_needed_qty: payload.needed_qty,
       p_tracking_url: payload.tracking_url ?? undefined,
       p_tracking_urls: payload.tracking_urls ?? undefined,
-      p_tracking_id: payload.tracking_id ?? undefined,
-      p_tracking_ids: payload.tracking_ids ?? undefined,
       p_tracking_id: payload.tracking_id ?? undefined,
       p_tracking_ids: payload.tracking_ids ?? undefined,
       p_origin_order_number: payload.origin_order_number ?? undefined,
