@@ -70,23 +70,59 @@
         label="Customer order unit price"
       />
       <q-input
-        v-model="trackingUrl"
+        v-model="originOrderNumber"
         outlined
         dense
         hide-bottom-space
         clearable
-        label="Tracking URL"
-        type="url"
-      >
-        <template #append>
-          <q-icon
-            v-if="trackingUrl.trim()"
-            name="ph ph-arrow-square-out"
-            class="cursor-pointer"
-            @click.stop="openTrackingUrl"
+        label="Order number"
+      />
+      <div class="column q-gutter-xs">
+        <div class="row items-center justify-between">
+          <span class="text-caption text-weight-medium">Tracking URLs</span>
+          <TfBtn
+            variant="tertiary"
+            size="sm"
+            icon="ph ph-plus"
+            label="Add tracker"
+            @click="addTrackingUrl"
           />
-        </template>
-      </q-input>
+        </div>
+        <div
+          v-for="(tUrl, idx) in trackingUrls"
+          :key="`dlg-track-${idx}`"
+          class="row items-center q-gutter-xs no-wrap"
+        >
+          <q-input
+            :model-value="tUrl"
+            outlined
+            dense
+            hide-bottom-space
+            clearable
+            class="col"
+            :label="`Tracking URL ${trackingUrls.length > 1 ? idx + 1 : ''}`.trim()"
+            type="url"
+            @update:model-value="(v) => updateTrackingUrl(idx, v)"
+          >
+            <template #append>
+              <q-icon
+                v-if="tUrl.trim()"
+                name="ph ph-arrow-square-out"
+                class="cursor-pointer"
+                @click.stop="openPpOrderLineUrl(tUrl)"
+              />
+            </template>
+          </q-input>
+          <TfBtn
+            v-if="trackingUrls.length > 1 || tUrl.trim().length > 0"
+            variant="icon"
+            size="sm"
+            icon="ph ph-x"
+            :aria-label="`Remove tracking URL ${idx + 1}`"
+            @click="removeTrackingUrl(idx)"
+          />
+        </div>
+      </div>
       <q-select
         v-model="supplierGroupId"
         outlined
@@ -151,7 +187,11 @@ import {
   buildPpStaffOrderLineUpdate,
   buildPpStaffOrderLineWrite,
 } from '../utils/ppStaffOrderLineUpdate';
-import { openPpOrderLineUrl, ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
+import {
+  normalizePpTrackingUrls,
+  openPpOrderLineUrl,
+  ppOrderLineHostLabel,
+} from '../utils/ppOrderLineUrl';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -171,7 +211,8 @@ const isAddMode = computed(() => props.addMode === true);
 const supplierType = ref<'supplier'>('supplier');
 const supplierGroupsQuery = usePpPeopleGroupsQuery(supplierType);
 const url = ref('');
-const trackingUrl = ref('');
+const originOrderNumber = ref('');
+const trackingUrls = ref<string[]>(['']);
 const neededQty = ref<number | null>(null);
 const description = ref('');
 const productName = ref('');
@@ -194,7 +235,8 @@ const storeLabel = computed(() => ppOrderLineHostLabel(url.value));
 
 const resetForm = () => {
   url.value = '';
-  trackingUrl.value = '';
+  originOrderNumber.value = '';
+  trackingUrls.value = [''];
   neededQty.value = null;
   description.value = '';
   productName.value = '';
@@ -209,7 +251,9 @@ const populateFromEdit = () => {
   const line = props.editLine;
   if (!line) return;
   url.value = line.url;
-  trackingUrl.value = line.tracking_url?.trim() ?? '';
+  originOrderNumber.value = line.origin_order_number?.trim() ?? '';
+  const existingTrackers = normalizePpTrackingUrls(line.tracking_urls, line.tracking_url);
+  trackingUrls.value = existingTrackers.length ? existingTrackers : [''];
   neededQty.value = Number(line.needed_qty);
   description.value = line.description?.trim() ?? '';
   productName.value = line.product_name?.trim() ?? '';
@@ -241,22 +285,41 @@ const openUrl = () => {
   openPpOrderLineUrl(url.value);
 };
 
-const openTrackingUrl = () => {
-  openPpOrderLineUrl(trackingUrl.value);
+const addTrackingUrl = () => {
+  trackingUrls.value = [...trackingUrls.value, ''];
 };
 
-const formInput = () => ({
-  url: url.value.trim(),
-  tracking_url: trackingUrl.value.trim() || null,
-  needed_qty: neededQty.value as number,
-  description: description.value.trim() || null,
-  product_name: productName.value.trim() || null,
-  image_url: imageUrl.value.trim() || null,
-  unit_price: unitPrice.value,
-  pp_supplier_group_id: supplierGroupId.value,
-  placement_status: placementStatus.value,
-  placed_qty: placedQty.value,
-});
+const updateTrackingUrl = (idx: number, val: string | number | null) => {
+  const next = [...trackingUrls.value];
+  next[idx] = val == null ? '' : String(val);
+  trackingUrls.value = next;
+};
+
+const removeTrackingUrl = (idx: number) => {
+  if (trackingUrls.value.length <= 1) {
+    trackingUrls.value = [''];
+    return;
+  }
+  trackingUrls.value = trackingUrls.value.filter((_, i) => i !== idx);
+};
+
+const formInput = () => {
+  const normalizedTrackers = normalizePpTrackingUrls(trackingUrls.value);
+  return {
+    url: url.value.trim(),
+    origin_order_number: originOrderNumber.value.trim() || null,
+    tracking_url: normalizedTrackers[0] ?? null,
+    tracking_urls: normalizedTrackers,
+    needed_qty: neededQty.value as number,
+    description: description.value.trim() || null,
+    product_name: productName.value.trim() || null,
+    image_url: imageUrl.value.trim() || null,
+    unit_price: unitPrice.value,
+    pp_supplier_group_id: supplierGroupId.value,
+    placement_status: placementStatus.value,
+    placed_qty: placedQty.value,
+  };
+};
 
 const submit = () => {
   if (!canSubmit.value || neededQty.value == null) return;

@@ -120,84 +120,23 @@
         @click.stop
       >
         <q-input
-          :model-value="neededQtyDraft"
+          v-for="field in qtyFields"
+          :key="field.key"
+          :model-value="qtyFieldDrafts[field.key]"
           type="number"
-          min="1"
+          :min="field.min"
           step="1"
           dense
           outlined
           hide-bottom-space
-          label="Customer"
+          :label="field.label"
           input-class="font-mono text-right"
           class="pp-app-order-line-row__qty-input"
+          :class="field.toneClass"
           :disable="updating"
-          @update:model-value="onNeededQtyInput"
-          @blur="saveNeededQty"
+          @update:model-value="(val) => onQtyFieldInput(field.key, val)"
+          @blur="saveQtyField(field.key)"
           @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-        />
-        <q-input
-          :model-value="placedQtyDisplay"
-          type="number"
-          min="0"
-          step="1"
-          dense
-          outlined
-          hide-bottom-space
-          placeholder="—"
-          label="Ordered"
-          input-class="font-mono text-right"
-          class="pp-app-order-line-row__qty-input"
-          :disable="updating"
-          @update:model-value="onPlacedQtyInput"
-          @blur="savePlacedQty"
-          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-        />
-        <q-input
-          :model-value="ukRefundDisplay"
-          type="number"
-          min="0"
-          step="1"
-          dense
-          outlined
-          hide-bottom-space
-          placeholder="0"
-          label="UK refund"
-          input-class="font-mono text-right"
-          class="pp-app-order-line-row__qty-input pp-qty-tone pp-qty-tone--uk-refund"
-          :disable="updating"
-          @update:model-value="onUkRefundInput"
-          @blur="saveUkRefund"
-          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-        />
-        <q-input
-          :model-value="ukLostDisplay"
-          type="number"
-          min="0"
-          step="1"
-          dense
-          outlined
-          hide-bottom-space
-          placeholder="0"
-          label="UK lost"
-          input-class="font-mono text-right"
-          class="pp-app-order-line-row__qty-input pp-qty-tone pp-qty-tone--uk-lost"
-          :disable="updating"
-          @update:model-value="onUkLostInput"
-          @blur="saveUkLost"
-          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-        />
-        <q-input
-          v-for="col in shipmentQtyColumns"
-          :key="col.key"
-          :model-value="col.value"
-          readonly
-          dense
-          outlined
-          hide-bottom-space
-          :label="col.label"
-          input-class="font-mono text-right"
-          class="pp-app-order-line-row__qty-input pp-qty-tone"
-          :class="col.toneClass"
         />
       </div>
 
@@ -231,55 +170,104 @@
       </div>
 
       <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--order-number"
+        @click.stop
+      >
+        <q-input
+          :model-value="originOrderNumberDraft"
+          dense
+          borderless
+          hide-bottom-space
+          placeholder="—"
+          input-class="excel-cell-input-native"
+          class="excel-cell-input pp-app-order-line-row__tracking-input"
+          :disable="updating"
+          aria-label="Order number"
+          @update:model-value="onOriginOrderNumberInput"
+          @blur="saveOriginOrderNumber"
+          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        />
+      </div>
+
+      <div
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--tracking"
         @click.stop
       >
-        <div class="pp-app-order-line-row__tracking-row">
-          <q-input
-            :model-value="trackingUrlDraft"
-            dense
-            borderless
-            hide-bottom-space
-            placeholder="—"
-            input-class="excel-cell-input-native"
-            class="excel-cell-input pp-app-order-line-row__tracking-input"
-            :disable="updating"
-            @update:model-value="onTrackingUrlInput"
-            @blur="saveTrackingUrl"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-          />
+        <div class="pp-app-order-line-row__tracking-stack">
+          <div
+            v-for="(tUrl, idx) in trackingUrlsDraft"
+            :key="`row-${line.id}-track-${idx}`"
+            class="pp-app-order-line-row__tracking-row"
+          >
+            <q-input
+              :model-value="tUrl"
+              dense
+              borderless
+              hide-bottom-space
+              :placeholder="idx === 0 ? 'Tracking URL' : `Tracker ${idx + 1}`"
+              input-class="excel-cell-input-native"
+              class="excel-cell-input pp-app-order-line-row__tracking-input"
+              :disable="updating"
+              @update:model-value="(val) => onTrackingUrlInput(idx, val)"
+              @blur="saveTrackingUrls"
+              @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+            />
+            <TfBtn
+              v-if="tUrl.trim().length > 0"
+              variant="icon"
+              size="sm"
+              icon="ph ph-arrow-square-out"
+              class="pp-app-order-line-row__tracking-open shrink-0"
+              :aria-label="`Open tracking link ${idx + 1} for line ${line.id}`"
+              @click="openPpOrderLineUrl(tUrl)"
+            />
+            <TfBtn
+              v-if="trackingUrlsDraft.length > 1 || tUrl.trim().length > 0"
+              variant="icon"
+              size="sm"
+              icon="ph ph-x"
+              class="pp-app-order-line-row__tracking-open shrink-0"
+              :disable="updating"
+              :aria-label="`Remove tracking link ${idx + 1} for line ${line.id}`"
+              @click="removeTrackingUrl(idx)"
+            />
+          </div>
           <TfBtn
-            v-if="trackingUrlOpenable"
-            variant="icon"
+            variant="tertiary"
             size="sm"
-            icon="ph ph-arrow-square-out"
-            class="pp-app-order-line-row__tracking-open shrink-0"
-            :aria-label="`Open tracking link for line ${line.id}`"
-            @click="openPpOrderLineUrl(trackingUrlDraft)"
+            icon="ph ph-plus"
+            label="Add tracker"
+            class="pp-app-order-line-row__tracking-add"
+            :disable="updating"
+            @click="addTrackingUrl"
           />
         </div>
       </div>
 
       <div
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--placement"
+        :class="ppPlacementCellClass(quantityStatus.statusKey)"
         @click.stop
       >
-        <TfToneSelect
-          v-if="!placementDerived"
-          :model-value="placementSelectValue"
-          :options="placementOptions"
-          :tone-class="placementCellClass"
-          :disable="updating"
-          aria-label="Fulfillment status"
-          @update:model-value="onPlacementChange"
-        />
-        <span
-          v-else
-          class="text-caption text-weight-medium"
-          :class="placementCellClass"
-        >
-          {{ PP_ORDER_LINE_PLACEMENT_LABELS[line.placement_status] }}
-        </span>
+        <div class="column items-center q-gutter-xs q-pa-xs full-width">
+          <div class="row items-center justify-center q-gutter-xs no-wrap">
+            <TfStatusBadge
+              :status="quantityStatus.statusKey"
+              :label="quantityStatus.label"
+            />
+            <q-icon
+              v-if="quantityStatus.warnings.length"
+              name="ph ph-warning"
+              color="warning"
+              size="14px"
+            >
+              <q-tooltip>{{ quantityStatus.warnings.join(' | ') }}</q-tooltip>
+            </q-icon>
+          </div>
+          <span class="text-caption text-grey-7 text-center pp-app-order-line-row__qty-desc">
+            {{ quantityStatus.description }}
+          </span>
+        </div>
       </div>
 
       <div
@@ -300,48 +288,6 @@
           class="pp-app-order-line-row__select pp-app-order-line-row__select--center"
           @update:model-value="onSupplierChange"
         />
-      </div>
-
-      <div
-        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--shipment"
-        :class="singleShipmentCellToneClass"
-        @click.stop
-      >
-        <div class="column items-center justify-center full-width q-gutter-xs pp-app-order-line-row__shipments">
-          <div
-            v-for="alloc in line.shipment_allocations ?? []"
-            :key="`${alloc.shipment_id}-${alloc.qty}`"
-            class="pp-app-order-line-row__shipment-pill"
-            :class="hasSingleShipmentFill ? undefined : shipmentToneClass(alloc.status)"
-          >
-            <div class="pp-app-order-line-row__shipment-status">
-              {{ shipmentAllocParts(alloc).status }}
-            </div>
-            <div class="pp-app-order-line-row__shipment-meta">
-              {{ shipmentAllocParts(alloc).codeQty }}<template v-if="shipmentAllocParts(alloc).extras"> · {{ shipmentAllocParts(alloc).extras }}</template>
-            </div>
-          </div>
-          <span
-            v-if="localReceivedSummary > 0"
-            class="text-caption"
-            :class="hasSingleShipmentFill ? 'text-weight-medium' : 'text-positive'"
-          >
-            local {{ localReceivedSummary }}
-          </span>
-          <span
-            v-if="remainingShipQty > 0"
-            class="text-caption"
-            :class="hasSingleShipmentFill ? 'text-weight-medium' : 'text-grey-7'"
-          >
-            +{{ remainingShipQty }} open
-          </span>
-          <span
-            v-else-if="!(line.shipment_allocations?.length)"
-            class="text-caption text-grey-6"
-          >
-            —
-          </span>
-        </div>
       </div>
 
       <div
@@ -380,20 +326,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
-import TfToneSelect from 'src/components/ui/TfToneSelect.vue';
+import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
+import { derivePpLineQuantityStatus } from '../../utils/ppOrderLineQuantityStatus';
 import {
+  normalizePpTrackingUrls,
   openPpOrderLineUrl,
   ppOrderLineHostLabel,
 } from '../../utils/ppOrderLineUrl';
-import {
-  PP_ORDER_LINE_PLACEMENT_LABELS,
-  PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS,
-  ppStaffPlacementIsDerived,
-} from '../../utils/ppOrderLinePlacement';
-import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import { buildPpStaffOrderLineUpdate } from '../../utils/ppStaffOrderLineUpdate';
+import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import {
   PP_ORDER_LINE_CURRENCY_OPTIONS,
   PP_ORDER_LINE_DEFAULT_CURRENCY,
@@ -409,17 +352,8 @@ import {
 } from '../../utils/ppOrderLineBills';
 import type {
   PpOrderLine,
-  PpOrderLinePlacementStatus,
   PpStaffOrderLineUpdatePayload,
 } from '../../types/ppPurchaseRequest';
-import {
-  ppOrderLineCargoReceivedSum,
-  ppOrderLineLocalDamagedSum,
-  ppOrderLineLocalReceivedSum,
-  ppOrderLineRemainingShipQty,
-  ppOrderLineShippedQty,
-  ppShipmentAllocationParts,
-} from '../../utils/ppShipmentAllocations';
 import '../../styles/ppQtyFieldTones.css';
 
 type SelectOption = { label: string; value: number | string | null };
@@ -450,45 +384,10 @@ const closeAdditionalInfoMenu = () => {
   additionalInfoMenuRef.value?.hide();
 };
 
-const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
-const placementDerived = computed(() => ppStaffPlacementIsDerived(props.line.placement_status));
-const localReceivedSummary = computed(() => ppOrderLineLocalReceivedSum(props.line));
-const shipmentQtyColumns = computed(() => [
-  {
-    key: 'in-ship',
-    label: 'In ship',
-    value: ppOrderLineShippedQty(props.line),
-    toneClass: 'pp-qty-tone--in-ship',
-  },
-  {
-    key: 'cargo',
-    label: 'Cargo',
-    value: ppOrderLineCargoReceivedSum(props.line),
-    toneClass: 'pp-qty-tone--cargo',
-  },
-  {
-    key: 'arrived',
-    label: 'Arrived',
-    value: localReceivedSummary.value,
-    toneClass: 'pp-qty-tone--arrived',
-  },
-  {
-    key: 'damaged',
-    label: 'Damaged',
-    value: ppOrderLineLocalDamagedSum(props.line),
-    toneClass: 'pp-qty-tone--damaged',
-  },
-]);
 const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
 const currencyCellStyle = computed(() =>
   ppOrderLineCurrencyStyle(props.line.currency_code || PP_ORDER_LINE_DEFAULT_CURRENCY),
 );
-
-const placementSelectValue = computed((): PpOrderLinePlacementStatus =>
-  props.line.placement_status === 'none' ? 'requested' : props.line.placement_status,
-);
-
-const placementCellClass = computed(() => ppPlacementCellClass(props.line.placement_status));
 
 const hostLabel = computed(() => ppOrderLineHostLabel(props.line.url));
 const storeLabel = computed(() => hostLabel.value);
@@ -539,143 +438,150 @@ const requestInstructionDisplays = computed(() =>
   ppBucketInstructionsForLine(props.line.request_bucket_instructions, props.line.url),
 );
 
-const neededQtyDraft = ref<number>(props.line.needed_qty);
-const placedQtyDraft = ref<number | null>(props.line.placed_qty);
-const ukRefundDraft = ref<number>(props.line.uk_refund_qty ?? 0);
-const ukLostDraft = ref<number>(props.line.uk_lost_qty ?? 0);
-const trackingUrlDraft = ref(props.line.tracking_url?.trim() ?? '');
+const quantityStatus = computed(() => derivePpLineQuantityStatus(props.line));
 
-const trackingUrlOpenable = computed(() => trackingUrlDraft.value.trim().length > 0);
+type FunnelQtyKey =
+  | 'needed_qty'
+  | 'cart_qty'
+  | 'placed_qty'
+  | 'received_qty'
+  | 'uk_refund_qty'
+  | 'uk_lost_qty'
+  | 'in_flight_qty'
+  | 'local_warehouse_qty'
+  | 'delivered_qty'
+  | 'local_lost_qty'
+  | 'local_damaged_qty';
 
-const placedQtyDisplay = computed(() =>
-  placedQtyDraft.value == null ? '' : placedQtyDraft.value,
-);
+const qtyFields: ReadonlyArray<{
+  key: FunnelQtyKey;
+  label: string;
+  min: number;
+  toneClass?: string;
+}> = [
+  { key: 'needed_qty', label: 'Customer', min: 1 },
+  { key: 'cart_qty', label: 'Cart', min: 0 },
+  { key: 'placed_qty', label: 'Ordered', min: 0 },
+  { key: 'received_qty', label: 'UK recv', min: 0 },
+  { key: 'uk_refund_qty', label: 'UK refund', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--uk-refund' },
+  { key: 'uk_lost_qty', label: 'UK lost', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--uk-lost' },
+  { key: 'in_flight_qty', label: 'In flight', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--in-ship' },
+  { key: 'local_warehouse_qty', label: 'Local WH', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--cargo-recv' },
+  { key: 'delivered_qty', label: 'Delivered', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--local-recv' },
+  { key: 'local_lost_qty', label: 'Local lost', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--uk-lost' },
+  { key: 'local_damaged_qty', label: 'Local dmg', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--damaged' },
+];
 
-const ukRefundDisplay = computed(() => ukRefundDraft.value);
-const ukLostDisplay = computed(() => ukLostDraft.value);
+const readLineQty = (line: PpOrderLine, key: FunnelQtyKey): number => Number(line[key] ?? 0);
+
+const qtyFieldDrafts = reactive<Record<FunnelQtyKey, number>>({
+  needed_qty: readLineQty(props.line, 'needed_qty'),
+  cart_qty: readLineQty(props.line, 'cart_qty'),
+  placed_qty: readLineQty(props.line, 'placed_qty'),
+  received_qty: readLineQty(props.line, 'received_qty'),
+  uk_refund_qty: readLineQty(props.line, 'uk_refund_qty'),
+  uk_lost_qty: readLineQty(props.line, 'uk_lost_qty'),
+  in_flight_qty: readLineQty(props.line, 'in_flight_qty'),
+  local_warehouse_qty: readLineQty(props.line, 'local_warehouse_qty'),
+  delivered_qty: readLineQty(props.line, 'delivered_qty'),
+  local_lost_qty: readLineQty(props.line, 'local_lost_qty'),
+  local_damaged_qty: readLineQty(props.line, 'local_damaged_qty'),
+});
 
 watch(
-  () => props.line.needed_qty,
-  (value) => {
-    neededQtyDraft.value = value;
+  () => props.line,
+  (line) => {
+    for (const f of qtyFields) {
+      qtyFieldDrafts[f.key] = readLineQty(line, f.key);
+    }
   },
+  { deep: true },
 );
 
-watch(
-  () => props.line.placed_qty,
-  (value) => {
-    placedQtyDraft.value = value;
-  },
-);
-
-watch(
-  () => props.line.uk_refund_qty,
-  (value) => {
-    ukRefundDraft.value = value ?? 0;
-  },
-);
-watch(
-  () => props.line.uk_lost_qty,
-  (value) => {
-    ukLostDraft.value = value ?? 0;
-  },
-);
-
-watch(
-  () => props.line.tracking_url,
-  (value) => {
-    trackingUrlDraft.value = value?.trim() ?? '';
-  },
-);
-
-const parseOptionalQty = (value: string | number | null | undefined): number | null => {
-  if (value === '' || value == null) return null;
-  const n = Number(value);
-  if (!Number.isFinite(n)) return null;
-  return n;
+const onQtyFieldInput = (key: FunnelQtyKey, value: string | number | null) => {
+  const n = value === '' || value == null ? 0 : Number(value);
+  qtyFieldDrafts[key] = Number.isFinite(n) ? n : 0;
 };
 
-const onNeededQtyInput = (value: string | number | null) => {
-  const n = parseOptionalQty(value);
-  neededQtyDraft.value = n == null ? props.line.needed_qty : n;
-};
-
-const onPlacedQtyInput = (value: string | number | null) => {
-  placedQtyDraft.value = parseOptionalQty(value);
-};
-
-const saveNeededQty = () => {
-  const next = Number(neededQtyDraft.value);
-  if (!Number.isFinite(next) || next < 1) {
-    neededQtyDraft.value = props.line.needed_qty;
+const saveQtyField = (key: FunnelQtyKey) => {
+  const minVal = key === 'needed_qty' ? 1 : 0;
+  const next = Number(qtyFieldDrafts[key]);
+  const prev = readLineQty(props.line, key);
+  if (!Number.isFinite(next) || next < minVal) {
+    qtyFieldDrafts[key] = prev;
     return;
   }
-  if (next === props.line.needed_qty) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { needed_qty: next }));
-};
-
-const savePlacedQty = () => {
-  const next = placedQtyDraft.value;
-  if (next != null && (!Number.isFinite(next) || next < 0)) {
-    placedQtyDraft.value = props.line.placed_qty;
-    return;
-  }
-  if (next === props.line.placed_qty) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { placed_qty: next }));
-};
-
-const saveUkRefund = () => {
-  const next = Number(ukRefundDraft.value);
-  if (!Number.isFinite(next) || next < 0) {
-    ukRefundDraft.value = props.line.uk_refund_qty ?? 0;
-    return;
-  }
-  if (next === (props.line.uk_refund_qty ?? 0)) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { uk_refund_qty: next }));
-};
-
-const onUkRefundInput = (value: string | number | null) => {
-  const n = parseOptionalQty(value);
-  ukRefundDraft.value = n == null ? 0 : n;
-};
-
-const saveUkLost = () => {
-  const next = Number(ukLostDraft.value);
-  if (!Number.isFinite(next) || next < 0) {
-    ukLostDraft.value = props.line.uk_lost_qty ?? 0;
-    return;
-  }
-  if (next === (props.line.uk_lost_qty ?? 0)) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { uk_lost_qty: next }));
-};
-
-const onUkLostInput = (value: string | number | null) => {
-  const n = parseOptionalQty(value);
-  ukLostDraft.value = n == null ? 0 : n;
-};
-
-const onTrackingUrlInput = (value: string | number | null) => {
-  trackingUrlDraft.value = value == null ? '' : String(value);
-};
-
-const normalizeTrackingUrl = (raw: string): string | null => {
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
-};
-
-const saveTrackingUrl = () => {
-  const next = normalizeTrackingUrl(trackingUrlDraft.value);
-  const prev = props.line.tracking_url?.trim() || null;
   if (next === prev) return;
-  trackingUrlDraft.value = next ?? '';
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { tracking_url: next }));
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { [key]: next }));
+};
+const originOrderNumberDraft = ref(props.line.origin_order_number?.trim() ?? '');
+const trackingUrlsDraft = ref<string[]>(
+  (() => {
+    const list = normalizePpTrackingUrls(props.line.tracking_urls, props.line.tracking_url);
+    return list.length ? list : [''];
+  })(),
+);
+
+watch(
+  () => props.line.origin_order_number,
+  (value) => {
+    originOrderNumberDraft.value = value?.trim() ?? '';
+  },
+);
+
+watch(
+  () => [props.line.tracking_urls, props.line.tracking_url] as const,
+  ([urls, single]) => {
+    const list = normalizePpTrackingUrls(urls, single);
+    trackingUrlsDraft.value = list.length ? list : [''];
+  },
+);
+
+const onOriginOrderNumberInput = (value: string | number | null) => {
+  originOrderNumberDraft.value = value == null ? '' : String(value);
 };
 
-const onPlacementChange = (value: string | number | null) => {
-  if (typeof value !== 'string') return;
-  const placement = value as PpOrderLinePlacementStatus;
-  if (placement === placementSelectValue.value) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { placement_status: placement }));
+const saveOriginOrderNumber = () => {
+  const next = originOrderNumberDraft.value.trim() || null;
+  const prev = props.line.origin_order_number?.trim() || null;
+  if (next === prev) return;
+  originOrderNumberDraft.value = next ?? '';
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { origin_order_number: next }));
+};
+
+const onTrackingUrlInput = (idx: number, value: string | number | null) => {
+  const next = [...trackingUrlsDraft.value];
+  next[idx] = value == null ? '' : String(value);
+  trackingUrlsDraft.value = next;
+};
+
+const addTrackingUrl = () => {
+  trackingUrlsDraft.value = [...trackingUrlsDraft.value, ''];
+};
+
+const saveTrackingUrls = () => {
+  const next = normalizePpTrackingUrls(trackingUrlsDraft.value);
+  const prev = normalizePpTrackingUrls(props.line.tracking_urls, props.line.tracking_url);
+  const unchanged =
+    next.length === prev.length && next.every((val, i) => val === prev[i]);
+  if (unchanged) {
+    trackingUrlsDraft.value = next.length ? next : [''];
+    return;
+  }
+  trackingUrlsDraft.value = next.length ? next : [''];
+  emit(
+    'patch',
+    buildPpStaffOrderLineUpdate(props.line, {
+      tracking_urls: next,
+      tracking_url: next[0] ?? null,
+    }),
+  );
+};
+
+const removeTrackingUrl = (idx: number) => {
+  const remaining = trackingUrlsDraft.value.filter((_, i) => i !== idx);
+  trackingUrlsDraft.value = remaining.length ? remaining : [''];
+  saveTrackingUrls();
 };
 
 const onSupplierChange = (value: number | null) => {
@@ -683,31 +589,6 @@ const onSupplierChange = (value: number | null) => {
   if (next === props.line.pp_supplier_group_id) return;
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { pp_supplier_group_id: next }));
 };
-
-const remainingShipQty = computed(() => ppOrderLineRemainingShipQty(props.line));
-
-const shipmentAllocParts = (alloc: NonNullable<PpOrderLine['shipment_allocations']>[number]) =>
-  ppShipmentAllocationParts(alloc);
-
-const shipmentToneClass = (status: string | null | undefined): string => {
-  const normalized =
-    status === 'in_transit'
-      ? 'in_flight'
-      : status === 'received'
-        ? 'local_warehouse'
-        : status || 'draft';
-  return `pp-order-line-tone--shipment-${normalized}`;
-};
-
-const hasSingleShipmentFill = computed(
-  () => (props.line.shipment_allocations?.length ?? 0) === 1,
-);
-
-const singleShipmentCellToneClass = computed(() => {
-  const allocs = props.line.shipment_allocations ?? [];
-  if (allocs.length !== 1) return undefined;
-  return shipmentToneClass(allocs[0]?.status);
-});
 
 const onCurrencyChange = (value: string | null) => {
   if (value === props.line.currency_code) return;
@@ -732,10 +613,10 @@ const onCurrencyChange = (value: string | null) => {
     4.25rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
-    minmax(8.5rem, 0.85fr)
-    minmax(6.75rem, 0.75fr)
+    minmax(7.5rem, 0.8fr)
+    minmax(12rem, 1.2fr)
+    minmax(10rem, 1fr)
     minmax(6.5rem, 0.72fr)
-    minmax(11rem, 1.15fr)
     minmax(10rem, 1.05fr);
   align-items: stretch;
   min-width: 0;
@@ -1005,10 +886,27 @@ const onCurrencyChange = (value: string | null) => {
   word-break: break-word;
 }
 
-.pp-app-order-line-row__cell--tracking {
+.pp-app-order-line-row__cell--order-number {
   align-items: center;
   padding-left: 0.35rem;
   padding-right: 0.35rem;
+}
+
+.pp-app-order-line-row__cell--tracking {
+  align-items: center;
+  padding: 0.3rem 0.35rem;
+}
+
+.pp-app-order-line-row__tracking-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+}
+
+.pp-app-order-line-row__tracking-add {
+  align-self: flex-start;
 }
 
 .pp-app-order-line-row__tracking-row {
@@ -1037,6 +935,11 @@ const onCurrencyChange = (value: string | null) => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pp-app-order-line-row__qty-desc {
+  font-size: 10px;
+  line-height: 1.25;
 }
 
 .pp-app-order-line-row__cell--placement {

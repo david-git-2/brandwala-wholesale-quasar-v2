@@ -23,3 +23,21 @@ export function openPpOrderLineUrl(rawUrl: string): void {
   const withScheme = /^https?:\/\//i.test(href) ? href : `https://${href}`;
   window.open(withScheme, '_blank', 'noopener,noreferrer');
 }
+
+/** Trim, drop empty entries, and deduplicate tracking URLs while preserving order. */
+export function normalizePpTrackingUrls(
+  urls?: readonly (string | null | undefined)[] | null,
+  fallbackSingle?: string | null,
+): string[] {
+  const source =
+    Array.isArray(urls) ? urls : fallbackSingle ? [fallbackSingle] : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of source) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}

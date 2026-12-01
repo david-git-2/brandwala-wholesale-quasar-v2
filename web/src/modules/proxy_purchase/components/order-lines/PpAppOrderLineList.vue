@@ -99,10 +99,10 @@
             <span class="text-center">Price</span>
             <span class="text-center">Cur</span>
             <span class="text-center">Customer</span>
+            <span class="text-center">Order #</span>
             <span class="text-center">Tracking</span>
-            <span class="text-center">Fulfillment</span>
+            <span class="text-center">Status</span>
             <span class="text-center">Supplier</span>
-            <span class="text-center">Shipment</span>
             <span class="text-center">Bill</span>
           </div>
           <template v-for="block in lineBlocks" :key="block.key">
@@ -388,10 +388,10 @@ defineExpose({
     4.25rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
-    minmax(8.5rem, 0.85fr)
-    minmax(6.75rem, 0.75fr)
+    minmax(7.5rem, 0.8fr)
+    minmax(12rem, 1.2fr)
+    minmax(10rem, 1fr)
     minmax(6.5rem, 0.72fr)
-    minmax(11rem, 1.15fr)
     minmax(10rem, 1.05fr);
   align-items: stretch;
 }

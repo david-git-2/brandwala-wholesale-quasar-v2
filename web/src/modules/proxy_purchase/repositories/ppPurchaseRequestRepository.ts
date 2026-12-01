@@ -133,7 +133,13 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     pp_customer_group_id: Number(row.pp_customer_group_id),
     url: row.url,
     tracking_url: typeof row.tracking_url === 'string' ? row.tracking_url : null,
+    tracking_urls: Array.isArray(row.tracking_urls)
+      ? row.tracking_urls.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      : typeof row.tracking_url === 'string' && row.tracking_url.trim().length > 0
+        ? [row.tracking_url.trim()]
+        : [],
     needed_qty: Number(row.needed_qty),
+    cart_qty: row.cart_qty == null ? 0 : Number(row.cart_qty),
     description: typeof row.description === 'string' ? row.description : null,
     product_name: typeof row.product_name === 'string' ? row.product_name : null,
     image_url: typeof row.image_url === 'string' ? row.image_url : null,
@@ -153,6 +159,11 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     received_qty: row.received_qty == null ? null : Number(row.received_qty),
     uk_refund_qty: row.uk_refund_qty == null ? 0 : Number(row.uk_refund_qty),
     uk_lost_qty: row.uk_lost_qty == null ? 0 : Number(row.uk_lost_qty),
+    in_flight_qty: row.in_flight_qty == null ? 0 : Number(row.in_flight_qty),
+    local_warehouse_qty: row.local_warehouse_qty == null ? 0 : Number(row.local_warehouse_qty),
+    delivered_qty: row.delivered_qty == null ? 0 : Number(row.delivered_qty),
+    local_lost_qty: row.local_lost_qty == null ? 0 : Number(row.local_lost_qty),
+    local_damaged_qty: row.local_damaged_qty == null ? 0 : Number(row.local_damaged_qty),
     bill_id: row.bill_id == null ? null : Number(row.bill_id),
     ar_bill_id: row.ar_bill_id == null ? null : Number(row.ar_bill_id),
     ar_invoice_no: typeof row.ar_invoice_no === 'string' ? row.ar_invoice_no : null,
@@ -413,7 +424,12 @@ export const ppPurchaseRequestRepository = {
       p_tenant_id: tenantId,
       p_line_id: payload.lineId,
       p_url: payload.url,
-      p_tracking_url: payload.tracking_url ?? null,
+      p_tracking_url: payload.tracking_url ?? undefined,
+      p_tracking_urls: payload.tracking_urls ?? undefined,
+      p_origin_order_number:
+        payload.origin_order_number !== undefined
+          ? payload.origin_order_number ?? ''
+          : undefined,
       p_needed_qty: payload.needed_qty,
       p_description: payload.description ?? undefined,
       p_product_name: payload.product_name ?? undefined,
@@ -423,9 +439,16 @@ export const ppPurchaseRequestRepository = {
       p_is_added_to_cart: payload.is_added_to_cart,
       p_placement_status: payload.placement_status,
       p_placed_qty: payload.placed_qty ?? undefined,
+      p_received_qty: payload.received_qty ?? undefined,
+      p_cart_qty: payload.cart_qty ?? undefined,
       p_currency_code: payload.currency_code ?? undefined,
       p_uk_refund_qty: payload.uk_refund_qty ?? undefined,
       p_uk_lost_qty: payload.uk_lost_qty ?? undefined,
+      p_in_flight_qty: payload.in_flight_qty ?? undefined,
+      p_local_warehouse_qty: payload.local_warehouse_qty ?? undefined,
+      p_delivered_qty: payload.delivered_qty ?? undefined,
+      p_local_lost_qty: payload.local_lost_qty ?? undefined,
+      p_local_damaged_qty: payload.local_damaged_qty ?? undefined,
     });
     if (error) throw error;
     const parsed = parseLineRow(data as Record<string, unknown>);
@@ -452,6 +475,8 @@ export const ppPurchaseRequestRepository = {
       p_url: payload.url,
       p_needed_qty: payload.needed_qty,
       p_tracking_url: payload.tracking_url ?? undefined,
+      p_tracking_urls: payload.tracking_urls ?? undefined,
+      p_origin_order_number: payload.origin_order_number ?? undefined,
       p_description: payload.description ?? undefined,
       p_product_name: payload.product_name ?? undefined,
       p_image_url: payload.image_url ?? undefined,

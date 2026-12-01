@@ -69,7 +69,9 @@ export interface PpOrderLine {
   pp_customer_group_id: number;
   url: string;
   tracking_url: string | null;
+  tracking_urls: string[];
   needed_qty: number;
+  cart_qty?: number;
   description: string | null;
   product_name: string | null;
   image_url: string | null;
@@ -88,6 +90,11 @@ export interface PpOrderLine {
   received_qty: number | null;
   uk_refund_qty?: number;
   uk_lost_qty?: number;
+  in_flight_qty?: number;
+  local_warehouse_qty?: number;
+  delivered_qty?: number;
+  local_lost_qty?: number;
+  local_damaged_qty?: number;
   bill_id?: number | null;
   ar_bill_id?: number | null;
   ar_invoice_no?: string | null;
@@ -119,6 +126,8 @@ export type PpSupplierOrderLineUpdatePayload = {
 export type PpStaffOrderLineWritePayload = {
   url: string;
   tracking_url?: string | null;
+  tracking_urls?: string[];
+  origin_order_number?: string | null;
   needed_qty: number;
   description?: string | null;
   product_name?: string | null;
@@ -129,8 +138,15 @@ export type PpStaffOrderLineWritePayload = {
   is_added_to_cart: boolean;
   placement_status: PpOrderLinePlacementStatus;
   placed_qty?: number | null;
+  received_qty?: number | null;
+  cart_qty?: number | null;
   uk_refund_qty?: number | null;
   uk_lost_qty?: number | null;
+  in_flight_qty?: number | null;
+  local_warehouse_qty?: number | null;
+  delivered_qty?: number | null;
+  local_lost_qty?: number | null;
+  local_damaged_qty?: number | null;
   status: PpOrderLineStatus;
 };
 

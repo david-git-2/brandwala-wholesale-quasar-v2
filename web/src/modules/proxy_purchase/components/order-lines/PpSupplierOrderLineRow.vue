@@ -147,18 +147,24 @@
       </div>
 
       <div class="pp-supplier-order-line-row__cell pp-supplier-order-line-row__cell--tracking">
-        <div class="pp-supplier-order-line-row__tracking-row">
-          <span class="pp-supplier-order-line-row__tracking-text">{{ trackingLabel }}</span>
-          <TfBtn
-            v-if="trackingUrlOpenable"
-            variant="icon"
-            size="sm"
-            icon="ph ph-arrow-square-out"
-            class="pp-supplier-order-line-row__tracking-open shrink-0"
-            :aria-label="`Open tracking link for line ${line.id}`"
-            @click="openPpOrderLineUrl(trackingUrl)"
-          />
+        <div v-if="trackingUrls.length" class="column q-gutter-xs full-width min-width-0">
+          <div
+            v-for="(tUrl, idx) in trackingUrls"
+            :key="`sup-track-${line.id}-${idx}`"
+            class="pp-supplier-order-line-row__tracking-row"
+          >
+            <span class="pp-supplier-order-line-row__tracking-text">{{ tUrl }}</span>
+            <TfBtn
+              variant="icon"
+              size="sm"
+              icon="ph ph-arrow-square-out"
+              class="pp-supplier-order-line-row__tracking-open shrink-0"
+              :aria-label="`Open tracking link ${idx + 1} for line ${line.id}`"
+              @click="openPpOrderLineUrl(tUrl)"
+            />
+          </div>
         </div>
+        <span v-else class="pp-supplier-order-line-row__tracking-text">—</span>
       </div>
 
       <div
@@ -183,7 +189,7 @@
 import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfToneSelect from 'src/components/ui/TfToneSelect.vue';
-import { openPpOrderLineUrl, ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
+import { normalizePpTrackingUrls, openPpOrderLineUrl, ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
 import {
   canSupplierChangePlacement,
   canSupplierEditPlacedQty,
@@ -353,9 +359,9 @@ const onPlacementChange = (value: string | number | null) => {
   emit('patch', buildPpSupplierOrderLineUpdate(props.line, { placement_status: placement }));
 };
 
-const trackingUrl = computed(() => props.line.tracking_url?.trim() ?? '');
-const trackingLabel = computed(() => trackingUrl.value || '—');
-const trackingUrlOpenable = computed(() => trackingUrl.value.length > 0);
+const trackingUrls = computed(() =>
+  normalizePpTrackingUrls(props.line.tracking_urls, props.line.tracking_url),
+);
 
 const placementCellClass = computed(() => ppPlacementCellClass(props.line.placement_status));
 </script>

@@ -1715,6 +1715,38 @@ $$;
 
 ALTER FUNCTION "public"."_pp_order_line_primary_shipment_meta"(bigint, bigint) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."_pp_normalize_tracking_urls"(
+  "p_tracking_urls" "text"[] DEFAULT NULL::"text"[],
+  "p_tracking_url" "text" DEFAULT NULL::"text"
+) RETURNS "text"[]
+    LANGUAGE "sql"
+    IMMUTABLE
+    AS $$
+  SELECT COALESCE(
+    (
+      SELECT array_agg(v.val ORDER BY v.first_ord)
+      FROM (
+        SELECT
+          btrim(u.val) AS val,
+          min(u.ord) AS first_ord
+        FROM unnest(
+          CASE
+            WHEN p_tracking_urls IS NOT NULL THEN p_tracking_urls
+            WHEN p_tracking_url IS NOT NULL THEN ARRAY[p_tracking_url]
+            ELSE '{}'::text[]
+          END
+        ) WITH ORDINALITY AS u(val, ord)
+        WHERE u.val IS NOT NULL
+          AND length(btrim(u.val)) > 0
+        GROUP BY btrim(u.val)
+      ) v
+    ),
+    '{}'::text[]
+  );
+$$;
+
+ALTER FUNCTION "public"."_pp_normalize_tracking_urls"("text"[], "text") OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."_pp_order_line_to_json"(
     "l" "public"."pp_order_lines",
     "p_shipment_id" bigint DEFAULT NULL::bigint,
@@ -1728,7 +1760,8 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_to_json"(
     'purchase_request_id', l.purchase_request_id,
     'pp_customer_group_id', l.pp_customer_group_id,
     'url', l.url,
-    'tracking_url', l.tracking_url,
+    'tracking_url', COALESCE(l.tracking_urls[1], l.tracking_url),
+    'tracking_urls', to_jsonb(COALESCE(l.tracking_urls, '{}'::text[])),
     'needed_qty', l.needed_qty,
     'description', l.description,
     'product_name', l.product_name,
@@ -2426,7 +2459,9 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_order_line_staff"(
     "p_received_qty" numeric DEFAULT NULL::numeric,
     "p_currency_code" "text" DEFAULT NULL::"text",
     "p_uk_refund_qty" numeric DEFAULT NULL::numeric,
-    "p_uk_lost_qty" numeric DEFAULT NULL::numeric
+    "p_uk_lost_qty" numeric DEFAULT NULL::numeric,
+    "p_tracking_urls" "text"[] DEFAULT NULL::"text"[],
+    "p_origin_order_number" "text" DEFAULT NULL::"text"
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -2434,7 +2469,11 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_order_line_staff"(
     AS $$
 DECLARE
   v_url text := trim(coalesce(p_url, ''));
-  v_tracking text := nullif(trim(coalesce(p_tracking_url, '')), '');
+  v_has_tracking boolean := (p_tracking_urls IS NOT NULL OR p_tracking_url IS NOT NULL);
+  v_tracking_urls text[] := CASE
+    WHEN v_has_tracking THEN public._pp_normalize_tracking_urls(p_tracking_urls, p_tracking_url)
+    ELSE '{}'::text[]
+  END;
   v_desc text := nullif(trim(coalesce(p_description, '')), '');
   v_product_name text := nullif(trim(coalesce(p_product_name, '')), '');
   v_image_url text := nullif(trim(coalesce(p_image_url, '')), '');
@@ -2549,9 +2588,17 @@ BEGIN
 
   UPDATE public.pp_order_lines l
   SET url = v_url,
+      tracking_urls = CASE
+        WHEN v_has_tracking THEN v_tracking_urls
+        ELSE l.tracking_urls
+      END,
       tracking_url = CASE
-        WHEN p_tracking_url IS NULL THEN l.tracking_url
-        ELSE v_tracking
+        WHEN v_has_tracking THEN v_tracking_urls[1]
+        ELSE l.tracking_url
+      END,
+      origin_order_number = CASE
+        WHEN p_origin_order_number IS NULL THEN l.origin_order_number
+        ELSE nullif(trim(p_origin_order_number), '')
       END,
       needed_qty = v_qty,
       description = v_desc,
@@ -2609,7 +2656,8 @@ ALTER FUNCTION "public"."update_pp_order_line_staff"(
   "p_tracking_url" "text", "p_description" "text", "p_product_name" "text", "p_image_url" "text",
   "p_unit_price" numeric, "p_pp_supplier_group_id" bigint,
   "p_is_added_to_cart" boolean, "p_placement_status" "text", "p_placed_qty" numeric,
-  "p_received_qty" numeric, "p_currency_code" "text", "p_uk_refund_qty" numeric, "p_uk_lost_qty" numeric
+  "p_received_qty" numeric, "p_currency_code" "text", "p_uk_refund_qty" numeric, "p_uk_lost_qty" numeric,
+  "p_tracking_urls" "text"[], "p_origin_order_number" "text"
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."update_pp_order_line_supplier"(
@@ -2869,7 +2917,9 @@ CREATE OR REPLACE FUNCTION "public"."add_pp_order_line_staff"(
     "p_is_added_to_cart" boolean DEFAULT NULL::boolean,
     "p_placement_status" "text" DEFAULT NULL::"text",
     "p_placed_qty" numeric DEFAULT NULL::numeric,
-    "p_received_qty" numeric DEFAULT NULL::numeric
+    "p_received_qty" numeric DEFAULT NULL::numeric,
+    "p_tracking_urls" "text"[] DEFAULT NULL::"text"[],
+    "p_origin_order_number" "text" DEFAULT NULL::"text"
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -2878,7 +2928,8 @@ CREATE OR REPLACE FUNCTION "public"."add_pp_order_line_staff"(
 DECLARE
   v_req public.pp_purchase_requests%ROWTYPE;
   v_url text := trim(coalesce(p_url, ''));
-  v_tracking text := nullif(trim(coalesce(p_tracking_url, '')), '');
+  v_tracking_urls text[] := public._pp_normalize_tracking_urls(p_tracking_urls, p_tracking_url);
+  v_origin text := nullif(trim(coalesce(p_origin_order_number, '')), '');
   v_desc text := nullif(trim(coalesce(p_description, '')), '');
   v_product_name text := nullif(trim(coalesce(p_product_name, '')), '');
   v_image_url text := nullif(trim(coalesce(p_image_url, '')), '');
@@ -2953,6 +3004,8 @@ BEGIN
     pp_customer_group_id,
     url,
     tracking_url,
+    tracking_urls,
+    origin_order_number,
     needed_qty,
     description,
     product_name,
@@ -2970,7 +3023,9 @@ BEGIN
     p_request_id,
     v_req.people_group_id,
     v_url,
-    v_tracking,
+    v_tracking_urls[1],
+    v_tracking_urls,
+    v_origin,
     v_qty,
     v_desc,
     v_product_name,
@@ -3004,7 +3059,9 @@ ALTER FUNCTION "public"."add_pp_order_line_staff"(
   "p_is_added_to_cart" boolean,
   "p_placement_status" "text",
   "p_placed_qty" numeric,
-  "p_received_qty" numeric
+  "p_received_qty" numeric,
+  "p_tracking_urls" "text"[],
+  "p_origin_order_number" "text"
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."delete_pp_order_line_staff"(
@@ -4512,6 +4569,61 @@ END;
 $$;
 
 ALTER FUNCTION "public"."delete_pp_cargo_bill_draft"(bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."delete_pp_ap_bill_draft"(
+    "p_tenant_id" bigint,
+    "p_bill_id" bigint
+) RETURNS "void"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_bill money_kernel.bills%ROWTYPE;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  SELECT * INTO v_bill
+  FROM money_kernel.bills b
+  WHERE b.id = p_bill_id
+    AND b.tenant_id = p_tenant_id
+    AND b.kind = 'proxy_purchase_ap'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: proxy purchase AP bill %', p_bill_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_bill.status IS DISTINCT FROM 'draft' THEN
+    RAISE EXCEPTION 'invalid_state: only draft bills can be deleted (got %)', v_bill.status;
+  END IF;
+
+  UPDATE public.pp_order_lines l
+  SET bill_id = NULL,
+      updated_at = now()
+  WHERE l.tenant_id = p_tenant_id
+    AND l.bill_id = p_bill_id
+    AND l.deleted_at IS NULL;
+
+  DELETE FROM public.pp_report_ap_bill_snapshot s
+  WHERE s.tenant_id = p_tenant_id
+    AND s.ap_bill_id = p_bill_id;
+
+  PERFORM money_kernel.fn_kernel_settlement_delete_allowed();
+  DELETE FROM money_kernel.bill_lines
+  WHERE bill_id = p_bill_id
+    AND tenant_id = p_tenant_id;
+  DELETE FROM money_kernel.bills
+  WHERE id = p_bill_id
+    AND tenant_id = p_tenant_id;
+END;
+$$;
+
+ALTER FUNCTION "public"."delete_pp_ap_bill_draft"(bigint, bigint) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."list_pp_ap_bills"(
     "p_tenant_id" bigint,

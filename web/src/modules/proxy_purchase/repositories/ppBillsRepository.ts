@@ -18,6 +18,8 @@ export type PpKernelBillListRow = {
   due_amount: number;
   note: string | null;
   store_host?: string | null;
+  origin_order_number?: string | null;
+  pp_supplier_group_id?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -172,6 +174,10 @@ function parseKernelBillRow(row: Record<string, unknown>): PpKernelBillListRow |
     due_amount: Number(row.due_amount ?? 0),
     note: typeof row.note === 'string' ? row.note : null,
     store_host: typeof row.store_host === 'string' ? row.store_host : null,
+    origin_order_number:
+      typeof row.origin_order_number === 'string' ? row.origin_order_number : null,
+    pp_supplier_group_id:
+      row.pp_supplier_group_id == null ? null : Number(row.pp_supplier_group_id),
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     updated_at: typeof row.updated_at === 'string' ? row.updated_at : '',
   };
@@ -350,6 +356,8 @@ export const ppBillsRepository = {
     shippingFee?: number | null,
     taxFee?: number | null,
     otherFee?: number | null,
+    originOrderNumber?: string | null,
+    supplierGroupId?: number | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ap_bill_from_lines', {
       p_tenant_id: tenantId,
@@ -361,9 +369,19 @@ export const ppBillsRepository = {
       p_shipping_fee: shippingFee ?? undefined,
       p_tax_fee: taxFee ?? undefined,
       p_other_fee: otherFee ?? undefined,
+      p_origin_order_number: originOrderNumber?.trim() || undefined,
+      p_supplier_group_id: supplierGroupId ?? undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);
+  },
+
+  async syncApBillDraftFromOrder(tenantId: number, billId: number): Promise<void> {
+    const { error } = await supabase.rpc('sync_pp_ap_bill_draft_from_order', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
   },
 
   async createCargoBillFromShipment(
@@ -406,6 +424,14 @@ export const ppBillsRepository = {
     const { error } = await supabase.rpc('delete_pp_cargo_bill_draft', {
       p_tenant_id: tenantId,
       p_shipment_id: shipmentId,
+    });
+    if (error) throw error;
+  },
+
+  async deleteApBillDraft(tenantId: number, billId: number): Promise<void> {
+    const { error } = await supabase.rpc('delete_pp_ap_bill_draft', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
     });
     if (error) throw error;
   },
