@@ -3,7 +3,7 @@ import { ppOrderLineHostLabel } from './ppOrderLineUrl';
 
 export const PP_BUCKET_INSTRUCTION_GENERAL = 'general' as const;
 
-export type PpBucketInstructionStore = typeof PP_BUCKET_INSTRUCTION_GENERAL | string;
+export type PpBucketInstructionStore = typeof PP_BUCKET_INSTRUCTION_GENERAL | (string & {});
 
 export type PpBucketInstruction = {
   store: PpBucketInstructionStore;

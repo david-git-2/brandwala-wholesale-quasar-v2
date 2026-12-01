@@ -5067,6 +5067,9 @@ isOneToOne: false
 "_pp_order_line_local_received_sum":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
+"_pp_order_line_packed_sum":
+{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
+                           },
 "_pp_order_line_primary_shipment_meta":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: {
               "shipment_id": number,"shipment_status": string
@@ -5096,6 +5099,9 @@ isOneToOne: false
 { Args: { "p_people_group_member_id"?: number,"p_tenant_id": number }; Returns: {
               "member_id": number,"people_group_id": number
             }[]
+                           },
+"_pp_shipment_line_ar_billed_qty":
+{ Args: { "p_shipment_line_id": number,"p_tenant_id": number }; Returns: number
                            },
 "_pp_shipment_to_json":
 { Args: { "s": Omit<Database["public"]['Tables']["pp_shipment"]['Row'], Database["public"]['Tables']["pp_shipment"]['ComputedFields']> }; Returns: Json
@@ -6182,6 +6188,9 @@ isOneToOne: false
                            },
 "create_pp_ar_cargo_bill":
 { Args: { "p_books_exchange_rate": number,"p_bundle_id"?: number,"p_cargo_rate_per_kg": number,"p_customer_group_id": number,"p_invoice_date"?: string,"p_note"?: string,"p_tenant_id": number,"p_txn_currency_code": string,"p_weight_kg": number }; Returns: Json
+                           },
+"create_pp_ar_credit_note":
+{ Args: { "p_amount"?: number,"p_apply_to_parent"?: boolean,"p_line_quantities"?: Json,"p_note"?: string,"p_parent_bill_id": number,"p_request_nonce"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "create_pp_cargo_bill_from_shipment":
 { Args: { "p_amount": number,"p_currency_code": string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
@@ -7773,6 +7782,9 @@ isOneToOne: false
 "list_pp_ar_bills":
 { Args: { "p_customer_group_id"?: number,"p_kind"?: string,"p_limit"?: number,"p_status_bucket"?: string,"p_tenant_id": number }; Returns: Json
                            },
+"list_pp_ar_credit_notes":
+{ Args: { "p_parent_bill_ids": (number)[],"p_tenant_id": number }; Returns: Json
+                           },
 "list_pp_order_lines":
 { Args: { "p_placement_statuses"?: (string)[],"p_pp_customer_group_id"?: number,"p_pp_supplier_group_id"?: number,"p_purchase_request_id"?: number,"p_shipment_id"?: number,"p_tenant_id": number,"p_unbilled_ap"?: boolean,"p_unbilled_ar"?: boolean,"p_url_hosts"?: (string)[] }; Returns: Json
                            },
@@ -9005,6 +9017,9 @@ isOneToOne: false
 "rpc_revert_pays":
 { Args: { "p_idempotency_key"?: string,"p_pays_id": number,"p_reason": string,"p_tenant_id": number }; Returns: Json
                            },
+"rpc_rollover_bill_bundle":
+{ Args: { "p_bundle_id": number,"p_note"?: string,"p_target_bundle_id"?: number,"p_tenant_id": number,"p_title"?: string }; Returns: Json
+                           },
 "rpc_transfer_p2p":
 { Args: { "p_amount": number,"p_from_pot_id": number,"p_idempotency_key"?: string,"p_meta"?: Json,"p_tenant_id": number,"p_to_pot_id": number }; Returns: Json
                            },
@@ -9116,10 +9131,6 @@ isOneToOne: false
 { Args: { "p_order_line_id": number,"p_qty": number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "set_pp_shipment_line_receive":
-{ Args: { "p_cargo_received_qty"?: number,"p_local_damaged_qty"?: number,"p_local_received_qty"?: number,"p_order_line_id": number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
-                           } |
-{ Args: { "p_cargo_handoff_lost_qty"?: number,"p_cargo_received_qty"?: number,"p_claim_amount"?: number,"p_liability_party"?: string,"p_local_damaged_qty"?: number,"p_local_received_qty"?: number,"p_order_line_id": number,"p_returned_to_uk_qty"?: number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
-                           } |
 { Args: { "p_cargo_handoff_lost_qty"?: number,"p_cargo_received_qty"?: number,"p_claim_amount"?: number,"p_flight_lost_qty"?: number,"p_liability_party"?: string,"p_local_damaged_qty"?: number,"p_local_received_qty"?: number,"p_order_line_id": number,"p_returned_to_uk_qty"?: number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "set_preorder_demand_vendor_for_document":
@@ -10254,6 +10265,9 @@ isOneToOne: false
                            },
 "void_global_invoice":
 { Args: { "p_invoice_id": number }; Returns: undefined
+                           },
+"void_pp_ar_bill":
+{ Args: { "p_bill_id": number,"p_reason"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "void_pp_store_ap_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json

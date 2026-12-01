@@ -5579,6 +5579,7 @@ BEGIN
       'invoice_date', v_bill.invoice_date,
       'due_date', v_bill.due_date,
       'total_amount', v_bill.total_amount,
+      'paid_amount', v_bill.paid_amount,
       'due_amount', v_bill.due_amount,
       'profit_pct', (v_meta->>'profit_pct')::numeric,
       'books_exchange_rate', (v_meta->>'books_exchange_rate')::numeric,
@@ -5594,7 +5595,73 @@ BEGIN
     ),
     'lines', v_lines,
     'candidates', v_candidates,
-    'ap_extras_summary', v_extras_summary
+    'ap_extras_summary', v_extras_summary,
+    'bill_lines', (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'bill_line_id', bl.id,
+            'description', bl.description,
+            'quantity', bl.quantity,
+            'unit_price', bl.unit_price,
+            'line_total', bl.line_total,
+            'source_entity', bl.source_entity,
+            'source_id', bl.source_id,
+            'credited_qty', COALESCE(cred.credited_qty, 0),
+            'remaining_qty', GREATEST(0, bl.quantity - COALESCE(cred.credited_qty, 0))
+          )
+          ORDER BY bl.id ASC
+        ),
+        '[]'::jsonb
+      )
+      FROM money_kernel.bill_lines bl
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(SUM(cbl.quantity), 0) AS credited_qty
+        FROM money_kernel.bill_lines cbl
+        INNER JOIN money_kernel.bills cb
+          ON cb.tenant_id = cbl.tenant_id
+          AND cb.id = cbl.bill_id
+        WHERE cb.tenant_id = p_tenant_id
+          AND cb.parent_bill_id = v_bill.id
+          AND cb.kind = 'credit_note'
+          AND cb.status <> 'voided'
+          AND (
+            NULLIF(cbl.meta->>'parent_bill_line_id', '')::bigint = bl.id
+            OR (
+              NULLIF(cbl.meta->>'parent_bill_line_id', '') IS NULL
+              AND bl.source_entity IS NOT NULL
+              AND cbl.source_entity = bl.source_entity
+              AND cbl.source_id = bl.source_id
+            )
+          )
+      ) cred ON true
+      WHERE bl.tenant_id = p_tenant_id
+        AND bl.bill_id = v_bill.id
+    ),
+    'credit_notes', (
+      SELECT COALESCE(
+        jsonb_agg(
+          jsonb_build_object(
+            'bill_id', cn.id,
+            'parent_bill_id', cn.parent_bill_id,
+            'invoice_no', cn.invoice_no,
+            'status', cn.status,
+            'currency_code', cn.currency_code,
+            'total_amount', cn.total_amount,
+            'due_amount', cn.due_amount,
+            'note', cn.note,
+            'created_at', cn.created_at
+          )
+          ORDER BY cn.id DESC
+        ),
+        '[]'::jsonb
+      )
+      FROM money_kernel.bills cn
+      WHERE cn.tenant_id = p_tenant_id
+        AND cn.parent_bill_id = v_bill.id
+        AND cn.kind = 'credit_note'
+        AND cn.status <> 'voided'
+    )
   );
 END;
 $$;
@@ -7748,3 +7815,117 @@ $$;
 REVOKE ALL ON FUNCTION "public"."create_pp_ar_credit_note"(bigint, bigint, numeric, jsonb, text, boolean, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_credit_note"(bigint, bigint, numeric, jsonb, text, boolean, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_credit_note"(bigint, bigint, numeric, jsonb, text, boolean, uuid) TO service_role;
+
+
+CREATE OR REPLACE FUNCTION "public"."pack_pp_bundle_lines"(
+    "p_tenant_id" bigint,
+    "p_bundle_id" bigint,
+    "p_lines" jsonb
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_item jsonb;
+  v_shipment_line_id bigint;
+  v_packed_qty numeric;
+  v_weight_kg numeric;
+  v_count int := 0;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM 1
+  FROM money_kernel.bill_bundles b
+  WHERE b.id = p_bundle_id
+    AND b.tenant_id = p_tenant_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Bundle % not found', p_bundle_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF p_lines IS NULL OR jsonb_typeof(p_lines) <> 'array' OR jsonb_array_length(p_lines) = 0 THEN
+    RAISE EXCEPTION 'At least one line is required' USING ERRCODE = '22023';
+  END IF;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_lines)
+  LOOP
+    v_shipment_line_id := NULLIF(v_item->>'shipment_line_id', '')::bigint;
+    v_packed_qty := NULLIF(v_item->>'packed_qty', '')::numeric;
+    v_weight_kg := NULLIF(v_item->>'item_weight_kg', '')::numeric;
+
+    IF v_shipment_line_id IS NULL OR v_packed_qty IS NULL OR v_packed_qty < 0 THEN
+      RAISE EXCEPTION 'Each item requires shipment_line_id and non-negative packed_qty' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_packed_qty = 0 THEN
+      UPDATE public.bill_bundle_shipment_lines
+      SET deleted_at = now(),
+          updated_at = now()
+      WHERE tenant_id = p_tenant_id
+        AND bundle_id = p_bundle_id
+        AND shipment_line_id = v_shipment_line_id
+        AND deleted_at IS NULL;
+    ELSE
+      INSERT INTO public.bill_bundle_shipment_lines (
+        tenant_id, bundle_id, shipment_line_id, packed_qty, item_weight_kg
+      ) VALUES (
+        p_tenant_id, p_bundle_id, v_shipment_line_id, v_packed_qty, v_weight_kg
+      )
+      ON CONFLICT ("tenant_id", "bundle_id", "shipment_line_id")
+      WHERE ("deleted_at" IS NULL)
+      DO UPDATE SET
+        packed_qty = EXCLUDED.packed_qty,
+        item_weight_kg = COALESCE(EXCLUDED.item_weight_kg, public.bill_bundle_shipment_lines.item_weight_kg),
+        updated_at = now();
+    END IF;
+
+    v_count := v_count + 1;
+  END LOOP;
+
+  RETURN jsonb_build_object(
+    'bundle_id', p_bundle_id,
+    'packed_count', v_count
+  );
+END;
+$$;
+
+
+CREATE OR REPLACE FUNCTION "public"."list_pp_ar_credit_notes"(
+    "p_tenant_id" bigint,
+    "p_parent_bill_ids" bigint[]
+) RETURNS "jsonb"
+    LANGUAGE "sql"
+    STABLE
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'bill_id', cn.id,
+        'parent_bill_id', cn.parent_bill_id,
+        'invoice_no', cn.invoice_no,
+        'status', cn.status,
+        'currency_code', cn.currency_code,
+        'total_amount', cn.total_amount,
+        'due_amount', cn.due_amount,
+        'note', cn.note,
+        'created_at', cn.created_at
+      )
+      ORDER BY cn.id DESC
+    ),
+    '[]'::jsonb
+  )
+  FROM money_kernel.bills cn
+  WHERE cn.tenant_id = p_tenant_id
+    AND cn.parent_bill_id = ANY(COALESCE(p_parent_bill_ids, ARRAY[]::bigint[]))
+    AND cn.kind = 'credit_note'
+    AND cn.status <> 'voided'
+    AND public.has_active_tenant_membership(p_tenant_id);
+$$;
+
+REVOKE ALL ON FUNCTION "public"."list_pp_ar_credit_notes"(bigint, bigint[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_credit_notes"(bigint, bigint[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_credit_notes"(bigint, bigint[]) TO service_role;

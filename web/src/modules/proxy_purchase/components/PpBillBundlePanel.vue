@@ -70,10 +70,10 @@
             </span>
             <TfStatusBadge
               :status="bundleDetail.bundle.status"
-              :label="bundleDetail.bundle.status"
+              :label="bundleDetail.bundle.status === 'rolled_over' ? 'Rolled Over' : bundleDetail.bundle.status"
             />
           </div>
-          <div class="row items-center q-gutter-xs">
+          <div v-if="bundleDetail.bundle.status !== 'rolled_over' && bundleDetail.bundle.status !== 'voided'" class="row items-center q-gutter-xs">
             <q-input
               v-model.number="bundleWeightKg"
               dense
@@ -101,6 +101,15 @@
               @click="onHandoverBundle"
             />
             <TfBtn
+              v-if="canRolloverBundle"
+              variant="secondary"
+              size="sm"
+              icon="ph ph-arrow-u-up-right"
+              label="Roll Over Unpaid Bills"
+              :loading="rolloverMutation.isPending.value"
+              @click="openRolloverDialog"
+            />
+            <TfBtn
               v-if="bundleDetail.bundle.status === 'open'"
               variant="tertiary"
               size="sm"
@@ -118,6 +127,9 @@
               :loading="updateBundleStatusMutation.isPending.value"
               @click="onToggleBundleStatus('open')"
             />
+          </div>
+          <div v-else-if="bundleDetail.bundle.status === 'rolled_over'" class="text-caption tf-bill-bundle__muted">
+            Locked (rolled over)
           </div>
         </div>
 
@@ -153,6 +165,7 @@
               <th class="text-left">Type</th>
               <th class="text-left">Status</th>
               <th class="text-right">Total</th>
+              <th class="text-right">Paid</th>
               <th class="text-right">Due</th>
               <th class="text-right" />
             </tr>
@@ -167,6 +180,17 @@
                 >
                   {{ item.invoice_no || `#${item.bill_id}` }}
                 </a>
+                <div v-if="(bundleCreditNotesByBillId.get(item.bill_id) ?? []).length > 0" class="q-pt-xs row items-center q-gutter-xs">
+                  <q-badge
+                    v-for="cn in bundleCreditNotesByBillId.get(item.bill_id)"
+                    :key="cn.bill_id"
+                    outline
+                    color="deep-orange"
+                    class="cursor-pointer font-mono"
+                    :label="`CN ${cn.invoice_no || `#${cn.bill_id}`} (-${cn.total_amount.toFixed(0)})`"
+                    @click="openBillDetail(cn.bill_id)"
+                  />
+                </div>
               </td>
               <td>
                 <span>{{ kindLabel(item.kind) }}</span>
@@ -187,6 +211,9 @@
               </td>
               <td class="text-right font-mono">
                 {{ item.currency_code }} {{ item.total_amount.toFixed(2) }}
+              </td>
+              <td class="text-right font-mono">
+                {{ item.currency_code }} {{ item.paid_amount.toFixed(2) }}
               </td>
               <td class="text-right font-mono">
                 {{ item.currency_code }} {{ item.due_amount.toFixed(2) }}
@@ -247,6 +274,93 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <q-dialog v-model="showRolloverDialog">
+      <q-card class="tf-bill-bundle__dialog">
+        <q-card-section>
+          <div class="text-h6">Roll Over Unpaid Bills</div>
+          <div class="text-caption tf-bill-bundle__muted">
+            Marks {{ bundleDetail?.bundle.bundle_no || 'this bundle' }} as
+            <strong>rolled_over</strong>. Fully paid bills stay locked here; unpaid or partially paid
+            bills carry only their remaining <strong>Due</strong> balance forward without double-counting prior payments.
+          </div>
+        </q-card-section>
+        <q-card-section class="q-pt-none q-gutter-sm">
+          <div>
+            <div class="text-caption text-weight-medium q-mb-xs">
+              Staying locked in rolled_over bundle ({{ rolloverLockedBills.length }})
+            </div>
+            <div v-if="!rolloverLockedBills.length" class="text-caption tf-bill-bundle__muted">
+              None — all active bills have an unpaid balance.
+            </div>
+            <q-list v-else dense bordered separator class="rounded-borders">
+              <q-item v-for="b in rolloverLockedBills" :key="b.bill_id">
+                <q-item-section>
+                  <q-item-label class="font-mono text-caption">
+                    {{ b.invoice_no || `#${b.bill_id}` }}
+                  </q-item-label>
+                </q-item-section>
+                <q-item-section side class="font-mono text-caption">
+                  Paid {{ b.currency_code }} {{ b.paid_amount.toFixed(2) }} · Due 0.00
+                </q-item-section>
+              </q-item>
+            </q-list>
+          </div>
+
+          <div>
+            <div class="text-caption text-weight-medium q-mb-xs">
+              Moving to next open bundle ({{ rolloverMovingBills.length }})
+            </div>
+            <q-list dense bordered separator class="rounded-borders">
+              <q-item v-for="b in rolloverMovingBills" :key="b.bill_id">
+                <q-item-section>
+                  <q-item-label class="font-mono text-caption">
+                    {{ b.invoice_no || `#${b.bill_id}` }}
+                  </q-item-label>
+                  <q-item-label caption class="font-mono">
+                    Total {{ b.total_amount.toFixed(2) }} · Paid {{ b.paid_amount.toFixed(2) }}
+                  </q-item-label>
+                </q-item-section>
+                <q-item-section side class="font-mono text-caption text-weight-medium">
+                  Due {{ b.currency_code }} {{ b.due_amount.toFixed(2) }}
+                </q-item-section>
+              </q-item>
+            </q-list>
+          </div>
+
+          <q-select
+            v-model="rolloverTargetBundleId"
+            dense
+            outlined
+            options-dense
+            clearable
+            emit-value
+            map-options
+            label="Target open bundle (leave empty to create new)"
+            :options="rolloverTargetOptions"
+          />
+          <q-input
+            v-if="rolloverTargetBundleId == null"
+            v-model="rolloverNewTitle"
+            dense
+            outlined
+            label="New open bundle title (optional)"
+            placeholder="e.g. Carryover Balance"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <TfBtn variant="tertiary" label="Cancel" @click="showRolloverDialog = false" />
+          <TfBtn
+            variant="primary"
+            icon="ph ph-arrow-u-up-right"
+            label="Confirm rollover"
+            :disable="!rolloverMovingBills.length"
+            :loading="rolloverMutation.isPending.value"
+            @click="onConfirmRollover"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-card>
 </template>
 
@@ -262,7 +376,7 @@ import {
   billBundleRepository,
   type BillBundleStatus,
 } from 'src/modules/finance/submodules/bills_pays/repositories/billBundleRepository';
-import { ppBillsRepository } from '../repositories/ppBillsRepository';
+import { ppBillsRepository, type PpArCreditNoteSummary } from '../repositories/ppBillsRepository';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
@@ -335,7 +449,7 @@ watch(
 
 const bundleOptions = computed(() =>
   (bundlesQuery.data.value ?? []).map((b) => ({
-    label: `${b.bundle_no ?? `#${b.id}`}${b.title && b.title !== b.bundle_no ? ` — ${b.title}` : ''} (${b.bill_count} bills · BDT ${b.total_amount.toFixed(2)})`,
+    label: `${b.bundle_no ?? `#${b.id}`}${b.title && b.title !== b.bundle_no ? ` — ${b.title}` : ''}${b.status === 'rolled_over' ? ' [Rolled Over]' : ''} (${b.bill_count} bills · BDT ${b.due_amount.toFixed(2)} due)`,
     value: b.id,
   })),
 );
@@ -356,6 +470,35 @@ const bundleDetailQuery = useQuery({
 });
 
 const bundleDetail = computed(() => bundleDetailQuery.data.value ?? null);
+
+const bundleBillIds = computed(() =>
+  (bundleDetail.value?.bills ?? []).map((b) => b.bill_id),
+);
+
+const bundleCreditNotesQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-bundle-credit-notes',
+    props.tenantId,
+    selectedBundleId.value,
+    bundleBillIds.value.join(','),
+  ]),
+  queryFn: async () => {
+    if (!bundleBillIds.value.length) return [] as PpArCreditNoteSummary[];
+    return ppBillsRepository.listArCreditNotes(props.tenantId, bundleBillIds.value);
+  },
+  enabled: computed(() => bundleBillIds.value.length > 0),
+});
+
+const bundleCreditNotesByBillId = computed(() => {
+  const map = new Map<number, PpArCreditNoteSummary[]>();
+  for (const cn of bundleCreditNotesQuery.data.value ?? []) {
+    if (cn.parent_bill_id == null) continue;
+    const list = map.get(cn.parent_bill_id) ?? [];
+    list.push(cn);
+    map.set(cn.parent_bill_id, list);
+  }
+  return map;
+});
 
 const isBillInSelectedBundle = computed(() => {
   if (props.billId == null || !bundleDetail.value) return false;
@@ -527,6 +670,83 @@ const kindLabel = (kind: string) => {
   if (kind === 'proxy_purchase_ar') return 'AR Product';
   if (kind === 'proxy_purchase_ar_cargo') return 'AR Cargo';
   return kind;
+};
+
+const showRolloverDialog = ref(false);
+const rolloverTargetBundleId = ref<number | null>(null);
+const rolloverNewTitle = ref('');
+
+const canRolloverBundle = computed(() => {
+  const detail = bundleDetail.value;
+  if (!detail) return false;
+  return (
+    (detail.bundle.status === 'open' || detail.bundle.status === 'closed') &&
+    detail.summary.due_amount > 0
+  );
+});
+
+const rolloverLockedBills = computed(() =>
+  (bundleDetail.value?.bills ?? []).filter(
+    (b) => b.status !== 'voided' && b.due_amount <= 0,
+  ),
+);
+
+const rolloverMovingBills = computed(() =>
+  (bundleDetail.value?.bills ?? []).filter(
+    (b) => b.status !== 'voided' && b.due_amount > 0,
+  ),
+);
+
+const rolloverTargetOptions = computed(() =>
+  (bundlesQuery.data.value ?? [])
+    .filter((b) => b.status === 'open' && b.id !== selectedBundleId.value)
+    .map((b) => ({
+      label: `${b.bundle_no ?? `#${b.id}`}${b.title && b.title !== b.bundle_no ? ` — ${b.title}` : ''}`,
+      value: b.id,
+    })),
+);
+
+const openRolloverDialog = () => {
+  rolloverTargetBundleId.value = null;
+  rolloverNewTitle.value = props.customerName ? `${props.customerName} Carryover` : '';
+  showRolloverDialog.value = true;
+};
+
+const rolloverMutation = useMutation({
+  mutationFn: async () => {
+    if (selectedBundleId.value == null) throw new Error('Select a bundle first.');
+    return billBundleRepository.rolloverBundle({
+      tenantId: props.tenantId,
+      bundleId: selectedBundleId.value,
+      targetBundleId: rolloverTargetBundleId.value,
+      title: rolloverTargetBundleId.value == null ? rolloverNewTitle.value : undefined,
+    });
+  },
+  onSuccess: async (res) => {
+    showRolloverDialog.value = false;
+    showSuccessNotification(
+      `Rolled over ${res.rolled_over_bill_ids.length} unpaid bill(s) to ${res.target_bundle.bundle.bundle_no ?? `#${res.target_bundle.bundle.id}`}.`,
+    );
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.billBundles(props.tenantId, props.counterpartyProfileId),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.billBundleDetail(props.tenantId, selectedBundleId.value),
+      }),
+      queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', props.tenantId] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', props.tenantId] }),
+    ]);
+    selectedBundleId.value = res.target_bundle.bundle.id;
+    emit('changed');
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Failed to roll over bundle.');
+  },
+});
+
+const onConfirmRollover = () => {
+  void rolloverMutation.mutateAsync();
 };
 </script>
 

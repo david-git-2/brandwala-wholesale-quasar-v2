@@ -26,7 +26,7 @@ function parseRequest(data: unknown): PpPurchaseRequest {
   }
   const row = data as Record<string, unknown>;
   const id = typeof row.id === 'number' ? row.id : Number(row.id);
-  const status = typeof row.status === 'string' ? row.status : String(row.status ?? '');
+  const status = typeof row.status === 'string' ? row.status : '';
   if (!Number.isFinite(id) || !status) {
     throw new Error('Invalid purchase request response.');
   }
@@ -49,7 +49,7 @@ function parsePostResult(data: unknown): PpPurchaseRequestPostResult {
   }
   const row = data as Record<string, unknown>;
   const id = typeof row.id === 'number' ? row.id : Number(row.id);
-  const status = typeof row.status === 'string' ? row.status : String(row.status ?? '');
+  const status = typeof row.status === 'string' ? row.status : '';
   if (!Number.isFinite(id) || status !== 'requested') {
     throw new Error('Invalid post response.');
   }
@@ -83,7 +83,7 @@ function parseStaffRequestList(data: unknown): PpPurchaseRequestStaffListItem[] 
       const peopleGroupId = typeof r.people_group_id === 'number'
         ? r.people_group_id
         : Number(r.people_group_id);
-      const status = typeof r.status === 'string' ? r.status : String(r.status ?? '');
+      const status = typeof r.status === 'string' ? r.status : '';
       const peopleGroupName = typeof r.people_group_name === 'string' ? r.people_group_name : '';
       if (!Number.isFinite(id) || !Number.isFinite(peopleGroupId) || !status) return null;
       const base = parseRequestList([row])[0];

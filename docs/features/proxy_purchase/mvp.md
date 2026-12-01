@@ -324,15 +324,15 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Ensure unpacking (`bill_bundle_shipment_lines`) stays blocked while `ar_billed_qty > packed_qty − unpack_qty` and unblocks once the AR bill is voided or credited (allowing subsequent `local_lost_qty` write-off).
 
 #### 2. UI / UX — MVP 4 Flows
-- [ ] **2.1 Staggered Packing & Split AR Billing UI (`PpBundlePackingCard.vue`, `ProxyPurchaseArBillsPage.vue`, `ProxyPurchaseEditArBillPage.vue`)**
-  - [ ] Support partial packing from `bd_warehouse_qty` in `PpBundlePackingCard.vue` with live remaining `BD Warehouse` stock and unpack guard messaging when `ar_billed_qty > packed_qty − unpack_qty`.
-  - [ ] Generate a fresh client-nonce `idempotency_key` per submit in `ProxyPurchaseArBillsPage.vue` / `ppBillsRepository.ts` so creating a 2nd split Store AR Bill with identical parameters creates a distinct bill.
-- [ ] **2.2 Customer Bundle Rollover UI (`PpBillBundlePanel.vue`)**
-  - [ ] Add **Roll Over Unpaid Bills** action on bundles with `due_amount > 0`, previewing which paid bills stay locked in the `rolled_over` bundle vs. which `due_amount > 0` bills move into the new `open` bundle.
-  - [ ] Display the `'rolled_over'` status badge and show per-bill and bundle `Total`, `Paid`, and `Due` without double-counting prior payments.
-- [ ] **2.3 AR Bill Voiding & AR Credit Note UI (`ProxyPurchaseEditArBillPage.vue`, `ProxyPurchaseArBillsPage.vue`)**
-  - [ ] Add **Void AR Bill** action on unpaid Store AR Bills (`paid_amount = 0`), disabling/tooltip-guarding **Void** when `paid_amount > 0` and directing staff to **Issue AR Credit Note**.
-  - [ ] Add **Issue AR Credit Note** flow on `issued`/`partial`/`paid` Store AR Bills and display linked AR Credit Notes on the bill and bundle views.
+- [x] **2.1 Staggered Packing & Split AR Billing UI (`PpBundlePackingCard.vue`, `ProxyPurchaseArBillsPage.vue`, `ProxyPurchaseEditArBillPage.vue`)**
+  - [x] Support partial packing from `bd_warehouse_qty` in `PpBundlePackingCard.vue` with live remaining `BD Warehouse` stock and unpack guard messaging when `ar_billed_qty > packed_qty − unpack_qty`.
+  - [x] Generate a fresh client-nonce `idempotency_key` per submit in `ProxyPurchaseArBillsPage.vue` / `ppBillsRepository.ts` so creating a 2nd split Store AR Bill with identical parameters creates a distinct bill.
+- [x] **2.2 Customer Bundle Rollover UI (`PpBillBundlePanel.vue`)**
+  - [x] Add **Roll Over Unpaid Bills** action on bundles with `due_amount > 0`, previewing which paid bills stay locked in the `rolled_over` bundle vs. which `due_amount > 0` bills move into the new `open` bundle.
+  - [x] Display the `'rolled_over'` status badge and show per-bill and bundle `Total`, `Paid`, and `Due` without double-counting prior payments.
+- [x] **2.3 AR Bill Voiding & AR Credit Note UI (`ProxyPurchaseEditArBillPage.vue`, `ProxyPurchaseArBillsPage.vue`)**
+  - [x] Add **Void AR Bill** action on unpaid Store AR Bills (`paid_amount = 0`), disabling/tooltip-guarding **Void** when `paid_amount > 0` and directing staff to **Issue AR Credit Note**.
+  - [x] Add **Issue AR Credit Note** flow on `issued`/`partial`/`paid` Store AR Bills and display linked AR Credit Notes on the bill and bundle views.
 - [x] **2.4 Dedicated Inline Excel-Style Cells for Quantities, Order # & Tracking (`PpAppOrderLineList.vue`, `PpAppOrderLineRow.vue`, `ProxyPurchaseManualPage.vue`)**
   - [x] Replace the read-only combined `Quantity` cell with dedicated inline `excel-cell-input` columns for **Need** (`needed_qty`), **Cart** (`cart_qty`), and **Ordered** (`placed_qty`) alongside a dedicated **Stages** (`PpOrderLineStageBreakdown.vue`) column, saving on blur / Enter.
   - [x] Keep **Order #** (`origin_order_number`) and **Tracking** (`tracking_ids` / `tracking_urls`) as dedicated inline Excel-style cells and update `ProxyPurchaseManualPage.vue` Quick-Reference docs accordingly.

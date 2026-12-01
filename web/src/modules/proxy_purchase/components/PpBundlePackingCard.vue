@@ -39,7 +39,7 @@
           size="sm"
           icon="ph ph-package"
           label="Save packed"
-          :disable="!hasPositivePackedDraft"
+          :disable="!hasPackChanges || hasUnpackViolation"
           :loading="packMutation.isPending.value"
           @click="onSavePacked"
         />
@@ -59,7 +59,20 @@
     <div v-else-if="!packableLines.length" class="text-caption tf-bundle-packing__muted q-py-xs">
       No arrived BD warehouse items (`local_received_qty &gt; 0`) available for this customer yet.
     </div>
-    <q-markup-table v-else flat bordered dense>
+    <template v-else>
+      <q-banner
+        v-if="hasUnpackViolation"
+        dense
+        rounded
+        class="bg-warning text-dark q-mb-sm"
+      >
+        <template #avatar>
+          <q-icon name="ph ph-warning" />
+        </template>
+        Cannot unpack items below their AR-billed quantity. Void unpaid AR bills or issue an AR Credit Note first.
+      </q-banner>
+
+      <q-markup-table flat bordered dense>
       <thead>
         <tr>
           <th class="text-left">Item</th>
@@ -69,6 +82,7 @@
           <th class="text-right">BD Lost</th>
           <th class="text-right">Avail</th>
           <th class="text-right">Packed</th>
+          <th class="text-right">BD Whse Left</th>
           <th class="text-right">Item kg</th>
           <th class="text-right">Delivered</th>
           <th v-if="isOpen" class="text-right">Actions</th>
@@ -82,6 +96,9 @@
             </div>
             <div class="text-caption tf-bundle-packing__muted">
               {{ ppOrderLineHostLabel(row.url) || '—' }}
+              <span v-if="row.ar_billed_qty > 0" class="q-ml-xs font-mono">
+                · AR Billed: {{ row.ar_billed_qty }}
+              </span>
             </div>
           </td>
           <td class="font-mono text-caption">{{ row.shipment_code }}</td>
@@ -95,17 +112,24 @@
             <q-input
               :model-value="packedDraft(row)"
               type="number"
-              min="0"
+              :min="row.min_packed_in_bundle"
               :max="row.available_to_pack"
               step="1"
               dense
               outlined
               hide-bottom-space
+              :error="Boolean(unpackGuardMessage(row))"
               input-class="font-mono text-right"
               style="width: 84px; display: inline-block"
               :disable="!isOpen || packMutation.isPending.value"
               @update:model-value="(v) => setPackedDraft(row.shipment_line_id, v)"
             />
+            <div v-if="unpackGuardMessage(row)" class="text-caption text-negative q-mt-xs">
+              {{ unpackGuardMessage(row) }}
+            </div>
+          </td>
+          <td class="text-right font-mono">
+            {{ liveRemainingBdWarehouse(row) }}
           </td>
           <td class="text-right">
             <q-input
@@ -140,7 +164,8 @@
           </td>
         </tr>
       </tbody>
-    </q-markup-table>
+      </q-markup-table>
+    </template>
 
     <q-dialog v-model="bdLossDialogOpen">
       <q-card style="min-width: 340px; max-width: 92vw">
@@ -270,8 +295,25 @@ const setItemWeightDraft = (shipmentLineId: number, val: string | number | null)
   itemWeightDrafts[shipmentLineId] = Number.isFinite(num) && num >= 0 ? num : null;
 };
 
-const hasPositivePackedDraft = computed(() =>
-  packableLines.value.some((row) => packedDraft(row) > 0),
+const liveRemainingBdWarehouse = (row: PpBundlePackableShipmentLine): number =>
+  Math.max(0, row.available_to_pack - packedDraft(row));
+
+const unpackGuardMessage = (row: PpBundlePackableShipmentLine): string | null => {
+  const draft = packedDraft(row);
+  if (draft >= row.min_packed_in_bundle) return null;
+  return `Min ${row.min_packed_in_bundle} (${row.ar_billed_qty} AR-billed); void or credit AR bill first.`;
+};
+
+const hasUnpackViolation = computed(() =>
+  packableLines.value.some((row) => unpackGuardMessage(row) !== null),
+);
+
+const hasPackChanges = computed(() =>
+  packableLines.value.some(
+    (row) =>
+      packedDraft(row) !== row.packed_in_bundle_qty ||
+      itemWeightDraft(row) !== row.item_weight_kg,
+  ),
 );
 
 const invalidateAll = async () => {
@@ -291,16 +333,24 @@ const invalidateAll = async () => {
 const packMutation = useMutation({
   mutationFn: async () => {
     const items = packableLines.value
+      .filter(
+        (row) =>
+          packedDraft(row) !== row.packed_in_bundle_qty ||
+          itemWeightDraft(row) !== row.item_weight_kg ||
+          packedDraft(row) > 0,
+      )
       .map((row) => ({
         shipment_line_id: row.shipment_line_id,
         packed_qty: packedDraft(row),
         item_weight_kg: itemWeightDraft(row),
       }))
-      .filter((item) => item.packed_qty > 0);
-    if (!items.length) throw new Error('Enter packed qty > 0 for at least one item.');
+      .filter((item) => item.packed_qty >= 0);
+    if (!items.length) throw new Error('No packing changes to save.');
     return ppBillsRepository.packBundleLines(props.tenantId, props.bundleId, items);
   },
   onSuccess: async () => {
+    for (const k of Object.keys(packedDrafts)) delete packedDrafts[Number(k)];
+    for (const k of Object.keys(itemWeightDrafts)) delete itemWeightDrafts[Number(k)];
     showSuccessNotification('Bundle items packed.');
     await invalidateAll();
   },

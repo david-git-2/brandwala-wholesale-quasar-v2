@@ -354,8 +354,11 @@
                       <th class="text-left">Invoice #</th>
                       <th class="text-left">Status</th>
                       <th class="text-right">Total (BDT)</th>
+                      <th class="text-right">Paid</th>
+                      <th class="text-right">Due</th>
                       <th class="text-left">Charges</th>
                       <th class="text-left">Bundle</th>
+                      <th class="text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -368,11 +371,24 @@
                         >
                           {{ b.invoice_no || `#${b.bill_id}` }}
                         </a>
+                        <div v-if="(groupCreditNotesByBillId.get(b.bill_id) ?? []).length > 0" class="q-pt-xs row items-center q-gutter-xs">
+                          <q-badge
+                            v-for="cn in groupCreditNotesByBillId.get(b.bill_id)"
+                            :key="cn.bill_id"
+                            outline
+                            color="deep-orange"
+                            class="cursor-pointer font-mono"
+                            :label="`CN ${cn.invoice_no || `#${cn.bill_id}`} (-${cn.total_amount.toFixed(0)})`"
+                            @click="openBillDetail(cn.bill_id)"
+                          />
+                        </div>
                       </td>
                       <td>
                         <TfStatusBadge :status="b.status" :label="b.status" />
                       </td>
                       <td class="text-right font-mono">{{ b.total_amount.toFixed(0) }}</td>
+                      <td class="text-right font-mono">{{ b.paid_amount.toFixed(0) }}</td>
+                      <td class="text-right font-mono">{{ b.due_amount.toFixed(0) }}</td>
                       <td>
                         <q-badge
                           v-if="b.pp_is_group_charges_bill"
@@ -416,6 +432,31 @@
                           />
                         </div>
                         <span v-else class="text-caption tf-ar-bills__muted">No open bundle</span>
+                      </td>
+                      <td class="text-right">
+                        <div class="row items-center justify-end no-wrap q-gutter-xs">
+                          <TfBtn
+                            v-if="b.status !== 'voided'"
+                            variant="danger-trigger"
+                            size="sm"
+                            icon="ph ph-prohibit"
+                            label="Void"
+                            :disable="b.paid_amount > 0 || voidArBillMutation.isPending.value"
+                            @click="openVoidArDialog(b)"
+                          >
+                            <q-tooltip v-if="b.paid_amount > 0">
+                              Cannot void a paid or partially paid AR bill. Issue an AR Credit Note instead.
+                            </q-tooltip>
+                          </TfBtn>
+                          <TfBtn
+                            v-if="['issued', 'partial', 'paid', 'written_off'].includes(b.status)"
+                            variant="secondary"
+                            size="sm"
+                            icon="ph ph-receipt"
+                            label="Credit Note"
+                            @click="openCreditNoteDialog(b)"
+                          />
+                        </div>
                       </td>
                     </tr>
                   </tbody>
@@ -1211,6 +1252,57 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <q-dialog v-model="voidArDialogOpen">
+      <q-card style="min-width: min(400px, 92vw)">
+        <q-card-section>
+          <div class="text-h6">Void Store AR Bill</div>
+          <div class="text-caption tf-ar-bills__muted">
+            Voiding {{ voidArTarget?.invoice_no || `#${voidArTarget?.bill_id ?? ''}` }} will unlink
+            it from any open bundle, restore available qty, and restore 1st-bill store extras if it
+            was the only active bill in the group.
+          </div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input
+            v-model="voidArReason"
+            dense
+            outlined
+            label="Reason (optional)"
+            placeholder="e.g. Incorrect quantities or wrong customer"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <TfBtn variant="tertiary" label="Cancel" @click="voidArDialogOpen = false" />
+          <TfBtn
+            variant="danger-trigger"
+            icon="ph ph-prohibit"
+            label="Confirm Void"
+            :loading="voidArBillMutation.isPending.value"
+            @click="onConfirmVoidArBill"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <PpArCreditNoteDialog
+      v-if="tenantId != null && creditNoteTarget != null"
+      v-model="creditNoteDialogOpen"
+      :tenant-id="tenantId"
+      :bill-id="creditNoteTarget.bill_id"
+      :bill-invoice-no="creditNoteTarget.invoice_no"
+      :currency-code="creditNoteTarget.currency_code"
+      :total-amount="creditNoteTarget.total_amount"
+      :due-amount="creditNoteTarget.due_amount"
+      :bill-lines="creditNoteBillQuery.data.value?.bill_lines ?? []"
+      :already-credited-amount="
+        (groupCreditNotesByBillId.get(creditNoteTarget.bill_id) ?? []).reduce(
+          (sum, cn) => sum + cn.total_amount,
+          0,
+        )
+      "
+      @created="onArCreditNoteCreated"
+    />
   </q-page>
 </template>
 
@@ -1222,6 +1314,7 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
+import PpArCreditNoteDialog from '../components/PpArCreditNoteDialog.vue';
 import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
 import PpBundlePackingCard from '../components/PpBundlePackingCard.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -1237,6 +1330,7 @@ import {
   type PpArApFeeAllocation,
   type PpArBillListRow,
   type PpArBillableLine,
+  type PpArCreditNoteSummary,
 } from '../repositories/ppBillsRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
@@ -1782,6 +1876,7 @@ const createMutation = useMutation({
     for (const l of createSelectedLines.value) {
       quantities[l.id] = createBillQty[l.id] ?? ppArBillableQty(l);
     }
+    const submitNonce = crypto.randomUUID();
     const res = await ppBillsRepository.createArBillFromLines(
       id,
       createSelectedLines.value.map((l) => l.id),
@@ -1796,6 +1891,7 @@ const createMutation = useMutation({
         applyProfitOnFees: createApplyProfitOnFees.value,
         apFeeAllocations: createApFeeAllocations.value,
       },
+      submitNonce,
     );
     if (createTargetBundleId.value != null) {
       await billBundleRepository.addBillsToBundle(id, createTargetBundleId.value, [res.bill_id]);
@@ -1805,6 +1901,8 @@ const createMutation = useMutation({
   onSuccess: async (res) => {
     showSuccessNotification(`Created draft AR bill ${res.invoice_no ?? `#${res.bill_id}`}.`);
     createNote.value = '';
+    createSelectedIds.value = [];
+    for (const k of Object.keys(createBillQty)) delete createBillQty[Number(k)];
     await invalidateCustomerQueries();
   },
   onError: (err: unknown) => {
@@ -1815,6 +1913,98 @@ const createMutation = useMutation({
 const onCreateSubmit = () => {
   if (!canCreateSubmit.value) return;
   createMutation.mutate();
+};
+
+const groupBillIds = computed(() =>
+  (selectedOrderGroup.value?.bills ?? []).map((b) => b.bill_id),
+);
+
+const groupCreditNotesQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-ar-group-credit-notes',
+    tenantId.value,
+    groupBillIds.value.join(','),
+  ]),
+  queryFn: async () => {
+    if (tenantId.value == null || !groupBillIds.value.length) return [] as PpArCreditNoteSummary[];
+    return ppBillsRepository.listArCreditNotes(tenantId.value, groupBillIds.value);
+  },
+  enabled: computed(() => tenantId.value != null && groupBillIds.value.length > 0),
+});
+
+const groupCreditNotesByBillId = computed(() => {
+  const map = new Map<number, PpArCreditNoteSummary[]>();
+  for (const cn of groupCreditNotesQuery.data.value ?? []) {
+    if (cn.parent_bill_id == null) continue;
+    const list = map.get(cn.parent_bill_id) ?? [];
+    list.push(cn);
+    map.set(cn.parent_bill_id, list);
+  }
+  return map;
+});
+
+const voidArDialogOpen = ref(false);
+const voidArTarget = ref<PpArBillListRow | null>(null);
+const voidArReason = ref('');
+
+const openVoidArDialog = (bill: PpArBillListRow) => {
+  if (bill.paid_amount > 0) return;
+  voidArTarget.value = bill;
+  voidArReason.value = '';
+  voidArDialogOpen.value = true;
+};
+
+const voidArBillMutation = useMutation({
+  mutationFn: async () => {
+    const id = tenantId.value;
+    const target = voidArTarget.value;
+    if (id == null || !target) throw new Error('No bill selected');
+    return ppBillsRepository.voidArBill(id, target.bill_id, voidArReason.value);
+  },
+  onSuccess: async () => {
+    voidArDialogOpen.value = false;
+    showSuccessNotification('Store AR Bill voided.');
+    await Promise.all([
+      invalidateCustomerQueries(),
+      queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+    ]);
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Failed to void AR bill.');
+  },
+});
+
+const onConfirmVoidArBill = () => {
+  void voidArBillMutation.mutateAsync();
+};
+
+const creditNoteDialogOpen = ref(false);
+const creditNoteTarget = ref<PpArBillListRow | null>(null);
+
+const creditNoteBillQuery = useQuery({
+  queryKey: computed(() =>
+    ppPurchaseQueryKeys.editArBill(tenantId.value, creditNoteTarget.value?.bill_id ?? null),
+  ),
+  queryFn: async () => {
+    if (tenantId.value == null || creditNoteTarget.value == null) return null;
+    return ppBillsRepository.getArBill(tenantId.value, creditNoteTarget.value.bill_id);
+  },
+  enabled: computed(
+    () => creditNoteDialogOpen.value && tenantId.value != null && creditNoteTarget.value != null,
+  ),
+});
+
+const openCreditNoteDialog = (bill: PpArBillListRow) => {
+  creditNoteTarget.value = bill;
+  creditNoteDialogOpen.value = true;
+};
+
+const onArCreditNoteCreated = async () => {
+  await Promise.all([
+    invalidateCustomerQueries(),
+    queryClient.invalidateQueries({ queryKey: ['pp-ar-group-credit-notes', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+  ]);
 };
 
 const assignOrderNoMutation = useMutation({

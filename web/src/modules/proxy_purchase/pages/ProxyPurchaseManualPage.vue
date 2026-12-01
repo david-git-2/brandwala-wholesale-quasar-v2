@@ -5,9 +5,9 @@
         <div class="row items-center q-gutter-x-sm min-width-0">
           <q-icon name="ph ph-book-open" size="28px" color="primary" />
           <div class="column">
-            <h1 class="text-h5 text-weight-bold q-ma-none">Proxy Purchase — Operating Manual</h1>
+            <h1 class="text-h5 text-weight-bold q-ma-none">Proxy Purchase — User Manual</h1>
             <div class="text-caption text-grey-7">
-              Complete guide for Order Lines, Batches, UK Receiving &amp; Complaints, Cargo Flights, Bundles &amp; Billing (MVP 1–3)
+              A simple, plain-English guide to how Proxy Purchase works, who it is for, and who does what
             </div>
           </div>
         </div>
@@ -49,85 +49,72 @@
 
         <!-- Full Document Content -->
         <main class="col-12 col-md-9 q-gutter-y-xl pp-manual-content">
-          <!-- SECTION 0: WHAT CHANGED & FLOW -->
+          <!-- SECTION 0: WELCOME, WHO IT'S FOR & CORE ROLES -->
           <section id="sec-overview" class="pp-manual-section">
             <h2 class="text-h6 text-weight-bold q-mt-none q-mb-sm row items-center q-gutter-x-sm">
               <q-icon name="ph ph-compass" color="primary" size="22px" />
-              <span>What Changed &amp; End-to-End Flow</span>
+              <span>Welcome: What Is Proxy Purchase, Who It's For &amp; Core Roles</span>
             </h2>
 
+            <!-- What the system is -->
             <div class="pp-manual-callout q-mb-md">
               <div class="row items-center q-gutter-x-xs text-weight-bold q-mb-xs">
-                <q-icon name="ph ph-info" color="primary" size="18px" />
-                <span>Where did the inline Quantity inputs go?</span>
+                <q-icon name="ph ph-shopping-bag" color="primary" size="18px" />
+                <span>What is Proxy Purchase?</span>
               </div>
-              <div class="text-body2">
-                In the updated UI, flat editable quantity boxes (such as <code>placed_qty</code>,
-                <code>received_qty</code>, <code>uk_refund_qty</code>, <code>uk_lost_qty</code>, and
-                <code>local_lost_qty</code>) were intentionally replaced by <strong>derived stage breakdowns</strong>.
-                Quantities now flow automatically from real operational actions so every unit is accounted for and
-                always sums to <code>Needed</code>.
+              <p class="text-body2 q-mb-xs">
+                Imagine you live in Bangladesh and want to buy a jacket from Zara UK or a hoodie from H&amp;M US.
+                Normally, you cannot order it yourself because you need an international card, a home address abroad,
+                and a way to bring the parcel to Bangladesh.
+              </p>
+              <p class="text-body2 q-ma-none">
+                <strong>Proxy Purchase</strong> solves this. A customer sends us the product link, our abroad partner
+                buys it from the foreign website, sends it to Bangladesh by air cargo, and our Dhaka team packs and
+                delivers it to the customer for <strong>Taka (BDT)</strong>. This system tracks every item from start to
+                finish so nothing gets lost and every Taka is clear.
+              </p>
+            </div>
+
+            <!-- Who it's for -->
+            <div class="q-mb-md">
+              <div class="text-subtitle2 text-weight-bold q-mb-xs">Who is this system for?</div>
+              <ul class="pp-manual-list text-body2">
+                <li>
+                  <strong>Customers in Bangladesh</strong> who want to buy real products from foreign online stores and
+                  pay in Taka.
+                </li>
+                <li>
+                  <strong>Abroad Buyers (UK / US / EU Partners)</strong> who order from those websites, receive the
+                  delivery boxes, and hand them over to air cargo.
+                </li>
+                <li>
+                  <strong>The Brandwala Team (BD Office)</strong> who manages requests, prepares shopping carts, solves
+                  any store or delivery problems, tracks flights, packs customer packages, and handles all bills.
+                </li>
+              </ul>
+            </div>
+
+            <!-- Core Roles -->
+            <div class="q-mb-md">
+              <div class="text-subtitle2 text-weight-bold q-mb-xs">The 4 Core Roles (Who Does What)</div>
+              <div class="row q-col-gutter-sm">
+                <div v-for="role in coreRoles" :key="role.title" class="col-12 col-sm-6">
+                  <q-card flat bordered class="full-height q-pa-sm">
+                    <div class="row items-center q-gutter-x-xs q-mb-xs">
+                      <q-icon :name="role.icon" color="primary" size="18px" />
+                      <span class="text-weight-bold text-body2">{{ role.title }}</span>
+                    </div>
+                    <div class="text-caption text-grey-7 q-mb-xs">{{ role.subtitle }}</div>
+                    <ul class="pp-manual-list text-caption">
+                      <li v-for="point in role.points" :key="point">{{ point }}</li>
+                    </ul>
+                  </q-card>
+                </div>
               </div>
             </div>
 
-            <div class="text-subtitle2 text-weight-bold q-mb-xs">Quick-Reference: Where to Perform Each Action</div>
-            <q-markup-table flat bordered dense separator="cell" wrap-cells class="q-mb-md">
-              <thead>
-                <tr>
-                  <th class="text-left">Old Inline Field / Action</th>
-                  <th class="text-left">Where It Lives Now</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><strong>Need / Cart / Ordered Qty / Order # / Tracking</strong></td>
-                  <td>
-                    Edit <strong>Need</strong>, <strong>Cart</strong>, <strong>Ordered</strong>,
-                    <strong>Order #</strong>, and <strong>Tracking</strong> (Tracking ID &amp; URL)
-                    directly inline in their dedicated Excel-style table cells (saving on blur / Enter).
-                    Click any row's <strong>Product</strong> cell to open the <strong>Edit order line</strong>
-                    drawer for product metadata, unplaced cancellation, and split-batch management.
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>Split Orders / Multiple Suppliers</strong></td>
-                  <td>
-                    Managed via <strong>Split placements (batches)</strong> inside the <strong>Edit order line</strong>
-                    drawer.
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>UK Received Qty</strong></td>
-                  <td>
-                    Switch to the <strong>UK Parcels</strong> tab in the top bar to mark incoming boxes as
-                    <code>Good</code>, <code>Damaged</code>, or <code>Wrong Item</code>.
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>UK Refund / UK Lost / Missing</strong></td>
-                  <td>
-                    Flag in <strong>UK Parcels</strong> (or click <strong>Post-checkout store cancel</strong> in the
-                    batch list), then resolve via the <strong>UK Complaints</strong> button in the header.
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>Cargo / In Flight / BD Damaged / BD Lost</strong></td>
-                  <td>
-                    Click <strong>Cargo AP bill</strong> in the header to manifest <code>UK Ready</code> items, check in
-                    flights, record BD arrival, or mark BD warehouse loss.
-                  </td>
-                </tr>
-                <tr>
-                  <td><strong>Customer Bundles &amp; AR Billing</strong></td>
-                  <td>
-                    Click <strong>AR bills</strong> in the header to create a Customer Bundle, pack &amp; weigh arrived
-                    items, and generate Store AR + Cargo AR bills.
-                  </td>
-                </tr>
-              </tbody>
-            </q-markup-table>
-
-            <div class="text-subtitle2 text-weight-bold q-mb-xs">End-to-End Lifecycle</div>
+            <!-- Big Picture 6 Steps -->
+            <div class="text-subtitle2 text-weight-bold q-mb-xs">How One Order Travels (6 Simple Steps)</div>
             <div class="row q-col-gutter-sm">
               <div v-for="step in lifecycleSteps" :key="step.num" class="col-12 col-sm-6 col-lg-4">
                 <q-card flat bordered class="full-height q-pa-sm">
@@ -406,7 +393,7 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 const activeSection = ref('sec-overview');
 
 const tocSections = [
-  { id: 'sec-overview', label: 'What Changed & Flow', icon: 'ph ph-compass' },
+  { id: 'sec-overview', label: 'Welcome & Core Roles', icon: 'ph ph-compass' },
   { id: 'sec-orders', label: '1. Order Lines & Batches', icon: 'ph ph-list-checks' },
   { id: 'sec-uk', label: '2. UK Receiving & Complaints', icon: 'ph ph-package' },
   { id: 'sec-cargo', label: '3. Cargo & BD Arrival', icon: 'ph ph-airplane-takeoff' },
@@ -421,36 +408,79 @@ const scrollToSection = (id: string) => {
   }
 };
 
+const coreRoles = [
+  {
+    title: '1. Customer (Buyer in BD)',
+    icon: 'ph ph-user',
+    subtitle: 'Someone in Bangladesh who wants to buy products from abroad.',
+    points: [
+      'Sends product links, how many pieces they want, and an estimated price.',
+      'Can cancel items only while the request is still a Draft (before submitting).',
+      'Receives their packed box in Bangladesh and pays in Taka (BDT) for the items and cargo weight.',
+    ],
+  },
+  {
+    title: '2. Abroad Buyer (UK / US / EU Partner)',
+    icon: 'ph ph-shopping-cart',
+    subtitle: 'Buys items from foreign websites and receives boxes abroad. Only 3 simple jobs:',
+    points: [
+      'Places the order on the website from the cart Brandwala prepared, and enters the real price, order number, and tracking.',
+      'Checks incoming boxes from the store and marks items as Good, Damaged, Wrong Item, or Missing.',
+      'Hands over Good items to the air cargo company. Gets paid back for store costs plus a share of the profit.',
+    ],
+  },
+  {
+    title: '3. Brandwala Team (BD Office)',
+    icon: 'ph ph-buildings',
+    subtitle: 'Runs the whole process and can also step in to help Customers or Abroad Buyers.',
+    points: [
+      'Checks product links, prepares shopping carts, and handles cancellations or store problems (missing, broken, or wrong items).',
+      'Tracks cargo flights, checks boxes when they land in Dhaka, and packs & weighs each customer package.',
+      'Creates all customer and partner bills, records Taka payments, and settles partner profit shares.',
+    ],
+  },
+  {
+    title: '4. Air Cargo Company (Flight Carrier)',
+    icon: 'ph ph-airplane-tilt',
+    subtitle: 'Flies the boxes from abroad to Bangladesh. Does not log into this app.',
+    points: [
+      'Has zero system tasks — they never use the app or enter any data.',
+      'Receives packed boxes from the Abroad Buyer and delivers them to Brandwala in Bangladesh.',
+      'Brandwala records all flight handovers, airport checks, arrival counts, and cargo flight bills for them.',
+    ],
+  },
+];
+
 const lifecycleSteps = [
   {
     num: '1',
-    title: 'Customer Request',
-    desc: 'Customer submits product URLs & needed qty (draft → requested), or staff imports via Excel.',
+    title: 'Customer Requests',
+    desc: 'The customer sends product links and how many pieces they want (or Brandwala imports a list from Excel).',
   },
   {
     num: '2',
-    title: 'Enrich & Place Order',
-    desc: 'Staff/Supplier enriches name & price, places store order batches, and adds Order # + Tracking IDs.',
+    title: 'Cart & Online Order',
+    desc: 'Brandwala prepares the store cart. The Abroad Buyer checks out, adds the real price, order number, and tracking.',
   },
   {
     num: '3',
-    title: 'Store AP Bill',
-    desc: 'Create source-currency Store AP Bills per (Supplier, Store, Order #) from actual checkout prices.',
+    title: 'Box Arrives Abroad',
+    desc: 'When the store delivers the box, the Abroad Buyer marks each item as Good, Damaged, or Wrong Item.',
   },
   {
     num: '4',
-    title: 'UK Parcel Receiving',
-    desc: 'Record incoming boxes in UK Parcels as Good, Damaged, or Wrong Item; resolve any UK complaints.',
+    title: 'Flies to Bangladesh',
+    desc: 'Good items are loaded onto a cargo flight, checked in at the airport, and counted again when they land in BD.',
   },
   {
     num: '5',
-    title: 'Cargo Flight & BD Arrival',
-    desc: 'Manifest UK Ready items onto a flight, check in at airport, inspect arrival in BD, and bill Cargo AP.',
+    title: 'Packed & Weighed in BD',
+    desc: 'Brandwala gathers all arrived items for one customer, packs them into one package, and weighs it.',
   },
   {
     num: '6',
-    title: 'Bundle, AR & Handover',
-    desc: 'Pack & weigh Customer Bundle first, generate Store AR + Cargo AR bills in BDT, and hand over.',
+    title: 'Billed & Delivered',
+    desc: 'The customer gets their Taka bills (items + cargo weight), pays, and receives their package.',
   },
 ];
 

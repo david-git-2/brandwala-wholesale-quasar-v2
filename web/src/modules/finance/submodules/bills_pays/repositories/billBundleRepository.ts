@@ -1,6 +1,13 @@
 import { supabase } from 'src/boot/supabase';
 
-export type BillBundleStatus = 'open' | 'closed' | 'voided';
+export type BillBundleStatus = 'open' | 'closed' | 'voided' | 'rolled_over';
+
+export type RolloverBillBundleResult = {
+  source_bundle_id: number;
+  source_status: BillBundleStatus;
+  target_bundle: KernelBillBundleDetail;
+  rolled_over_bill_ids: number[];
+};
 
 export type KernelBillBundle = {
   id: number;
@@ -220,5 +227,32 @@ export const billBundleRepository = {
     });
     if (error) throw error;
     return parseBundleDetail(data);
+  },
+
+  async rolloverBundle(params: {
+    tenantId: number;
+    bundleId: number;
+    targetBundleId?: number | null;
+    title?: string | null;
+    note?: string | null;
+  }): Promise<RolloverBillBundleResult> {
+    const { data, error } = await supabase.rpc('rpc_rollover_bill_bundle', {
+      p_tenant_id: params.tenantId,
+      p_bundle_id: params.bundleId,
+      p_target_bundle_id: params.targetBundleId ?? undefined,
+      p_title: params.title?.trim() || undefined,
+      p_note: params.note?.trim() || undefined,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const rawIds = Array.isArray(obj.rolled_over_bill_ids) ? obj.rolled_over_bill_ids : [];
+    return {
+      source_bundle_id: Number(obj.source_bundle_id ?? params.bundleId),
+      source_status: (typeof obj.source_status === 'string'
+        ? obj.source_status
+        : 'rolled_over') as BillBundleStatus,
+      target_bundle: parseBundleDetail(obj.target_bundle),
+      rolled_over_bill_ids: rawIds.map((id) => Number(id)).filter(Number.isFinite),
+    };
   },
 };
