@@ -144,10 +144,11 @@ SECURITY DEFINER
 SET search_path = money_kernel, public, pg_temp
 AS $$
 DECLARE
-  v_bundle   money_kernel.bill_bundles%ROWTYPE;
-  v_bill     money_kernel.bills%ROWTYPE;
-  v_bill_id  bigint;
-  v_next_ord integer;
+  v_bundle          money_kernel.bill_bundles%ROWTYPE;
+  v_bill            money_kernel.bills%ROWTYPE;
+  v_bill_id         bigint;
+  v_next_ord        integer;
+  v_existing_bnd_no text;
 BEGIN
   PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
 
@@ -194,6 +195,22 @@ BEGIN
     IF v_bill.currency_code IS DISTINCT FROM v_bundle.currency_code THEN
       RAISE EXCEPTION 'invalid_arguments: bill % currency (%) does not match bundle currency (%)',
         v_bill_id, v_bill.currency_code, v_bundle.currency_code;
+    END IF;
+
+    SELECT bb2.bundle_no INTO v_existing_bnd_no
+    FROM money_kernel.bill_bundle_items bi2
+    JOIN money_kernel.bill_bundles bb2
+      ON bb2.id = bi2.bundle_id
+      AND bb2.tenant_id = bi2.tenant_id
+    WHERE bi2.tenant_id = p_tenant_id
+      AND bi2.bill_id = v_bill_id
+      AND bb2.status <> 'voided'
+      AND bb2.id <> p_bundle_id
+    LIMIT 1;
+
+    IF v_existing_bnd_no IS NOT NULL THEN
+      RAISE EXCEPTION 'invalid_state: bill % already belongs to active bundle %',
+        v_bill_id, v_existing_bnd_no;
     END IF;
 
     v_next_ord := v_next_ord + 1;

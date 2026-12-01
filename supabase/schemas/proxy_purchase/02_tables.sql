@@ -157,7 +157,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_purchase_requests" (
     "id" bigint NOT NULL,
     "tenant_id" bigint NOT NULL,
     "people_group_id" bigint NOT NULL,
-    "created_by_member_id" bigint NOT NULL,
+    "created_by_member_id" bigint,
     "status" "text" DEFAULT 'draft'::"text" NOT NULL,
     "request_number" "text",
     "bucket_instructions" "jsonb" DEFAULT '[]'::jsonb NOT NULL,

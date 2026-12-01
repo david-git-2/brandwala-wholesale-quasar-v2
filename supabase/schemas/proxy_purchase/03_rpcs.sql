@@ -398,8 +398,19 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty"(
     STABLE
     AS $$
   SELECT GREATEST(
-    public._pp_order_line_local_received_sum(p_tenant_id, p_line_id)
-      - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
+    GREATEST(
+      public._pp_order_line_local_received_sum(p_tenant_id, p_line_id),
+      COALESCE(
+        (
+          SELECT l.local_warehouse_qty
+          FROM public.pp_order_lines l
+          WHERE l.id = p_line_id
+            AND l.tenant_id = p_tenant_id
+            AND l.deleted_at IS NULL
+        ),
+        0
+      )
+    ) - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
     0
   );
 $$;
@@ -1692,6 +1703,74 @@ END;
 $$;
 
 ALTER FUNCTION "public"."list_pp_purchase_requests"("p_tenant_id" bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."create_pp_purchase_request_staff"(
+    "p_tenant_id" bigint,
+    "p_customer_group_id" bigint,
+    "p_bucket_instructions" jsonb DEFAULT '[]'::jsonb
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_group_name text;
+  v_member_id bigint;
+  v_number text;
+  v_instructions jsonb;
+  v_row public.pp_purchase_requests%ROWTYPE;
+BEGIN
+  IF NOT "public"."has_active_tenant_membership"("p_tenant_id") THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
+  END IF;
+
+  SELECT g.name INTO v_group_name
+  FROM public.pp_people_group g
+  WHERE g.id = p_customer_group_id
+    AND g.tenant_id = p_tenant_id
+    AND g.type = 'customer'
+    AND g.deleted_at IS NULL;
+
+  IF v_group_name IS NULL THEN
+    RAISE EXCEPTION 'Customer group % not found', p_customer_group_id USING ERRCODE = '22023';
+  END IF;
+
+  SELECT m.id INTO v_member_id
+  FROM public.pp_people_group_member m
+  WHERE m.people_group_id = p_customer_group_id
+    AND m.tenant_id = p_tenant_id
+    AND m.is_active = true
+    AND m.deleted_at IS NULL
+  ORDER BY m.id ASC
+  LIMIT 1;
+
+  v_number := public.next_document_number(p_tenant_id, 'proxy_purchase_request');
+  v_instructions := public._pp_normalize_bucket_instructions(p_bucket_instructions);
+
+  INSERT INTO public.pp_purchase_requests (
+    tenant_id, people_group_id, created_by_member_id, status, request_number, bucket_instructions
+  ) VALUES (
+    p_tenant_id, p_customer_group_id, v_member_id, 'requested', v_number, v_instructions
+  )
+  RETURNING * INTO v_row;
+
+  RETURN jsonb_build_object(
+    'id', v_row.id,
+    'request_number', v_row.request_number,
+    'status', v_row.status,
+    'created_at', v_row.created_at,
+    'updated_at', v_row.updated_at,
+    'people_group_id', v_row.people_group_id,
+    'people_group_name', v_group_name,
+    'bucket_instructions', v_row.bucket_instructions,
+    'line_count', 0
+  );
+END;
+$$;
+
+ALTER FUNCTION "public"."create_pp_purchase_request_staff"(bigint, bigint, jsonb) OWNER TO "postgres";
+GRANT EXECUTE ON FUNCTION "public"."create_pp_purchase_request_staff"(bigint, bigint, jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_purchase_request_staff"(bigint, bigint, jsonb) TO service_role;
 
 CREATE OR REPLACE FUNCTION "public"."_pp_order_line_primary_shipment_meta"(
     "p_tenant_id" bigint,
@@ -3590,6 +3669,28 @@ CREATE OR REPLACE FUNCTION "public"."_pp_ap_bills_extras_summary"(
       AND arbl.meta->>'kind' IN ('store_shipping_fee', 'store_tax_fee', 'store_other_fee')
       AND NULLIF(alloc->>'ap_bill_id', '') IS NOT NULL
     GROUP BY (alloc->>'ap_bill_id')::bigint
+  ),
+  target_group_key AS (
+    SELECT
+      COALESCE(p_customer_group_id, l.pp_customer_group_id)::text
+        || '::' || COALESCE(NULLIF(btrim(public._pp_order_line_url_host(l.url)), ''), 'unknown')
+        || '::' || COALESCE(NULLIF(btrim(l.origin_order_number), ''), 'NO_ORDER') AS group_key
+    FROM public.pp_order_lines l
+    WHERE l.tenant_id = p_tenant_id
+      AND l.deleted_at IS NULL
+      AND l.id = ANY(COALESCE(p_line_ids, ARRAY[]::bigint[]))
+    ORDER BY l.id ASC
+    LIMIT 1
+  ),
+  group_ar_count AS (
+    SELECT COUNT(*)::int AS cnt
+    FROM money_kernel.bills arb
+    CROSS JOIN target_group_key gk
+    WHERE arb.tenant_id = p_tenant_id
+      AND arb.kind = 'proxy_purchase_ar'
+      AND arb.status <> 'voided'
+      AND (p_exclude_ar_bill_id IS NULL OR arb.id <> p_exclude_ar_bill_id)
+      AND arb.meta->>'pp_ar_bill_group_key' = gk.group_key
   )
   SELECT COALESCE(
     jsonb_agg(
@@ -3600,6 +3701,7 @@ CREATE OR REPLACE FUNCTION "public"."_pp_ap_bills_extras_summary"(
         'currency_code', t.currency_code,
         'store_host', t.meta->>'pp_store_host',
         'customer_count', COALESCE(c.customer_count, 1),
+        'existing_group_ar_bill_count', COALESCE((SELECT cnt FROM group_ar_count), 0),
         'shipping_fee', COALESCE(f.shipping_fee, 0),
         'tax_fee', COALESCE(f.tax_fee, 0),
         'other_fee', COALESCE(f.other_fee, 0),
@@ -4054,6 +4156,12 @@ DECLARE
   v_bill_id         bigint;
   v_idem            text;
   v_seen            int := 0;
+  v_store_host      text;
+  v_line_host       text;
+  v_order_no        text;
+  v_line_order_no   text;
+  v_group_key       text;
+  v_has_charges     boolean;
 BEGIN
   IF NOT "public"."has_active_tenant_membership"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
@@ -4092,6 +4200,8 @@ BEGIN
 
   v_customer_id := NULL;
   v_txn_ccy := NULL;
+  v_store_host := NULL;
+  v_order_no := NULL;
 
   FOR v_line IN
     SELECT l.*
@@ -4112,6 +4222,21 @@ BEGIN
       v_customer_id := v_line.pp_customer_group_id;
     ELSIF v_customer_id IS DISTINCT FROM v_line.pp_customer_group_id THEN
       RAISE EXCEPTION 'invalid_arguments: all lines must share the same customer group';
+    END IF;
+
+    v_line_host := COALESCE(NULLIF(btrim(public._pp_order_line_url_host(v_line.url)), ''), 'unknown');
+    v_line_order_no := COALESCE(NULLIF(btrim(v_line.origin_order_number), ''), 'NO_ORDER');
+
+    IF v_store_host IS NULL THEN
+      v_store_host := v_line_host;
+    ELSIF v_store_host IS DISTINCT FROM v_line_host THEN
+      RAISE EXCEPTION 'invalid_arguments: all lines must share the same store';
+    END IF;
+
+    IF v_order_no IS NULL THEN
+      v_order_no := v_line_order_no;
+    ELSIF v_order_no IS DISTINCT FROM v_line_order_no THEN
+      RAISE EXCEPTION 'invalid_arguments: all lines must share the same store order number';
     END IF;
 
     IF v_line.currency_code IS NULL OR btrim(v_line.currency_code) = '' THEN
@@ -4208,9 +4333,19 @@ BEGIN
   v_customer_prof := v_from_profile;
 
   v_note := nullif(btrim(coalesce(p_note, '')), '');
+  v_group_key := v_customer_id::text || '::' || COALESCE(v_store_host, 'unknown') || '::' || COALESCE(v_order_no, 'NO_ORDER');
+  v_has_charges := (v_shipping_fee > 0 OR v_tax_fee > 0 OR v_other_fee > 0);
 
   v_idem := 'pp-ar-lines-' || p_tenant_id::text || '-'
-    || md5(array_to_string(ARRAY(SELECT unnest(p_line_ids) ORDER BY 1), ',') || '-' || v_profit::text || '-' || v_rate::text);
+    || md5(
+      array_to_string(ARRAY(SELECT unnest(p_line_ids) ORDER BY 1), ',')
+      || '-' || v_profit::text
+      || '-' || v_rate::text
+      || '-' || COALESCE(p_quantities::text, '{}')
+      || '-' || v_shipping_fee::text
+      || '-' || v_tax_fee::text
+      || '-' || v_other_fee::text
+    );
 
   v_payload := jsonb_build_object(
     'tenant_id', p_tenant_id,
@@ -4227,7 +4362,11 @@ BEGIN
       'books_exchange_rate', v_rate,
       'txn_currency_code', v_txn_ccy,
       'pp_customer_group_id', v_customer_id,
-      'apply_profit_on_fees', COALESCE(p_apply_profit_on_fees, false)
+      'apply_profit_on_fees', COALESCE(p_apply_profit_on_fees, false),
+      'pp_store_host', v_store_host,
+      'pp_origin_order_number', v_order_no,
+      'pp_ar_bill_group_key', v_group_key,
+      'pp_is_group_charges_bill', v_has_charges
     ),
     'lines', v_lines_json
   );
@@ -5302,7 +5441,11 @@ BEGIN
       'shipping_fee', v_shipping_fee,
       'tax_fee', v_tax_fee,
       'other_fee', v_other_fee,
-      'apply_profit_on_fees', COALESCE((v_meta->>'apply_profit_on_fees')::boolean, false)
+      'apply_profit_on_fees', COALESCE((v_meta->>'apply_profit_on_fees')::boolean, false),
+      'pp_store_host', v_meta->>'pp_store_host',
+      'pp_origin_order_number', v_meta->>'pp_origin_order_number',
+      'pp_ar_bill_group_key', v_meta->>'pp_ar_bill_group_key',
+      'pp_is_group_charges_bill', COALESCE((v_meta->>'pp_is_group_charges_bill')::boolean, false)
     ),
     'lines', v_lines,
     'candidates', v_candidates,
@@ -5657,6 +5800,10 @@ BEGIN
             cg.id
           ),
           'customer_group_name', cg.name,
+          'pp_store_host', b.meta->>'pp_store_host',
+          'pp_origin_order_number', b.meta->>'pp_origin_order_number',
+          'pp_ar_bill_group_key', b.meta->>'pp_ar_bill_group_key',
+          'pp_is_group_charges_bill', COALESCE((b.meta->>'pp_is_group_charges_bill')::boolean, false),
           'bundles', COALESCE(bnd.bundles, '[]'::jsonb),
           'created_at', b.created_at,
           'updated_at', b.updated_at

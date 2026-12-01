@@ -9,7 +9,8 @@ export function ppArBillableQty(
     return Math.max(0, Number(line.ar_billable_qty));
   }
   const hasAllocations = (line.shipment_allocations?.length ?? 0) > 0;
-  const cap = hasAllocations ? ppOrderLineLocalReceivedSum(line) : (line.received_qty ?? 0);
+  const localReceived = hasAllocations ? ppOrderLineLocalReceivedSum(line) : (line.received_qty ?? 0);
+  const cap = Math.max(localReceived, line.local_warehouse_qty ?? 0);
   const billed = line.ar_billed_qty ?? 0;
   return Math.max(0, cap - billed);
 }

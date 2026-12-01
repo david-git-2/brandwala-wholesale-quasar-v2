@@ -8,6 +8,14 @@
         </span>
       </span>
       <TfBtn
+        v-if="billHeader && !bundleQuery.isPending.value"
+        variant="secondary"
+        size="md"
+        icon="ph ph-printer"
+        label="Print"
+        :to="{ name: 'proxy-purchase-ar-bill-print-page', params: { billId: String(billHeader.bill_id) } }"
+      />
+      <TfBtn
         v-if="workingLines.length && !bundleQuery.isPending.value"
         variant="primary"
         size="md"

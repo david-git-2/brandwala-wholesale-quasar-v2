@@ -62,6 +62,7 @@ export type PpApExtrasSummaryRow = {
   currency_code: string;
   store_host: string | null;
   customer_count: number;
+  existing_group_ar_bill_count: number;
   shipping_fee: number;
   tax_fee: number;
   other_fee: number;
@@ -93,6 +94,10 @@ export type PpArBillHeader = PpApBillHeader & {
   books_exchange_rate?: number | null;
   txn_currency_code?: string | null;
   apply_profit_on_fees?: boolean;
+  pp_store_host?: string | null;
+  pp_origin_order_number?: string | null;
+  pp_ar_bill_group_key?: string | null;
+  pp_is_group_charges_bill?: boolean;
 };
 
 export type PpApBillBundle = {
@@ -120,6 +125,10 @@ export type PpArBillListRow = PpKernelBillListRow & {
   counterparty_profile_id: number | null;
   pp_customer_group_id: number | null;
   customer_group_name: string | null;
+  pp_store_host: string | null;
+  pp_origin_order_number: string | null;
+  pp_ar_bill_group_key: string | null;
+  pp_is_group_charges_bill: boolean;
   bundles: PpArBillBundleSummary[];
 };
 
@@ -220,6 +229,7 @@ function parseApExtrasSummary(raw: unknown): PpApExtrasSummaryRow[] {
       currency_code: typeof row.currency_code === 'string' ? row.currency_code : 'GBP',
       store_host: typeof row.store_host === 'string' ? row.store_host : null,
       customer_count: Number(row.customer_count ?? 1),
+      existing_group_ar_bill_count: Number(row.existing_group_ar_bill_count ?? 0),
       shipping_fee: Number(row.shipping_fee ?? 0),
       tax_fee: Number(row.tax_fee ?? 0),
       other_fee: Number(row.other_fee ?? 0),
@@ -589,6 +599,13 @@ export const ppBillsRepository = {
           r.pp_customer_group_id == null ? null : Number(r.pp_customer_group_id),
         customer_group_name:
           typeof r.customer_group_name === 'string' ? r.customer_group_name : null,
+        pp_store_host:
+          typeof r.pp_store_host === 'string' ? r.pp_store_host : null,
+        pp_origin_order_number:
+          typeof r.pp_origin_order_number === 'string' ? r.pp_origin_order_number : null,
+        pp_ar_bill_group_key:
+          typeof r.pp_ar_bill_group_key === 'string' ? r.pp_ar_bill_group_key : null,
+        pp_is_group_charges_bill: Boolean(r.pp_is_group_charges_bill),
         bundles: bundlesRaw.map((b) => {
           const br = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
           return {

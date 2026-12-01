@@ -142,7 +142,20 @@
                   {{ item.invoice_no || `#${item.bill_id}` }}
                 </a>
               </td>
-              <td>{{ kindLabel(item.kind) }}</td>
+              <td>
+                <span>{{ kindLabel(item.kind) }}</span>
+                <q-badge
+                  v-if="item.kind === 'proxy_purchase_ar' && item.meta?.pp_store_host"
+                  outline
+                  color="primary"
+                  class="q-ml-xs font-mono"
+                  :label="`${String(item.meta.pp_store_host)} · ${
+                    item.meta.pp_origin_order_number === 'NO_ORDER'
+                      ? 'No Order #'
+                      : `#${String(item.meta.pp_origin_order_number ?? '')}`
+                  }`"
+                />
+              </td>
               <td>
                 <TfStatusBadge :status="item.status" :label="item.status" />
               </td>

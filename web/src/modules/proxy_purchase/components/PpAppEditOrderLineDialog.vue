@@ -156,16 +156,30 @@
       />
     </div>
     <template #footer>
-      <div class="row justify-end q-gutter-sm">
-        <TfBtn variant="tertiary" size="md" label="Cancel" @click="$emit('update:modelValue', false)" />
+      <div class="row items-center justify-between q-gutter-sm">
         <TfBtn
-          variant="primary"
+          v-if="!isAddMode && editLine"
+          variant="tertiary"
           size="md"
-          :label="isAddMode ? 'Add' : 'Save'"
-          :loading="loading"
-          :disable="!canSubmit"
-          @click="submit"
+          color="negative"
+          icon="ph ph-trash"
+          label="Delete"
+          :loading="deleting"
+          :disable="loading"
+          @click="$emit('delete', editLine.id)"
         />
+        <span v-else />
+        <div class="row justify-end q-gutter-sm">
+          <TfBtn variant="tertiary" size="md" label="Cancel" @click="$emit('update:modelValue', false)" />
+          <TfBtn
+            variant="primary"
+            size="md"
+            :label="isAddMode ? 'Add' : 'Save'"
+            :loading="loading"
+            :disable="!canSubmit || deleting"
+            @click="submit"
+          />
+        </div>
       </div>
     </template>
   </FilterSidebar>
@@ -196,6 +210,7 @@ import {
 const props = defineProps<{
   modelValue: boolean;
   loading?: boolean;
+  deleting?: boolean;
   editLine?: PpOrderLine | null;
   addMode?: boolean;
 }>();
@@ -204,6 +219,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   submit: [payload: PpStaffOrderLineUpdatePayload];
   create: [payload: PpStaffOrderLineWritePayload];
+  delete: [lineId: number];
 }>();
 
 const isAddMode = computed(() => props.addMode === true);

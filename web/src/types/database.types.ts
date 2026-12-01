@@ -1787,14 +1787,14 @@ isOneToOne: false
                   ]
                 },"pp_purchase_requests": {
                   Row: {
-                    "bucket_instructions": NonNullable<Json>,"created_at": string,"created_by_member_id": number,"deleted_at": string | null,"id": number,"people_group_id": number,"request_number": string | null,"status": string,"tenant_id": number,"updated_at": string
+                    "bucket_instructions": NonNullable<Json>,"created_at": string,"created_by_member_id": number | null,"deleted_at": string | null,"id": number,"people_group_id": number,"request_number": string | null,"status": string,"tenant_id": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "bucket_instructions"?: NonNullable<Json>,"created_at"?: string,"created_by_member_id": number,"deleted_at"?: string | null,"id"?: number,"people_group_id": number,"request_number"?: string | null,"status"?: string,"tenant_id": number,"updated_at"?: string
+                    "bucket_instructions"?: NonNullable<Json>,"created_at"?: string,"created_by_member_id"?: number | null,"deleted_at"?: string | null,"id"?: number,"people_group_id": number,"request_number"?: string | null,"status"?: string,"tenant_id": number,"updated_at"?: string
                   }
                   Update: {
-                    "bucket_instructions"?: NonNullable<Json>,"created_at"?: string,"created_by_member_id"?: number,"deleted_at"?: string | null,"id"?: number,"people_group_id"?: number,"request_number"?: string | null,"status"?: string,"tenant_id"?: number,"updated_at"?: string
+                    "bucket_instructions"?: NonNullable<Json>,"created_at"?: string,"created_by_member_id"?: number | null,"deleted_at"?: string | null,"id"?: number,"people_group_id"?: number,"request_number"?: string | null,"status"?: string,"tenant_id"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -5973,6 +5973,9 @@ isOneToOne: false
                            },
 "create_pp_purchase_request_draft":
 { Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"create_pp_purchase_request_staff":
+{ Args: { "p_bucket_instructions"?: Json,"p_customer_group_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "create_pp_shipment":
 { Args: { "p_name": string,"p_pp_cargo_group_id"?: number,"p_tenant_id": number }; Returns: Json

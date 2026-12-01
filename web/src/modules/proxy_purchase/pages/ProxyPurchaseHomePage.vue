@@ -53,7 +53,16 @@
           <q-tooltip>Filter &amp; group</q-tooltip>
         </q-btn>
       </div>
-      <div v-if="activeTab === 'lines'" class="row items-center q-gutter-xs">
+      <div v-if="activeTab === 'requests'" class="row items-center q-gutter-xs">
+        <TfBtn
+          variant="primary"
+          size="md"
+          icon="ph ph-plus"
+          label="New request"
+          @click="openCreateRequestDialog"
+        />
+      </div>
+      <div v-else-if="activeTab === 'lines'" class="row items-center q-gutter-xs">
         <TfBtn
           variant="primary"
           size="md"
@@ -72,17 +81,9 @@
           variant="primary"
           size="md"
           color="positive"
-          label="AR Product bill"
-          aria-label="AR Product bill"
+          label="AR bills"
+          aria-label="AR bills"
           :to="{ name: 'proxy-purchase-ar-bills-page' }"
-        />
-        <TfBtn
-          variant="primary"
-          size="md"
-          color="info"
-          label="AR cargo bill"
-          aria-label="AR cargo bill"
-          :to="{ name: 'proxy-purchase-ar-cargo-bills-page' }"
         />
       </div>
       <q-btn
@@ -203,7 +204,9 @@
       v-model="showLineDialog"
       :edit-line="editingLine"
       :loading="updateLine.isPending.value"
+      :deleting="deleteLines.isPending.value"
       @submit="onLineDialogSubmit"
+      @delete="onLineDialogDelete"
     />
 
     <TfConfirmDialog
@@ -216,6 +219,43 @@
       @confirm="onConfirmDeleteSelected"
       @cancel="pendingDeleteIds = []"
     />
+
+    <q-dialog v-model="showCreateRequestDialog">
+      <q-card style="min-width: 360px; max-width: 92vw">
+        <q-card-section>
+          <div class="text-h6">Create request for customer</div>
+          <div class="text-caption text-grey-7">
+            Create a purchase request on behalf of a customer group.
+          </div>
+        </q-card-section>
+        <q-card-section>
+          <q-select
+            v-model="newRequestCustomerGroupId"
+            dense
+            outlined
+            options-dense
+            use-input
+            input-debounce="0"
+            emit-value
+            map-options
+            label="Customer group"
+            :options="filteredCustomerGroupOptions"
+            :loading="customerGroupsQuery.isPending.value"
+            @filter="onFilterNewRequestCustomers"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <TfBtn variant="tertiary" label="Cancel" @click="showCreateRequestDialog = false" />
+          <TfBtn
+            variant="primary"
+            label="Create request"
+            :disable="newRequestCustomerGroupId == null"
+            :loading="createRequestMutation.isPending.value"
+            @click="onCreateRequestSubmit"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -223,6 +263,13 @@
 import { date } from 'quasar';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
+import { ppPeopleRepository } from '../repositories/ppPeopleRepository';
+import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
+import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
+import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfEntityListRow from 'src/components/ui/TfEntityListRow.vue';
@@ -452,6 +499,12 @@ const onLineDialogSubmit = async (payload: PpStaffOrderLineUpdatePayload) => {
   editingLine.value = null;
 };
 
+const onLineDialogDelete = (lineId: number) => {
+  showLineDialog.value = false;
+  editingLine.value = null;
+  confirmDeleteSelected([lineId]);
+};
+
 const confirmDeleteSelected = (lineIds: number[]) => {
   pendingDeleteIds.value = lineIds;
   showDeleteSelectedConfirm.value = true;
@@ -480,12 +533,8 @@ const onCreateBillFromSelection = (lineIds: number[]) => {
   });
 };
 
-const onCreateArBillFromSelection = (lineIds: number[]) => {
-  if (lineIds.length === 0) return;
-  void router.push({
-    name: 'proxy-purchase-create-ar-bill-page',
-    query: { ids: lineIds.join(',') },
-  });
+const onCreateArBillFromSelection = () => {
+  void router.push({ name: 'proxy-purchase-ar-bills-page' });
 };
 
 const requestLabel = (row: PpPurchaseRequestStaffListItem) =>
@@ -495,4 +544,77 @@ const statusLabel = (status: PpPurchaseRequestStatus) =>
   status === 'requested' ? 'Requested' : 'Draft';
 
 const formatDate = (value: string) => date.formatDate(value, 'D MMM YYYY');
+
+const authStore = useAuthStore();
+const queryClient = useQueryClient();
+const staffTenantId = computed(() => {
+  const tenant = authStore.selectedTenant;
+  if (!tenant?.id) return null;
+  return tenant.parent_id ?? tenant.id;
+});
+
+const showCreateRequestDialog = ref(false);
+const newRequestCustomerGroupId = ref<number | null>(null);
+const newRequestCustomerSearch = ref('');
+
+const customerGroupsQuery = useQuery({
+  queryKey: computed(() => ppPeopleQueryKeys.groups(staffTenantId.value ?? 0, 'customer')),
+  queryFn: async () => {
+    const id = staffTenantId.value;
+    if (id == null) return [];
+    return ppPeopleRepository.listGroups(id, 'customer');
+  },
+  enabled: computed(() => showCreateRequestDialog.value && staffTenantId.value != null),
+});
+
+const allCustomerGroupOptions = computed(() =>
+  (customerGroupsQuery.data.value ?? []).map((g) => ({
+    label: g.name,
+    value: g.id,
+  })),
+);
+
+const filteredCustomerGroupOptions = computed(() => {
+  const needle = newRequestCustomerSearch.value.trim().toLowerCase();
+  if (!needle) return allCustomerGroupOptions.value;
+  return allCustomerGroupOptions.value.filter((o) => o.label.toLowerCase().includes(needle));
+});
+
+const onFilterNewRequestCustomers = (val: string, update: (fn: () => void) => void) => {
+  update(() => {
+    newRequestCustomerSearch.value = val;
+  });
+};
+
+const openCreateRequestDialog = () => {
+  newRequestCustomerGroupId.value = null;
+  newRequestCustomerSearch.value = '';
+  showCreateRequestDialog.value = true;
+};
+
+const createRequestMutation = useMutation({
+  mutationFn: async () => {
+    const tid = staffTenantId.value;
+    const custId = newRequestCustomerGroupId.value;
+    if (tid == null || custId == null) throw new Error('Customer group is required.');
+    return ppPurchaseRequestRepository.createRequestForCustomerStaff(tid, custId);
+  },
+  onSuccess: async (created) => {
+    showCreateRequestDialog.value = false;
+    showSuccessNotification(
+      `Created request ${created.request_number || `#${created.id}`} for ${created.people_group_name}.`,
+    );
+    await queryClient.invalidateQueries({
+      queryKey: ppPurchaseQueryKeys.staffRequests(staffTenantId.value),
+    });
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not create request.');
+  },
+});
+
+const onCreateRequestSubmit = () => {
+  if (newRequestCustomerGroupId.value == null) return;
+  createRequestMutation.mutate();
+};
 </script>

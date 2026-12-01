@@ -304,6 +304,20 @@ export const ppPurchaseRequestRepository = {
     return parseStaffRequestList(data);
   },
 
+  async createRequestForCustomerStaff(
+    tenantId: number,
+    customerGroupId: number,
+  ): Promise<PpPurchaseRequestStaffListItem> {
+    const { data, error } = await supabase.rpc('create_pp_purchase_request_staff', {
+      p_tenant_id: tenantId,
+      p_customer_group_id: customerGroupId,
+    });
+    if (error) throw error;
+    const [parsed] = parseStaffRequestList([data]);
+    if (!parsed) throw new Error('Invalid purchase request response.');
+    return parsed;
+  },
+
   async listLinesForStaff(
     tenantId: number,
     filters?: PpAppOrderLineListFilters,
