@@ -690,7 +690,12 @@ export const ppPurchaseRequestRepository = {
   async receiveOriginParcel(
     tenantId: number,
     parcelId: number,
-    items: Array<{ purchase_batch_id: number; received_qty: number }>,
+    items: Array<{
+      purchase_batch_id: number;
+      received_qty: number;
+      item_condition?: 'good' | 'damaged' | 'wrong_item';
+      comment?: string;
+    }>,
   ): Promise<unknown> {
     const rpc = supabase.rpc.bind(supabase) as unknown as (
       fn: string,
@@ -700,6 +705,180 @@ export const ppPurchaseRequestRepository = {
       p_tenant_id: tenantId,
       p_parcel_id: parcelId,
       p_items: items,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async cancelOrderLineUnplacedQty(
+    tenantId: number,
+    orderLineId: number,
+    cancelQty: number,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('cancel_pp_order_line_unplaced_qty', {
+      p_tenant_id: tenantId,
+      p_order_line_id: orderLineId,
+      p_cancel_qty: cancelQty,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async flagUkComplaint(
+    tenantId: number,
+    purchaseBatchId: number,
+    issueType: 'missing' | 'damaged' | 'wrong_item' | 'parcel_lost' | 'store_cancelled_post_checkout',
+    qty: number,
+    parcelId?: number | null,
+    comment?: string | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('flag_pp_uk_complaint', {
+      p_tenant_id: tenantId,
+      p_purchase_batch_id: purchaseBatchId,
+      p_issue_type: issueType,
+      p_qty: qty,
+      p_parcel_id: parcelId ?? null,
+      p_comment: comment ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async updateUkComplaintReturn(
+    tenantId: number,
+    complaintId: number,
+    returnTrackingNumber?: string | null,
+    returnStatus?: string | null,
+    comment?: string | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('update_pp_uk_complaint_return', {
+      p_tenant_id: tenantId,
+      p_complaint_id: complaintId,
+      p_return_tracking_number: returnTrackingNumber ?? null,
+      p_return_status: returnStatus ?? null,
+      p_comment: comment ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async resolveUkComplaint(
+    tenantId: number,
+    complaintId: number,
+    resolution: 'replaced' | 'refunded' | 'written_off',
+    liabilityParty?: 'store' | 'uk_supplier' | 'brandwala' | null,
+    refundedAmount?: number | null,
+    comment?: string | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('resolve_pp_uk_complaint', {
+      p_tenant_id: tenantId,
+      p_complaint_id: complaintId,
+      p_resolution: resolution,
+      p_liability_party: liabilityParty ?? null,
+      p_refunded_amount: refundedAmount ?? null,
+      p_comment: comment ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async listUkComplaints(
+    tenantId: number,
+    filters?: {
+      status?: 'open' | 'resolved' | null;
+      issueType?: string | null;
+      supplierGroupId?: number | null;
+      orderLineId?: number | null;
+    },
+  ): Promise<Array<Record<string, unknown>>> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: Array<Record<string, unknown>> | null; error: Error | null }>;
+    const { data, error } = await rpc('list_pp_uk_complaints', {
+      p_tenant_id: tenantId,
+      p_status: filters?.status ?? null,
+      p_issue_type: filters?.issueType ?? null,
+      p_supplier_group_id: filters?.supplierGroupId ?? null,
+      p_order_line_id: filters?.orderLineId ?? null,
+    });
+    if (error) throw error;
+    return data ?? [];
+  },
+
+  async getOrderLineStageBreakdown(
+    tenantId: number,
+    orderLineId: number,
+  ): Promise<Record<string, number>> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: Record<string, number> | null; error: Error | null }>;
+    const { data, error } = await rpc('get_pp_order_line_stage_breakdown', {
+      p_tenant_id: tenantId,
+      p_order_line_id: orderLineId,
+    });
+    if (error) throw error;
+    return data ?? {};
+  },
+
+  async syncApBillDraftFromOrder(tenantId: number, billId: number): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('sync_pp_ap_bill_draft_from_order', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async createApVendorCreditNote(
+    tenantId: number,
+    complaintId: number,
+    amount?: number | null,
+    notes?: string | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('create_pp_ap_vendor_credit_note', {
+      p_tenant_id: tenantId,
+      p_complaint_id: complaintId,
+      p_amount: amount ?? null,
+      p_notes: notes ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async voidStoreApBill(tenantId: number, billId: number): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('void_pp_store_ap_bill', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
     });
     if (error) throw error;
     return data;

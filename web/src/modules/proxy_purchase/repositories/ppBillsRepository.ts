@@ -320,7 +320,119 @@ function parseCreateBillResult(data: unknown): CreatePpApBillResult {
   };
 }
 
+export type PpBundlePackableShipmentLine = {
+  shipment_line_id: number;
+  shipment_id: number;
+  shipment_code: string;
+  shipment_name: string;
+  order_line_id: number;
+  product_name: string | null;
+  url: string;
+  origin_order_number: string | null;
+  local_received_qty: number;
+  packed_in_bundle_qty: number;
+  delivered_in_bundle_qty: number;
+  item_weight_kg: number | null;
+  packed_in_other_bundles_qty: number;
+  available_to_pack: number;
+};
+
 export const ppBillsRepository = {
+  async listCustomerBundleShipmentLines(
+    tenantId: number,
+    customerGroupId: number,
+    bundleId: number,
+  ): Promise<PpBundlePackableShipmentLine[]> {
+    const { data: slRows, error: slError } = await supabase
+      .from('pp_shipment_line')
+      .select(
+        'id, shipment_id, order_line_id, local_received_qty, pp_shipment!inner(id, shipment_code, name), pp_order_lines!inner(id, pp_customer_group_id, product_name, url, origin_order_number)',
+      )
+      .eq('tenant_id', tenantId)
+      .is('deleted_at', null)
+      .gt('local_received_qty', 0)
+      .eq('pp_order_lines.pp_customer_group_id', customerGroupId)
+      .order('id', { ascending: false });
+    if (slError) throw slError;
+
+    const rawRows = Array.isArray(slRows) ? slRows : [];
+    const slIds = rawRows.map((r) => Number((r as Record<string, unknown>).id)).filter(Number.isFinite);
+    if (!slIds.length) return [];
+
+    const { data: bbslRows, error: bbslError } = await supabase
+      .from('bill_bundle_shipment_lines')
+      .select('bundle_id, shipment_line_id, packed_qty, delivered_qty, item_weight_kg')
+      .eq('tenant_id', tenantId)
+      .is('deleted_at', null)
+      .in('shipment_line_id', slIds);
+    if (bbslError) throw bbslError;
+
+    const byShipmentLine = new Map<
+      number,
+      {
+        inBundlePacked: number;
+        inBundleDelivered: number;
+        inBundleWeight: number | null;
+        otherPacked: number;
+      }
+    >();
+    for (const row of bbslRows ?? []) {
+      const r = row as Record<string, unknown>;
+      const slId = Number(r.shipment_line_id);
+      const bId = Number(r.bundle_id);
+      const packed = Number(r.packed_qty ?? 0);
+      const delivered = Number(r.delivered_qty ?? 0);
+      const weight = r.item_weight_kg == null ? null : Number(r.item_weight_kg);
+      const cur = byShipmentLine.get(slId) ?? {
+        inBundlePacked: 0,
+        inBundleDelivered: 0,
+        inBundleWeight: null,
+        otherPacked: 0,
+      };
+      if (bId === bundleId) {
+        cur.inBundlePacked += packed;
+        cur.inBundleDelivered += delivered;
+        cur.inBundleWeight = weight;
+      } else {
+        cur.otherPacked += packed;
+      }
+      byShipmentLine.set(slId, cur);
+    }
+
+    return rawRows.map((raw) => {
+      const r = raw as Record<string, unknown>;
+      const slId = Number(r.id);
+      const ship = (r.pp_shipment ?? {}) as Record<string, unknown>;
+      const ol = (r.pp_order_lines ?? {}) as Record<string, unknown>;
+      const localReceived = Number(r.local_received_qty ?? 0);
+      const alloc = byShipmentLine.get(slId) ?? {
+        inBundlePacked: 0,
+        inBundleDelivered: 0,
+        inBundleWeight: null,
+        otherPacked: 0,
+      };
+      return {
+        shipment_line_id: slId,
+        shipment_id: Number(r.shipment_id),
+        shipment_code:
+          typeof ship.shipment_code === 'string'
+            ? ship.shipment_code
+            : `#${String(r.shipment_id)}`,
+        shipment_name: typeof ship.name === 'string' ? ship.name : '',
+        order_line_id: Number(r.order_line_id),
+        product_name: typeof ol.product_name === 'string' ? ol.product_name : null,
+        url: typeof ol.url === 'string' ? ol.url : '',
+        origin_order_number: typeof ol.origin_order_number === 'string' ? ol.origin_order_number : null,
+        local_received_qty: localReceived,
+        packed_in_bundle_qty: alloc.inBundlePacked,
+        delivered_in_bundle_qty: alloc.inBundleDelivered,
+        item_weight_kg: alloc.inBundleWeight,
+        packed_in_other_bundles_qty: alloc.otherPacked,
+        available_to_pack: Math.max(0, localReceived - alloc.otherPacked),
+      };
+    });
+  },
+
   async packBundleLines(
     tenantId: number,
     bundleId: number,

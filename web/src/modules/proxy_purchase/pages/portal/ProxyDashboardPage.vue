@@ -180,46 +180,11 @@
           </q-btn>
           </div>
         </header>
-        <template v-if="supplierTab === 'parcels'">
-          <TfSkeletonRows v-if="originParcelsQuery.isPending.value" :rows="6" :cols="1" />
-          <TfEmptyState
-            v-else-if="!originParcels.length"
-            title="No incoming parcels"
-            message="Parcels synced from order tracking IDs will appear here for UK receiving."
-            icon="ph ph-package"
-          />
-          <TfEntityListShell v-else>
-            <TfEntityListRow
-              v-for="parcel in originParcels"
-              :key="parcel.id"
-            >
-              <template #title>
-                <span class="font-mono text-weight-medium">{{ parcel.tracking_number }}</span>
-                <span v-if="parcel.product_name" class="text-caption text-grey-7 q-ml-xs">
-                  · {{ parcel.product_name }}
-                </span>
-              </template>
-              <template #meta>
-                <span v-for="b in parcel.batches" :key="b.purchase_batch_id" class="q-mr-sm">
-                  Order #{{ b.origin_order_number || '—' }}: Placed {{ b.placed_qty }}, UK Good {{ b.uk_good_received }}, Ready {{ b.uk_ready_qty }}
-                </span>
-              </template>
-              <template #aside>
-                <div class="row items-center no-wrap q-gutter-xs">
-                  <TfStatusBadge :status="parcel.status" :label="parcel.status" />
-                  <TfBtn
-                    v-if="parcel.status === 'pending'"
-                    variant="primary"
-                    size="sm"
-                    label="Mark received"
-                    :loading="receiveParcelMutation.isPending.value"
-                    @click="onReceiveParcel(parcel)"
-                  />
-                </div>
-              </template>
-            </TfEntityListRow>
-          </TfEntityListShell>
-        </template>
+        <PpOriginParcelsPanel
+          v-if="supplierTab === 'parcels'"
+          supplier-scoped
+          :enabled="isSupplierRole && supplierTab === 'parcels'"
+        />
         <TfSkeletonRows v-else-if="supplierOrderLinesQuery.isPending.value" :rows="6" :cols="1" />
         <TfEmptyState
           v-else-if="!supplierOrderLines.length"
@@ -321,8 +286,8 @@
 </template>
 
 <script setup lang="ts">
-import { useMutation, useQuery } from '@tanstack/vue-query';
-import { date, useQuasar } from 'quasar';
+import { useQuery } from '@tanstack/vue-query';
+import { date } from 'quasar';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -335,10 +300,10 @@ import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import PpCustomerOrderLineList from '../../components/order-lines/PpCustomerOrderLineList.vue';
+import PpOriginParcelsPanel from '../../components/PpOriginParcelsPanel.vue';
 import PpSupplierOrderLineFilterDrawer from '../../components/order-lines/PpSupplierOrderLineFilterDrawer.vue';
 import PpSupplierOrderLineList from '../../components/order-lines/PpSupplierOrderLineList.vue';
 import { ppBillsRepository } from '../../repositories/ppBillsRepository';
-import { ppPurchaseRequestRepository } from '../../repositories/ppPurchaseRequestRepository';
 import { ppPurchaseQueryKeys } from '../../shared/queryKeys/ppPurchaseQueryKeys';
 import { usePpCustomerDashboardQuery } from '../../composables/usePpCustomerDashboardQuery';
 import { usePpCustomerOrderLinesQuery } from '../../composables/usePpCustomerOrderLinesQuery';
@@ -521,43 +486,6 @@ const customerArBillsQuery = useQuery({
 });
 
 const customerArBills = computed(() => customerArBillsQuery.data.value ?? []);
-
-const $q = useQuasar();
-
-const originParcelsQuery = useQuery({
-  queryKey: computed(() => ['pp-origin-parcels', authStore.tenantId]),
-  queryFn: async () => {
-    const tid = authStore.tenantId;
-    if (tid == null) return [];
-    return ppPurchaseRequestRepository.listOriginParcels(tid, null);
-  },
-  enabled: computed(() => isSupplierRole.value && supplierTab.value === 'parcels' && authStore.tenantId != null),
-});
-
-const originParcels = computed(() => originParcelsQuery.data.value ?? []);
-
-const receiveParcelMutation = useMutation({
-  mutationFn: async (parcel: (typeof originParcels.value)[number]) => {
-    const tid = authStore.tenantId;
-    if (tid == null) throw new Error('Tenant not ready.');
-    const items = parcel.batches.map((b) => ({
-      purchase_batch_id: b.purchase_batch_id,
-      received_qty: b.placed_qty,
-    }));
-    return ppPurchaseRequestRepository.receiveOriginParcel(tid, parcel.id, items);
-  },
-  onSuccess: () => {
-    $q.notify({ type: 'positive', message: 'Parcel marked received in UK warehouse.' });
-    void originParcelsQuery.refetch();
-  },
-  onError: (err) => {
-    $q.notify({ type: 'negative', message: err instanceof Error ? err.message : 'Failed to receive parcel.' });
-  },
-});
-
-const onReceiveParcel = (parcel: (typeof originParcels.value)[number]) => {
-  receiveParcelMutation.mutate(parcel);
-};
 
 const onAddRequest = async () => {
   const created = await createDraft.mutateAsync();

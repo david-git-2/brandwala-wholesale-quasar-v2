@@ -90,6 +90,11 @@ export interface PpOrderLine {
   origin_order_number?: string | null;
   payment_ref?: string | null;
   received_qty: number | null;
+  cancelled_qty?: number;
+  unplaced_open_qty?: number;
+  uk_pending_qty?: number;
+  uk_ready_qty?: number;
+  open_complaint_qty?: number;
   uk_refund_qty?: number;
   uk_lost_qty?: number;
   in_flight_qty?: number;

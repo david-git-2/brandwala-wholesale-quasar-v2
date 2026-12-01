@@ -724,6 +724,20 @@
                 </span>
               </div>
 
+              <PpBundlePackingCard
+                v-if="tenantId != null && selectedCustomerId != null"
+                :tenant-id="tenantId"
+                :customer-group-id="selectedCustomerId"
+                :bundle-id="bundleDetail.bundle.id"
+                :bundle-status="bundleDetail.bundle.status"
+                :initial-weight-kg="
+                  bundleDetail.bundle.meta?.weight_kg != null
+                    ? Number(bundleDetail.bundle.meta.weight_kg)
+                    : null
+                "
+                @changed="() => void bundleDetailQuery.refetch()"
+              />
+
               <q-card flat bordered>
                 <q-markup-table v-if="bundleDetail.bills.length > 0" flat dense>
                   <thead>
@@ -954,7 +968,7 @@
                   />
                 </q-card>
 
-                <q-card flat bordered>
+              <q-card flat bordered>
                   <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
                     <span class="text-subtitle2">Bill Items ({{ editWorkingLines.length }})</span>
                     <span v-if="editBillHeader.status !== 'draft'" class="text-caption tf-ar-bills__muted">
@@ -1209,6 +1223,7 @@ import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
+import PpBundlePackingCard from '../components/PpBundlePackingCard.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billBundleRepository } from 'src/modules/finance/submodules/bills_pays/repositories/billBundleRepository';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';

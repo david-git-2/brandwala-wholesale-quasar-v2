@@ -171,43 +171,43 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 ### Tasks
 
 #### 1. Backend Schema & RPCs (MVP 2)
-- [ ] **1.1 Post-Submit & Post-Checkout Cancellations (Case 5)**
-  - [ ] Add/enforce `cancelled_qty` on `pp_order_lines` with conservation rule `needed_qty = Σ batch.placed_qty + unplaced_open_qty + cancelled_qty`.
-  - [ ] Add Brandwala-only RPC to cancel `unplaced_open_qty` after request submission (`status <> 'draft'`), keeping customer cancellation strictly locked to `draft`.
-  - [ ] Support `store_cancelled_post_checkout` (`parcel_id IS NULL`, `liability_party = 'store'`) in `pp_uk_complaints` so pre-shipment store cancellations reduce AP obligation without fake parcel records.
-- [ ] **1.2 UK Complaints & Parcel Condition Tracking (`pp_uk_complaints` & `pp_origin_parcels` — Cases 11–14)**
-  - [ ] Extend `pp_origin_parcel_items.item_condition` (`'good' | 'damaged' | 'wrong_item'`) and `pp_origin_parcels.status` (`'lost'`), ensuring `uk_good_received` strictly sums `WHERE item_condition = 'good'`.
-  - [ ] Create `pp_uk_complaints` table (`purchase_batch_id`, `parcel_id` nullable, `issue_type` in `'missing' | 'damaged' | 'wrong_item' | 'parcel_lost' | 'store_cancelled_post_checkout'`, `qty`, `comment`, `return_tracking_number`, `return_status`, `status` `'open' | 'resolved'`, `resolution` `'replaced' | 'refunded' | 'written_off'`, `liability_party` `'store' | 'uk_supplier' | 'brandwala'`, `refunded_amount` 4 dp source currency, `resolved_by`, `resolved_at`).
-  - [ ] Auto-open a `pp_uk_complaints` row whenever a supplier (or Brandwala on-behalf-of) saves `damaged` or `wrong_item` parcel items, and add RPCs for flagging `missing` items, flagging `parcel_lost`, and updating `return_tracking_number` / `return_status` (supplier-scoped by `pp_supplier_group_id`).
-  - [ ] Add Brandwala-only complaint resolution RPC (`replaced` | `refunded` | `written_off`) enforcing batch conservation `placed_qty = uk_pending_qty + uk_good_received + open_complaint_qty + uk_refund_qty + uk_lost_qty` (never allowing `uk_pending_qty < 0`), supporting exact `refunded_amount` overrides (promo splits), and supporting replacement `good` parcel arrival without double-counting.
-- [ ] **1.3 Store AP Reconciliations & AP Vendor Credit Notes (`money_kernel` / `bills_pays` — Cases 27, 28, 30)**
-  - [ ] Add `syncApBillDraftFromOrder` RPC to update an existing `draft` Store AP Bill in place (adding newly placed batch lines or reducing/removing `uk_refund_qty` / `uk_lost_qty` where applicable).
-  - [ ] Allow supplemental Store AP Bills for `(pp_supplier_group_id, store_host, origin_order_number)` when an earlier bill is already `posted`/`paid` and remaining `ap_billable_qty > 0`, capped by `placed_qty − uk_refund_qty − (ap_billed_qty − ap_credited_qty)`.
-  - [ ] Add **AP Vendor Credit Note** RPC (using `bills_pays` `credit_note` / `post_vendor_credit_refund`) linked to `pp_uk_complaints` for `refunded_amount` in source currency when the linked Store AP Bill is `posted`/`paid` (`liability_party IN ('store', 'uk_supplier')`), ensuring `ap_billable_qty` never goes negative or re-opens refunded units.
-  - [ ] Enforce Store AP Bill voiding guard (`paid_amount = 0` only) so voided bills immediately restore `ap_billable_qty` and 1st-bill store extras, while `paid`/partially paid bills require an AP Vendor Credit Note.
-- [ ] **1.4 Derived Per-Stage Quantity Breakdown (Case 22)**
-  - [ ] Add server-side derived breakdown computation (in `_pp_order_line_to_json` or dedicated RPC) returning `delivered`, `packed`, `bd_warehouse`, `in_flight`, `cargo_pending`, `uk_ready`, `uk_pending`, `open_complaint`, `unplaced_open`, and terminal buckets (`cancelled`, `uk_refund`, `uk_lost`, `cargo_lost`, `local_damaged`, `local_lost`) guaranteed to sum to `needed_qty`.
+- [x] **1.1 Post-Submit & Post-Checkout Cancellations (Case 5)**
+  - [x] Add/enforce `cancelled_qty` on `pp_order_lines` with conservation rule `needed_qty = Σ batch.placed_qty + unplaced_open_qty + cancelled_qty`.
+  - [x] Add Brandwala-only RPC to cancel `unplaced_open_qty` after request submission (`status <> 'draft'`), keeping customer cancellation strictly locked to `draft`.
+  - [x] Support `store_cancelled_post_checkout` (`parcel_id IS NULL`, `liability_party = 'store'`) in `pp_uk_complaints` so pre-shipment store cancellations reduce AP obligation without fake parcel records.
+- [x] **1.2 UK Complaints & Parcel Condition Tracking (`pp_uk_complaints` & `pp_origin_parcels` — Cases 11–14)**
+  - [x] Extend `pp_origin_parcel_items.item_condition` (`'good' | 'damaged' | 'wrong_item'`) and `pp_origin_parcels.status` (`'lost'`), ensuring `uk_good_received` strictly sums `WHERE item_condition = 'good'`.
+  - [x] Create `pp_uk_complaints` table (`purchase_batch_id`, `parcel_id` nullable, `issue_type` in `'missing' | 'damaged' | 'wrong_item' | 'parcel_lost' | 'store_cancelled_post_checkout'`, `qty`, `comment`, `return_tracking_number`, `return_status`, `status` `'open' | 'resolved'`, `resolution` `'replaced' | 'refunded' | 'written_off'`, `liability_party` `'store' | 'uk_supplier' | 'brandwala'`, `refunded_amount` 4 dp source currency, `resolved_by`, `resolved_at`).
+  - [x] Auto-open a `pp_uk_complaints` row whenever a supplier (or Brandwala on-behalf-of) saves `damaged` or `wrong_item` parcel items, and add RPCs for flagging `missing` items, flagging `parcel_lost`, and updating `return_tracking_number` / `return_status` (supplier-scoped by `pp_supplier_group_id`).
+  - [x] Add Brandwala-only complaint resolution RPC (`replaced` | `refunded` | `written_off`) enforcing batch conservation `placed_qty = uk_pending_qty + uk_good_received + open_complaint_qty + uk_refund_qty + uk_lost_qty` (never allowing `uk_pending_qty < 0`), supporting exact `refunded_amount` overrides (promo splits), and supporting replacement `good` parcel arrival without double-counting.
+- [x] **1.3 Store AP Reconciliations & AP Vendor Credit Notes (`money_kernel` / `bills_pays` — Cases 27, 28, 30)**
+  - [x] Add `syncApBillDraftFromOrder` RPC to update an existing `draft` Store AP Bill in place (adding newly placed batch lines or reducing/removing `uk_refund_qty` / `uk_lost_qty` where applicable).
+  - [x] Allow supplemental Store AP Bills for `(pp_supplier_group_id, store_host, origin_order_number)` when an earlier bill is already `posted`/`paid` and remaining `ap_billable_qty > 0`, capped by `placed_qty − uk_refund_qty − (ap_billed_qty − ap_credited_qty)`.
+  - [x] Add **AP Vendor Credit Note** RPC (using `bills_pays` `credit_note` / `post_vendor_credit_refund`) linked to `pp_uk_complaints` for `refunded_amount` in source currency when the linked Store AP Bill is `posted`/`paid` (`liability_party IN ('store', 'uk_supplier')`), ensuring `ap_billable_qty` never goes negative or re-opens refunded units.
+  - [x] Enforce Store AP Bill voiding guard (`paid_amount = 0` only) so voided bills immediately restore `ap_billable_qty` and 1st-bill store extras, while `paid`/partially paid bills require an AP Vendor Credit Note.
+- [x] **1.4 Derived Per-Stage Quantity Breakdown (Case 22)**
+  - [x] Add server-side derived breakdown computation (in `_pp_order_line_to_json` or dedicated RPC) returning `delivered`, `packed`, `bd_warehouse`, `in_flight`, `cargo_pending`, `uk_ready`, `uk_pending`, `open_complaint`, `unplaced_open`, and terminal buckets (`cancelled`, `uk_refund`, `uk_lost`, `cargo_lost`, `local_damaged`, `local_lost`) guaranteed to sum to `needed_qty`.
 
 #### 2. UI / UX — MVP 2 Flows
-- [ ] **2.1 Order Line Main UI — Stage Breakdown, Cancellations & Batch Split View (`PpAppOrderLineRow.vue`, `ProxyPurchaseHomePage.vue`)**
-  - [ ] Upgrade the `QUANTITY` column to show the **Per-Stage Quantity Breakdown** (clean stage pills + terminal badges + §3.4 breakdown popover summing to `needed_qty`), replacing flat manual inputs.
-  - [ ] Add Brandwala **Cancel Unplaced Qty** action (`cancelled_qty`) on submitted lines (`unplaced_open_qty > 0`) and **Post-Checkout Store Cancel** (`store_cancelled_post_checkout`) on purchase batches.
-  - [ ] Display an `Open Complaint` badge on lines/batches with `open_complaint_qty > 0` that opens the complaint resolution drawer directly.
-- [ ] **2.2 UK Supplier Portal & Brandwala On-Behalf-Of — Condition Receiving, Flags & Returns**
-  - [ ] Update UK Parcel Receiving UI (`pp_origin_parcels` / `pp_origin_parcel_items`) with per-item condition selector (`Good`, `Damaged`, `Wrong Item`) and inline comment prompt when `Damaged`/`Wrong Item` is chosen.
-  - [ ] Add **Flag Missing Item** and **Mark Parcel Lost** (`parcel_lost`) actions with required comment, and visually mark blocked items as unavailable for cargo (`uk_ready_qty` excluded).
-  - [ ] Add **Return Tracking & Comments** editor (`return_tracking_number`, `return_status`) on supplier-visible complaints, hiding all resolution and AP credit controls from suppliers.
-- [ ] **2.3 Brandwala Complaint Resolution Queue & Drawer**
-  - [ ] Build a filterable UK Complaints view/drawer (filter by status `open`/`resolved`, `issue_type`, supplier, store, order ID).
-  - [ ] Build the Resolution form supporting `Replaced`, `Refunded` (pre-filled `qty × web_purchase_price` with editable `refunded_amount` override), and `Written Off` (`liability_party` selector), with a **Live AP Impact Preview** (draft in-place update vs. AP Vendor Credit Note).
-- [ ] **2.4 Store AP Bills Reconciliation UI (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`)**
-  - [ ] Add **Update Draft from Order** (`syncApBillDraftFromOrder`) button on `draft` Store AP Bills and support creating supplemental Store AP Bills when late lines exist after a bill is `posted`.
-  - [ ] Add **AP Vendor Credit Notes** list/badge & creation flow linked to resolved complaints, and disable/tooltip-guard **Void** on `paid`/partially paid bills.
+- [x] **2.1 Order Line Main UI — Stage Breakdown, Cancellations & Batch Split View (`PpAppOrderLineRow.vue`, `ProxyPurchaseHomePage.vue`)**
+  - [x] Upgrade the `QUANTITY` column to show the **Per-Stage Quantity Breakdown** (clean stage pills + terminal badges + §3.4 breakdown popover summing to `needed_qty`), replacing flat manual inputs.
+  - [x] Add Brandwala **Cancel Unplaced Qty** action (`cancelled_qty`) on submitted lines (`unplaced_open_qty > 0`) and **Post-Checkout Store Cancel** (`store_cancelled_post_checkout`) on purchase batches.
+  - [x] Display an `Open Complaint` badge on lines/batches with `open_complaint_qty > 0` that opens the complaint resolution drawer directly.
+- [x] **2.2 UK Supplier Portal & Brandwala On-Behalf-Of — Condition Receiving, Flags & Returns**
+  - [x] Update UK Parcel Receiving UI (`pp_origin_parcels` / `pp_origin_parcel_items`) with per-item condition selector (`Good`, `Damaged`, `Wrong Item`) and inline comment prompt when `Damaged`/`Wrong Item` is chosen.
+  - [x] Add **Flag Missing Item** and **Mark Parcel Lost** (`parcel_lost`) actions with required comment, and visually mark blocked items as unavailable for cargo (`uk_ready_qty` excluded).
+  - [x] Add **Return Tracking & Comments** editor (`return_tracking_number`, `return_status`) on supplier-visible complaints, hiding all resolution and AP credit controls from suppliers.
+- [x] **2.3 Brandwala Complaint Resolution Queue & Drawer**
+  - [x] Build a filterable UK Complaints view/drawer (filter by status `open`/`resolved`, `issue_type`, supplier, store, order ID).
+  - [x] Build the Resolution form supporting `Replaced`, `Refunded` (pre-filled `qty × web_purchase_price` with editable `refunded_amount` override), and `Written Off` (`liability_party` selector), with a **Live AP Impact Preview** (draft in-place update vs. AP Vendor Credit Note).
+- [x] **2.4 Store AP Bills Reconciliation UI (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`)**
+  - [x] Add **Update Draft from Order** (`syncApBillDraftFromOrder`) button on `draft` Store AP Bills and support creating supplemental Store AP Bills when late lines exist after a bill is `posted`.
+  - [x] Add **AP Vendor Credit Notes** list/badge & creation flow linked to resolved complaints, and disable/tooltip-guard **Void** on `paid`/partially paid bills.
 
 #### 3. Verification (MVP 2)
-- [ ] **3.1 Typecheck, Lint & Local Supabase Migration Check**
-  - [ ] Run `vue-tsc` and ESLint on `web/src/modules/proxy_purchase/`.
-  - [ ] Apply incremental local migrations (`supabase migration up`) and verify schema + RPCs (never reset the local DB).
+- [x] **3.1 Typecheck, Lint & Local Supabase Migration Check**
+  - [x] Run `vue-tsc` and ESLint on `web/src/modules/proxy_purchase/`.
+  - [x] Apply incremental local migrations (`supabase migration up`) and verify schema + RPCs (never reset the local DB).
 - [ ] **3.2 End-to-End MVP 2 Smoke Test**
   - [ ] Verify: Brandwala unplaced cancel & post-checkout store cancel (Case 5) → Supplier flags `missing`, `damaged`/`wrong_item` + replacement without double-counting, and `parcel_lost` (Cases 11–14) → Brandwala resolves with promo `refunded_amount` override & `liability_party` → `draft` Store AP updates in place (Case 27), `posted` Store AP issues AP Vendor Credit Note (Case 28), unpaid Store AP voids & re-creates cleanly (Case 30) → Order-line Per-Stage Breakdown sums to `needed_qty` (Case 22).
 
@@ -234,54 +234,8 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 - **Cases 17, 18, 19, 20** (Immutable manifest, airport short-receive split, in-flight damage/loss & Cargo AP Claim Deductions, flight cancel)
 - **Cases 24, 25, 34** (Broken on arrival in BD, BD warehouse loss guard, damaged/lost excluded from AR)
 
-### UI / UX Design Principles (MVP 2)
-- **Role-Scoped Clarity:** UK Suppliers see only their own orders/parcels and can flag `missing` / `damaged` / `wrong_item` / `parcel_lost` + enter `return_tracking_number` and comments, with **no** resolution or AP/Credit Note controls. Brandwala owns all complaint resolutions, `liability_party`, `refunded_amount` overrides, and Store AP reconciliations.
-- **No Manual Derived Boxes:** Replace flat manual exception/stage numbers on the order-line row with a scannable **Per-Stage Quantity Breakdown** (active stage pills + terminal badges + hover/click §3.4 breakdown popover summing to `needed_qty`).
-- **Inline Complaint Guardrails:** Saving `damaged` or `wrong_item` in UK parcel receiving auto-opens a complaint in one step; open complaints visibly block cargo allocation (`uk_ready_qty` excludes them).
-- **Live AP Impact Preview on Resolution:** When Brandwala resolves a complaint (`refunded` or `uk_supplier` write-off), the resolution drawer previews whether a `draft` Store AP Bill will update in place or whether a `posted`/`paid` Store AP Bill requires an **AP Vendor Credit Note**.
-
 ### Tasks
-
-#### 1. Backend Schema & RPCs (MVP 2)
-- [ ] **1.1 Post-Submit & Post-Checkout Cancellations (Case 5)**
-  - [ ] Add/enforce `cancelled_qty` on `pp_order_lines` with conservation rule `needed_qty = Σ batch.placed_qty + unplaced_open_qty + cancelled_qty`.
-  - [ ] Add Brandwala-only RPC to cancel `unplaced_open_qty` after request submission (`status <> 'draft'`), keeping customer cancellation strictly locked to `draft`.
-  - [ ] Support `store_cancelled_post_checkout` (`parcel_id IS NULL`, `liability_party = 'store'`) in `pp_uk_complaints` so pre-shipment store cancellations reduce AP obligation without fake parcel records.
-- [ ] **1.2 UK Complaints & Parcel Condition Tracking (`pp_uk_complaints` & `pp_origin_parcels` — Cases 11–14)**
-  - [ ] Extend `pp_origin_parcel_items.item_condition` (`'good' | 'damaged' | 'wrong_item'`) and `pp_origin_parcels.status` (`'lost'`), ensuring `uk_good_received` strictly sums `WHERE item_condition = 'good'`.
-  - [ ] Create `pp_uk_complaints` table (`purchase_batch_id`, `parcel_id` nullable, `issue_type` in `'missing' | 'damaged' | 'wrong_item' | 'parcel_lost' | 'store_cancelled_post_checkout'`, `qty`, `comment`, `return_tracking_number`, `return_status`, `status` `'open' | 'resolved'`, `resolution` `'replaced' | 'refunded' | 'written_off'`, `liability_party` `'store' | 'uk_supplier' | 'brandwala'`, `refunded_amount` 4 dp source currency, `resolved_by`, `resolved_at`).
-  - [ ] Auto-open a `pp_uk_complaints` row whenever a supplier (or Brandwala on-behalf-of) saves `damaged` or `wrong_item` parcel items, and add RPCs for flagging `missing` items, flagging `parcel_lost`, and updating `return_tracking_number` / `return_status` (supplier-scoped by `pp_supplier_group_id`).
-  - [ ] Add Brandwala-only complaint resolution RPC (`replaced` | `refunded` | `written_off`) enforcing batch conservation `placed_qty = uk_pending_qty + uk_good_received + open_complaint_qty + uk_refund_qty + uk_lost_qty` (never allowing `uk_pending_qty < 0`), supporting exact `refunded_amount` overrides (promo splits), and supporting replacement `good` parcel arrival without double-counting.
-- [ ] **1.3 Store AP Reconciliations & AP Vendor Credit Notes (`money_kernel` / `bills_pays` — Cases 27, 28, 30)**
-  - [ ] Add `syncApBillDraftFromOrder` RPC to update an existing `draft` Store AP Bill in place (adding newly placed batch lines or reducing/removing `uk_refund_qty` / `uk_lost_qty` where applicable).
-  - [ ] Allow supplemental Store AP Bills for `(pp_supplier_group_id, store_host, origin_order_number)` when an earlier bill is already `posted`/`paid` and remaining `ap_billable_qty > 0`, capped by `placed_qty − uk_refund_qty − (ap_billed_qty − ap_credited_qty)`.
-  - [ ] Add **AP Vendor Credit Note** RPC (using `bills_pays` `credit_note` / `post_vendor_credit_refund`) linked to `pp_uk_complaints` for `refunded_amount` in source currency when the linked Store AP Bill is `posted`/`paid` (`liability_party IN ('store', 'uk_supplier')`), ensuring `ap_billable_qty` never goes negative or re-opens refunded units.
-  - [ ] Enforce Store AP Bill voiding guard (`paid_amount = 0` only) so voided bills immediately restore `ap_billable_qty` and 1st-bill store extras, while `paid`/partially paid bills require an AP Vendor Credit Note.
-- [ ] **1.4 Derived Per-Stage Quantity Breakdown (Case 22)**
-  - [ ] Add server-side derived breakdown computation (in `_pp_order_line_to_json` or dedicated RPC) returning `delivered`, `packed`, `bd_warehouse`, `in_flight`, `cargo_pending`, `uk_ready`, `uk_pending`, `open_complaint`, `unplaced_open`, and terminal buckets (`cancelled`, `uk_refund`, `uk_lost`, `cargo_lost`, `local_damaged`, `local_lost`) guaranteed to sum to `needed_qty`.
-
-#### 2. UI / UX — MVP 2 Flows
-- [ ] **2.1 Order Line Main UI — Stage Breakdown, Cancellations & Batch Split View (`PpAppOrderLineRow.vue`, `ProxyPurchaseHomePage.vue`)**
-  - [ ] Upgrade the `QUANTITY` column to show the **Per-Stage Quantity Breakdown** (clean stage pills + terminal badges + §3.4 breakdown popover summing to `needed_qty`), replacing flat manual inputs.
-  - [ ] Add Brandwala **Cancel Unplaced Qty** action (`cancelled_qty`) on submitted lines (`unplaced_open_qty > 0`) and **Post-Checkout Store Cancel** (`store_cancelled_post_checkout`) on purchase batches.
-  - [ ] Display an `Open Complaint` badge on lines/batches with `open_complaint_qty > 0` that opens the complaint resolution drawer directly.
-- [ ] **2.2 UK Supplier Portal & Brandwala On-Behalf-Of — Condition Receiving, Flags & Returns**
-  - [ ] Update UK Parcel Receiving UI (`pp_origin_parcels` / `pp_origin_parcel_items`) with per-item condition selector (`Good`, `Damaged`, `Wrong Item`) and inline comment prompt when `Damaged`/`Wrong Item` is chosen.
-  - [ ] Add **Flag Missing Item** and **Mark Parcel Lost** (`parcel_lost`) actions with required comment, and visually mark blocked items as unavailable for cargo (`uk_ready_qty` excluded).
-  - [ ] Add **Return Tracking & Comments** editor (`return_tracking_number`, `return_status`) on supplier-visible complaints, hiding all resolution and AP credit controls from suppliers.
-- [ ] **2.3 Brandwala Complaint Resolution Queue & Drawer**
-  - [ ] Build a filterable UK Complaints view/drawer (filter by status `open`/`resolved`, `issue_type`, supplier, store, order ID).
-  - [ ] Build the Resolution form supporting `Replaced`, `Refunded` (pre-filled `qty × web_purchase_price` with editable `refunded_amount` override), and `Written Off` (`liability_party` selector), with a **Live AP Impact Preview** (draft in-place update vs. AP Vendor Credit Note).
-- [ ] **2.4 Store AP Bills Reconciliation UI (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`)**
-  - [ ] Add **Update Draft from Order** (`syncApBillDraftFromOrder`) button on `draft` Store AP Bills and support creating supplemental Store AP Bills when late lines exist after a bill is `posted`.
-  - [ ] Add **AP Vendor Credit Notes** list/badge & creation flow linked to resolved complaints, and disable/tooltip-guard **Void** on `paid`/partially paid bills.
-
-#### 3. Verification (MVP 2)
-- [ ] **3.1 Typecheck, Lint & Local Supabase Migration Check**
-  - [ ] Run `vue-tsc` and ESLint on `web/src/modules/proxy_purchase/`.
-  - [ ] Apply incremental local migrations (`supabase migration up`) and verify schema + RPCs (never reset the local DB).
-- [ ] **3.2 End-to-End MVP 2 Smoke Test**
-  - [ ] Verify: Brandwala unplaced cancel & post-checkout store cancel (Case 5) → Supplier flags `missing`, `damaged`/`wrong_item` + replacement without double-counting, and `parcel_lost` (Cases 11–14) → Brandwala resolves with promo `refunded_amount` override & `liability_party` → `draft` Store AP updates in place (Case 27), `posted` Store AP issues AP Vendor Credit Note (Case 28), unpaid Store AP voids & re-creates cleanly (Case 30) → Order-line Per-Stage Breakdown sums to `needed_qty` (Case 22).
+*(To be added later.)*
 
 ---
 
@@ -304,54 +258,8 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 - **Cases 23, 31** (Partial packing from same flight, packing-driven split AR bills)
 - **Cases 35, 36** (Bundle rollover with partially-paid bills, voiding AR bills & AR Credit Notes)
 
-### UI / UX Design Principles (MVP 2)
-- **Role-Scoped Clarity:** UK Suppliers see only their own orders/parcels and can flag `missing` / `damaged` / `wrong_item` / `parcel_lost` + enter `return_tracking_number` and comments, with **no** resolution or AP/Credit Note controls. Brandwala owns all complaint resolutions, `liability_party`, `refunded_amount` overrides, and Store AP reconciliations.
-- **No Manual Derived Boxes:** Replace flat manual exception/stage numbers on the order-line row with a scannable **Per-Stage Quantity Breakdown** (active stage pills + terminal badges + hover/click §3.4 breakdown popover summing to `needed_qty`).
-- **Inline Complaint Guardrails:** Saving `damaged` or `wrong_item` in UK parcel receiving auto-opens a complaint in one step; open complaints visibly block cargo allocation (`uk_ready_qty` excludes them).
-- **Live AP Impact Preview on Resolution:** When Brandwala resolves a complaint (`refunded` or `uk_supplier` write-off), the resolution drawer previews whether a `draft` Store AP Bill will update in place or whether a `posted`/`paid` Store AP Bill requires an **AP Vendor Credit Note**.
-
 ### Tasks
-
-#### 1. Backend Schema & RPCs (MVP 2)
-- [ ] **1.1 Post-Submit & Post-Checkout Cancellations (Case 5)**
-  - [ ] Add/enforce `cancelled_qty` on `pp_order_lines` with conservation rule `needed_qty = Σ batch.placed_qty + unplaced_open_qty + cancelled_qty`.
-  - [ ] Add Brandwala-only RPC to cancel `unplaced_open_qty` after request submission (`status <> 'draft'`), keeping customer cancellation strictly locked to `draft`.
-  - [ ] Support `store_cancelled_post_checkout` (`parcel_id IS NULL`, `liability_party = 'store'`) in `pp_uk_complaints` so pre-shipment store cancellations reduce AP obligation without fake parcel records.
-- [ ] **1.2 UK Complaints & Parcel Condition Tracking (`pp_uk_complaints` & `pp_origin_parcels` — Cases 11–14)**
-  - [ ] Extend `pp_origin_parcel_items.item_condition` (`'good' | 'damaged' | 'wrong_item'`) and `pp_origin_parcels.status` (`'lost'`), ensuring `uk_good_received` strictly sums `WHERE item_condition = 'good'`.
-  - [ ] Create `pp_uk_complaints` table (`purchase_batch_id`, `parcel_id` nullable, `issue_type` in `'missing' | 'damaged' | 'wrong_item' | 'parcel_lost' | 'store_cancelled_post_checkout'`, `qty`, `comment`, `return_tracking_number`, `return_status`, `status` `'open' | 'resolved'`, `resolution` `'replaced' | 'refunded' | 'written_off'`, `liability_party` `'store' | 'uk_supplier' | 'brandwala'`, `refunded_amount` 4 dp source currency, `resolved_by`, `resolved_at`).
-  - [ ] Auto-open a `pp_uk_complaints` row whenever a supplier (or Brandwala on-behalf-of) saves `damaged` or `wrong_item` parcel items, and add RPCs for flagging `missing` items, flagging `parcel_lost`, and updating `return_tracking_number` / `return_status` (supplier-scoped by `pp_supplier_group_id`).
-  - [ ] Add Brandwala-only complaint resolution RPC (`replaced` | `refunded` | `written_off`) enforcing batch conservation `placed_qty = uk_pending_qty + uk_good_received + open_complaint_qty + uk_refund_qty + uk_lost_qty` (never allowing `uk_pending_qty < 0`), supporting exact `refunded_amount` overrides (promo splits), and supporting replacement `good` parcel arrival without double-counting.
-- [ ] **1.3 Store AP Reconciliations & AP Vendor Credit Notes (`money_kernel` / `bills_pays` — Cases 27, 28, 30)**
-  - [ ] Add `syncApBillDraftFromOrder` RPC to update an existing `draft` Store AP Bill in place (adding newly placed batch lines or reducing/removing `uk_refund_qty` / `uk_lost_qty` where applicable).
-  - [ ] Allow supplemental Store AP Bills for `(pp_supplier_group_id, store_host, origin_order_number)` when an earlier bill is already `posted`/`paid` and remaining `ap_billable_qty > 0`, capped by `placed_qty − uk_refund_qty − (ap_billed_qty − ap_credited_qty)`.
-  - [ ] Add **AP Vendor Credit Note** RPC (using `bills_pays` `credit_note` / `post_vendor_credit_refund`) linked to `pp_uk_complaints` for `refunded_amount` in source currency when the linked Store AP Bill is `posted`/`paid` (`liability_party IN ('store', 'uk_supplier')`), ensuring `ap_billable_qty` never goes negative or re-opens refunded units.
-  - [ ] Enforce Store AP Bill voiding guard (`paid_amount = 0` only) so voided bills immediately restore `ap_billable_qty` and 1st-bill store extras, while `paid`/partially paid bills require an AP Vendor Credit Note.
-- [ ] **1.4 Derived Per-Stage Quantity Breakdown (Case 22)**
-  - [ ] Add server-side derived breakdown computation (in `_pp_order_line_to_json` or dedicated RPC) returning `delivered`, `packed`, `bd_warehouse`, `in_flight`, `cargo_pending`, `uk_ready`, `uk_pending`, `open_complaint`, `unplaced_open`, and terminal buckets (`cancelled`, `uk_refund`, `uk_lost`, `cargo_lost`, `local_damaged`, `local_lost`) guaranteed to sum to `needed_qty`.
-
-#### 2. UI / UX — MVP 2 Flows
-- [ ] **2.1 Order Line Main UI — Stage Breakdown, Cancellations & Batch Split View (`PpAppOrderLineRow.vue`, `ProxyPurchaseHomePage.vue`)**
-  - [ ] Upgrade the `QUANTITY` column to show the **Per-Stage Quantity Breakdown** (clean stage pills + terminal badges + §3.4 breakdown popover summing to `needed_qty`), replacing flat manual inputs.
-  - [ ] Add Brandwala **Cancel Unplaced Qty** action (`cancelled_qty`) on submitted lines (`unplaced_open_qty > 0`) and **Post-Checkout Store Cancel** (`store_cancelled_post_checkout`) on purchase batches.
-  - [ ] Display an `Open Complaint` badge on lines/batches with `open_complaint_qty > 0` that opens the complaint resolution drawer directly.
-- [ ] **2.2 UK Supplier Portal & Brandwala On-Behalf-Of — Condition Receiving, Flags & Returns**
-  - [ ] Update UK Parcel Receiving UI (`pp_origin_parcels` / `pp_origin_parcel_items`) with per-item condition selector (`Good`, `Damaged`, `Wrong Item`) and inline comment prompt when `Damaged`/`Wrong Item` is chosen.
-  - [ ] Add **Flag Missing Item** and **Mark Parcel Lost** (`parcel_lost`) actions with required comment, and visually mark blocked items as unavailable for cargo (`uk_ready_qty` excluded).
-  - [ ] Add **Return Tracking & Comments** editor (`return_tracking_number`, `return_status`) on supplier-visible complaints, hiding all resolution and AP credit controls from suppliers.
-- [ ] **2.3 Brandwala Complaint Resolution Queue & Drawer**
-  - [ ] Build a filterable UK Complaints view/drawer (filter by status `open`/`resolved`, `issue_type`, supplier, store, order ID).
-  - [ ] Build the Resolution form supporting `Replaced`, `Refunded` (pre-filled `qty × web_purchase_price` with editable `refunded_amount` override), and `Written Off` (`liability_party` selector), with a **Live AP Impact Preview** (draft in-place update vs. AP Vendor Credit Note).
-- [ ] **2.4 Store AP Bills Reconciliation UI (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`)**
-  - [ ] Add **Update Draft from Order** (`syncApBillDraftFromOrder`) button on `draft` Store AP Bills and support creating supplemental Store AP Bills when late lines exist after a bill is `posted`.
-  - [ ] Add **AP Vendor Credit Notes** list/badge & creation flow linked to resolved complaints, and disable/tooltip-guard **Void** on `paid`/partially paid bills.
-
-#### 3. Verification (MVP 2)
-- [ ] **3.1 Typecheck, Lint & Local Supabase Migration Check**
-  - [ ] Run `vue-tsc` and ESLint on `web/src/modules/proxy_purchase/`.
-  - [ ] Apply incremental local migrations (`supabase migration up`) and verify schema + RPCs (never reset the local DB).
-- [ ] **3.2 End-to-End MVP 2 Smoke Test**
-  - [ ] Verify: Brandwala unplaced cancel & post-checkout store cancel (Case 5) → Supplier flags `missing`, `damaged`/`wrong_item` + replacement without double-counting, and `parcel_lost` (Cases 11–14) → Brandwala resolves with promo `refunded_amount` override & `liability_party` → `draft` Store AP updates in place (Case 27), `posted` Store AP issues AP Vendor Credit Note (Case 28), unpaid Store AP voids & re-creates cleanly (Case 30) → Order-line Per-Stage Breakdown sums to `needed_qty` (Case 22).
+*(To be added later.)*
 
 ---
 
@@ -372,51 +280,5 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 ### Case Study Coverage
 - **Case 39** (Whole-profit pool & Supplier Profit-Share AP Bill in `BDT`)
 
-### UI / UX Design Principles (MVP 2)
-- **Role-Scoped Clarity:** UK Suppliers see only their own orders/parcels and can flag `missing` / `damaged` / `wrong_item` / `parcel_lost` + enter `return_tracking_number` and comments, with **no** resolution or AP/Credit Note controls. Brandwala owns all complaint resolutions, `liability_party`, `refunded_amount` overrides, and Store AP reconciliations.
-- **No Manual Derived Boxes:** Replace flat manual exception/stage numbers on the order-line row with a scannable **Per-Stage Quantity Breakdown** (active stage pills + terminal badges + hover/click §3.4 breakdown popover summing to `needed_qty`).
-- **Inline Complaint Guardrails:** Saving `damaged` or `wrong_item` in UK parcel receiving auto-opens a complaint in one step; open complaints visibly block cargo allocation (`uk_ready_qty` excludes them).
-- **Live AP Impact Preview on Resolution:** When Brandwala resolves a complaint (`refunded` or `uk_supplier` write-off), the resolution drawer previews whether a `draft` Store AP Bill will update in place or whether a `posted`/`paid` Store AP Bill requires an **AP Vendor Credit Note**.
-
 ### Tasks
-
-#### 1. Backend Schema & RPCs (MVP 2)
-- [ ] **1.1 Post-Submit & Post-Checkout Cancellations (Case 5)**
-  - [ ] Add/enforce `cancelled_qty` on `pp_order_lines` with conservation rule `needed_qty = Σ batch.placed_qty + unplaced_open_qty + cancelled_qty`.
-  - [ ] Add Brandwala-only RPC to cancel `unplaced_open_qty` after request submission (`status <> 'draft'`), keeping customer cancellation strictly locked to `draft`.
-  - [ ] Support `store_cancelled_post_checkout` (`parcel_id IS NULL`, `liability_party = 'store'`) in `pp_uk_complaints` so pre-shipment store cancellations reduce AP obligation without fake parcel records.
-- [ ] **1.2 UK Complaints & Parcel Condition Tracking (`pp_uk_complaints` & `pp_origin_parcels` — Cases 11–14)**
-  - [ ] Extend `pp_origin_parcel_items.item_condition` (`'good' | 'damaged' | 'wrong_item'`) and `pp_origin_parcels.status` (`'lost'`), ensuring `uk_good_received` strictly sums `WHERE item_condition = 'good'`.
-  - [ ] Create `pp_uk_complaints` table (`purchase_batch_id`, `parcel_id` nullable, `issue_type` in `'missing' | 'damaged' | 'wrong_item' | 'parcel_lost' | 'store_cancelled_post_checkout'`, `qty`, `comment`, `return_tracking_number`, `return_status`, `status` `'open' | 'resolved'`, `resolution` `'replaced' | 'refunded' | 'written_off'`, `liability_party` `'store' | 'uk_supplier' | 'brandwala'`, `refunded_amount` 4 dp source currency, `resolved_by`, `resolved_at`).
-  - [ ] Auto-open a `pp_uk_complaints` row whenever a supplier (or Brandwala on-behalf-of) saves `damaged` or `wrong_item` parcel items, and add RPCs for flagging `missing` items, flagging `parcel_lost`, and updating `return_tracking_number` / `return_status` (supplier-scoped by `pp_supplier_group_id`).
-  - [ ] Add Brandwala-only complaint resolution RPC (`replaced` | `refunded` | `written_off`) enforcing batch conservation `placed_qty = uk_pending_qty + uk_good_received + open_complaint_qty + uk_refund_qty + uk_lost_qty` (never allowing `uk_pending_qty < 0`), supporting exact `refunded_amount` overrides (promo splits), and supporting replacement `good` parcel arrival without double-counting.
-- [ ] **1.3 Store AP Reconciliations & AP Vendor Credit Notes (`money_kernel` / `bills_pays` — Cases 27, 28, 30)**
-  - [ ] Add `syncApBillDraftFromOrder` RPC to update an existing `draft` Store AP Bill in place (adding newly placed batch lines or reducing/removing `uk_refund_qty` / `uk_lost_qty` where applicable).
-  - [ ] Allow supplemental Store AP Bills for `(pp_supplier_group_id, store_host, origin_order_number)` when an earlier bill is already `posted`/`paid` and remaining `ap_billable_qty > 0`, capped by `placed_qty − uk_refund_qty − (ap_billed_qty − ap_credited_qty)`.
-  - [ ] Add **AP Vendor Credit Note** RPC (using `bills_pays` `credit_note` / `post_vendor_credit_refund`) linked to `pp_uk_complaints` for `refunded_amount` in source currency when the linked Store AP Bill is `posted`/`paid` (`liability_party IN ('store', 'uk_supplier')`), ensuring `ap_billable_qty` never goes negative or re-opens refunded units.
-  - [ ] Enforce Store AP Bill voiding guard (`paid_amount = 0` only) so voided bills immediately restore `ap_billable_qty` and 1st-bill store extras, while `paid`/partially paid bills require an AP Vendor Credit Note.
-- [ ] **1.4 Derived Per-Stage Quantity Breakdown (Case 22)**
-  - [ ] Add server-side derived breakdown computation (in `_pp_order_line_to_json` or dedicated RPC) returning `delivered`, `packed`, `bd_warehouse`, `in_flight`, `cargo_pending`, `uk_ready`, `uk_pending`, `open_complaint`, `unplaced_open`, and terminal buckets (`cancelled`, `uk_refund`, `uk_lost`, `cargo_lost`, `local_damaged`, `local_lost`) guaranteed to sum to `needed_qty`.
-
-#### 2. UI / UX — MVP 2 Flows
-- [ ] **2.1 Order Line Main UI — Stage Breakdown, Cancellations & Batch Split View (`PpAppOrderLineRow.vue`, `ProxyPurchaseHomePage.vue`)**
-  - [ ] Upgrade the `QUANTITY` column to show the **Per-Stage Quantity Breakdown** (clean stage pills + terminal badges + §3.4 breakdown popover summing to `needed_qty`), replacing flat manual inputs.
-  - [ ] Add Brandwala **Cancel Unplaced Qty** action (`cancelled_qty`) on submitted lines (`unplaced_open_qty > 0`) and **Post-Checkout Store Cancel** (`store_cancelled_post_checkout`) on purchase batches.
-  - [ ] Display an `Open Complaint` badge on lines/batches with `open_complaint_qty > 0` that opens the complaint resolution drawer directly.
-- [ ] **2.2 UK Supplier Portal & Brandwala On-Behalf-Of — Condition Receiving, Flags & Returns**
-  - [ ] Update UK Parcel Receiving UI (`pp_origin_parcels` / `pp_origin_parcel_items`) with per-item condition selector (`Good`, `Damaged`, `Wrong Item`) and inline comment prompt when `Damaged`/`Wrong Item` is chosen.
-  - [ ] Add **Flag Missing Item** and **Mark Parcel Lost** (`parcel_lost`) actions with required comment, and visually mark blocked items as unavailable for cargo (`uk_ready_qty` excluded).
-  - [ ] Add **Return Tracking & Comments** editor (`return_tracking_number`, `return_status`) on supplier-visible complaints, hiding all resolution and AP credit controls from suppliers.
-- [ ] **2.3 Brandwala Complaint Resolution Queue & Drawer**
-  - [ ] Build a filterable UK Complaints view/drawer (filter by status `open`/`resolved`, `issue_type`, supplier, store, order ID).
-  - [ ] Build the Resolution form supporting `Replaced`, `Refunded` (pre-filled `qty × web_purchase_price` with editable `refunded_amount` override), and `Written Off` (`liability_party` selector), with a **Live AP Impact Preview** (draft in-place update vs. AP Vendor Credit Note).
-- [ ] **2.4 Store AP Bills Reconciliation UI (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`)**
-  - [ ] Add **Update Draft from Order** (`syncApBillDraftFromOrder`) button on `draft` Store AP Bills and support creating supplemental Store AP Bills when late lines exist after a bill is `posted`.
-  - [ ] Add **AP Vendor Credit Notes** list/badge & creation flow linked to resolved complaints, and disable/tooltip-guard **Void** on `paid`/partially paid bills.
-
-#### 3. Verification (MVP 2)
-- [ ] **3.1 Typecheck, Lint & Local Supabase Migration Check**
-  - [ ] Run `vue-tsc` and ESLint on `web/src/modules/proxy_purchase/`.
-  - [ ] Apply incremental local migrations (`supabase migration up`) and verify schema + RPCs (never reset the local DB).
-- [ ] **3.2 End-to-End MVP 2 Smoke Test**
-  - [ ] Verify: Brandwala unplaced cancel & post-checkout store cancel (Case 5) → Supplier flags `missing`, `damaged`/`wrong_item` + replacement without double-counting, and `parcel_lost` (Cases 11–14) → Brandwala resolves with promo `refunded_amount` override & `liability_party` → `draft` Store AP updates in place (Case 27), `posted` Store AP issues AP Vendor Credit Note (Case 28), unpaid Store AP voids & re-creates cleanly (Case 30) → Order-line Per-Stage Breakdown sums to `needed_qty` (Case 22).
+*(To be added later.)*

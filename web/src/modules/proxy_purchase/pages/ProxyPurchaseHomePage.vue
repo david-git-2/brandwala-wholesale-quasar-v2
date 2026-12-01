@@ -42,6 +42,14 @@
           :loading="importLines.isPending.value"
           @click="openImportExcelForFilteredRequest"
         />
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          label="UK Complaints"
+          icon="ph ph-warning-circle"
+          class="flex-shrink-0"
+          @click="complaintsDrawerOpen = true"
+        />
         <q-btn
           v-if="activeTab === 'lines'"
           flat
@@ -111,7 +119,7 @@
 
     <div
       class="col min-h-0"
-      :class="activeTab === 'lines' ? 'column no-wrap overflow-hidden' : 'overflow-auto'"
+      :class="activeTab === 'lines' || activeTab === 'parcels' ? 'column no-wrap overflow-hidden' : 'overflow-auto'"
     >
       <template v-if="activeTab === 'requests'">
         <TfSkeletonRows v-if="requestsQuery.isPending.value" :rows="6" :cols="1" />
@@ -161,6 +169,10 @@
         </TfEntityListShell>
       </template>
 
+      <template v-else-if="activeTab === 'parcels'">
+        <PpOriginParcelsPanel :enabled="activeTab === 'parcels'" />
+      </template>
+
       <template v-else>
         <div class="column no-wrap col min-h-0">
           <TfSkeletonRows v-if="orderLinesQuery.isPending.value" :rows="6" :cols="1" />
@@ -188,6 +200,7 @@
             @bulk-update="onBulkUpdate"
             @create-bill="onCreateBillFromSelection"
             @create-ar-bill="onCreateArBillFromSelection"
+            @open-complaints="complaintsDrawerOpen = true"
           />
         </div>
       </template>
@@ -273,6 +286,10 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <PpUkComplaintDrawer
+      v-model="complaintsDrawerOpen"
+      :tenant-id="Number(staffTenantId ?? 0)"
+    />
   </q-page>
 </template>
 
@@ -300,6 +317,7 @@ import PpAppEditOrderLineDialog from '../components/PpAppEditOrderLineDialog.vue
 import PpImportOrderLinesExcelDialog from '../components/PpImportOrderLinesExcelDialog.vue';
 import PpAppOrderLineFilterDrawer from '../components/order-lines/PpAppOrderLineFilterDrawer.vue';
 import PpAppOrderLineList from '../components/order-lines/PpAppOrderLineList.vue';
+import PpOriginParcelsPanel from '../components/PpOriginParcelsPanel.vue';
 import { usePpStaffOrderLineFilterOptionsQuery } from '../composables/usePpStaffOrderLineFilterOptionsQuery';
 import { usePpStaffOrderLineMutations } from '../composables/usePpStaffOrderLineMutations';
 import { usePpStaffOrderLinesQuery } from '../composables/usePpStaffOrderLinesQuery';
@@ -320,9 +338,9 @@ import type {
   PpStaffOrderLineWritePayload,
 } from '../types/ppPurchaseRequest';
 
-type DashboardTab = 'lines' | 'requests';
+type DashboardTab = 'lines' | 'requests' | 'parcels';
 
-const DASHBOARD_TABS = ['lines', 'requests'] as const satisfies readonly DashboardTab[];
+const DASHBOARD_TABS = ['lines', 'requests', 'parcels'] as const satisfies readonly DashboardTab[];
 
 const isDashboardTab = (value: string): value is DashboardTab =>
   (DASHBOARD_TABS as readonly string[]).includes(value);
@@ -367,6 +385,7 @@ onMounted(() => {
 const tabOptions = [
   { name: 'lines', label: 'Order lines' },
   { name: 'requests', label: 'Requests' },
+  { name: 'parcels', label: 'UK Parcels' },
 ];
 
 const staffRequestsQueryEnabled = computed(() => activeTab.value === 'requests');
@@ -582,6 +601,9 @@ const formatDate = (value: string) => date.formatDate(value, 'D MMM YYYY');
 
 const authStore = useAuthStore();
 const queryClient = useQueryClient();
+import PpUkComplaintDrawer from '../components/PpUkComplaintDrawer.vue';
+const complaintsDrawerOpen = ref(false);
+
 const staffTenantId = computed(() => {
   const tenant = authStore.selectedTenant;
   if (!tenant?.id) return null;

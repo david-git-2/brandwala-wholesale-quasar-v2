@@ -166,31 +166,119 @@
       />
     </div>
 
-    <div v-if="!isAddMode && editLine" class="q-mt-md">
-      <div class="text-caption text-grey-7 q-mb-xs">
-        Split placements (batches)
+    <div v-if="!isAddMode && editLine" class="q-mt-md column q-gutter-y-sm">
+      <div
+        v-if="unplacedOpenQty > 0 || (editLine.cancelled_qty ?? 0) > 0"
+        class="q-pa-sm rounded-borders"
+        style="border: 1px solid var(--tf-border)"
+      >
+        <div class="row items-center justify-between q-gutter-xs q-mb-xs">
+          <span class="text-caption text-weight-medium">Unplaced cancellation</span>
+          <span class="text-caption text-grey-7">
+            Unplaced: {{ unplacedOpenQty }}
+            <span v-if="(editLine.cancelled_qty ?? 0) > 0">
+              · Cancelled: {{ editLine.cancelled_qty }}
+            </span>
+          </span>
+        </div>
+        <div v-if="unplacedOpenQty > 0" class="row items-center q-gutter-xs no-wrap">
+          <q-input
+            v-model.number="cancelUnplacedDraft"
+            type="number"
+            min="1"
+            :max="unplacedOpenQty"
+            step="1"
+            dense
+            outlined
+            hide-bottom-space
+            label="Cancel qty"
+            style="width: 110px"
+            :disable="cancelUnplacedMutation.isPending.value"
+          />
+          <TfBtn
+            variant="secondary"
+            size="sm"
+            color="negative"
+            label="Cancel unplaced"
+            :loading="cancelUnplacedMutation.isPending.value"
+            :disable="!cancelUnplacedDraft || cancelUnplacedDraft <= 0 || cancelUnplacedDraft > unplacedOpenQty"
+            @click="onCancelUnplaced"
+          />
+        </div>
       </div>
-      <div v-if="batchesQuery.isPending.value" class="text-caption text-grey-6">
-        Loading batches…
+
+      <div>
+        <div class="text-caption text-grey-7 q-mb-xs">
+          Split placements (batches)
+        </div>
+        <div v-if="batchesQuery.isPending.value" class="text-caption text-grey-6">
+          Loading batches…
+        </div>
+        <div v-else-if="!batches.length" class="text-caption text-grey-6">
+          No split batches recorded yet.
+        </div>
+        <q-list v-else dense bordered separator class="rounded-borders">
+          <q-item v-for="b in batches" :key="b.id" class="column items-stretch">
+            <div class="row items-center justify-between no-wrap q-gutter-xs">
+              <q-item-section>
+                <q-item-label class="text-weight-medium">
+                  Order #{{ b.origin_order_number || '—' }}
+                </q-item-label>
+                <q-item-label caption>
+                  Placed: {{ b.placed_qty }} · UK Good: {{ b.uk_good_received }}
+                  <span v-if="b.web_purchase_price != null">
+                    · {{ b.currency_code || '' }} {{ b.web_purchase_price }}
+                  </span>
+                </q-item-label>
+              </q-item-section>
+              <TfBtn
+                v-if="b.placed_qty - b.uk_good_received > 0"
+                variant="tertiary"
+                size="sm"
+                color="negative"
+                label="Store cancel"
+                @click="toggleStoreCancelBatch(b.id, b.placed_qty - b.uk_good_received)"
+              />
+            </div>
+            <div
+              v-if="storeCancelBatchId === b.id"
+              class="row items-center wrap q-gutter-xs q-pt-xs"
+            >
+              <q-input
+                v-model.number="storeCancelQty"
+                type="number"
+                min="1"
+                :max="b.placed_qty - b.uk_good_received"
+                step="1"
+                dense
+                outlined
+                hide-bottom-space
+                label="Qty"
+                style="width: 80px"
+                :disable="storeCancelMutation.isPending.value"
+              />
+              <q-input
+                v-model="storeCancelComment"
+                dense
+                outlined
+                hide-bottom-space
+                placeholder="Reason (optional)"
+                class="col"
+                :disable="storeCancelMutation.isPending.value"
+              />
+              <TfBtn
+                variant="primary"
+                size="sm"
+                color="negative"
+                label="Confirm"
+                :loading="storeCancelMutation.isPending.value"
+                :disable="!storeCancelQty || storeCancelQty <= 0"
+                @click="onConfirmStoreCancel(b.id)"
+              />
+            </div>
+          </q-item>
+        </q-list>
       </div>
-      <div v-else-if="!batches.length" class="text-caption text-grey-6">
-        No split batches recorded yet.
-      </div>
-      <q-list v-else dense bordered separator class="rounded-borders">
-        <q-item v-for="b in batches" :key="b.id">
-          <q-item-section>
-            <q-item-label class="text-weight-medium">
-              Order #{{ b.origin_order_number || '—' }}
-            </q-item-label>
-            <q-item-label caption>
-              Placed: {{ b.placed_qty }} · UK Good: {{ b.uk_good_received }}
-              <span v-if="b.web_purchase_price != null">
-                · {{ b.currency_code || '' }} {{ b.web_purchase_price }}
-              </span>
-            </q-item-label>
-          </q-item-section>
-        </q-item>
-      </q-list>
     </div>
 
     <template #footer>
@@ -224,10 +312,11 @@
 </template>
 
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { usePpPeopleGroupsQuery } from '../composables/usePpPeopleGroupsQuery';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
@@ -265,6 +354,101 @@ const emit = defineEmits<{
 
 const isAddMode = computed(() => props.addMode === true);
 const authStore = useAuthStore();
+const queryClient = useQueryClient();
+
+const unplacedOpenQty = computed(() => {
+  const l = props.editLine;
+  if (!l) return 0;
+  if (l.unplaced_open_qty != null) return Math.max(0, Number(l.unplaced_open_qty));
+  return Math.max(0, Number(l.needed_qty ?? 0) - Number(l.placed_qty ?? 0) - Number(l.cancelled_qty ?? 0));
+});
+
+const cancelUnplacedDraft = ref<number>(1);
+const storeCancelBatchId = ref<number | null>(null);
+const storeCancelQty = ref<number>(1);
+const storeCancelComment = ref('');
+
+watch(
+  () => [props.modelValue, props.editLine?.id] as const,
+  () => {
+    cancelUnplacedDraft.value = unplacedOpenQty.value > 0 ? unplacedOpenQty.value : 1;
+    storeCancelBatchId.value = null;
+    storeCancelQty.value = 1;
+    storeCancelComment.value = '';
+  },
+);
+
+const invalidateAfterCancel = async () => {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-line-batches'] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-uk-complaints'] }),
+  ]);
+};
+
+const cancelUnplacedMutation = useMutation({
+  mutationFn: async () => {
+    const tid = authStore.tenantId;
+    const lid = props.editLine?.id;
+    if (tid == null || lid == null) throw new Error('Order line not ready.');
+    return ppPurchaseRequestRepository.cancelOrderLineUnplacedQty(
+      tid,
+      lid,
+      cancelUnplacedDraft.value,
+    );
+  },
+  onSuccess: async () => {
+    showSuccessNotification('Unplaced quantity cancelled.');
+    await invalidateAfterCancel();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Failed to cancel unplaced qty.');
+  },
+});
+
+const storeCancelMutation = useMutation({
+  mutationFn: async (batchId: number) => {
+    const tid = authStore.tenantId;
+    if (tid == null) throw new Error('Tenant not ready.');
+    return ppPurchaseRequestRepository.flagUkComplaint(
+      tid,
+      batchId,
+      'store_cancelled_post_checkout',
+      storeCancelQty.value,
+      null,
+      storeCancelComment.value.trim() || null,
+    );
+  },
+  onSuccess: async () => {
+    showSuccessNotification('Post-checkout store cancellation recorded.');
+    storeCancelBatchId.value = null;
+    storeCancelComment.value = '';
+    await invalidateAfterCancel();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(
+      err instanceof Error ? err.message : 'Failed to record store cancellation.',
+    );
+  },
+});
+
+const onCancelUnplaced = () => {
+  cancelUnplacedMutation.mutate();
+};
+
+const toggleStoreCancelBatch = (batchId: number, maxQty: number) => {
+  if (storeCancelBatchId.value === batchId) {
+    storeCancelBatchId.value = null;
+    return;
+  }
+  storeCancelBatchId.value = batchId;
+  storeCancelQty.value = Math.max(1, maxQty);
+  storeCancelComment.value = '';
+};
+
+const onConfirmStoreCancel = (batchId: number) => {
+  storeCancelMutation.mutate(batchId);
+};
 
 const batchesQuery = useQuery({
   queryKey: computed(() => ['pp-line-batches', authStore.tenantId, props.editLine?.id]),

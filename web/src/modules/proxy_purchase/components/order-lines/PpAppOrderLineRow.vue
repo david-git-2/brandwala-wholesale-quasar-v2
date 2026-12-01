@@ -119,25 +119,27 @@
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--quantities tf-num"
         @click.stop
       >
-        <q-input
-          v-for="field in qtyFields"
-          :key="field.key"
-          :model-value="qtyFieldDrafts[field.key]"
-          type="number"
-          :min="field.min"
-          step="1"
-          dense
-          outlined
-          hide-bottom-space
-          :label="field.label"
-          input-class="font-mono text-right"
-          class="pp-app-order-line-row__qty-input"
-          :class="field.toneClass"
-          :disable="updating"
-          @update:model-value="(val) => onQtyFieldInput(field.key, val)"
-          @blur="saveQtyField(field.key)"
-          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-        />
+        <div class="column items-start q-gutter-y-xs full-width">
+          <div class="row items-center q-gutter-x-sm text-caption text-grey-7">
+            <span>Need: <strong class="text-body2">{{ line.needed_qty }}</strong></span>
+            <span v-if="(line.cart_qty ?? 0) > 0">Cart: <strong>{{ line.cart_qty }}</strong></span>
+            <span>Ord: <strong>{{ line.placed_qty ?? 0 }}</strong></span>
+          </div>
+          <PpOrderLineStageBreakdown
+            :tenant-id="Number(authStore.tenantId ?? 0)"
+            :order-line-id="line.id"
+            :needed-qty="line.needed_qty"
+            :unplaced-open-qty="stageBreakdownProps.unplacedOpenQty"
+            :uk-pending-qty="stageBreakdownProps.ukPendingQty"
+            :uk-ready-qty="stageBreakdownProps.ukReadyQty"
+            :in-flight-qty="stageBreakdownProps.inFlightQty"
+            :open-complaint-qty="stageBreakdownProps.openComplaintQty"
+            :cancelled-qty="stageBreakdownProps.cancelledQty"
+            :uk-refund-qty="stageBreakdownProps.ukRefundQty"
+            :uk-lost-qty="stageBreakdownProps.ukLostQty"
+            @open-complaints="emit('open-complaints')"
+          />
+        </div>
       </div>
 
       <div class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--price tf-num">
@@ -339,9 +341,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import PpOrderLineStageBreakdown from './PpOrderLineStageBreakdown.vue';
 import { derivePpLineQuantityStatus } from '../../utils/ppOrderLineQuantityStatus';
 import {
   normalizePpTrackingUrls,
@@ -367,7 +371,6 @@ import type {
   PpOrderLine,
   PpStaffOrderLineUpdatePayload,
 } from '../../types/ppPurchaseRequest';
-import '../../styles/ppQtyFieldTones.css';
 
 type SelectOption = { label: string; value: number | string | null };
 
@@ -385,7 +388,10 @@ const emit = defineEmits<{
   edit: [line: PpOrderLine];
   patch: [payload: PpStaffOrderLineUpdatePayload];
   'toggle-select': [lineId: number, selected: boolean];
+  'open-complaints': [];
 }>();
+
+const authStore = useAuthStore();
 
 const openEdit = () => {
   emit('edit', props.line);
@@ -453,68 +459,28 @@ const requestInstructionDisplays = computed(() =>
 
 const quantityStatus = computed(() => derivePpLineQuantityStatus(props.line));
 
-type FunnelQtyKey =
-  | 'needed_qty'
-  | 'cart_qty'
-  | 'placed_qty'
-  | 'received_qty'
-  | 'in_flight_qty'
-  | 'local_warehouse_qty'
-  | 'delivered_qty';
-
-const qtyFields: ReadonlyArray<{
-  key: FunnelQtyKey;
-  label: string;
-  min: number;
-  toneClass?: string;
-}> = [
-  { key: 'needed_qty', label: 'Customer', min: 1 },
-  { key: 'cart_qty', label: 'Cart', min: 0 },
-  { key: 'placed_qty', label: 'Ordered', min: 0 },
-  { key: 'received_qty', label: 'UK recv', min: 0 },
-  { key: 'in_flight_qty', label: 'In flight', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--in-ship' },
-  { key: 'local_warehouse_qty', label: 'Local WH', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--cargo-recv' },
-  { key: 'delivered_qty', label: 'Delivered', min: 0, toneClass: 'pp-qty-tone pp-qty-tone--local-recv' },
-];
-
-const readLineQty = (line: PpOrderLine, key: FunnelQtyKey): number => Number(line[key] ?? 0);
-
-const qtyFieldDrafts = reactive<Record<FunnelQtyKey, number>>({
-  needed_qty: readLineQty(props.line, 'needed_qty'),
-  cart_qty: readLineQty(props.line, 'cart_qty'),
-  placed_qty: readLineQty(props.line, 'placed_qty'),
-  received_qty: readLineQty(props.line, 'received_qty'),
-  in_flight_qty: readLineQty(props.line, 'in_flight_qty'),
-  local_warehouse_qty: readLineQty(props.line, 'local_warehouse_qty'),
-  delivered_qty: readLineQty(props.line, 'delivered_qty'),
+const stageBreakdownProps = computed(() => {
+  const l = props.line;
+  const needed = Number(l.needed_qty ?? 0);
+  const placed = Number(l.placed_qty ?? 0);
+  const received = Number(l.received_qty ?? 0);
+  const inFlight = Number(l.in_flight_qty ?? 0);
+  const cancelled = Number(l.cancelled_qty ?? 0);
+  const ukRefund = Number(l.uk_refund_qty ?? 0);
+  const ukLost = Number(l.uk_lost_qty ?? 0);
+  const openComplaint = Number(l.open_complaint_qty ?? 0);
+  return {
+    unplacedOpenQty: l.unplaced_open_qty ?? Math.max(0, needed - placed - cancelled),
+    ukPendingQty:
+      l.uk_pending_qty ?? Math.max(0, placed - received - openComplaint - ukRefund - ukLost),
+    ukReadyQty: l.uk_ready_qty ?? Math.max(0, received - inFlight),
+    inFlightQty: inFlight,
+    openComplaintQty: openComplaint,
+    cancelledQty: cancelled,
+    ukRefundQty: ukRefund,
+    ukLostQty: ukLost,
+  };
 });
-
-watch(
-  () => props.line,
-  (line) => {
-    for (const f of qtyFields) {
-      qtyFieldDrafts[f.key] = readLineQty(line, f.key);
-    }
-  },
-  { deep: true },
-);
-
-const onQtyFieldInput = (key: FunnelQtyKey, value: string | number | null) => {
-  const n = value === '' || value == null ? 0 : Number(value);
-  qtyFieldDrafts[key] = Number.isFinite(n) ? n : 0;
-};
-
-const saveQtyField = (key: FunnelQtyKey) => {
-  const minVal = key === 'needed_qty' ? 1 : 0;
-  const next = Number(qtyFieldDrafts[key]);
-  const prev = readLineQty(props.line, key);
-  if (!Number.isFinite(next) || next < minVal) {
-    qtyFieldDrafts[key] = prev;
-    return;
-  }
-  if (next === prev) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { [key]: next }));
-};
 const originOrderNumberDraft = ref(props.line.origin_order_number?.trim() ?? '');
 const syncTrackerDrafts = (
   urls?: readonly (string | null | undefined)[] | null,

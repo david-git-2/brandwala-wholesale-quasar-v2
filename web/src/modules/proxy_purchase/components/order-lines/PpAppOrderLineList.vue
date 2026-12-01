@@ -129,6 +129,7 @@
                 @edit="emit('edit', $event)"
                 @patch="emit('patch', $event)"
                 @toggle-select="onToggleSelect"
+                @open-complaints="emit('open-complaints')"
               />
             </div>
           </template>
@@ -206,6 +207,7 @@ const emit = defineEmits<{
   patch: [payload: PpStaffOrderLineUpdatePayload];
   'delete-selected': [lineIds: number[]];
   'bulk-update': [payload: { ids: number[]; patch: PpStaffOrderLineBulkPatch }];
+  'open-complaints': [];
 }>();
 
 const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
