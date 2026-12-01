@@ -1709,6 +1709,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"pp_cargo_claims": {
+                  Row: {
+                    "applied_amount": number,"cargo_bill_id": number | null,"claim_amount": number,"claim_type": string,"created_at": string,"created_by": string | null,"currency_code": string,"deleted_at": string | null,"excess_debit_amount": number,"id": number,"liability_party": string,"notes": string | null,"pp_cargo_group_id": number,"pp_shipment_id": number,"pp_shipment_line_id": number,"qty": number,"status": string,"tenant_id": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applied_amount"?: number,"cargo_bill_id"?: number | null,"claim_amount": number,"claim_type": string,"created_at"?: string,"created_by"?: string | null,"currency_code"?: string,"deleted_at"?: string | null,"excess_debit_amount"?: number,"id"?: number,"liability_party"?: string,"notes"?: string | null,"pp_cargo_group_id": number,"pp_shipment_id": number,"pp_shipment_line_id": number,"qty": number,"status"?: string,"tenant_id": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "applied_amount"?: number,"cargo_bill_id"?: number | null,"claim_amount"?: number,"claim_type"?: string,"created_at"?: string,"created_by"?: string | null,"currency_code"?: string,"deleted_at"?: string | null,"excess_debit_amount"?: number,"id"?: number,"liability_party"?: string,"notes"?: string | null,"pp_cargo_group_id"?: number,"pp_shipment_id"?: number,"pp_shipment_line_id"?: number,"qty"?: number,"status"?: string,"tenant_id"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pp_cargo_claims_pp_cargo_group_id_fkey"
+      columns: ["pp_cargo_group_id"]
+isOneToOne: false
+      referencedRelation: "pp_people_group"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pp_cargo_claims_pp_shipment_id_fkey"
+      columns: ["pp_shipment_id"]
+isOneToOne: false
+      referencedRelation: "pp_shipment"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pp_cargo_claims_pp_shipment_line_id_fkey"
+      columns: ["pp_shipment_line_id"]
+isOneToOne: false
+      referencedRelation: "pp_shipment_line"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pp_cargo_claims_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"pp_order_lines": {
                   Row: {
                     "added_to_cart_at": string | null,"ar_bill_id": number | null,"bill_id": number | null,"cancelled_qty": number,"cart_qty": number,"created_at": string,"currency_code": string | null,"deleted_at": string | null,"delivered_qty": number,"description": string | null,"id": number,"image_url": string | null,"in_flight_qty": number,"is_added_to_cart": boolean,"local_damaged_qty": number,"local_lost_qty": number,"local_warehouse_qty": number,"needed_qty": number,"origin_order_number": string | null,"payment_ref": string | null,"placed_qty": number | null,"placement_status": string,"pp_customer_group_id": number,"pp_supplier_group_id": number | null,"product_name": string | null,"purchase_request_id": number,"received_qty": number | null,"shipment_id": number | null,"status": string,"tenant_id": number,"tracking_id": string | null,"tracking_ids": (string)[],"tracking_url": string | null,"tracking_urls": (string)[],"uk_lost_qty": number,"uk_refund_qty": number,"unit_price": number | null,"updated_at": string,"url": string,"web_purchase_price": number | null
@@ -2033,14 +2071,14 @@ isOneToOne: false
                   ]
                 },"pp_shipment_line": {
                   Row: {
-                    "cargo_received_qty": number,"created_at": string,"deleted_at": string | null,"id": number,"local_damaged_qty": number,"local_received_qty": number,"order_line_id": number,"purchase_batch_id": number | null,"qty": number,"shipment_id": number,"tenant_id": number,"updated_at": string
+                    "cargo_handoff_lost_qty": number,"cargo_received_qty": number,"claim_amount": number | null,"created_at": string,"deleted_at": string | null,"flight_lost_qty": number,"id": number,"liability_party": string | null,"local_damaged_qty": number,"local_lost_qty": number,"local_received_qty": number,"order_line_id": number,"purchase_batch_id": number | null,"qty": number,"returned_to_uk_qty": number,"shipment_id": number,"tenant_id": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "cargo_received_qty"?: number,"created_at"?: string,"deleted_at"?: string | null,"id"?: number,"local_damaged_qty"?: number,"local_received_qty"?: number,"order_line_id": number,"purchase_batch_id"?: number | null,"qty": number,"shipment_id": number,"tenant_id": number,"updated_at"?: string
+                    "cargo_handoff_lost_qty"?: number,"cargo_received_qty"?: number,"claim_amount"?: number | null,"created_at"?: string,"deleted_at"?: string | null,"flight_lost_qty"?: number,"id"?: number,"liability_party"?: string | null,"local_damaged_qty"?: number,"local_lost_qty"?: number,"local_received_qty"?: number,"order_line_id": number,"purchase_batch_id"?: number | null,"qty": number,"returned_to_uk_qty"?: number,"shipment_id": number,"tenant_id": number,"updated_at"?: string
                   }
                   Update: {
-                    "cargo_received_qty"?: number,"created_at"?: string,"deleted_at"?: string | null,"id"?: number,"local_damaged_qty"?: number,"local_received_qty"?: number,"order_line_id"?: number,"purchase_batch_id"?: number | null,"qty"?: number,"shipment_id"?: number,"tenant_id"?: number,"updated_at"?: string
+                    "cargo_handoff_lost_qty"?: number,"cargo_received_qty"?: number,"claim_amount"?: number | null,"created_at"?: string,"deleted_at"?: string | null,"flight_lost_qty"?: number,"id"?: number,"liability_party"?: string | null,"local_damaged_qty"?: number,"local_lost_qty"?: number,"local_received_qty"?: number,"order_line_id"?: number,"purchase_batch_id"?: number | null,"qty"?: number,"returned_to_uk_qty"?: number,"shipment_id"?: number,"tenant_id"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -5456,6 +5494,9 @@ isOneToOne: false
 "apply_global_shipment_weight_balance":
 { Args: { "p_adjustments": Json,"p_shipment_id": number,"p_transaction_rate"?: number }; Returns: Json
                            },
+"apply_pp_cargo_claim_deduction":
+{ Args: { "p_cargo_bill_id"?: number,"p_claim_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "apply_settlement_to_bill":
 { Args: { "p_allocator_id": number,"p_allocator_kind": string,"p_bill_id": number,"p_books_amount": number,"p_tenant_id": number }; Returns: {
               "allocated_books_amount": number,
@@ -5934,6 +5975,9 @@ isOneToOne: false
 "cancel_pp_order_line_unplaced_qty":
 { Args: { "p_cancel_qty": number,"p_order_line_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"cancel_pp_shipment":
+{ Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "cancel_shop_order_dropship":
 { Args: { "p_order_id": number,"p_reason"?: string }; Returns: Json
                            },
@@ -6141,6 +6185,9 @@ isOneToOne: false
                            },
 "create_pp_cargo_bill_from_shipment":
 { Args: { "p_amount": number,"p_currency_code": string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"create_pp_cargo_claim":
+{ Args: { "p_claim_amount": number,"p_claim_type": string,"p_currency_code"?: string,"p_notes"?: string,"p_qty": number,"p_shipment_line_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "create_pp_people_group":
 { Args: { "p_name": string,"p_tenant_id": number,"p_type": string }; Returns: Json
@@ -6866,6 +6913,9 @@ isOneToOne: false
                            },
 "get_pp_billing_reconciliation_report":
 { Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_cargo_company_debit_balance":
+{ Args: { "p_pp_cargo_group_id": number,"p_tenant_id": number }; Returns: number
                            },
 "get_pp_customer_billing_summary":
 { Args: { "p_tenant_id": number }; Returns: Json
@@ -8745,6 +8795,9 @@ isOneToOne: false
 "record_ledger_transaction":
 { Args: { "p_allow_overdraft"?: boolean,"p_amount": number,"p_cashbook_point_id"?: number,"p_currency_code"?: string,"p_entity_id": number,"p_entity_type": string,"p_exchange_rate"?: number,"p_metadata"?: Json,"p_operating_tenant_id": number,"p_source_id"?: string,"p_source_type"?: string,"p_target_bucket"?: string,"p_tenant_id": number,"p_type": string }; Returns: Json
                            },
+"record_pp_bd_warehouse_loss":
+{ Args: { "p_delta_qty": number,"p_shipment_line_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "record_thrift_cod_remittance":
 { Args: { "p_actor": string,"p_invoice_id": number,"p_notes"?: string,"p_outcome"?: string,"p_remittance_ref"?: string,"p_remitted_amount": number,"p_remitted_at"?: string,"p_tenant_id": number }; Returns: Json
                            },
@@ -9064,6 +9117,10 @@ isOneToOne: false
                            },
 "set_pp_shipment_line_receive":
 { Args: { "p_cargo_received_qty"?: number,"p_local_damaged_qty"?: number,"p_local_received_qty"?: number,"p_order_line_id": number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           } |
+{ Args: { "p_cargo_handoff_lost_qty"?: number,"p_cargo_received_qty"?: number,"p_claim_amount"?: number,"p_liability_party"?: string,"p_local_damaged_qty"?: number,"p_local_received_qty"?: number,"p_order_line_id": number,"p_returned_to_uk_qty"?: number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           } |
+{ Args: { "p_cargo_handoff_lost_qty"?: number,"p_cargo_received_qty"?: number,"p_claim_amount"?: number,"p_flight_lost_qty"?: number,"p_liability_party"?: string,"p_local_damaged_qty"?: number,"p_local_received_qty"?: number,"p_order_line_id": number,"p_returned_to_uk_qty"?: number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "set_preorder_demand_vendor_for_document":
 { Args: { "p_document_id": number,"p_document_type": string,"p_tenant_id": number,"p_vendor_id": number }; Returns: Json
@@ -9087,6 +9144,9 @@ isOneToOne: false
                            },
 "settle_dropship_courier_ar_from_remittance":
 { Args: { "p_ar_bill_id": number,"p_order_id": number,"p_order_no": string,"p_receipt_payment_id"?: number,"p_remittance_ref": string }; Returns: number
+                           },
+"settle_pp_cargo_claim_debit":
+{ Args: { "p_claim_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "settle_shipment_payee":
 { Args: { "p_action": string,"p_amount": number,"p_entity_id": number,"p_entity_type": string,"p_exchange_rate"?: number,"p_shipment_id": number }; Returns: Json

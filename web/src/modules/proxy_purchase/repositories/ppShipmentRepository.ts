@@ -163,6 +163,11 @@ export type PpShipmentLineReceivePatch = {
   cargo_received_qty?: number | null;
   local_received_qty?: number | null;
   local_damaged_qty?: number | null;
+  returned_to_uk_qty?: number | null;
+  cargo_handoff_lost_qty?: number | null;
+  liability_party?: string | null;
+  claim_amount?: number | null;
+  flight_lost_qty?: number | null;
 };
 
 const setShipmentLineReceive = async (
@@ -178,8 +183,129 @@ const setShipmentLineReceive = async (
     p_cargo_received_qty: patch.cargo_received_qty ?? undefined,
     p_local_received_qty: patch.local_received_qty ?? undefined,
     p_local_damaged_qty: patch.local_damaged_qty ?? undefined,
+    p_returned_to_uk_qty: patch.returned_to_uk_qty ?? undefined,
+    p_cargo_handoff_lost_qty: patch.cargo_handoff_lost_qty ?? undefined,
+    p_liability_party: patch.liability_party ?? undefined,
+    p_claim_amount: patch.claim_amount ?? undefined,
+    p_flight_lost_qty: patch.flight_lost_qty ?? undefined,
   });
   if (error) throw error;
+};
+
+const cancelShipment = async (tenantId: number, shipmentId: number): Promise<void> => {
+  const { error } = await supabase.rpc('cancel_pp_shipment', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+  });
+  if (error) throw error;
+};
+
+const recordBdWarehouseLoss = async (
+  tenantId: number,
+  shipmentLineId: number,
+  deltaQty: number,
+): Promise<void> => {
+  const { error } = await supabase.rpc('record_pp_bd_warehouse_loss', {
+    p_tenant_id: tenantId,
+    p_shipment_line_id: shipmentLineId,
+    p_delta_qty: deltaQty,
+  });
+  if (error) throw error;
+};
+
+const listCargoClaimsForShipment = async (tenantId: number, shipmentId: number) => {
+  const { data, error } = await supabase
+    .from('pp_cargo_claims')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('pp_shipment_id', shipmentId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+};
+
+const getCargoCompanyDebitBalance = async (
+  tenantId: number,
+  cargoGroupId: number,
+): Promise<number> => {
+  const { data, error } = await supabase.rpc('get_pp_cargo_company_debit_balance', {
+    p_tenant_id: tenantId,
+    p_pp_cargo_group_id: cargoGroupId,
+  });
+  if (error) throw error;
+  return Number(data ?? 0);
+};
+
+const applyCargoClaimDeduction = async (
+  tenantId: number,
+  claimId: number,
+  cargoBillId?: number | null,
+) => {
+  const { data, error } = await supabase.rpc('apply_pp_cargo_claim_deduction', {
+    p_tenant_id: tenantId,
+    p_claim_id: claimId,
+    p_cargo_bill_id: cargoBillId ?? undefined,
+  });
+  if (error) throw error;
+  return data;
+};
+
+const settleCargoClaimDebit = async (tenantId: number, claimId: number) => {
+  const { data, error } = await supabase.rpc('settle_pp_cargo_claim_debit', {
+    p_tenant_id: tenantId,
+    p_claim_id: claimId,
+  });
+  if (error) throw error;
+  return data;
+};
+
+const createCargoClaim = async (
+  tenantId: number,
+  shipmentLineId: number,
+  claimType: 'airport_handoff_lost' | 'flight_lost' | 'local_damaged',
+  qty: number,
+  claimAmount: number,
+  currencyCode = 'BDT',
+  notes?: string | null,
+) => {
+  const { data, error } = await supabase.rpc('create_pp_cargo_claim', {
+    p_tenant_id: tenantId,
+    p_shipment_line_id: shipmentLineId,
+    p_claim_type: claimType,
+    p_qty: qty,
+    p_claim_amount: claimAmount,
+    p_currency_code: currencyCode,
+    p_notes: notes ?? undefined,
+  });
+  if (error) throw error;
+  return data;
+};
+
+const listOpenCargoClaimsForCargoGroup = async (tenantId: number, cargoGroupId: number) => {
+  const { data, error } = await supabase
+    .from('pp_cargo_claims')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('pp_cargo_group_id', cargoGroupId)
+    .in('status', ['open', 'partially_applied'])
+    .gt('excess_debit_amount', 0)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+};
+
+const listCargoClaimsForBill = async (tenantId: number, cargoBillId: number) => {
+  const { data, error } = await supabase
+    .from('pp_cargo_claims')
+    .select('*')
+    .eq('tenant_id', tenantId)
+    .eq('cargo_bill_id', cargoBillId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data ?? [];
 };
 
 const deleteShipment = async (tenantId: number, shipmentId: number): Promise<void> => {
@@ -211,6 +337,15 @@ export const ppShipmentRepository = {
   createShipment,
   updateShipment,
   deleteShipment,
+  cancelShipment,
+  recordBdWarehouseLoss,
+  listCargoClaimsForShipment,
+  listOpenCargoClaimsForCargoGroup,
+  listCargoClaimsForBill,
+  createCargoClaim,
+  getCargoCompanyDebitBalance,
+  applyCargoClaimDeduction,
+  settleCargoClaimDebit,
   addShipmentLines,
   setShipmentLineQty,
   setShipmentLineReceive,

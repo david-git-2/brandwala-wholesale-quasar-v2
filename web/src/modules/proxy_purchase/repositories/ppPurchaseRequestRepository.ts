@@ -108,6 +108,8 @@ function parsePpShipmentAllocations(raw: unknown): PpOrderLineShipmentAllocation
     const qty = typeof row.qty === 'number' ? row.qty : Number(row.qty);
     if (!Number.isFinite(shipmentId) || !Number.isFinite(qty)) continue;
     out.push({
+      shipment_line_id:
+        row.shipment_line_id == null ? undefined : Number(row.shipment_line_id),
       shipment_id: shipmentId,
       shipment_code: typeof row.shipment_code === 'string' ? row.shipment_code : null,
       name: typeof row.name === 'string' ? row.name : null,
@@ -115,10 +117,20 @@ function parsePpShipmentAllocations(raw: unknown): PpOrderLineShipmentAllocation
       qty,
       cargo_received_qty:
         row.cargo_received_qty == null ? 0 : Number(row.cargo_received_qty),
+      returned_to_uk_qty:
+        row.returned_to_uk_qty == null ? 0 : Number(row.returned_to_uk_qty),
+      cargo_handoff_lost_qty:
+        row.cargo_handoff_lost_qty == null ? 0 : Number(row.cargo_handoff_lost_qty),
+      flight_lost_qty:
+        row.flight_lost_qty == null ? 0 : Number(row.flight_lost_qty),
       local_received_qty:
         row.local_received_qty == null ? 0 : Number(row.local_received_qty),
       local_damaged_qty:
         row.local_damaged_qty == null ? 0 : Number(row.local_damaged_qty),
+      local_lost_qty:
+        row.local_lost_qty == null ? 0 : Number(row.local_lost_qty),
+      liability_party: typeof row.liability_party === 'string' ? row.liability_party : null,
+      claim_amount: row.claim_amount == null ? null : Number(row.claim_amount),
     });
   }
   return out;

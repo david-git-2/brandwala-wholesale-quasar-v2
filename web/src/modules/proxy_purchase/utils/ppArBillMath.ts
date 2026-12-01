@@ -1,5 +1,5 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
-import { ppOrderLineLocalReceivedSum } from './ppShipmentAllocations';
+import { ppOrderLineLocalLostSum, ppOrderLineLocalReceivedSum } from './ppShipmentAllocations';
 
 /** AR bills: remaining packed qty (or local received) after prior AR bills. */
 export function ppArBillableQty(
@@ -13,7 +13,9 @@ export function ppArBillableQty(
     return Math.max(0, Number(line.packed_qty) - billed);
   }
   const hasAllocations = (line.shipment_allocations?.length ?? 0) > 0;
-  const localReceived = hasAllocations ? ppOrderLineLocalReceivedSum(line) : (line.received_qty ?? 0);
+  const localReceived = hasAllocations
+    ? Math.max(0, ppOrderLineLocalReceivedSum(line) - ppOrderLineLocalLostSum(line))
+    : (line.received_qty ?? 0);
   const cap = Math.max(localReceived, line.local_warehouse_qty ?? 0);
   return Math.max(0, cap - billed);
 }

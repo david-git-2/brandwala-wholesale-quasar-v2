@@ -66,10 +66,12 @@
           <th class="text-left">Flight</th>
           <th class="text-left">Order #</th>
           <th class="text-right">BD Arrived</th>
+          <th class="text-right">BD Lost</th>
           <th class="text-right">Avail</th>
           <th class="text-right">Packed</th>
           <th class="text-right">Item kg</th>
           <th class="text-right">Delivered</th>
+          <th v-if="isOpen" class="text-right">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -87,6 +89,7 @@
             {{ row.origin_order_number ? `#${row.origin_order_number}` : '—' }}
           </td>
           <td class="text-right font-mono">{{ row.local_received_qty }}</td>
+          <td class="text-right font-mono">{{ row.local_lost_qty }}</td>
           <td class="text-right font-mono">{{ row.available_to_pack }}</td>
           <td class="text-right">
             <q-input
@@ -121,9 +124,58 @@
             />
           </td>
           <td class="text-right font-mono">{{ row.delivered_in_bundle_qty }}</td>
+          <td v-if="isOpen" class="text-right">
+            <TfBtn
+              variant="danger-trigger"
+              size="sm"
+              icon="ph ph-warning"
+              label="BD Lost"
+              :disable="row.unpacked_qty <= 0 || bdLossMutation.isPending.value"
+              @click="openBdLossDialog(row)"
+            >
+              <q-tooltip v-if="row.unpacked_qty <= 0">
+                Cannot mark BD warehouse loss: all arrived units are already packed or AR-billed.
+              </q-tooltip>
+            </TfBtn>
+          </td>
         </tr>
       </tbody>
     </q-markup-table>
+
+    <q-dialog v-model="bdLossDialogOpen">
+      <q-card style="min-width: 340px; max-width: 92vw">
+        <q-card-section>
+          <div class="text-subtitle1 text-weight-medium">Mark BD Warehouse Lost</div>
+          <div class="text-caption tf-bundle-packing__muted">
+            {{ bdLossTarget?.product_name || `Line #${bdLossTarget?.order_line_id ?? ''}` }} · Unpacked
+            stock: {{ bdLossTarget?.unpacked_qty ?? 0 }}
+          </div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input
+            v-model.number="bdLossDeltaQty"
+            type="number"
+            dense
+            outlined
+            label="Lost quantity"
+            :min="1"
+            :max="bdLossTarget?.unpacked_qty ?? 1"
+            step="1"
+            input-class="font-mono text-right"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <TfBtn variant="secondary" label="Cancel" @click="bdLossDialogOpen = false" />
+          <TfBtn
+            variant="danger-trigger"
+            label="Confirm BD Loss"
+            :disable="!canSubmitBdLoss"
+            :loading="bdLossMutation.isPending.value"
+            @click="onConfirmBdLoss"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-card>
 </template>
 
@@ -137,6 +189,7 @@ import {
   ppBillsRepository,
   type PpBundlePackableShipmentLine,
 } from '../repositories/ppBillsRepository';
+import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
 
@@ -290,6 +343,51 @@ const onSaveWeight = () => {
 
 const onHandover = () => {
   handoverMutation.mutate();
+};
+
+const bdLossDialogOpen = ref(false);
+const bdLossTarget = ref<PpBundlePackableShipmentLine | null>(null);
+const bdLossDeltaQty = ref<number>(1);
+
+const openBdLossDialog = (row: PpBundlePackableShipmentLine) => {
+  bdLossTarget.value = row;
+  bdLossDeltaQty.value = Math.min(1, row.unpacked_qty);
+  bdLossDialogOpen.value = true;
+};
+
+const canSubmitBdLoss = computed(() => {
+  const target = bdLossTarget.value;
+  if (!target) return false;
+  return (
+    Number.isFinite(bdLossDeltaQty.value) &&
+    bdLossDeltaQty.value > 0 &&
+    bdLossDeltaQty.value <= target.unpacked_qty
+  );
+});
+
+const bdLossMutation = useMutation({
+  mutationFn: async () => {
+    const target = bdLossTarget.value;
+    if (!target) throw new Error('No item selected');
+    await ppShipmentRepository.recordBdWarehouseLoss(
+      props.tenantId,
+      target.shipment_line_id,
+      bdLossDeltaQty.value,
+    );
+  },
+  onSuccess: async () => {
+    bdLossDialogOpen.value = false;
+    showSuccessNotification('BD warehouse loss recorded.');
+    await invalidateAll();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Failed to record BD warehouse loss.');
+  },
+});
+
+const onConfirmBdLoss = () => {
+  if (!canSubmitBdLoss.value) return;
+  bdLossMutation.mutate();
 };
 </script>
 

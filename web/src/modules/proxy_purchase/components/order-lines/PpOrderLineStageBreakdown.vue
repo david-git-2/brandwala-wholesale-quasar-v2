@@ -142,6 +142,9 @@ const rows = computed(() => {
     { label: 'Cancelled', value: b.cancelled ?? 0 },
     { label: 'UK Refunded', value: b.uk_refund ?? 0 },
     { label: 'UK Lost', value: b.uk_lost ?? 0 },
+    { label: 'Cargo Lost', value: b.cargo_lost ?? 0 },
+    { label: 'Local Damaged', value: b.local_damaged ?? 0 },
+    { label: 'Local Lost', value: b.local_lost ?? 0 },
   ].filter((r) => r.value > 0);
 });
 

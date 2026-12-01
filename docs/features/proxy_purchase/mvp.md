@@ -235,7 +235,42 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 - **Cases 24, 25, 34** (Broken on arrival in BD, BD warehouse loss guard, damaged/lost excluded from AR)
 
 ### Tasks
-*(To be added later.)*
+
+#### 1. Backend Schema & RPCs (MVP 3)
+- [x] **1.1 Flight Manifest Immutability, Cancellation & Airport Short-Receive Splits (Cases 17, 18, 20)**
+  - [x] Keep `pp_shipment_line.qty` immutable as `manifested_qty` once `pp_shipment.status <> 'draft'` (block `set_pp_shipment_line_qty`, `add_pp_shipment_lines`, and `remove_pp_shipment_line` after `draft`).
+  - [x] Extend `pp_shipment_line` with `returned_to_uk_qty` and `cargo_handoff_lost_qty` (non-negative), updating `pp_shipment_line_receive_ladder` to enforce `cargo_received_qty + returned_to_uk_qty + cargo_handoff_lost_qty <= qty` and requiring `=` before transitioning `pp_shipment.status` from `cargo_warehouse` to `in_flight`.
+  - [x] Feed `returned_to_uk_qty` back into the supplier's `uk_ready_qty` pool, and require `liability_party = 'cargo_company'` + `claim_amount` when `cargo_handoff_lost_qty > 0`.
+  - [x] Add/update `cancel_pp_shipment` RPC: allowed only when `status IN ('draft', 'cargo_warehouse')`, all lines have `cargo_received_qty = 0`, and no non-voided Cargo AP Bill exists; ensure allocation queries ignore `pp_shipment.status = 'cancelled'` so items immediately return to `uk_ready_qty`.
+- [x] **1.2 In-Flight & BD Arrival Loss/Damage & BD Warehouse Loss (Cases 19, 24, 25, 34)**
+  - [x] Extend `pp_shipment_line` with `flight_lost_qty` and `local_lost_qty` (non-negative), updating `pp_shipment_line_receive_ladder` to enforce `local_received_qty + local_damaged_qty + flight_lost_qty <= cargo_received_qty` (and `=` before moving `pp_shipment.status` to `delivered`).
+  - [x] Exclude `local_damaged_qty` and `flight_lost_qty` from `local_received_qty` and AR billing (`packed_qty` capped by `local_received_qty - local_lost_qty`, `ar_billable_qty = packed_qty - ar_billed_qty`).
+  - [x] Add RPC to record BD warehouse loss (`local_lost_qty`, `liability_party = 'brandwala'`) strictly from unpacked stock (`local_lost_qty + delta <= local_received_qty - SUM(packed_qty)` in `bill_bundle_shipment_lines`), blocking if already packed or AR-billed.
+  - [x] Replace the `0` placeholders for `cargo_lost` (`cargo_handoff_lost_qty + flight_lost_qty`), `local_damaged`, and `local_lost` in the derived stage breakdown so all buckets continue to sum to `needed_qty`.
+- [x] **1.3 Cargo AP Claim Deductions & Debit Offsets (`pp_cargo_claims` / `money_kernel` — Cases 18, 19, 24)**
+  - [x] Create `pp_cargo_claims` table (`pp_shipment_id`, `pp_shipment_line_id`, `pp_cargo_group_id`, `claim_type` in `'airport_handoff_lost' | 'flight_lost' | 'local_damaged'`, `qty`, `claim_amount` in Cargo AP Bill currency, `liability_party = 'cargo_company'`, `cargo_bill_id`, `status`).
+  - [x] Add RPC to apply Cargo Claim deductions against the flight's Cargo AP Bill in `money_kernel` / `bills_pays`, capping bill payable at `0` (never negative).
+  - [x] Track any excess claim over open Cargo AP as an open Cargo Company (`pp_cargo_group_id`) debit balance that auto-offsets future Cargo AP Bills (or can be settled as a receivable).
+
+#### 2. UI / UX — MVP 3 Flows
+- [x] **2.1 Flight Manifest, Cancellation & Airport Short-Receive UI (`ProxyPurchaseShipmentsPage.vue`)**
+  - [x] Lock manifest `qty` editing once a flight leaves `draft` and display immutable `Manifested Qty`.
+  - [x] Add **Cancel Flight** action on `draft` / pre-check-in `cargo_warehouse` flights with guard messaging if `cargo_received_qty > 0` or an active Cargo AP Bill exists.
+  - [x] Add Airport Check-In / Short-Receive Split controls (`cargo_received_qty`, `returned_to_uk_qty`, `cargo_handoff_lost_qty`), requiring `claim_amount` when `cargo_handoff_lost_qty > 0` and validating sum `= qty` before moving to `in_flight`.
+- [x] **2.2 BD Arrival Inspection & BD Warehouse Loss UI (`ProxyPurchaseShipmentsPage.vue`, `ProxyPurchaseArBillsPage.vue`, `PpOrderLineStageBreakdown.vue`)**
+  - [x] Update BD Arrival receiving UI to capture `local_received_qty`, `local_damaged_qty`, and `flight_lost_qty` (with `claim_amount` prompt when damaged/lost `> 0`, enforcing sum `= cargo_received_qty` before closing).
+  - [x] Add **Mark BD Warehouse Lost** (`local_lost_qty`) action on unpacked `bd_warehouse_qty`, guarding against packed or AR-billed items.
+  - [x] Ensure AR `Avail` and `PpOrderLineStageBreakdown.vue` reflect `cargo_lost`, `local_damaged`, and `local_lost` and never allow AR billing of damaged/lost units.
+- [x] **2.3 Cargo AP Claim Deductions & Debit Balance UI (`ProxyPurchaseEditApBillPage.vue`, `ProxyPurchaseShipmentsPage.vue`)**
+  - [x] Display linked Cargo Claims on the flight and Cargo AP Bill, showing applied deduction vs. excess open Cargo Company debit balance.
+  - [x] Surface and auto-apply available Cargo Company debit balance when creating/updating subsequent Cargo AP Bills.
+
+#### 3. Verification (MVP 3)
+- [ ] **3.1 Typecheck, Lint & Local Supabase Migration Check**
+  - [ ] Run `vue-tsc` and ESLint on `web/src/modules/proxy_purchase/`.
+  - [x] Apply incremental local migrations (`supabase migration up`, never resetting the local DB) and verify schema + RPCs.
+- [x] **3.2 End-to-End MVP 3 Smoke Test**
+  - [x] Verify: Flight cancel returns `uk_ready_qty` and blocks after check-in or active Cargo AP Bill (Case 20) → Immutable `manifested_qty` + airport short-receive split (`returned_to_uk_qty` vs. `cargo_handoff_lost_qty` + claim) (Cases 17, 18) → BD arrival `local_damaged_qty` & `flight_lost_qty` excluded from `local_received_qty` and AR `Avail` (Cases 19, 24, 34) → Cargo AP Claim Deduction caps bill at `0` and carries excess debit balance onto next Cargo AP Bill (Case 19) → BD warehouse `local_lost_qty` blocked on packed/AR-billed items (Case 25) → Order-line Per-Stage Breakdown sums to `needed_qty`.
 
 ---
 

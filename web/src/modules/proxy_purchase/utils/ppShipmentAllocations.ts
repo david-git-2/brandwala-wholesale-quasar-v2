@@ -21,7 +21,7 @@ export function ppOrderLineShippedQty(line: PpOrderLine): number {
 
 function sumAllocationField(
   line: PpOrderLine,
-  field: 'cargo_received_qty' | 'local_received_qty' | 'local_damaged_qty',
+  field: 'cargo_received_qty' | 'local_received_qty' | 'local_damaged_qty' | 'local_lost_qty',
 ): number {
   return (line.shipment_allocations ?? []).reduce((sum, row) => sum + (row[field] ?? 0), 0);
 }
@@ -36,6 +36,10 @@ export function ppOrderLineLocalReceivedSum(line: PpOrderLine): number {
 
 export function ppOrderLineLocalDamagedSum(line: PpOrderLine): number {
   return sumAllocationField(line, 'local_damaged_qty');
+}
+
+export function ppOrderLineLocalLostSum(line: PpOrderLine): number {
+  return sumAllocationField(line, 'local_lost_qty');
 }
 
 export function ppOrderLineRemainingShipQty(line: PpOrderLine): number {

@@ -53,14 +53,21 @@ export type PpOrderLineBillRef = {
 };
 
 export type PpOrderLineShipmentAllocation = {
+  shipment_line_id?: number;
   shipment_id: number;
   shipment_code: string | null;
   name: string | null;
   status: string | null;
   qty: number;
   cargo_received_qty?: number;
+  returned_to_uk_qty?: number;
+  cargo_handoff_lost_qty?: number;
+  flight_lost_qty?: number;
   local_received_qty?: number;
   local_damaged_qty?: number;
+  local_lost_qty?: number;
+  liability_party?: string | null;
+  claim_amount?: number | null;
 };
 
 export interface PpOrderLine {

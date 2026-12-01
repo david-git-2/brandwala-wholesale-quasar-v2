@@ -330,11 +330,13 @@ export type PpBundlePackableShipmentLine = {
   url: string;
   origin_order_number: string | null;
   local_received_qty: number;
+  local_lost_qty: number;
   packed_in_bundle_qty: number;
   delivered_in_bundle_qty: number;
   item_weight_kg: number | null;
   packed_in_other_bundles_qty: number;
   available_to_pack: number;
+  unpacked_qty: number;
 };
 
 export const ppBillsRepository = {
@@ -346,7 +348,7 @@ export const ppBillsRepository = {
     const { data: slRows, error: slError } = await supabase
       .from('pp_shipment_line')
       .select(
-        'id, shipment_id, order_line_id, local_received_qty, pp_shipment!inner(id, shipment_code, name), pp_order_lines!inner(id, pp_customer_group_id, product_name, url, origin_order_number)',
+        'id, shipment_id, order_line_id, local_received_qty, local_lost_qty, pp_shipment!inner(id, shipment_code, name), pp_order_lines!inner(id, pp_customer_group_id, product_name, url, origin_order_number)',
       )
       .eq('tenant_id', tenantId)
       .is('deleted_at', null)
@@ -405,12 +407,18 @@ export const ppBillsRepository = {
       const ship = (r.pp_shipment ?? {}) as Record<string, unknown>;
       const ol = (r.pp_order_lines ?? {}) as Record<string, unknown>;
       const localReceived = Number(r.local_received_qty ?? 0);
+      const localLost = Number(r.local_lost_qty ?? 0);
       const alloc = byShipmentLine.get(slId) ?? {
         inBundlePacked: 0,
         inBundleDelivered: 0,
         inBundleWeight: null,
         otherPacked: 0,
       };
+      const availableToPack = Math.max(0, localReceived - localLost - alloc.otherPacked);
+      const unpackedQty = Math.max(
+        0,
+        localReceived - localLost - alloc.otherPacked - alloc.inBundlePacked,
+      );
       return {
         shipment_line_id: slId,
         shipment_id: Number(r.shipment_id),
@@ -424,11 +432,13 @@ export const ppBillsRepository = {
         url: typeof ol.url === 'string' ? ol.url : '',
         origin_order_number: typeof ol.origin_order_number === 'string' ? ol.origin_order_number : null,
         local_received_qty: localReceived,
+        local_lost_qty: localLost,
         packed_in_bundle_qty: alloc.inBundlePacked,
         delivered_in_bundle_qty: alloc.inBundleDelivered,
         item_weight_kg: alloc.inBundleWeight,
         packed_in_other_bundles_qty: alloc.otherPacked,
-        available_to_pack: Math.max(0, localReceived - alloc.otherPacked),
+        available_to_pack: availableToPack,
+        unpacked_qty: unpackedQty,
       };
     });
   },
