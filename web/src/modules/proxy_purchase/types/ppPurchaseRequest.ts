@@ -70,6 +70,8 @@ export interface PpOrderLine {
   url: string;
   tracking_url: string | null;
   tracking_urls: string[];
+  tracking_id: string | null;
+  tracking_ids: string[];
   needed_qty: number;
   cart_qty?: number;
   description: string | null;
@@ -127,6 +129,8 @@ export type PpStaffOrderLineWritePayload = {
   url: string;
   tracking_url?: string | null;
   tracking_urls?: string[];
+  tracking_id?: string | null;
+  tracking_ids?: string[];
   origin_order_number?: string | null;
   needed_qty: number;
   description?: string | null;

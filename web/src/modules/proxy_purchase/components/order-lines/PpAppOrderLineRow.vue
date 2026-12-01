@@ -195,41 +195,54 @@
       >
         <div class="pp-app-order-line-row__tracking-stack">
           <div
-            v-for="(tUrl, idx) in trackingUrlsDraft"
+            v-for="idx in trackerIndices"
             :key="`row-${line.id}-track-${idx}`"
             class="pp-app-order-line-row__tracking-row"
           >
             <q-input
-              :model-value="tUrl"
+              :model-value="trackingUrlsDraft[idx] ?? ''"
               dense
               borderless
               hide-bottom-space
-              :placeholder="idx === 0 ? 'Tracking URL' : `Tracker ${idx + 1}`"
+              :placeholder="idx === 0 ? 'Tracking URL' : `Tracker URL ${idx + 1}`"
               input-class="excel-cell-input-native"
               class="excel-cell-input pp-app-order-line-row__tracking-input"
               :disable="updating"
               @update:model-value="(val) => onTrackingUrlInput(idx, val)"
-              @blur="saveTrackingUrls"
+              @blur="saveTrackers"
+              @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+            />
+            <q-input
+              :model-value="trackingIdsDraft[idx] ?? ''"
+              dense
+              borderless
+              hide-bottom-space
+              :placeholder="idx === 0 ? 'Tracking ID' : `ID ${idx + 1}`"
+              input-class="excel-cell-input-native"
+              class="excel-cell-input pp-app-order-line-row__tracking-input"
+              :disable="updating"
+              @update:model-value="(val) => onTrackingIdInput(idx, val)"
+              @blur="saveTrackers"
               @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
             />
             <TfBtn
-              v-if="tUrl.trim().length > 0"
+              v-if="(trackingUrlsDraft[idx] ?? '').trim().length > 0"
               variant="icon"
               size="sm"
               icon="ph ph-arrow-square-out"
               class="pp-app-order-line-row__tracking-open shrink-0"
               :aria-label="`Open tracking link ${idx + 1} for line ${line.id}`"
-              @click="openPpOrderLineUrl(tUrl)"
+              @click="openPpOrderLineUrl(trackingUrlsDraft[idx] ?? '')"
             />
             <TfBtn
-              v-if="trackingUrlsDraft.length > 1 || tUrl.trim().length > 0"
+              v-if="trackerIndices.length > 1 || (trackingUrlsDraft[idx] ?? '').trim().length > 0 || (trackingIdsDraft[idx] ?? '').trim().length > 0"
               variant="icon"
               size="sm"
               icon="ph ph-x"
               class="pp-app-order-line-row__tracking-open shrink-0"
               :disable="updating"
-              :aria-label="`Remove tracking link ${idx + 1} for line ${line.id}`"
-              @click="removeTrackingUrl(idx)"
+              :aria-label="`Remove tracker ${idx + 1} for line ${line.id}`"
+              @click="removeTracker(idx)"
             />
           </div>
           <TfBtn
@@ -239,7 +252,7 @@
             label="Add tracker"
             class="pp-app-order-line-row__tracking-add"
             :disable="updating"
-            @click="addTrackingUrl"
+            @click="addTracker"
           />
         </div>
       </div>
@@ -503,12 +516,34 @@ const saveQtyField = (key: FunnelQtyKey) => {
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { [key]: next }));
 };
 const originOrderNumberDraft = ref(props.line.origin_order_number?.trim() ?? '');
-const trackingUrlsDraft = ref<string[]>(
-  (() => {
-    const list = normalizePpTrackingUrls(props.line.tracking_urls, props.line.tracking_url);
-    return list.length ? list : [''];
-  })(),
+const syncTrackerDrafts = (
+  urls?: readonly (string | null | undefined)[] | null,
+  singleUrl?: string | null,
+  ids?: readonly (string | null | undefined)[] | null,
+  singleId?: string | null,
+) => {
+  const urlList = normalizePpTrackingUrls(urls, singleUrl);
+  const idList = normalizePpTrackingUrls(ids, singleId);
+  const count = Math.max(urlList.length, idList.length, 1);
+  return {
+    urls: Array.from({ length: count }, (_, i) => urlList[i] ?? ''),
+    ids: Array.from({ length: count }, (_, i) => idList[i] ?? ''),
+  };
+};
+
+const initialTrackers = syncTrackerDrafts(
+  props.line.tracking_urls,
+  props.line.tracking_url,
+  props.line.tracking_ids,
+  props.line.tracking_id,
 );
+const trackingUrlsDraft = ref<string[]>(initialTrackers.urls);
+const trackingIdsDraft = ref<string[]>(initialTrackers.ids);
+
+const trackerIndices = computed(() => {
+  const count = Math.max(trackingUrlsDraft.value.length, trackingIdsDraft.value.length, 1);
+  return Array.from({ length: count }, (_, i) => i);
+});
 
 watch(
   () => props.line.origin_order_number,
@@ -518,10 +553,16 @@ watch(
 );
 
 watch(
-  () => [props.line.tracking_urls, props.line.tracking_url] as const,
-  ([urls, single]) => {
-    const list = normalizePpTrackingUrls(urls, single);
-    trackingUrlsDraft.value = list.length ? list : [''];
+  () => [
+    props.line.tracking_urls,
+    props.line.tracking_url,
+    props.line.tracking_ids,
+    props.line.tracking_id,
+  ] as const,
+  ([urls, singleUrl, ids, singleId]) => {
+    const synced = syncTrackerDrafts(urls, singleUrl, ids, singleId);
+    trackingUrlsDraft.value = synced.urls;
+    trackingIdsDraft.value = synced.ids;
   },
 );
 
@@ -543,33 +584,52 @@ const onTrackingUrlInput = (idx: number, value: string | number | null) => {
   trackingUrlsDraft.value = next;
 };
 
-const addTrackingUrl = () => {
-  trackingUrlsDraft.value = [...trackingUrlsDraft.value, ''];
+const onTrackingIdInput = (idx: number, value: string | number | null) => {
+  const next = [...trackingIdsDraft.value];
+  next[idx] = value == null ? '' : String(value);
+  trackingIdsDraft.value = next;
 };
 
-const saveTrackingUrls = () => {
-  const next = normalizePpTrackingUrls(trackingUrlsDraft.value);
-  const prev = normalizePpTrackingUrls(props.line.tracking_urls, props.line.tracking_url);
-  const unchanged =
-    next.length === prev.length && next.every((val, i) => val === prev[i]);
-  if (unchanged) {
-    trackingUrlsDraft.value = next.length ? next : [''];
-    return;
-  }
-  trackingUrlsDraft.value = next.length ? next : [''];
+const addTracker = () => {
+  trackingUrlsDraft.value = [...trackingUrlsDraft.value, ''];
+  trackingIdsDraft.value = [...trackingIdsDraft.value, ''];
+};
+
+const saveTrackers = () => {
+  const nextUrls = normalizePpTrackingUrls(trackingUrlsDraft.value);
+  const prevUrls = normalizePpTrackingUrls(props.line.tracking_urls, props.line.tracking_url);
+  const nextIds = normalizePpTrackingUrls(trackingIdsDraft.value);
+  const prevIds = normalizePpTrackingUrls(props.line.tracking_ids, props.line.tracking_id);
+
+  const urlsUnchanged =
+    nextUrls.length === prevUrls.length && nextUrls.every((val, i) => val === prevUrls[i]);
+  const idsUnchanged =
+    nextIds.length === prevIds.length && nextIds.every((val, i) => val === prevIds[i]);
+
+  const synced = syncTrackerDrafts(nextUrls, null, nextIds, null);
+  trackingUrlsDraft.value = synced.urls;
+  trackingIdsDraft.value = synced.ids;
+
+  if (urlsUnchanged && idsUnchanged) return;
+
   emit(
     'patch',
     buildPpStaffOrderLineUpdate(props.line, {
-      tracking_urls: next,
-      tracking_url: next[0] ?? null,
+      tracking_urls: nextUrls,
+      tracking_url: nextUrls[0] ?? null,
+      tracking_ids: nextIds,
+      tracking_id: nextIds[0] ?? null,
     }),
   );
 };
 
-const removeTrackingUrl = (idx: number) => {
-  const remaining = trackingUrlsDraft.value.filter((_, i) => i !== idx);
-  trackingUrlsDraft.value = remaining.length ? remaining : [''];
-  saveTrackingUrls();
+const removeTracker = (idx: number) => {
+  const remainingUrls = trackingUrlsDraft.value.filter((_, i) => i !== idx);
+  const remainingIds = trackingIdsDraft.value.filter((_, i) => i !== idx);
+  const count = Math.max(remainingUrls.length, remainingIds.length, 1);
+  trackingUrlsDraft.value = Array.from({ length: count }, (_, i) => remainingUrls[i] ?? '');
+  trackingIdsDraft.value = Array.from({ length: count }, (_, i) => remainingIds[i] ?? '');
+  saveTrackers();
 };
 
 const onSupplierChange = (value: number | null) => {

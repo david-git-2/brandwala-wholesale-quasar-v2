@@ -31,6 +31,17 @@
           :loading="addLine.isPending.value && addItemRequestId === filteredRequestId"
           @click="openAddItemForFilteredRequest"
         />
+        <TfBtn
+          v-if="activeTab === 'lines' && filteredRequestId != null"
+          variant="secondary"
+          size="sm"
+          label="Import Excel"
+          icon="ph ph-file-xls"
+          class="flex-shrink-0"
+          aria-label="Import order lines from Excel"
+          :loading="importLines.isPending.value"
+          @click="openImportExcelForFilteredRequest"
+        />
         <q-btn
           v-if="activeTab === 'lines'"
           flat
@@ -200,6 +211,12 @@
       :loading="addLine.isPending.value"
       @create="onAddItemDialogSubmit"
     />
+    <PpImportOrderLinesExcelDialog
+      v-model="showImportExcelDialog"
+      :request-label="activeRequestFilterLabel"
+      :loading="importLines.isPending.value"
+      @import="onImportExcelSubmit"
+    />
     <PpAppEditOrderLineDialog
       v-model="showLineDialog"
       :edit-line="editingLine"
@@ -280,6 +297,7 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import PpGeneralInstructionMenuBtn from '../components/PpGeneralInstructionMenuBtn.vue';
 import PpAppEditOrderLineDialog from '../components/PpAppEditOrderLineDialog.vue';
+import PpImportOrderLinesExcelDialog from '../components/PpImportOrderLinesExcelDialog.vue';
 import PpAppOrderLineFilterDrawer from '../components/order-lines/PpAppOrderLineFilterDrawer.vue';
 import PpAppOrderLineList from '../components/order-lines/PpAppOrderLineList.vue';
 import { usePpStaffOrderLineFilterOptionsQuery } from '../composables/usePpStaffOrderLineFilterOptionsQuery';
@@ -436,7 +454,7 @@ const viewLinesForRequest = (row: PpPurchaseRequestStaffListItem) => {
   activeTab.value = 'lines';
 };
 
-const { addLine, updateLine, updateLines, deleteLines } = usePpStaffOrderLineMutations();
+const { addLine, importLines, updateLine, updateLines, deleteLines } = usePpStaffOrderLineMutations();
 
 const bulkLinePending = computed(
   () => updateLines.isPending.value || deleteLines.isPending.value,
@@ -444,6 +462,8 @@ const bulkLinePending = computed(
 
 const showAddItemDialog = ref(false);
 const addItemRequestId = ref<number | null>(null);
+const showImportExcelDialog = ref(false);
+const importExcelRequestId = ref<number | null>(null);
 
 const openAddItemForRequest = (row: PpPurchaseRequestStaffListItem) => {
   addItemRequestId.value = row.id;
@@ -457,12 +477,27 @@ const openAddItemForFilteredRequest = () => {
   showAddItemDialog.value = true;
 };
 
+const openImportExcelForFilteredRequest = () => {
+  const id = filteredRequestId.value;
+  if (id == null) return;
+  importExcelRequestId.value = id;
+  showImportExcelDialog.value = true;
+};
+
 const onAddItemDialogSubmit = async (payload: PpStaffOrderLineWritePayload) => {
   const requestId = addItemRequestId.value;
   if (requestId == null) return;
   await addLine.mutateAsync({ requestId, line: payload });
   showAddItemDialog.value = false;
   addItemRequestId.value = null;
+};
+
+const onImportExcelSubmit = async (lines: PpStaffOrderLineWritePayload[]) => {
+  const requestId = importExcelRequestId.value;
+  if (requestId == null || lines.length === 0) return;
+  await importLines.mutateAsync({ requestId, lines });
+  showImportExcelDialog.value = false;
+  importExcelRequestId.value = null;
 };
 
 const orderLineListRef = ref<{ clearSelection: () => void } | null>(null);

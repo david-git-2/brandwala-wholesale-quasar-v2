@@ -43,10 +43,11 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
    - Brandwala can act on behalf of Customers and UK Suppliers.
 2. **Customer Sends Order (Request):**
    - Customer (or Brandwala) creates a purchase request (`draft` → `requested`) with product URL, `needed_qty`, estimated `unit_price`, and store currency.
+   - Brandwala can also bulk-import order lines via Excel (`.xlsx`, `PpImportOrderLinesExcelDialog.vue`) including optional/nullable `tracking_url` and `tracking_id`.
    - Customer can cancel items **only while in `draft` mode**.
 3. **We Place Order (Item Enrichment, Cart Prep & Checkout):**
    - Brandwala enriches customer-submitted lines (`image_url`, `product_name`, estimated `unit_price`, `currency_code`) and prepares store carts (`cart_qty`, `is_added_to_cart`).
-   - UK Supplier (or Brandwala on behalf of supplier) confirms order placement (`origin_order_number`, `placed_qty`, actual `web_purchase_price`, actual store shipping/tax/other fees, selectable store currency) and adds tracking IDs (auto-synced with the tracking/parcel table).
+   - UK Supplier (or Brandwala on behalf of supplier) confirms order placement (`origin_order_number`, `placed_qty`, actual `web_purchase_price`, actual store shipping/tax/other fees, selectable store currency) and adds optional/nullable tracking URLs (`tracking_url` / `tracking_urls[]`) and tracking IDs (`tracking_id` / `tracking_ids[]`, auto-synced with the tracking/parcel table).
    - Brandwala creates **Store AP Bills** (source currency, payee = UK Supplier) grouped by `(supplier, store_host, origin_order_number)` using actual `web_purchase_price` and 1st-bill store fees.
 4. **Get From the Website (UK Parcel Receiving — Good Items Only):**
    - UK Supplier (or Brandwala on behalf of supplier) marks/records incoming store parcels (`pp_origin_parcels` / `pp_origin_parcel_items` with `item_condition = 'good'`, linked to synced tracking IDs).
@@ -92,6 +93,7 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 - [x] **2.1 Purchase Batches (`pp_purchase_batches`) & Tracking Sync**
   - [x] Create `pp_purchase_batches` table (`order_line_id`, `pp_supplier_group_id`, `origin_order_number`, `currency_code`, `placed_qty`, `web_purchase_price`, store fee metadata) with conservation constraint `Σ placed_qty ≤ needed_qty`.
   - [x] Update supplier checkout RPCs (`update_pp_order_line_supplier`, `bulk_place_pp_order_lines_supplier`) and Brandwala on-behalf-of RPCs to create/update `pp_purchase_batches` and sync tracking IDs (auto-add newly entered tracking IDs and auto-remove unreceived rows when a tracking ID is removed).
+  - [x] Support nullable `tracking_id` / `tracking_ids[]` alongside nullable `tracking_url` / `tracking_urls[]` on `pp_order_lines`, `_pp_order_line_to_json`, `add_pp_order_line_staff`, and `update_pp_order_line_staff` (syncing `tracking_ids` to `pp_origin_parcels.tracking_number`, falling back to `tracking_urls` when `tracking_ids` is empty).
 - [x] **2.2 UK Parcel Receiving (`pp_origin_parcels` & `pp_origin_parcel_items`)**
   - [x] Create `pp_origin_parcels` (with `tracking_number` pre-populated/synced from order confirmation) and `pp_origin_parcel_items` (`parcel_id`, `purchase_batch_id`, `received_qty`, `item_condition = 'good'`) supporting 1 order → N boxes.
   - [x] Add supplier and Brandwala (on-behalf-of) RPCs to mark incoming boxes received in the UK warehouse and compute `uk_good_received` and `uk_ready_qty = uk_good_received − Σ shipment_line.qty`.
@@ -112,8 +114,9 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Ensure customers can create `draft` requests, edit/cancel items only in `draft`, submit (`requested`), and view order progress + bundles/AR bills.
 - [x] **3.2 Brandwala Item Enrichment, Cart Prep & On-Behalf-Of Actions (`ProxyPurchaseHomePage.vue`)**
   - [x] Support Tenant App enrichment of customer-submitted lines (`image_url`, `product_name`, estimated `unit_price`, `currency_code`), recording cart prep (`cart_qty`, `is_added_to_cart`), Brandwala acting on behalf of customers/suppliers, and viewing batch-level split placements (`pp_purchase_batches`).
+  - [x] Support bulk Excel import (`PpImportOrderLinesExcelDialog.vue`, `ppOrderLineExcel.ts`) as part of MVP 1, including optional/nullable `tracking_url` and `tracking_id` columns.
 - [x] **3.3 UK Supplier Portal & Tenant On-Behalf-Of (Order Placement, Tracking, UK Receiving & Cargo Handover)**
-  - [x] Update checkout confirmation UI (for supplier and Brandwala on-behalf-of) to record `origin_order_number`, `placed_qty`, `web_purchase_price`, currency, store fees, and add/remove tracking IDs (auto-syncing the tracking/parcel table) into `pp_purchase_batches`.
+  - [x] Update checkout confirmation UI (for supplier and Brandwala on-behalf-of) to record `origin_order_number`, `placed_qty`, `web_purchase_price`, currency, store fees, and add/remove nullable tracking URLs and tracking IDs (`PpAppOrderLineRow.vue`, `PpAppEditOrderLineDialog.vue`, `PpSupplierOrderLineRow.vue`, auto-syncing the tracking/parcel table) into `pp_purchase_batches`.
   - [x] Build UK Parcel Receiving UI (`pp_origin_parcels` / `pp_origin_parcel_items` — `good` items only, using synced tracking IDs) scoped to the supplier's own orders (with Brandwala on-behalf-of support).
   - [x] Update Cargo Handover UI so each supplier (or Brandwala on-behalf-of) only sees/manifests their own `uk_ready_qty` stock onto a `pp_shipment` flight.
 - [x] **3.4 Store AP Bills UI (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`)**

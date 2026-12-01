@@ -13,6 +13,8 @@ export type PpStaffOrderLineFormInput = {
   url: string;
   tracking_url?: string | null;
   tracking_urls?: string[] | null;
+  tracking_id?: string | null;
+  tracking_ids?: string[] | null;
   origin_order_number?: string | null;
   needed_qty: number;
   description?: string | null;
@@ -40,10 +42,13 @@ export function buildPpStaffOrderLineWrite(
   const placement_status =
     form.placement_status === 'none' ? 'requested' : form.placement_status;
   const tracking_urls = normalizePpTrackingUrls(form.tracking_urls, form.tracking_url);
+  const tracking_ids = normalizePpTrackingUrls(form.tracking_ids, form.tracking_id);
   return {
     url: form.url.trim(),
     tracking_url: tracking_urls[0] ?? null,
     tracking_urls,
+    tracking_id: tracking_ids[0] ?? null,
+    tracking_ids,
     origin_order_number: form.origin_order_number?.trim() || null,
     needed_qty: form.needed_qty,
     description: form.description?.trim() || null,
@@ -79,6 +84,12 @@ export function buildPpStaffOrderLineUpdate(
       : patch.tracking_url !== undefined
         ? normalizePpTrackingUrls(null, patch.tracking_url)
         : normalizePpTrackingUrls(line.tracking_urls, line.tracking_url);
+  const tracking_ids =
+    patch.tracking_ids !== undefined
+      ? normalizePpTrackingUrls(patch.tracking_ids)
+      : patch.tracking_id !== undefined
+        ? normalizePpTrackingUrls(null, patch.tracking_id)
+        : normalizePpTrackingUrls(line.tracking_ids, line.tracking_id);
   const origin_order_number =
     patch.origin_order_number !== undefined
       ? patch.origin_order_number?.trim() || null
@@ -88,6 +99,8 @@ export function buildPpStaffOrderLineUpdate(
     url: patch.url ?? line.url,
     tracking_url: tracking_urls[0] ?? null,
     tracking_urls,
+    tracking_id: tracking_ids[0] ?? null,
+    tracking_ids,
     origin_order_number,
     needed_qty: patch.needed_qty ?? line.needed_qty,
     description: patch.description !== undefined ? patch.description : line.description,

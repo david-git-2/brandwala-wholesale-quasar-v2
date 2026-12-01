@@ -138,6 +138,12 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
       : typeof row.tracking_url === 'string' && row.tracking_url.trim().length > 0
         ? [row.tracking_url.trim()]
         : [],
+    tracking_id: typeof row.tracking_id === 'string' ? row.tracking_id : null,
+    tracking_ids: Array.isArray(row.tracking_ids)
+      ? row.tracking_ids.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      : typeof row.tracking_id === 'string' && row.tracking_id.trim().length > 0
+        ? [row.tracking_id.trim()]
+        : [],
     needed_qty: Number(row.needed_qty),
     cart_qty: row.cart_qty == null ? 0 : Number(row.cart_qty),
     description: typeof row.description === 'string' ? row.description : null,
@@ -440,6 +446,10 @@ export const ppPurchaseRequestRepository = {
       p_url: payload.url,
       p_tracking_url: payload.tracking_url ?? undefined,
       p_tracking_urls: payload.tracking_urls ?? undefined,
+      p_tracking_id: payload.tracking_id ?? undefined,
+      p_tracking_ids: payload.tracking_ids ?? undefined,
+      p_tracking_id: payload.tracking_id ?? undefined,
+      p_tracking_ids: payload.tracking_ids ?? undefined,
       p_origin_order_number:
         payload.origin_order_number !== undefined
           ? payload.origin_order_number ?? ''
@@ -490,6 +500,10 @@ export const ppPurchaseRequestRepository = {
       p_needed_qty: payload.needed_qty,
       p_tracking_url: payload.tracking_url ?? undefined,
       p_tracking_urls: payload.tracking_urls ?? undefined,
+      p_tracking_id: payload.tracking_id ?? undefined,
+      p_tracking_ids: payload.tracking_ids ?? undefined,
+      p_tracking_id: payload.tracking_id ?? undefined,
+      p_tracking_ids: payload.tracking_ids ?? undefined,
       p_origin_order_number: payload.origin_order_number ?? undefined,
       p_description: payload.description ?? undefined,
       p_product_name: payload.product_name ?? undefined,

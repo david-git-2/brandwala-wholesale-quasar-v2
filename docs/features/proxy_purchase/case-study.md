@@ -28,7 +28,7 @@
 - **Tenant (`Brandwala`):**
   - **Can do everything** — and **can also act on behalf of different roles** (creating requests for customers, or confirming order placement / inputting received parcels / putting items into cargo on behalf of a supplier).
   - **People & Config:** Manages Customers, UK Suppliers (including `profit_share_pct`), and Cargo Companies.
-  - **Cart Preparation:** Prepares and readies all store shopping carts (`cart_qty`) for UK suppliers. After a request is submitted, **only Brandwala** can cancel the still-unplaced qty (e.g. out of stock / customer asked by phone) → `cancelled_qty`.
+  - **Cart Preparation & Excel Import:** Prepares and readies all store shopping carts (`cart_qty`) for UK suppliers, and can bulk-import order lines from Excel (`.xlsx`, including optional/nullable `tracking_url` and `tracking_id`). After a request is submitted, **only Brandwala** can cancel the still-unplaced qty (e.g. out of stock / customer asked by phone) → `cancelled_qty`.
   - **Complaints & Refunds:** Resolves all UK complaints (`missing`, `damaged`, `wrong_item`, `parcel_lost`, `store_cancelled_post_checkout`), assigns `liability_party`, applies `refunded_amount` overrides, and issues **AP Vendor Credit Notes**.
   - **Store AP Bills:** Creates, updates, and voids **Store AP Bills** (source currency) grouped by `(supplier, store, order_id)`.
   - **Cargo & Flight Data Entry:** Creates/cancels `pp_shipment` flights, enters Cargo Company check-in counts (`cargo_received_qty`), splits airport short-receives (`returned_to_uk_qty` vs. `cargo_handoff_lost_qty`), records transit damage/loss (`flight_lost_qty`, `local_damaged_qty`), creates **Cargo AP Bills** (selectable currency), and enters **Cargo AP Claim Deductions / Debit Offsets** against the Cargo Company.
@@ -55,7 +55,7 @@
    Rose requests `2x` Zara Jackets (`£50` est, `GBP`) from `zara.com` and `2x` H&M Hoodies (`$30` est, `USD`) from `hm.com`.
 
 2. **Step 2 — Cart Preparation & Confirming Order Placement (Brandwala → UK Suppliers → Stores):**  
-   **Brandwala** prepares and readies all store carts (`cart_qty`). **Bob UK** checks out the ready-made Zara carts and confirms placement for `#ZR-9001` (`1x` Jacket `£50` + `£10` shipping) and `#ZR-9002` (`2nd` Jacket `£55`, `GBP`). **Sara UK** checks out and confirms H&M Order `#HM-5001` (`2x` Hoodies `$30` each = `$60`, `USD`).
+   **Brandwala** prepares and readies all store carts (`cart_qty`). **Bob UK** checks out the ready-made Zara carts and confirms placement for `#ZR-9001` (`1x` Jacket `£50` + `£10` shipping) and `#ZR-9002` (`2nd` Jacket `£55`, `GBP`). **Sara UK** checks out and confirms H&M Order `#HM-5001` (`2x` Hoodies `$30` each = `$60`, `USD`). When adding tracking on an order line, both `tracking_url` (`tracking_urls[]`) and `tracking_id` (`tracking_ids[]`) are nullable/optional; `tracking_id` syncs with `pp_origin_parcels.tracking_number` (falling back to `tracking_url` when `tracking_id` is omitted).
 
 3. **Step 3 — Store AP Bills (Brandwala → UK Supplier, Scoped by Supplier + Store + Order ID):**  
    In Brandwala's **Store AP Bills** screen, orders are grouped by **`(pp_supplier_group_id, store_host, origin_order_number)`**:
@@ -235,7 +235,7 @@ Lost/refunded units are **excluded from the supplier profit pool** (Case 39). Th
 #### Case 1: Normal Full Order
 - **What happened:** Rose asks for `2` Jackets; Bob UK buys `2` in Order `#ZR-9001` (`GBP`).
 - **Stakeholder check:** Order shows 2 of 2 bought. Both can be Store AP-billed and received in UK.
-- **Jr Dev check:** `needed_qty = 2`, `placed_qty = 2`, `origin_order_number = 'ZR-9001'`, `currency_code = 'GBP'`.
+- **Jr Dev check:** `needed_qty = 2`, `placed_qty = 2`, `origin_order_number = 'ZR-9001'`, `currency_code = 'GBP'`. Optional `tracking_url` / `tracking_urls[]` and `tracking_id` / `tracking_ids[]` are both nullable on `pp_order_lines`.
 
 #### Case 2: Store Only Has 1 (Partial Buy)
 - **What happened:** Rose asks for `2` Jackets; Zara only lets Bob UK buy `1`.

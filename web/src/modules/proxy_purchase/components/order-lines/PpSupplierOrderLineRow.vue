@@ -147,7 +147,17 @@
       </div>
 
       <div class="pp-supplier-order-line-row__cell pp-supplier-order-line-row__cell--tracking">
-        <div v-if="trackingUrls.length" class="column q-gutter-xs full-width min-width-0">
+        <div
+          v-if="trackingUrls.length || trackingIds.length"
+          class="column q-gutter-xs full-width min-width-0"
+        >
+          <div
+            v-for="(tId, idx) in trackingIds"
+            :key="`sup-track-id-${line.id}-${idx}`"
+            class="pp-supplier-order-line-row__tracking-row"
+          >
+            <span class="pp-supplier-order-line-row__tracking-text font-mono">{{ tId }}</span>
+          </div>
           <div
             v-for="(tUrl, idx) in trackingUrls"
             :key="`sup-track-${line.id}-${idx}`"
@@ -361,6 +371,9 @@ const onPlacementChange = (value: string | number | null) => {
 
 const trackingUrls = computed(() =>
   normalizePpTrackingUrls(props.line.tracking_urls, props.line.tracking_url),
+);
+const trackingIds = computed(() =>
+  normalizePpTrackingUrls(props.line.tracking_ids, props.line.tracking_id),
 );
 
 const placementCellClass = computed(() => ppPlacementCellClass(props.line.placement_status));

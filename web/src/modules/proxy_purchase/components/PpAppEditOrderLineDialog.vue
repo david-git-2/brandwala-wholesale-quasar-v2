@@ -79,47 +79,57 @@
       />
       <div class="column q-gutter-xs">
         <div class="row items-center justify-between">
-          <span class="text-caption text-weight-medium">Tracking URLs</span>
+          <span class="text-caption text-weight-medium">Tracking</span>
           <TfBtn
             variant="tertiary"
             size="sm"
             icon="ph ph-plus"
             label="Add tracker"
-            @click="addTrackingUrl"
+            @click="addTracker"
           />
         </div>
         <div
-          v-for="(tUrl, idx) in trackingUrls"
+          v-for="idx in trackerIndices"
           :key="`dlg-track-${idx}`"
           class="row items-center q-gutter-xs no-wrap"
         >
           <q-input
-            :model-value="tUrl"
+            :model-value="trackingUrls[idx] ?? ''"
             outlined
             dense
             hide-bottom-space
             clearable
             class="col"
-            :label="`Tracking URL ${trackingUrls.length > 1 ? idx + 1 : ''}`.trim()"
+            :label="`Tracking URL ${trackerIndices.length > 1 ? idx + 1 : ''}`.trim()"
             type="url"
             @update:model-value="(v) => updateTrackingUrl(idx, v)"
           >
             <template #append>
               <q-icon
-                v-if="tUrl.trim()"
+                v-if="(trackingUrls[idx] ?? '').trim()"
                 name="ph ph-arrow-square-out"
                 class="cursor-pointer"
-                @click.stop="openPpOrderLineUrl(tUrl)"
+                @click.stop="openPpOrderLineUrl(trackingUrls[idx] ?? '')"
               />
             </template>
           </q-input>
+          <q-input
+            :model-value="trackingIds[idx] ?? ''"
+            outlined
+            dense
+            hide-bottom-space
+            clearable
+            class="col-5"
+            :label="`Tracking ID ${trackerIndices.length > 1 ? idx + 1 : ''}`.trim()"
+            @update:model-value="(v) => updateTrackingId(idx, v)"
+          />
           <TfBtn
-            v-if="trackingUrls.length > 1 || tUrl.trim().length > 0"
+            v-if="trackerIndices.length > 1 || (trackingUrls[idx] ?? '').trim().length > 0 || (trackingIds[idx] ?? '').trim().length > 0"
             variant="icon"
             size="sm"
             icon="ph ph-x"
-            :aria-label="`Remove tracking URL ${idx + 1}`"
-            @click="removeTrackingUrl(idx)"
+            :aria-label="`Remove tracker ${idx + 1}`"
+            @click="removeTracker(idx)"
           />
         </div>
       </div>
@@ -275,6 +285,7 @@ const supplierGroupsQuery = usePpPeopleGroupsQuery(supplierType);
 const url = ref('');
 const originOrderNumber = ref('');
 const trackingUrls = ref<string[]>(['']);
+const trackingIds = ref<string[]>(['']);
 const neededQty = ref<number | null>(null);
 const description = ref('');
 const productName = ref('');
@@ -299,6 +310,7 @@ const resetForm = () => {
   url.value = '';
   originOrderNumber.value = '';
   trackingUrls.value = [''];
+  trackingIds.value = [''];
   neededQty.value = null;
   description.value = '';
   productName.value = '';
@@ -315,7 +327,10 @@ const populateFromEdit = () => {
   url.value = line.url;
   originOrderNumber.value = line.origin_order_number?.trim() ?? '';
   const existingTrackers = normalizePpTrackingUrls(line.tracking_urls, line.tracking_url);
-  trackingUrls.value = existingTrackers.length ? existingTrackers : [''];
+  const existingIds = normalizePpTrackingUrls(line.tracking_ids, line.tracking_id);
+  const rowCount = Math.max(existingTrackers.length, existingIds.length, 1);
+  trackingUrls.value = Array.from({ length: rowCount }, (_, i) => existingTrackers[i] ?? '');
+  trackingIds.value = Array.from({ length: rowCount }, (_, i) => existingIds[i] ?? '');
   neededQty.value = Number(line.needed_qty);
   description.value = line.description?.trim() ?? '';
   productName.value = line.product_name?.trim() ?? '';
@@ -347,8 +362,14 @@ const openUrl = () => {
   openPpOrderLineUrl(url.value);
 };
 
-const addTrackingUrl = () => {
+const trackerIndices = computed(() => {
+  const count = Math.max(trackingUrls.value.length, trackingIds.value.length, 1);
+  return Array.from({ length: count }, (_, i) => i);
+});
+
+const addTracker = () => {
   trackingUrls.value = [...trackingUrls.value, ''];
+  trackingIds.value = [...trackingIds.value, ''];
 };
 
 const updateTrackingUrl = (idx: number, val: string | number | null) => {
@@ -357,21 +378,32 @@ const updateTrackingUrl = (idx: number, val: string | number | null) => {
   trackingUrls.value = next;
 };
 
-const removeTrackingUrl = (idx: number) => {
-  if (trackingUrls.value.length <= 1) {
+const updateTrackingId = (idx: number, val: string | number | null) => {
+  const next = [...trackingIds.value];
+  next[idx] = val == null ? '' : String(val);
+  trackingIds.value = next;
+};
+
+const removeTracker = (idx: number) => {
+  if (trackerIndices.value.length <= 1) {
     trackingUrls.value = [''];
+    trackingIds.value = [''];
     return;
   }
   trackingUrls.value = trackingUrls.value.filter((_, i) => i !== idx);
+  trackingIds.value = trackingIds.value.filter((_, i) => i !== idx);
 };
 
 const formInput = () => {
   const normalizedTrackers = normalizePpTrackingUrls(trackingUrls.value);
+  const normalizedTrackingIds = normalizePpTrackingUrls(trackingIds.value);
   return {
     url: url.value.trim(),
     origin_order_number: originOrderNumber.value.trim() || null,
     tracking_url: normalizedTrackers[0] ?? null,
     tracking_urls: normalizedTrackers,
+    tracking_id: normalizedTrackingIds[0] ?? null,
+    tracking_ids: normalizedTrackingIds,
     needed_qty: neededQty.value as number,
     description: description.value.trim() || null,
     product_name: productName.value.trim() || null,
