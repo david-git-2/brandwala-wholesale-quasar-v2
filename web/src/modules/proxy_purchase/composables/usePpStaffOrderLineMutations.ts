@@ -181,5 +181,109 @@ export function usePpStaffOrderLineMutations() {
     },
   });
 
-  return { addLine, importLines, updateLine, updateLines, deleteLine, deleteLines, upsertBatch, deleteBatch };
+  const updateBatchTrackers = useMutation({
+    mutationFn: async (input: {
+      batchId: number;
+      trackingUrls: string[];
+      trackingIds: string[];
+    }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      return ppPurchaseRequestRepository.updatePurchaseBatchTrackers(tid, input);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Trackers updated.');
+      invalidateStaffLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not update trackers.';
+      showErrorNotification(message);
+    },
+  });
+
+  const upsertParcel = useMutation({
+    mutationFn: async (input: {
+      batchId: number;
+      trackingNumber: string;
+      trackingUrl?: string | null;
+      dispatchedAt?: string | null;
+      estimatedArrivalAt?: string | null;
+      parcelId?: number | null;
+    }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      return ppPurchaseRequestRepository.upsertBatchParcel(tid, input);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Parcel saved.');
+      invalidateStaffLines();
+      void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not save parcel.';
+      showErrorNotification(message);
+    },
+  });
+
+  const deleteParcel = useMutation({
+    mutationFn: async (parcelId: number) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      return ppPurchaseRequestRepository.deleteBatchParcel(tid, parcelId);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Parcel removed.');
+      invalidateStaffLines();
+      void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not remove parcel.';
+      showErrorNotification(message);
+    },
+  });
+
+  const receiveParcel = useMutation({
+    mutationFn: async (input: {
+      parcelId: number;
+      batchId: number;
+      receivedQty: number;
+      itemCondition: 'good' | 'damaged' | 'wrong_item';
+      comment?: string;
+    }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      return ppPurchaseRequestRepository.receiveOriginParcel(tid, input.parcelId, [
+        {
+          purchase_batch_id: input.batchId,
+          received_qty: input.receivedQty,
+          item_condition: input.itemCondition,
+          ...(input.comment ? { comment: input.comment } : {}),
+        },
+      ]);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Parcel marked as arrived.');
+      invalidateStaffLines();
+      void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not mark parcel arrived.';
+      showErrorNotification(message);
+    },
+  });
+
+  return {
+    addLine,
+    importLines,
+    updateLine,
+    updateLines,
+    deleteLine,
+    deleteLines,
+    upsertBatch,
+    deleteBatch,
+    updateBatchTrackers,
+    upsertParcel,
+    deleteParcel,
+    receiveParcel,
+  };
 }

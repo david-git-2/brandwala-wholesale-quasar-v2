@@ -134,10 +134,13 @@
             :batches="lineBatches"
             :needed-qty="line.needed_qty"
             :has-supplier="line.pp_supplier_group_id != null"
+            :default-web-price="line.unit_price"
             :disabled="updating || !canEditPlacedQty"
             :saving="batchSaving"
             @save-batch="onSaveBatch"
             @delete-batch="onDeleteBatch"
+            @save-parcel="onSaveParcel"
+            @delete-parcel="onDeleteParcel"
           />
         </div>
       </div>
@@ -228,26 +231,46 @@ const emit = defineEmits<{
   'toggle-select': [lineId: number, selected: boolean];
 }>();
 
-const { upsertBatch, deleteBatch } = usePpSupplierOrderLineMutations();
+const { upsertBatch, deleteBatch, upsertParcel, deleteParcel } =
+  usePpSupplierOrderLineMutations();
 const lineBatches = computed(() => props.line.purchase_batches ?? []);
 const batchSaving = computed(
-  () => upsertBatch.isPending.value || deleteBatch.isPending.value,
+  () =>
+    upsertBatch.isPending.value ||
+    deleteBatch.isPending.value ||
+    upsertParcel.isPending.value ||
+    deleteParcel.isPending.value,
 );
 const onSaveBatch = (payload: {
   batchId?: number | null;
   originOrderNumber: string;
   placedQty: number;
+  paymentRef?: string | null;
+  webPurchasePrice?: number | null;
 }) => {
   upsertBatch.mutate({
     orderLineId: props.line.id,
     originOrderNumber: payload.originOrderNumber,
     placedQty: payload.placedQty,
     batchId: payload.batchId ?? null,
-    paymentRef: paymentDraft.value.trim() || null,
+    paymentRef: payload.paymentRef ?? (paymentDraft.value.trim() || null),
   });
 };
 const onDeleteBatch = (batchId: number) => {
   deleteBatch.mutate(batchId);
+};
+const onSaveParcel = (payload: {
+  batchId: number;
+  parcelId?: number | null;
+  trackingNumber: string;
+  trackingUrl?: string | null;
+  dispatchedAt?: string | null;
+  estimatedArrivalAt?: string | null;
+}) => {
+  upsertParcel.mutate(payload);
+};
+const onDeleteParcel = (parcelId: number) => {
+  deleteParcel.mutate(parcelId);
 };
 
 const placementOptions = computed(() => ppSupplierPlacementSelectOptions(props.line.placement_status));

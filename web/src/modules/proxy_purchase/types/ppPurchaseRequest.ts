@@ -70,6 +70,17 @@ export type PpOrderLineShipmentAllocation = {
   claim_amount?: number | null;
 };
 
+export interface PpBatchParcel {
+  id: number;
+  tracking_number: string;
+  tracking_url: string | null;
+  status: 'pending' | 'received';
+  dispatched_at: string | null;
+  estimated_arrival_at: string | null;
+  received_at: string | null;
+  received_qty: number;
+}
+
 export interface PpPurchaseBatch {
   id: number;
   origin_order_number: string;
@@ -77,9 +88,14 @@ export interface PpPurchaseBatch {
   web_purchase_price: number | null;
   currency_code: string | null;
   payment_ref: string | null;
+  tracking_urls?: string[];
+  tracking_ids?: string[];
   uk_good_received: number;
   uk_refund_qty?: number;
   uk_lost_qty?: number;
+  has_issued_ap_bill?: boolean;
+  ap_bill_invoice_no?: string | null;
+  parcels?: PpBatchParcel[];
   created_at: string;
 }
 

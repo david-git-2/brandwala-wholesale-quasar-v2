@@ -95,17 +95,14 @@
             <span class="pp-app-order-line-table__head-product">Product</span>
             <span class="pp-app-order-line-table__head-text">Description</span>
             <span class="text-center">Store</span>
+            <span class="text-center">Supplier</span>
             <span class="text-center">Need</span>
             <span class="text-center">Cart</span>
-            <span class="text-center">Ordered</span>
-            <span class="text-center">Stages</span>
+            <span class="text-center">Orders &amp; Parcels</span>
             <span class="text-center">Price</span>
             <span class="text-center">Cur</span>
             <span class="text-center">Customer</span>
-            <span class="text-center">Order #</span>
-            <span class="text-center">Tracking</span>
             <span class="text-center">Status</span>
-            <span class="text-center">Supplier</span>
             <span class="text-center">Bill</span>
           </div>
           <template v-for="block in lineBlocks" :key="block.key">
@@ -389,17 +386,14 @@ defineExpose({
     minmax(12rem, 1.8fr)
     minmax(11rem, 1.2fr)
     minmax(6.5rem, 0.65fr)
+    minmax(7.5rem, 0.8fr)
     4.25rem
     4.25rem
-    4.5rem
-    minmax(11rem, 1.15fr)
+    minmax(25rem, 2.2fr)
     5rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
-    minmax(12rem, 1.15fr)
-    minmax(12rem, 1.2fr)
-    minmax(10rem, 1fr)
-    minmax(6.5rem, 0.72fr)
+    minmax(11.5rem, 1.15fr)
     minmax(10rem, 1.05fr);
   align-items: stretch;
 }

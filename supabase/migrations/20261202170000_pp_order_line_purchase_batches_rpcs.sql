@@ -20,7 +20,13 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_purchase_batches_json"(
         'web_purchase_price', b.web_purchase_price,
         'currency_code', b.currency_code,
         'payment_ref', b.payment_ref,
-        'uk_good_received', COALESCE(b.uk_good_received, 0),
+        'uk_good_received', COALESCE((
+          SELECT SUM(opi.received_qty)
+          FROM public.pp_origin_parcel_items opi
+          WHERE opi.purchase_batch_id = b.id
+            AND opi.tenant_id = p_tenant_id
+            AND opi.item_condition = 'good'
+        ), 0),
         'uk_refund_qty', COALESCE(b.uk_refund_qty, 0),
         'uk_lost_qty', COALESCE(b.uk_lost_qty, 0),
         'created_at', b.created_at
@@ -430,10 +436,9 @@ BEGIN
     RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
   END IF;
 
-  IF COALESCE(v_batch.uk_good_received, 0) > 0
-     OR EXISTS (
+  IF EXISTS (
        SELECT 1 FROM public.pp_origin_parcel_items opi
-       WHERE opi.purchase_batch_id = p_batch_id AND opi.deleted_at IS NULL
+       WHERE opi.purchase_batch_id = p_batch_id
      )
      OR EXISTS (
        SELECT 1 FROM public.pp_shipment_line sl
