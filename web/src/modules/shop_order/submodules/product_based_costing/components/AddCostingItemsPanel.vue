@@ -33,19 +33,6 @@
               :label="$t('product_based_costing.bulk_codes')"
               @click="showBulkCodes = !showBulkCodes"
             />
-            <q-btn
-              flat
-              round
-              dense
-              icon="ph ph-funnel"
-              class="tf-text-muted"
-              aria-label="Filters"
-              @click="openFilterSidebar"
-            >
-              <q-badge v-if="activeFilterCount > 0" color="primary" rounded floating>
-                {{ activeFilterCount }}
-              </q-badge>
-            </q-btn>
           </div>
         </div>
 

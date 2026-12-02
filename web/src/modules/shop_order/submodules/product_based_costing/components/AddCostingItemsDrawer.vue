@@ -18,15 +18,12 @@
             {{ fileName }}
           </div>
         </div>
-        <q-btn
-          flat
-          dense
-          no-caps
-          color="primary"
+        <TfBtn
+          variant="primary"
           size="sm"
           icon="ph ph-squares-four"
           :label="$t('product_based_costing.browse_catalog')"
-          class="drawer-header__catalog-btn q-px-sm shrink-0"
+          class="drawer-header__catalog-btn shrink-0"
           @click="emit('browse-catalog')"
         />
         <q-btn
@@ -55,6 +52,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel.vue';
+import TfBtn from 'src/components/ui/TfBtn.vue';
 import { useProductBasedCostingStore } from '../stores/productBasedCostingStore';
 import AddCostingItemsPanel from './AddCostingItemsPanel.vue';
 
@@ -102,6 +100,7 @@ const onCreateNewProduct = (name: string) => {
 }
 
 .drawer-header__catalog-btn {
-  font-weight: 600;
+  background: #c41e3a !important;
+  color: #fff !important;
 }
 </style>

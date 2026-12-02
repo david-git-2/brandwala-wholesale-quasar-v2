@@ -13,20 +13,14 @@
           hide-bottom-space
           clearable
           clear-value=""
-          debounce="300"
           class="add-product-cart-page__search min-width-0 col"
+          @keyup.enter="applySearch"
           @clear="onClearSearch"
         >
           <template #prepend>
             <q-icon name="ph ph-magnifying-glass" size="14px" />
           </template>
         </q-input>
-        <q-badge
-          v-if="itemsOnFileCount > 0"
-          color="primary"
-          class="q-mr-xs shrink-0"
-          :label="String(itemsOnFileCount)"
-        />
         <q-btn
           flat
           dense
@@ -186,10 +180,10 @@ const PAGE_SIZE = 24;
 const fileIdRef = computed(() => props.fileId);
 const { data: fileItems } = useProductBasedCostingItemsQuery(fileIdRef);
 const { data: fileDetail } = useProductBasedCostingFileDetailQuery(fileIdRef);
-const itemsOnFileCount = computed(() => fileItems.value?.length ?? 0);
 
 const browseSearch = ref('');
-const browseSearchQuery = computed(() => (browseSearch.value ?? '').trim());
+const appliedSearch = ref('');
+const browseSearchQuery = computed(() => appliedSearch.value.trim());
 const browseSearchField = ref<'name' | 'barcode' | 'product_code'>('name');
 
 const filterDrawerOpen = ref(false);
@@ -246,24 +240,20 @@ const {
   fetchNextPage,
 } = useProductsInfiniteListQuery(listQueryParams);
 
-watch(browseSearch, (newVal) => {
-  const query = (newVal || '').trim();
+const applySearch = () => {
+  const query = (browseSearch.value || '').trim();
+  appliedSearch.value = query;
   if (query) {
-    let detectedField: 'name' | 'barcode' | 'product_code' | null = null;
     if (/^\d{6,}$/.test(query)) {
-      detectedField = 'barcode';
+      browseSearchField.value = 'barcode';
     } else if (/^[A-Za-z0-9\-_]{3,}$/.test(query) && /\d/.test(query) && /[A-Za-z]/.test(query)) {
-      detectedField = 'product_code';
-    }
-
-    if (detectedField && browseSearchField.value !== detectedField) {
-      browseSearchField.value = detectedField;
-      return;
+      browseSearchField.value = 'product_code';
+    } else {
+      browseSearchField.value = 'name';
     }
   }
-
   resetScrollPosition();
-});
+};
 
 watch(browseSearchField, () => {
   resetScrollPosition();
@@ -420,6 +410,7 @@ const onResetFilters = () => {
 
 const onClearSearch = () => {
   browseSearch.value = '';
+  appliedSearch.value = '';
   resetScrollPosition();
 };
 
