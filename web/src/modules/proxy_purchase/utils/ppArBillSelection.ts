@@ -1,5 +1,6 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppArBillableQty } from './ppArBillMath';
+import { ppOrderLineHostLabel } from './ppOrderLineUrl';
 
 export type PpArBillSelectionGate =
   | { ok: true }
@@ -8,6 +9,11 @@ export type PpArBillSelectionGate =
 export type PpArBillSelectionOptions = {
   allowArBillId?: number | null;
 };
+
+export function normalizePpOrderNumber(orderNo: string | null | undefined): string {
+  const trimmed = orderNo?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : 'NO_ORDER';
+}
 
 export function gatePpArBillSelection(
   lines: PpOrderLine[],
@@ -32,6 +38,14 @@ export function gatePpArBillSelection(
   }
   if (lines.some((l) => l.pp_customer_group_id !== customerId)) {
     return { ok: false, reason: 'All lines must belong to the same customer group.' };
+  }
+  const storeHost = ppOrderLineHostLabel(lines[0]?.url) || 'unknown';
+  if (lines.some((l) => (ppOrderLineHostLabel(l.url) || 'unknown') !== storeHost)) {
+    return { ok: false, reason: 'All lines must belong to the same store.' };
+  }
+  const orderNo = normalizePpOrderNumber(lines[0]?.origin_order_number);
+  if (lines.some((l) => normalizePpOrderNumber(l.origin_order_number) !== orderNo)) {
+    return { ok: false, reason: 'All lines must belong to the same store order number.' };
   }
   const currency = lines[0]?.currency_code?.trim().toUpperCase();
   if (!currency) {

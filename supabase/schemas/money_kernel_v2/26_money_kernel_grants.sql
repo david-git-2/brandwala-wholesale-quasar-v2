@@ -95,7 +95,8 @@ BEGIN
          'list_money_kernel_currencies',
          'rpc_create_bill_bundle', 'rpc_add_bills_to_bundle',
          'rpc_remove_bill_from_bundle', 'rpc_update_bill_bundle',
-         'rpc_get_bill_bundle', 'rpc_list_bill_bundles'
+         'rpc_get_bill_bundle', 'rpc_list_bill_bundles',
+         'rpc_rollover_bill_bundle'
        )
   LOOP
     EXECUTE format(

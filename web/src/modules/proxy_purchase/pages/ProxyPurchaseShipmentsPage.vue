@@ -114,6 +114,22 @@
                   @update:model-value="onStatusChange"
                 />
                 <TfBtn
+                  v-if="
+                    selectedShipment &&
+                    (selectedShipment.status === 'draft' ||
+                      selectedShipment.status === 'cargo_warehouse')
+                  "
+                  variant="danger-trigger"
+                  size="md"
+                  icon="ph ph-x-circle"
+                  label="Cancel Flight"
+                  :disable="Boolean(cancelFlightGuardReason)"
+                  :loading="cancelShipmentMutation.isPending.value"
+                  @click="onCancelFlightClick"
+                >
+                  <q-tooltip v-if="cancelFlightGuardReason">{{ cancelFlightGuardReason }}</q-tooltip>
+                </TfBtn>
+                <TfBtn
                   variant="danger-trigger"
                   size="md"
                   icon="ph ph-trash"
@@ -125,6 +141,74 @@
             </div>
 
             <q-separator />
+
+            <q-banner
+              v-if="cargoClaims.length > 0 || cargoCompanyDebitBalance > 0"
+              dense
+              rounded
+              class="bg-amber-1 text-amber-10 q-mt-sm"
+            >
+              <template #avatar>
+                <q-icon name="ph ph-warning-circle" color="amber-9" />
+              </template>
+              <div class="text-body2">
+                <span v-if="cargoClaims.length > 0">
+                  <strong>{{ cargoClaims.length }} Cargo Claim(s)</strong> · Applied:
+                  {{ cargoClaimsAppliedTotal.toFixed(2) }} · Excess Debit:
+                  {{ cargoClaimsExcessTotal.toFixed(2) }}
+                </span>
+                <span v-if="cargoCompanyDebitBalance > 0" class="q-ml-sm">
+                  (Open Cargo Company Debit Balance:
+                  <strong>{{ cargoCompanyDebitBalance.toFixed(2) }}</strong>)
+                </span>
+              </div>
+              <q-list v-if="cargoClaims.length > 0" dense class="q-mt-xs">
+                <q-item v-for="claim in cargoClaims" :key="claim.id" class="q-px-none">
+                  <q-item-section>
+                    <q-item-label class="text-caption">
+                      <span class="text-weight-medium">{{ claim.claim_type }}</span>
+                      · Qty {{ claim.qty }} · Claim
+                      <span class="font-mono">
+                        {{ claim.currency_code }} {{ Number(claim.claim_amount).toFixed(2) }}
+                      </span>
+                      · Applied:
+                      <span class="font-mono">{{ Number(claim.applied_amount).toFixed(2) }}</span>
+                      · Excess Debit:
+                      <span class="font-mono">
+                        {{ Number(claim.excess_debit_amount).toFixed(2) }}
+                      </span>
+                      · <TfStatusBadge :status="claim.status" :label="claim.status" />
+                    </q-item-label>
+                  </q-item-section>
+                  <q-item-section side>
+                    <div class="row items-center q-gutter-xs">
+                      <TfBtn
+                        v-if="
+                          selectedShipment?.cargo_bill_id != null &&
+                          (claim.status === 'open' || claim.status === 'partially_applied')
+                        "
+                        variant="secondary"
+                        size="sm"
+                        label="Apply to Bill"
+                        :loading="applyClaimMutation.isPending.value"
+                        @click="applyClaimMutation.mutate(claim.id)"
+                      />
+                      <TfBtn
+                        v-if="
+                          Number(claim.excess_debit_amount) > 0 &&
+                          (claim.status === 'open' || claim.status === 'partially_applied')
+                        "
+                        variant="tertiary"
+                        size="sm"
+                        label="Settle Debit"
+                        :loading="settleClaimMutation.isPending.value"
+                        @click="settleClaimMutation.mutate(claim.id)"
+                      />
+                    </div>
+                  </q-item-section>
+                </q-item>
+              </q-list>
+            </q-banner>
 
             <div class="q-pt-md column q-gutter-y-md">
               <div class="row items-center q-gutter-sm">
@@ -248,8 +332,13 @@
                       size="md"
                       icon="ph ph-plus"
                       label="Add item"
+                      :disable="isManifestLocked"
                       @click="openAddItemsDialog"
-                    />
+                    >
+                      <q-tooltip v-if="isManifestLocked">
+                        Manifest is locked after draft.
+                      </q-tooltip>
+                    </TfBtn>
                   </div>
                 </div>
                 <q-separator />
@@ -315,8 +404,8 @@
                           dense
                           outlined
                           hide-bottom-space
-                          :disable="showReceiveInputs"
-                          :label="showReceiveInputs ? 'In ship' : undefined"
+                          :disable="isManifestLocked"
+                          :label="isManifestLocked ? 'Manifested Qty' : undefined"
                           class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--in-ship"
                           input-class="text-right font-mono"
                           :min="1"
@@ -339,10 +428,60 @@
                           :min="0"
                           :max="getDraftQty(line)"
                           step="any"
-                          :error="selectedShipment.status === 'cargo_warehouse' && !isCargoReceivedValid(line)"
+                          :error="selectedShipment.status === 'cargo_warehouse' && !isCargoCheckInValid(line)"
                           aria-label="Cargo arrived quantity"
                           @update:model-value="(val) => setDraftCargoReceived(line, val)"
                         />
+                        <template v-if="selectedShipment.status === 'cargo_warehouse'">
+                          <q-input
+                            :model-value="getDraftReturnedToUk(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            label="Return UK"
+                            class="tf-cargo-ap-bill__qty-input"
+                            input-class="text-right font-mono"
+                            :min="0"
+                            :max="getDraftQty(line)"
+                            step="any"
+                            :error="!isCargoCheckInValid(line)"
+                            aria-label="Returned to UK quantity"
+                            @update:model-value="(val) => setDraftReturnedToUk(line, val)"
+                          />
+                          <q-input
+                            :model-value="getDraftCargoHandoffLost(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            label="Handoff Lost"
+                            class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--uk-lost"
+                            input-class="text-right font-mono"
+                            :min="0"
+                            :max="getDraftQty(line)"
+                            step="any"
+                            :error="!isCargoCheckInValid(line)"
+                            aria-label="Cargo handoff lost quantity"
+                            @update:model-value="(val) => setDraftCargoHandoffLost(line, val)"
+                          />
+                          <q-input
+                            v-if="getDraftCargoHandoffLost(line) > 0"
+                            :model-value="getDraftCargoClaimAmount(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            label="Claim Amt"
+                            class="tf-cargo-ap-bill__qty-input"
+                            input-class="text-right font-mono"
+                            :min="0.01"
+                            step="any"
+                            :error="!isCargoClaimValid(line)"
+                            aria-label="Cargo claim amount"
+                            @update:model-value="(val) => setDraftCargoClaimAmount(line, val)"
+                          />
+                        </template>
                         <template v-if="selectedShipment.status === 'local_warehouse'">
                           <q-input
                             :model-value="getDraftLocalReceived(line)"
@@ -354,7 +493,7 @@
                             class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--arrived"
                             input-class="text-right font-mono"
                             :min="0"
-                            :max="Math.max(0, savedCargoQty(line) - getDraftLocalDamaged(line))"
+                            :max="Math.max(0, savedCargoQty(line) - getDraftLocalDamaged(line) - getDraftFlightLost(line))"
                             step="any"
                             :error="!isLocalReceiveValid(line)"
                             aria-label="Local arrived (good) quantity"
@@ -370,11 +509,43 @@
                             class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--damaged"
                             input-class="text-right font-mono"
                             :min="0"
-                            :max="Math.max(0, savedCargoQty(line) - getDraftLocalReceived(line))"
+                            :max="Math.max(0, savedCargoQty(line) - getDraftLocalReceived(line) - getDraftFlightLost(line))"
                             step="any"
                             :error="!isLocalReceiveValid(line)"
                             aria-label="Local damaged quantity"
                             @update:model-value="(val) => setDraftLocalDamaged(line, val)"
+                          />
+                          <q-input
+                            :model-value="getDraftFlightLost(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            label="Flight Lost"
+                            class="tf-cargo-ap-bill__qty-input pp-qty-tone pp-qty-tone--uk-lost"
+                            input-class="text-right font-mono"
+                            :min="0"
+                            :max="Math.max(0, savedCargoQty(line) - getDraftLocalReceived(line) - getDraftLocalDamaged(line))"
+                            step="any"
+                            :error="!isLocalReceiveValid(line)"
+                            aria-label="In-flight lost quantity"
+                            @update:model-value="(val) => setDraftFlightLost(line, val)"
+                          />
+                          <q-input
+                            v-if="getDraftLocalDamaged(line) > 0 || getDraftFlightLost(line) > 0"
+                            :model-value="getDraftCargoClaimAmount(line)"
+                            type="number"
+                            dense
+                            outlined
+                            hide-bottom-space
+                            label="Claim Amt"
+                            class="tf-cargo-ap-bill__qty-input"
+                            input-class="text-right font-mono"
+                            :min="0.01"
+                            step="any"
+                            :error="!isLocalArrivalClaimValid(line)"
+                            aria-label="Cargo claim amount for damaged or flight lost items"
+                            @update:model-value="(val) => setDraftCargoClaimAmount(line, val)"
                           />
                         </template>
                         <template v-if="showUkInputs">
@@ -418,9 +589,14 @@
                           size="sm"
                           icon="ph ph-trash"
                           aria-label="Remove item"
+                          :disable="isManifestLocked"
                           :loading="removeLineMutation.isPending.value"
                           @click="openRemoveLineConfirm(line)"
-                        />
+                        >
+                          <q-tooltip v-if="isManifestLocked">
+                            Manifest is locked after draft.
+                          </q-tooltip>
+                        </TfBtn>
                       </div>
                     </q-item-section>
                   </q-item>
@@ -504,6 +680,21 @@
         </q-card-section>
         <q-separator />
         <q-card-section class="q-gutter-md">
+          <q-banner
+            v-if="!isEditingBill && dialogCargoDebitBalance > 0"
+            dense
+            rounded
+            class="bg-amber-1 text-amber-10"
+          >
+            <template #avatar>
+              <q-icon name="ph ph-info" color="amber-9" />
+            </template>
+            <div class="text-caption">
+              Open Cargo Company Debit Balance:
+              <strong class="font-mono">{{ dialogCargoDebitBalance.toFixed(2) }}</strong> — will be
+              auto-applied to reduce this Cargo AP Bill.
+            </div>
+          </q-banner>
           <q-select
             v-if="!isEditingBill"
             v-model="billCargoGroupId"
@@ -795,7 +986,60 @@ const updateStatusMutation = useMutation({
 });
 
 const onStatusChange = (status: PpShipmentStatus | null) => {
-  if (!status || status === selectedShipment.value?.status) return;
+  const s = selectedShipment.value;
+  if (!status || status === s?.status) return;
+  if (s?.status === 'cargo_warehouse' && status === 'in_flight') {
+    if (hasQtyChanges.value) {
+      Notify.create({
+        type: 'negative',
+        message: 'Save pending airport check-in quantities before moving to In Flight.',
+      });
+      return;
+    }
+    const unaccounted = shipmentLines.value.some((line) => {
+      const alloc = lineAllocation(line);
+      if (!alloc) return false;
+      const sum =
+        (alloc.cargo_received_qty ?? 0) +
+        (alloc.returned_to_uk_qty ?? 0) +
+        (alloc.cargo_handoff_lost_qty ?? 0);
+      return sum !== alloc.qty;
+    });
+    if (unaccounted) {
+      Notify.create({
+        type: 'negative',
+        message:
+          'All manifest lines must be fully accounted for (Cargo + Return UK + Handoff Lost = Manifested Qty) before moving to In Flight.',
+      });
+      return;
+    }
+  }
+  if (status === 'delivered' && s?.status !== 'delivered') {
+    if (hasQtyChanges.value) {
+      Notify.create({
+        type: 'negative',
+        message: 'Save pending BD arrival quantities before closing the flight as Delivered.',
+      });
+      return;
+    }
+    const unaccounted = shipmentLines.value.some((line) => {
+      const alloc = lineAllocation(line);
+      if (!alloc) return false;
+      const sum =
+        (alloc.local_received_qty ?? 0) +
+        (alloc.local_damaged_qty ?? 0) +
+        (alloc.flight_lost_qty ?? 0);
+      return sum !== (alloc.cargo_received_qty ?? 0);
+    });
+    if (unaccounted) {
+      Notify.create({
+        type: 'negative',
+        message:
+          'All manifest lines must be fully accounted for (Arrived + Damaged + Flight Lost = Cargo Received) before closing as Delivered.',
+      });
+      return;
+    }
+  }
   updateStatusMutation.mutate(status);
 };
 
@@ -892,6 +1136,163 @@ const deleteShipmentMutation = useMutation({
   },
 });
 
+const cancelFlightGuardReason = computed(() => {
+  const s = selectedShipment.value;
+  if (!s) return null;
+  if (s.status !== 'draft' && s.status !== 'cargo_warehouse') {
+    return 'Only draft or cargo_warehouse flights can be cancelled.';
+  }
+  const hasCargoReceived = shipmentLines.value.some(
+    (l) => (lineAllocation(l)?.cargo_received_qty ?? 0) > 0,
+  );
+  if (hasCargoReceived) {
+    return 'Cannot cancel: one or more lines already have cargo_received_qty > 0.';
+  }
+  if (
+    s.cargo_bill_id != null &&
+    s.cargo_bill_status &&
+    s.cargo_bill_status !== 'void' &&
+    s.cargo_bill_status !== 'voided'
+  ) {
+    return `Cannot cancel: active Cargo AP Bill #${s.cargo_bill_id} (${s.cargo_bill_status}) exists.`;
+  }
+  return null;
+});
+
+const cancelShipmentMutation = useMutation({
+  mutationFn: async (shipmentId: number) => {
+    const id = tenantId.value;
+    if (id == null) throw new Error('Missing tenant');
+    await ppShipmentRepository.cancelShipment(id, shipmentId);
+  },
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({
+      queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+    });
+    await invalidateShipmentItemQueries();
+    Notify.create({ type: 'positive', message: 'Flight cancelled; items returned to UK ready pool.' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to cancel flight',
+    });
+  },
+});
+
+const cargoClaimsQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-cargo-claims',
+    tenantId.value,
+    selectedShipmentId.value,
+  ]),
+  enabled: computed(() => tenantId.value != null && selectedShipmentId.value != null),
+  queryFn: () =>
+    ppShipmentRepository.listCargoClaimsForShipment(
+      tenantId.value!,
+      selectedShipmentId.value!,
+    ),
+});
+
+const cargoClaims = computed(() => cargoClaimsQuery.data.value ?? []);
+const cargoClaimsAppliedTotal = computed(() =>
+  cargoClaims.value.reduce((sum, c) => sum + Number(c.applied_amount ?? 0), 0),
+);
+const cargoClaimsExcessTotal = computed(() =>
+  cargoClaims.value.reduce((sum, c) => sum + Number(c.excess_debit_amount ?? 0), 0),
+);
+
+const cargoDebitBalanceQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-cargo-debit-balance',
+    tenantId.value,
+    selectedShipment.value?.pp_cargo_group_id ?? null,
+  ]),
+  enabled: computed(
+    () => tenantId.value != null && selectedShipment.value?.pp_cargo_group_id != null,
+  ),
+  queryFn: () =>
+    ppShipmentRepository.getCargoCompanyDebitBalance(
+      tenantId.value!,
+      selectedShipment.value!.pp_cargo_group_id!,
+    ),
+});
+
+const cargoCompanyDebitBalance = computed(() => cargoDebitBalanceQuery.data.value ?? 0);
+
+const dialogCargoDebitBalanceQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-cargo-debit-balance-dialog',
+    tenantId.value,
+    billCargoGroupId.value ?? null,
+  ]),
+  enabled: computed(
+    () => createDialogOpen.value && tenantId.value != null && billCargoGroupId.value != null,
+  ),
+  queryFn: () =>
+    ppShipmentRepository.getCargoCompanyDebitBalance(
+      tenantId.value!,
+      billCargoGroupId.value!,
+    ),
+});
+
+const dialogCargoDebitBalance = computed(
+  () => dialogCargoDebitBalanceQuery.data.value ?? cargoCompanyDebitBalance.value,
+);
+
+const applyClaimMutation = useMutation({
+  mutationFn: async (claimId: number) => {
+    const id = tenantId.value;
+    const billId = selectedShipment.value?.cargo_bill_id;
+    if (id == null || billId == null) throw new Error('Missing tenant or Cargo AP Bill');
+    return ppShipmentRepository.applyCargoClaimDeduction(id, claimId, billId);
+  },
+  onSuccess: async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['pp-cargo-claims'] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-cargo-debit-balance'] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value] }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
+      }),
+    ]);
+    Notify.create({ type: 'positive', message: 'Cargo claim deduction applied to Cargo AP Bill.' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to apply cargo claim deduction',
+    });
+  },
+});
+
+const settleClaimMutation = useMutation({
+  mutationFn: async (claimId: number) => {
+    const id = tenantId.value;
+    if (id == null) throw new Error('Missing tenant');
+    return ppShipmentRepository.settleCargoClaimDebit(id, claimId);
+  },
+  onSuccess: async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['pp-cargo-claims'] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-cargo-debit-balance'] }),
+    ]);
+    Notify.create({ type: 'positive', message: 'Cargo claim excess debit settled.' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to settle cargo claim debit',
+    });
+  },
+});
+
+const onCancelFlightClick = () => {
+  const s = selectedShipment.value;
+  if (!s || cancelFlightGuardReason.value) return;
+  cancelShipmentMutation.mutate(s.id);
+};
+
 const onConfirmDeleteShipment = () => {
   const s = selectedShipment.value;
   if (!s) return;
@@ -923,7 +1324,7 @@ const shipmentBills = computed<ShipmentBillRow[]>(() => {
       id: s.cargo_bill_id,
       invoice_no: s.cargo_bill_invoice_no ?? null,
       status: s.cargo_bill_status ?? 'draft',
-      currency_code: s.cargo_bill_currency_code ?? 'GBP',
+      currency_code: s.cargo_bill_currency_code ?? '',
       total_amount: Number(s.cargo_bill_total_amount ?? 0),
       note: s.cargo_bill_note ?? null,
     },
@@ -939,7 +1340,7 @@ const createDialogOpen = ref(false);
 const isEditingBill = ref(false);
 const billCargoGroupId = ref<number | null>(null);
 const billTotalAmount = ref<number | null>(null);
-const billCurrencyCode = ref<string>('GBP');
+const billCurrencyCode = ref<string>('');
 const billNote = ref<string>('');
 
 const openCreateBillDialog = () => {
@@ -948,7 +1349,7 @@ const openCreateBillDialog = () => {
   isEditingBill.value = false;
   billCargoGroupId.value = s.pp_cargo_group_id ?? cargoOptions.value[0]?.id ?? null;
   billTotalAmount.value = null;
-  billCurrencyCode.value = 'GBP';
+  billCurrencyCode.value = '';
   billNote.value = '';
   createDialogOpen.value = true;
 };
@@ -956,7 +1357,7 @@ const openCreateBillDialog = () => {
 const openEditBillDialog = (bill: ShipmentBillRow) => {
   isEditingBill.value = true;
   billTotalAmount.value = bill.total_amount;
-  billCurrencyCode.value = bill.currency_code || 'GBP';
+  billCurrencyCode.value = bill.currency_code || '';
   billNote.value = bill.note ?? '';
   createDialogOpen.value = true;
 };
@@ -991,23 +1392,39 @@ const saveBillMutation = useMutation({
         pp_cargo_group_id: billCargoGroupId.value,
       });
     }
-    return ppBillsRepository.createCargoBillFromShipment(
+    const created = await ppBillsRepository.createCargoBillFromShipment(
       id,
       s.id,
       Number(billTotalAmount.value),
       billCurrencyCode.value,
       billNote.value,
     );
+    const effectiveCargoGroupId = billCargoGroupId.value ?? s.pp_cargo_group_id;
+    if (effectiveCargoGroupId != null && created?.bill_id != null) {
+      const openClaims = await ppShipmentRepository.listOpenCargoClaimsForCargoGroup(
+        id,
+        effectiveCargoGroupId,
+      );
+      for (const claim of openClaims) {
+        await ppShipmentRepository.applyCargoClaimDeduction(id, claim.id, created.bill_id);
+      }
+    }
+    return created;
   },
   onSuccess: async () => {
     const wasEdit = isEditingBill.value;
     createDialogOpen.value = false;
-    await queryClient.invalidateQueries({
-      queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
-    });
-    await queryClient.invalidateQueries({
-      queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
-    });
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
+      }),
+      queryClient.invalidateQueries({ queryKey: ['pp-cargo-claims'] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-cargo-debit-balance'] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-cargo-debit-balance-dialog'] }),
+    ]);
     Notify.create({
       type: 'positive',
       message: wasEdit ? 'Draft cargo AP bill updated' : 'Draft cargo AP bill created',
@@ -1190,21 +1607,31 @@ const onAddShipmentItems = (payload: PpAddShipmentItemsSubmitPayload) => {
 
 const draftQtyByLineId = ref<Record<number, number>>({});
 const draftCargoReceivedByLineId = ref<Record<number, number>>({});
+const draftReturnedToUkByLineId = ref<Record<number, number>>({});
+const draftCargoHandoffLostByLineId = ref<Record<number, number>>({});
+const draftCargoClaimAmountByLineId = ref<Record<number, number | null>>({});
 const draftLocalReceivedByLineId = ref<Record<number, number>>({});
 const draftLocalDamagedByLineId = ref<Record<number, number>>({});
+const draftFlightLostByLineId = ref<Record<number, number>>({});
 const draftUkRefundByLineId = ref<Record<number, number>>({});
 const draftUkLostByLineId = ref<Record<number, number>>({});
 
 const clearLineDrafts = () => {
   draftQtyByLineId.value = {};
   draftCargoReceivedByLineId.value = {};
+  draftReturnedToUkByLineId.value = {};
+  draftCargoHandoffLostByLineId.value = {};
+  draftCargoClaimAmountByLineId.value = {};
   draftLocalReceivedByLineId.value = {};
   draftLocalDamagedByLineId.value = {};
+  draftFlightLostByLineId.value = {};
   draftUkRefundByLineId.value = {};
   draftUkLostByLineId.value = {};
 };
 
 watch([shipmentLines, selectedShipmentId], clearLineDrafts);
+
+const isManifestLocked = computed(() => selectedShipment.value?.status !== 'draft');
 
 const showReceiveInputs = computed(() => {
   const status = selectedShipment.value?.status;
@@ -1234,7 +1661,7 @@ const getDraftQty = (line: PpOrderLine): number => {
 };
 
 const setDraftQty = (line: PpOrderLine, raw: string | number | null) => {
-  if (showReceiveInputs.value) return;
+  if (isManifestLocked.value) return;
   draftQtyByLineId.value = { ...draftQtyByLineId.value, [line.id]: parseDraftNumber(raw) };
 };
 
@@ -1246,11 +1673,23 @@ const lineAllocation = (line: PpOrderLine) => {
 const savedCargoQty = (line: PpOrderLine): number =>
   lineAllocation(line)?.cargo_received_qty ?? 0;
 
+const savedReturnedToUkQty = (line: PpOrderLine): number =>
+  lineAllocation(line)?.returned_to_uk_qty ?? 0;
+
+const savedCargoHandoffLostQty = (line: PpOrderLine): number =>
+  lineAllocation(line)?.cargo_handoff_lost_qty ?? 0;
+
+const savedCargoClaimAmount = (line: PpOrderLine): number | null =>
+  lineAllocation(line)?.claim_amount ?? null;
+
 const savedLocalReceivedQty = (line: PpOrderLine): number =>
   lineAllocation(line)?.local_received_qty ?? 0;
 
 const savedLocalDamagedQty = (line: PpOrderLine): number =>
   lineAllocation(line)?.local_damaged_qty ?? 0;
+
+const savedFlightLostQty = (line: PpOrderLine): number =>
+  lineAllocation(line)?.flight_lost_qty ?? 0;
 
 const getDraftCargoReceived = (line: PpOrderLine): number =>
   draftCargoReceivedByLineId.value[line.id] ?? savedCargoQty(line);
@@ -1260,6 +1699,43 @@ const setDraftCargoReceived = (line: PpOrderLine, raw: string | number | null) =
   draftCargoReceivedByLineId.value = {
     ...draftCargoReceivedByLineId.value,
     [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const getDraftReturnedToUk = (line: PpOrderLine): number =>
+  draftReturnedToUkByLineId.value[line.id] ?? savedReturnedToUkQty(line);
+
+const setDraftReturnedToUk = (line: PpOrderLine, raw: string | number | null) => {
+  if (selectedShipment.value?.status !== 'cargo_warehouse') return;
+  draftReturnedToUkByLineId.value = {
+    ...draftReturnedToUkByLineId.value,
+    [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const getDraftCargoHandoffLost = (line: PpOrderLine): number =>
+  draftCargoHandoffLostByLineId.value[line.id] ?? savedCargoHandoffLostQty(line);
+
+const setDraftCargoHandoffLost = (line: PpOrderLine, raw: string | number | null) => {
+  if (selectedShipment.value?.status !== 'cargo_warehouse') return;
+  draftCargoHandoffLostByLineId.value = {
+    ...draftCargoHandoffLostByLineId.value,
+    [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const getDraftCargoClaimAmount = (line: PpOrderLine): number | null =>
+  line.id in draftCargoClaimAmountByLineId.value
+    ? draftCargoClaimAmountByLineId.value[line.id] ?? null
+    : savedCargoClaimAmount(line);
+
+const setDraftCargoClaimAmount = (line: PpOrderLine, raw: string | number | null) => {
+  const status = selectedShipment.value?.status;
+  if (status !== 'cargo_warehouse' && status !== 'local_warehouse') return;
+  const trimmed = raw === '' || raw == null ? null : parseDraftNumber(raw);
+  draftCargoClaimAmountByLineId.value = {
+    ...draftCargoClaimAmountByLineId.value,
+    [line.id]: trimmed,
   };
 };
 
@@ -1283,20 +1759,58 @@ const setDraftLocalDamaged = (line: PpOrderLine, raw: string | number | null) =>
   };
 };
 
-const isCargoReceivedValid = (line: PpOrderLine): boolean => {
+const getDraftFlightLost = (line: PpOrderLine): number =>
+  draftFlightLostByLineId.value[line.id] ?? savedFlightLostQty(line);
+
+const setDraftFlightLost = (line: PpOrderLine, raw: string | number | null) => {
+  draftFlightLostByLineId.value = {
+    ...draftFlightLostByLineId.value,
+    [line.id]: parseDraftNumber(raw),
+  };
+};
+
+const isCargoClaimValid = (line: PpOrderLine): boolean => {
+  const lost = getDraftCargoHandoffLost(line);
+  if (lost <= 0) return true;
+  const claim = getDraftCargoClaimAmount(line);
+  return claim != null && Number.isFinite(claim) && claim > 0;
+};
+
+const isCargoCheckInValid = (line: PpOrderLine): boolean => {
   const cargo = getDraftCargoReceived(line);
-  return Number.isFinite(cargo) && cargo >= 0 && cargo <= getDraftQty(line);
+  const ret = getDraftReturnedToUk(line);
+  const lost = getDraftCargoHandoffLost(line);
+  return (
+    Number.isFinite(cargo) &&
+    Number.isFinite(ret) &&
+    Number.isFinite(lost) &&
+    cargo >= 0 &&
+    ret >= 0 &&
+    lost >= 0 &&
+    cargo + ret + lost <= getDraftQty(line) &&
+    isCargoClaimValid(line)
+  );
+};
+
+const isLocalArrivalClaimValid = (line: PpOrderLine): boolean => {
+  if (getDraftLocalDamaged(line) + getDraftFlightLost(line) <= 0) return true;
+  const claim = getDraftCargoClaimAmount(line);
+  return claim != null && Number.isFinite(claim) && claim > 0;
 };
 
 const isLocalReceiveValid = (line: PpOrderLine): boolean => {
   const local = getDraftLocalReceived(line);
   const dmg = getDraftLocalDamaged(line);
+  const flightLost = getDraftFlightLost(line);
   return (
     Number.isFinite(local) &&
     Number.isFinite(dmg) &&
+    Number.isFinite(flightLost) &&
     local >= 0 &&
     dmg >= 0 &&
-    local + dmg <= savedCargoQty(line)
+    flightLost >= 0 &&
+    local + dmg + flightLost <= savedCargoQty(line) &&
+    isLocalArrivalClaimValid(line)
   );
 };
 
@@ -1360,17 +1874,28 @@ const receiveSummaryText = (line: PpOrderLine): string | null => {
   const dmg = alloc.local_damaged_qty ?? 0;
 
   if (s.status === 'in_flight') {
-    return `Cargo arrived: ${cargo}`;
+    const ret = alloc.returned_to_uk_qty ?? 0;
+    const lost = alloc.cargo_handoff_lost_qty ?? 0;
+    const parts = [`Cargo arrived: ${cargo}`];
+    if (ret > 0) parts.push(`Return UK: ${ret}`);
+    if (lost > 0) parts.push(`Handoff Lost: ${lost}`);
+    return parts.join(' · ');
   }
   if (s.status === 'local_warehouse') {
     const draftLocal = getDraftLocalReceived(line);
     const draftDmg = getDraftLocalDamaged(line);
-    const lost = Math.max(0, cargo - draftLocal - draftDmg);
-    return lost > 0 ? `Cargo: ${cargo} · Lost: ${lost}` : `Cargo: ${cargo}`;
+    const draftFlightLost = getDraftFlightLost(line);
+    const unaccounted = Math.max(0, cargo - draftLocal - draftDmg - draftFlightLost);
+    const parts = [`Cargo: ${cargo}`];
+    if (draftFlightLost > 0) parts.push(`Flight Lost: ${draftFlightLost}`);
+    if (unaccounted > 0) parts.push(`Unaccounted: ${unaccounted}`);
+    return parts.join(' · ');
   }
   if (s.status === 'delivered') {
+    const flightLost = alloc.flight_lost_qty ?? 0;
     const lost = ppShipmentAllocationDerivedLoss(alloc);
     const parts = [`Cargo: ${cargo}`, `Arrived: ${local}`, `Damaged: ${dmg}`];
+    if (flightLost > 0) parts.push(`Flight Lost: ${flightLost}`);
     if (lost > 0) parts.push(`Lost: ${lost}`);
     return parts.join(' · ');
   }
@@ -1403,12 +1928,27 @@ const dirtyReceiveUpdates = computed(() => {
   const updates: { lineId: number; patch: PpShipmentLineReceivePatch; valid: boolean }[] = [];
   if (s.status === 'cargo_warehouse') {
     for (const line of shipmentLines.value) {
-      const draft = getDraftCargoReceived(line);
-      if (draft !== savedCargoQty(line)) {
+      const draftCargo = getDraftCargoReceived(line);
+      const draftRet = getDraftReturnedToUk(line);
+      const draftLost = getDraftCargoHandoffLost(line);
+      const draftClaim = getDraftCargoClaimAmount(line);
+      const changed =
+        draftCargo !== savedCargoQty(line) ||
+        draftRet !== savedReturnedToUkQty(line) ||
+        draftLost !== savedCargoHandoffLostQty(line) ||
+        draftClaim !== savedCargoClaimAmount(line);
+      if (changed) {
+        const patch: PpShipmentLineReceivePatch = {
+          cargo_received_qty: draftCargo,
+          returned_to_uk_qty: draftRet,
+          cargo_handoff_lost_qty: draftLost,
+          liability_party: draftLost > 0 ? 'cargo_company' : null,
+          claim_amount: draftLost > 0 ? (draftClaim ?? null) : null,
+        };
         updates.push({
           lineId: line.id,
-          patch: { cargo_received_qty: draft },
-          valid: isCargoReceivedValid(line),
+          patch,
+          valid: isCargoCheckInValid(line),
         });
       }
     }
@@ -1416,12 +1956,23 @@ const dirtyReceiveUpdates = computed(() => {
     for (const line of shipmentLines.value) {
       const draftLocal = getDraftLocalReceived(line);
       const draftDmg = getDraftLocalDamaged(line);
-      if (draftLocal !== savedLocalReceivedQty(line) || draftDmg !== savedLocalDamagedQty(line)) {
+      const draftFlightLost = getDraftFlightLost(line);
+      const draftClaim = getDraftCargoClaimAmount(line);
+      const changed =
+        draftLocal !== savedLocalReceivedQty(line) ||
+        draftDmg !== savedLocalDamagedQty(line) ||
+        draftFlightLost !== savedFlightLostQty(line) ||
+        draftClaim !== savedCargoClaimAmount(line);
+      if (changed) {
+        const hasClaimable = draftDmg + draftFlightLost > 0 || savedCargoHandoffLostQty(line) > 0;
         updates.push({
           lineId: line.id,
           patch: {
             local_received_qty: draftLocal,
             local_damaged_qty: draftDmg,
+            flight_lost_qty: draftFlightLost,
+            liability_party: hasClaimable ? 'cargo_company' : null,
+            claim_amount: hasClaimable ? (draftClaim ?? null) : null,
           },
           valid: isLocalReceiveValid(line),
         });

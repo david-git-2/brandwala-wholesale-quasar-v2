@@ -119,5 +119,28 @@ export function usePpStaffOrderLineMutations() {
     },
   });
 
-  return { addLine, updateLine, updateLines, deleteLine, deleteLines };
+  const importLines = useMutation({
+    mutationFn: async (payload: {
+      requestId: number;
+      lines: PpStaffOrderLineWritePayload[];
+    }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      for (const line of payload.lines) {
+        await ppPurchaseRequestRepository.addLineForStaff(tid, payload.requestId, line);
+      }
+      return payload.lines.length;
+    },
+    onSuccess: (count) => {
+      showSuccessNotification(count === 1 ? '1 item imported.' : `${count} items imported.`);
+      invalidateStaffLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not import items.';
+      showErrorNotification(message);
+      invalidateStaffLines();
+    },
+  });
+
+  return { addLine, importLines, updateLine, updateLines, deleteLine, deleteLines };
 }

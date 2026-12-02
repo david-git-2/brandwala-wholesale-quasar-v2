@@ -61,11 +61,15 @@ const signifier = computed(() => {
   font-size: 16px;
   font-weight: 700;
   line-height: 1;
-  color: var(--tf-neutral-700, currentColor);
+  color: #d2042d;
   background: transparent;
   border: 0;
   padding: 0;
   flex-shrink: 0;
+}
+
+:global(.body--dark) .task-signifier {
+  color: #fb7185;
 }
 
 .task-signifier--interactive {
@@ -73,7 +77,7 @@ const signifier = computed(() => {
 
   &:hover:not(:disabled) {
     background: var(--tf-neutral-100, rgba(0, 0, 0, 0.05));
-    color: var(--tf-theme-primary, currentColor);
+    color: #b00326;
   }
 
   &:disabled {
@@ -83,6 +87,6 @@ const signifier = computed(() => {
 }
 
 .task-signifier--done {
-  color: var(--tf-success, currentColor);
+  opacity: 0.75;
 }
 </style>

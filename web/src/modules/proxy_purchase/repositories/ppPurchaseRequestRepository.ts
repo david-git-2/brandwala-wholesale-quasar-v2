@@ -26,7 +26,7 @@ function parseRequest(data: unknown): PpPurchaseRequest {
   }
   const row = data as Record<string, unknown>;
   const id = typeof row.id === 'number' ? row.id : Number(row.id);
-  const status = typeof row.status === 'string' ? row.status : String(row.status ?? '');
+  const status = typeof row.status === 'string' ? row.status : '';
   if (!Number.isFinite(id) || !status) {
     throw new Error('Invalid purchase request response.');
   }
@@ -49,7 +49,7 @@ function parsePostResult(data: unknown): PpPurchaseRequestPostResult {
   }
   const row = data as Record<string, unknown>;
   const id = typeof row.id === 'number' ? row.id : Number(row.id);
-  const status = typeof row.status === 'string' ? row.status : String(row.status ?? '');
+  const status = typeof row.status === 'string' ? row.status : '';
   if (!Number.isFinite(id) || status !== 'requested') {
     throw new Error('Invalid post response.');
   }
@@ -83,7 +83,7 @@ function parseStaffRequestList(data: unknown): PpPurchaseRequestStaffListItem[] 
       const peopleGroupId = typeof r.people_group_id === 'number'
         ? r.people_group_id
         : Number(r.people_group_id);
-      const status = typeof r.status === 'string' ? r.status : String(r.status ?? '');
+      const status = typeof r.status === 'string' ? r.status : '';
       const peopleGroupName = typeof r.people_group_name === 'string' ? r.people_group_name : '';
       if (!Number.isFinite(id) || !Number.isFinite(peopleGroupId) || !status) return null;
       const base = parseRequestList([row])[0];
@@ -108,6 +108,8 @@ function parsePpShipmentAllocations(raw: unknown): PpOrderLineShipmentAllocation
     const qty = typeof row.qty === 'number' ? row.qty : Number(row.qty);
     if (!Number.isFinite(shipmentId) || !Number.isFinite(qty)) continue;
     out.push({
+      shipment_line_id:
+        row.shipment_line_id == null ? undefined : Number(row.shipment_line_id),
       shipment_id: shipmentId,
       shipment_code: typeof row.shipment_code === 'string' ? row.shipment_code : null,
       name: typeof row.name === 'string' ? row.name : null,
@@ -115,10 +117,20 @@ function parsePpShipmentAllocations(raw: unknown): PpOrderLineShipmentAllocation
       qty,
       cargo_received_qty:
         row.cargo_received_qty == null ? 0 : Number(row.cargo_received_qty),
+      returned_to_uk_qty:
+        row.returned_to_uk_qty == null ? 0 : Number(row.returned_to_uk_qty),
+      cargo_handoff_lost_qty:
+        row.cargo_handoff_lost_qty == null ? 0 : Number(row.cargo_handoff_lost_qty),
+      flight_lost_qty:
+        row.flight_lost_qty == null ? 0 : Number(row.flight_lost_qty),
       local_received_qty:
         row.local_received_qty == null ? 0 : Number(row.local_received_qty),
       local_damaged_qty:
         row.local_damaged_qty == null ? 0 : Number(row.local_damaged_qty),
+      local_lost_qty:
+        row.local_lost_qty == null ? 0 : Number(row.local_lost_qty),
+      liability_party: typeof row.liability_party === 'string' ? row.liability_party : null,
+      claim_amount: row.claim_amount == null ? null : Number(row.claim_amount),
     });
   }
   return out;
@@ -133,7 +145,19 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     pp_customer_group_id: Number(row.pp_customer_group_id),
     url: row.url,
     tracking_url: typeof row.tracking_url === 'string' ? row.tracking_url : null,
+    tracking_urls: Array.isArray(row.tracking_urls)
+      ? row.tracking_urls.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      : typeof row.tracking_url === 'string' && row.tracking_url.trim().length > 0
+        ? [row.tracking_url.trim()]
+        : [],
+    tracking_id: typeof row.tracking_id === 'string' ? row.tracking_id : null,
+    tracking_ids: Array.isArray(row.tracking_ids)
+      ? row.tracking_ids.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      : typeof row.tracking_id === 'string' && row.tracking_id.trim().length > 0
+        ? [row.tracking_id.trim()]
+        : [],
     needed_qty: Number(row.needed_qty),
+    cart_qty: row.cart_qty == null ? 0 : Number(row.cart_qty),
     description: typeof row.description === 'string' ? row.description : null,
     product_name: typeof row.product_name === 'string' ? row.product_name : null,
     image_url: typeof row.image_url === 'string' ? row.image_url : null,
@@ -153,6 +177,11 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     received_qty: row.received_qty == null ? null : Number(row.received_qty),
     uk_refund_qty: row.uk_refund_qty == null ? 0 : Number(row.uk_refund_qty),
     uk_lost_qty: row.uk_lost_qty == null ? 0 : Number(row.uk_lost_qty),
+    in_flight_qty: row.in_flight_qty == null ? 0 : Number(row.in_flight_qty),
+    local_warehouse_qty: row.local_warehouse_qty == null ? 0 : Number(row.local_warehouse_qty),
+    delivered_qty: row.delivered_qty == null ? 0 : Number(row.delivered_qty),
+    local_lost_qty: row.local_lost_qty == null ? 0 : Number(row.local_lost_qty),
+    local_damaged_qty: row.local_damaged_qty == null ? 0 : Number(row.local_damaged_qty),
     bill_id: row.bill_id == null ? null : Number(row.bill_id),
     ar_bill_id: row.ar_bill_id == null ? null : Number(row.ar_bill_id),
     ar_invoice_no: typeof row.ar_invoice_no === 'string' ? row.ar_invoice_no : null,
@@ -293,6 +322,20 @@ export const ppPurchaseRequestRepository = {
     return parseStaffRequestList(data);
   },
 
+  async createRequestForCustomerStaff(
+    tenantId: number,
+    customerGroupId: number,
+  ): Promise<PpPurchaseRequestStaffListItem> {
+    const { data, error } = await supabase.rpc('create_pp_purchase_request_staff', {
+      p_tenant_id: tenantId,
+      p_customer_group_id: customerGroupId,
+    });
+    if (error) throw error;
+    const [parsed] = parseStaffRequestList([data]);
+    if (!parsed) throw new Error('Invalid purchase request response.');
+    return parsed;
+  },
+
   async listLinesForStaff(
     tenantId: number,
     filters?: PpAppOrderLineListFilters,
@@ -413,7 +456,14 @@ export const ppPurchaseRequestRepository = {
       p_tenant_id: tenantId,
       p_line_id: payload.lineId,
       p_url: payload.url,
-      p_tracking_url: payload.tracking_url ?? null,
+      p_tracking_url: payload.tracking_url ?? undefined,
+      p_tracking_urls: payload.tracking_urls ?? undefined,
+      p_tracking_id: payload.tracking_id ?? undefined,
+      p_tracking_ids: payload.tracking_ids ?? undefined,
+      p_origin_order_number:
+        payload.origin_order_number !== undefined
+          ? payload.origin_order_number ?? ''
+          : undefined,
       p_needed_qty: payload.needed_qty,
       p_description: payload.description ?? undefined,
       p_product_name: payload.product_name ?? undefined,
@@ -423,9 +473,16 @@ export const ppPurchaseRequestRepository = {
       p_is_added_to_cart: payload.is_added_to_cart,
       p_placement_status: payload.placement_status,
       p_placed_qty: payload.placed_qty ?? undefined,
+      p_received_qty: payload.received_qty ?? undefined,
+      p_cart_qty: payload.cart_qty ?? undefined,
       p_currency_code: payload.currency_code ?? undefined,
       p_uk_refund_qty: payload.uk_refund_qty ?? undefined,
       p_uk_lost_qty: payload.uk_lost_qty ?? undefined,
+      p_in_flight_qty: payload.in_flight_qty ?? undefined,
+      p_local_warehouse_qty: payload.local_warehouse_qty ?? undefined,
+      p_delivered_qty: payload.delivered_qty ?? undefined,
+      p_local_lost_qty: payload.local_lost_qty ?? undefined,
+      p_local_damaged_qty: payload.local_damaged_qty ?? undefined,
     });
     if (error) throw error;
     const parsed = parseLineRow(data as Record<string, unknown>);
@@ -452,6 +509,10 @@ export const ppPurchaseRequestRepository = {
       p_url: payload.url,
       p_needed_qty: payload.needed_qty,
       p_tracking_url: payload.tracking_url ?? undefined,
+      p_tracking_urls: payload.tracking_urls ?? undefined,
+      p_tracking_id: payload.tracking_id ?? undefined,
+      p_tracking_ids: payload.tracking_ids ?? undefined,
+      p_origin_order_number: payload.origin_order_number ?? undefined,
       p_description: payload.description ?? undefined,
       p_product_name: payload.product_name ?? undefined,
       p_image_url: payload.image_url ?? undefined,
@@ -568,5 +629,270 @@ export const ppPurchaseRequestRepository = {
       p_request_id: requestId,
     });
     if (error) throw error;
+  },
+
+  async listPurchaseBatchesForLine(
+    tenantId: number,
+    lineId: number,
+  ): Promise<
+    Array<{
+      id: number;
+      origin_order_number: string;
+      placed_qty: number;
+      web_purchase_price: number | null;
+      currency_code: string | null;
+      uk_good_received: number;
+      created_at: string;
+    }>
+  > {
+    const { data, error } = await supabase
+      .from('pp_purchase_batches')
+      .select(
+        'id, origin_order_number, placed_qty, web_purchase_price, currency_code, uk_good_received, created_at',
+      )
+      .eq('tenant_id', tenantId)
+      .eq('order_line_id', lineId)
+      .order('id', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: Number(r.id),
+      origin_order_number: String(r.origin_order_number ?? ''),
+      placed_qty: Number(r.placed_qty ?? 0),
+      web_purchase_price: r.web_purchase_price == null ? null : Number(r.web_purchase_price),
+      currency_code: typeof r.currency_code === 'string' ? r.currency_code : null,
+      uk_good_received: Number(r.uk_good_received ?? 0),
+      created_at: String(r.created_at ?? ''),
+    }));
+  },
+
+  async listOriginParcels(
+    tenantId: number,
+    supplierGroupId?: number | null,
+  ): Promise<
+    Array<{
+      id: number;
+      order_line_id: number;
+      tracking_number: string;
+      status: 'pending' | 'received';
+      received_at: string | null;
+      pp_supplier_group_id: number | null;
+      product_name: string | null;
+      batches: Array<{
+        purchase_batch_id: number;
+        origin_order_number: string;
+        placed_qty: number;
+        uk_good_received: number;
+        uk_ready_qty: number;
+        received_in_parcel_qty: number;
+      }>;
+    }>
+  > {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('list_pp_origin_parcels', {
+      p_tenant_id: tenantId,
+      p_supplier_group_id: supplierGroupId ?? null,
+    });
+    if (error) throw error;
+    return Array.isArray(data) ? (data as never[]) : [];
+  },
+
+  async receiveOriginParcel(
+    tenantId: number,
+    parcelId: number,
+    items: Array<{
+      purchase_batch_id: number;
+      received_qty: number;
+      item_condition?: 'good' | 'damaged' | 'wrong_item';
+      comment?: string;
+    }>,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('receive_pp_origin_parcel', {
+      p_tenant_id: tenantId,
+      p_parcel_id: parcelId,
+      p_items: items,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async cancelOrderLineUnplacedQty(
+    tenantId: number,
+    orderLineId: number,
+    cancelQty: number,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('cancel_pp_order_line_unplaced_qty', {
+      p_tenant_id: tenantId,
+      p_order_line_id: orderLineId,
+      p_cancel_qty: cancelQty,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async flagUkComplaint(
+    tenantId: number,
+    purchaseBatchId: number,
+    issueType: 'missing' | 'damaged' | 'wrong_item' | 'parcel_lost' | 'store_cancelled_post_checkout',
+    qty: number,
+    parcelId?: number | null,
+    comment?: string | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('flag_pp_uk_complaint', {
+      p_tenant_id: tenantId,
+      p_purchase_batch_id: purchaseBatchId,
+      p_issue_type: issueType,
+      p_qty: qty,
+      p_parcel_id: parcelId ?? null,
+      p_comment: comment ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async updateUkComplaintReturn(
+    tenantId: number,
+    complaintId: number,
+    returnTrackingNumber?: string | null,
+    returnStatus?: string | null,
+    comment?: string | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('update_pp_uk_complaint_return', {
+      p_tenant_id: tenantId,
+      p_complaint_id: complaintId,
+      p_return_tracking_number: returnTrackingNumber ?? null,
+      p_return_status: returnStatus ?? null,
+      p_comment: comment ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async resolveUkComplaint(
+    tenantId: number,
+    complaintId: number,
+    resolution: 'replaced' | 'refunded' | 'written_off',
+    liabilityParty?: 'store' | 'uk_supplier' | 'brandwala' | null,
+    refundedAmount?: number | null,
+    comment?: string | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('resolve_pp_uk_complaint', {
+      p_tenant_id: tenantId,
+      p_complaint_id: complaintId,
+      p_resolution: resolution,
+      p_liability_party: liabilityParty ?? null,
+      p_refunded_amount: refundedAmount ?? null,
+      p_comment: comment ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async listUkComplaints(
+    tenantId: number,
+    filters?: {
+      status?: 'open' | 'resolved' | null;
+      issueType?: string | null;
+      supplierGroupId?: number | null;
+      orderLineId?: number | null;
+    },
+  ): Promise<Array<Record<string, unknown>>> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: Array<Record<string, unknown>> | null; error: Error | null }>;
+    const { data, error } = await rpc('list_pp_uk_complaints', {
+      p_tenant_id: tenantId,
+      p_status: filters?.status ?? null,
+      p_issue_type: filters?.issueType ?? null,
+      p_supplier_group_id: filters?.supplierGroupId ?? null,
+      p_order_line_id: filters?.orderLineId ?? null,
+    });
+    if (error) throw error;
+    return data ?? [];
+  },
+
+  async getOrderLineStageBreakdown(
+    tenantId: number,
+    orderLineId: number,
+  ): Promise<Record<string, number>> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: Record<string, number> | null; error: Error | null }>;
+    const { data, error } = await rpc('get_pp_order_line_stage_breakdown', {
+      p_tenant_id: tenantId,
+      p_order_line_id: orderLineId,
+    });
+    if (error) throw error;
+    return data ?? {};
+  },
+
+  async syncApBillDraftFromOrder(tenantId: number, billId: number): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('sync_pp_ap_bill_draft_from_order', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async createApVendorCreditNote(
+    tenantId: number,
+    complaintId: number,
+    amount?: number | null,
+    notes?: string | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('create_pp_ap_vendor_credit_note', {
+      p_tenant_id: tenantId,
+      p_complaint_id: complaintId,
+      p_amount: amount ?? null,
+      p_notes: notes ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async voidStoreApBill(tenantId: number, billId: number): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('void_pp_store_ap_bill', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+    return data;
   },
 };

@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS money_kernel.bill_bundles (
   bundle_kind             text NOT NULL DEFAULT 'general',
   title                   text,
   status                  text NOT NULL DEFAULT 'open'
-    CHECK (status IN ('open', 'closed', 'voided')),
+    CONSTRAINT chk_bill_bundles_status CHECK (status IN ('open', 'closed', 'voided', 'rolled_over')),
   counterparty_profile_id bigint,
   currency_code           text NOT NULL DEFAULT 'BDT' REFERENCES public.global_currencies (code),
   meta                    jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -144,10 +144,11 @@ SECURITY DEFINER
 SET search_path = money_kernel, public, pg_temp
 AS $$
 DECLARE
-  v_bundle   money_kernel.bill_bundles%ROWTYPE;
-  v_bill     money_kernel.bills%ROWTYPE;
-  v_bill_id  bigint;
-  v_next_ord integer;
+  v_bundle          money_kernel.bill_bundles%ROWTYPE;
+  v_bill            money_kernel.bills%ROWTYPE;
+  v_bill_id         bigint;
+  v_next_ord        integer;
+  v_existing_bnd_no text;
 BEGIN
   PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
 
@@ -194,6 +195,22 @@ BEGIN
     IF v_bill.currency_code IS DISTINCT FROM v_bundle.currency_code THEN
       RAISE EXCEPTION 'invalid_arguments: bill % currency (%) does not match bundle currency (%)',
         v_bill_id, v_bill.currency_code, v_bundle.currency_code;
+    END IF;
+
+    SELECT bb2.bundle_no INTO v_existing_bnd_no
+    FROM money_kernel.bill_bundle_items bi2
+    JOIN money_kernel.bill_bundles bb2
+      ON bb2.id = bi2.bundle_id
+      AND bb2.tenant_id = bi2.tenant_id
+    WHERE bi2.tenant_id = p_tenant_id
+      AND bi2.bill_id = v_bill_id
+      AND bb2.status NOT IN ('voided', 'rolled_over')
+      AND bb2.id <> p_bundle_id
+    LIMIT 1;
+
+    IF v_existing_bnd_no IS NOT NULL THEN
+      RAISE EXCEPTION 'invalid_state: bill % already belongs to active bundle %',
+        v_bill_id, v_existing_bnd_no;
     END IF;
 
     v_next_ord := v_next_ord + 1;
@@ -278,7 +295,7 @@ BEGIN
     RAISE EXCEPTION 'not_found: bill bundle %', p_bundle_id USING ERRCODE = 'P0002';
   END IF;
 
-  IF p_status IS NOT NULL AND p_status NOT IN ('open', 'closed', 'voided') THEN
+  IF p_status IS NOT NULL AND p_status NOT IN ('open', 'closed', 'voided', 'rolled_over') THEN
     RAISE EXCEPTION 'invalid_arguments: invalid bundle status %', p_status;
   END IF;
 
@@ -446,6 +463,113 @@ BEGIN
       ORDER BY bb.id DESC
       LIMIT v_limit
     ) q
+  );
+END;
+$$;
+
+-- Roll over unpaid/partially paid bills (due_amount > 0) from an open/closed bundle into a target/new open bundle
+CREATE OR REPLACE FUNCTION public.rpc_rollover_bill_bundle(
+  p_tenant_id        bigint,
+  p_bundle_id        bigint,
+  p_target_bundle_id bigint DEFAULT NULL,
+  p_title            text DEFAULT NULL,
+  p_note             text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = money_kernel, public, pg_temp
+AS $$
+DECLARE
+  v_bundle            money_kernel.bill_bundles%ROWTYPE;
+  v_target            money_kernel.bill_bundles%ROWTYPE;
+  v_rollover_bill_ids bigint[];
+  v_target_res        jsonb;
+  v_target_id         bigint;
+BEGIN
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  SELECT * INTO v_bundle
+  FROM money_kernel.bill_bundles bb
+  WHERE bb.id = p_bundle_id AND bb.tenant_id = p_tenant_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: bill bundle %', p_bundle_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_bundle.status NOT IN ('open', 'closed') THEN
+    RAISE EXCEPTION 'invalid_state: bundle % is % (must be open or closed to roll over)', p_bundle_id, v_bundle.status;
+  END IF;
+
+  SELECT COALESCE(array_agg(b.id ORDER BY bi.sort_order ASC, b.id ASC), ARRAY[]::bigint[])
+  INTO v_rollover_bill_ids
+  FROM money_kernel.bill_bundle_items bi
+  JOIN money_kernel.bills b
+    ON b.id = bi.bill_id AND b.tenant_id = bi.tenant_id
+  WHERE bi.tenant_id = p_tenant_id
+    AND bi.bundle_id = p_bundle_id
+    AND b.status <> 'voided'
+    AND b.due_amount > 0;
+
+  IF cardinality(v_rollover_bill_ids) = 0 THEN
+    RAISE EXCEPTION 'invalid_state: bundle % has no unpaid or partially paid bills to roll over', p_bundle_id;
+  END IF;
+
+  UPDATE money_kernel.bill_bundles bb
+  SET status = 'rolled_over',
+      meta = COALESCE(bb.meta, '{}'::jsonb) || jsonb_build_object('rolled_over_at', now()),
+      updated_at = now()
+  WHERE bb.id = p_bundle_id AND bb.tenant_id = p_tenant_id;
+
+  IF p_target_bundle_id IS NOT NULL THEN
+    IF p_target_bundle_id = p_bundle_id THEN
+      RAISE EXCEPTION 'invalid_arguments: target_bundle_id cannot equal source bundle_id';
+    END IF;
+
+    SELECT * INTO v_target
+    FROM money_kernel.bill_bundles bb
+    WHERE bb.id = p_target_bundle_id AND bb.tenant_id = p_tenant_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'not_found: target bill bundle %', p_target_bundle_id USING ERRCODE = 'P0002';
+    END IF;
+
+    IF v_target.status <> 'open' THEN
+      RAISE EXCEPTION 'invalid_state: target bundle % is % (must be open)', p_target_bundle_id, v_target.status;
+    END IF;
+
+    v_target_res := public.rpc_add_bills_to_bundle(p_tenant_id, p_target_bundle_id, v_rollover_bill_ids);
+    v_target_id := p_target_bundle_id;
+  ELSE
+    v_target_res := public.rpc_create_bill_bundle(
+      p_tenant_id,
+      v_bundle.bundle_kind,
+      NULLIF(btrim(COALESCE(p_title, '')), ''),
+      v_bundle.counterparty_profile_id,
+      v_bundle.currency_code,
+      v_rollover_bill_ids,
+      p_note,
+      jsonb_build_object(
+        'rolled_over_from_bundle_id', v_bundle.id,
+        'rolled_over_from_bundle_no', v_bundle.bundle_no
+      )
+    );
+    v_target_id := (v_target_res->'bundle'->>'id')::bigint;
+  END IF;
+
+  UPDATE money_kernel.bill_bundles bb
+  SET meta = COALESCE(bb.meta, '{}'::jsonb) || jsonb_build_object(
+        'rolled_over_to_bundle_id', v_target_id,
+        'rolled_over_to_bundle_no', v_target_res->'bundle'->>'bundle_no'
+      ),
+      updated_at = now()
+  WHERE bb.id = p_bundle_id AND bb.tenant_id = p_tenant_id;
+
+  RETURN jsonb_build_object(
+    'source_bundle', public.rpc_get_bill_bundle(p_tenant_id, p_bundle_id),
+    'target_bundle', public.rpc_get_bill_bundle(p_tenant_id, v_target_id),
+    'rolled_over_bill_ids', to_jsonb(v_rollover_bill_ids)
   );
 END;
 $$;

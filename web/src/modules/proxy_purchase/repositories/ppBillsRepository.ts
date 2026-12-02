@@ -18,6 +18,8 @@ export type PpKernelBillListRow = {
   due_amount: number;
   note: string | null;
   store_host?: string | null;
+  origin_order_number?: string | null;
+  pp_supplier_group_id?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -60,6 +62,7 @@ export type PpApExtrasSummaryRow = {
   currency_code: string;
   store_host: string | null;
   customer_count: number;
+  existing_group_ar_bill_count: number;
   shipping_fee: number;
   tax_fee: number;
   other_fee: number;
@@ -87,10 +90,39 @@ export type PpArStoreExtrasInput = {
 };
 
 export type PpArBillHeader = PpApBillHeader & {
+  paid_amount?: number;
   profit_pct?: number | null;
   books_exchange_rate?: number | null;
   txn_currency_code?: string | null;
   apply_profit_on_fees?: boolean;
+  pp_store_host?: string | null;
+  pp_origin_order_number?: string | null;
+  pp_ar_bill_group_key?: string | null;
+  pp_is_group_charges_bill?: boolean;
+};
+
+export type PpArBillLineCreditInfo = {
+  bill_line_id: number;
+  description: string | null;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  source_entity: string | null;
+  source_id: string | null;
+  credited_qty: number;
+  remaining_qty: number;
+};
+
+export type PpArCreditNoteSummary = {
+  bill_id: number;
+  parent_bill_id: number | null;
+  invoice_no: string | null;
+  status: string;
+  currency_code: string;
+  total_amount: number;
+  due_amount: number;
+  note: string | null;
+  created_at: string;
 };
 
 export type PpApBillBundle = {
@@ -104,6 +136,8 @@ export type PpArBillBundle = {
   lines: PpOrderLine[];
   candidates: PpOrderLine[];
   ap_extras_summary: PpApExtrasSummaryRow[];
+  bill_lines: PpArBillLineCreditInfo[];
+  credit_notes: PpArCreditNoteSummary[];
 };
 
 export type PpArBillBundleSummary = {
@@ -118,6 +152,10 @@ export type PpArBillListRow = PpKernelBillListRow & {
   counterparty_profile_id: number | null;
   pp_customer_group_id: number | null;
   customer_group_name: string | null;
+  pp_store_host: string | null;
+  pp_origin_order_number: string | null;
+  pp_ar_bill_group_key: string | null;
+  pp_is_group_charges_bill: boolean;
   bundles: PpArBillBundleSummary[];
 };
 
@@ -172,6 +210,10 @@ function parseKernelBillRow(row: Record<string, unknown>): PpKernelBillListRow |
     due_amount: Number(row.due_amount ?? 0),
     note: typeof row.note === 'string' ? row.note : null,
     store_host: typeof row.store_host === 'string' ? row.store_host : null,
+    origin_order_number:
+      typeof row.origin_order_number === 'string' ? row.origin_order_number : null,
+    pp_supplier_group_id:
+      row.pp_supplier_group_id == null ? null : Number(row.pp_supplier_group_id),
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     updated_at: typeof row.updated_at === 'string' ? row.updated_at : '',
   };
@@ -211,9 +253,10 @@ function parseApExtrasSummary(raw: unknown): PpApExtrasSummaryRow[] {
       ap_bill_id: apBillId,
       invoice_no: typeof row.invoice_no === 'string' ? row.invoice_no : null,
       status: typeof row.status === 'string' ? row.status : '',
-      currency_code: typeof row.currency_code === 'string' ? row.currency_code : 'GBP',
+      currency_code: typeof row.currency_code === 'string' ? row.currency_code : '',
       store_host: typeof row.store_host === 'string' ? row.store_host : null,
       customer_count: Number(row.customer_count ?? 1),
+      existing_group_ar_bill_count: Number(row.existing_group_ar_bill_count ?? 0),
       shipping_fee: Number(row.shipping_fee ?? 0),
       tax_fee: Number(row.tax_fee ?? 0),
       other_fee: Number(row.other_fee ?? 0),
@@ -262,6 +305,42 @@ function parseApBillBundle(data: unknown): PpApBillBundle {
   };
 }
 
+function parseArBillLineCreditInfos(raw: unknown): PpArBillLineCreditInfo[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    return {
+      bill_line_id: Number(r.bill_line_id ?? 0),
+      description: typeof r.description === 'string' ? r.description : null,
+      quantity: Number(r.quantity ?? 0),
+      unit_price: Number(r.unit_price ?? 0),
+      line_total: Number(r.line_total ?? 0),
+      source_entity: typeof r.source_entity === 'string' ? r.source_entity : null,
+      source_id: typeof r.source_id === 'string' ? r.source_id : null,
+      credited_qty: Number(r.credited_qty ?? 0),
+      remaining_qty: Number(r.remaining_qty ?? 0),
+    };
+  });
+}
+
+function parseArCreditNotes(raw: unknown): PpArCreditNoteSummary[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    return {
+      bill_id: Number(r.bill_id ?? 0),
+      parent_bill_id: r.parent_bill_id == null ? null : Number(r.parent_bill_id),
+      invoice_no: typeof r.invoice_no === 'string' ? r.invoice_no : null,
+      status: typeof r.status === 'string' ? r.status : 'issued',
+      currency_code: typeof r.currency_code === 'string' ? r.currency_code : 'BDT',
+      total_amount: Number(r.total_amount ?? 0),
+      due_amount: Number(r.due_amount ?? 0),
+      note: typeof r.note === 'string' ? r.note : null,
+      created_at: typeof r.created_at === 'string' ? r.created_at : '',
+    };
+  });
+}
+
 function parseArBillBundle(data: unknown): PpArBillBundle {
   if (data == null || typeof data !== 'object') {
     throw new Error('Invalid bill response.');
@@ -271,13 +350,17 @@ function parseArBillBundle(data: unknown): PpArBillBundle {
   if (billRaw == null || typeof billRaw !== 'object') {
     throw new Error('Invalid bill response.');
   }
-  const bill = parseArBillHeader(billRaw as Record<string, unknown>);
+  const billObj = billRaw as Record<string, unknown>;
+  const bill = parseArBillHeader(billObj);
   if (!bill) throw new Error('Invalid bill response.');
+  bill.paid_amount = Number(billObj.paid_amount ?? 0);
   return {
     bill,
     lines: parseLines(root.lines),
     candidates: parseLines(root.candidates),
     ap_extras_summary: parseApExtrasSummary(root.ap_extras_summary),
+    bill_lines: parseArBillLineCreditInfos(root.bill_lines),
+    credit_notes: parseArCreditNotes(root.credit_notes),
   };
 }
 
@@ -304,7 +387,214 @@ function parseCreateBillResult(data: unknown): CreatePpApBillResult {
   };
 }
 
+export type PpBundlePackableShipmentLine = {
+  shipment_line_id: number;
+  shipment_id: number;
+  shipment_code: string;
+  shipment_name: string;
+  order_line_id: number;
+  product_name: string | null;
+  url: string;
+  origin_order_number: string | null;
+  local_received_qty: number;
+  local_lost_qty: number;
+  packed_in_bundle_qty: number;
+  delivered_in_bundle_qty: number;
+  item_weight_kg: number | null;
+  packed_in_other_bundles_qty: number;
+  available_to_pack: number;
+  unpacked_qty: number;
+  ar_billed_qty: number;
+  total_order_line_packed_qty: number;
+  min_packed_in_bundle: number;
+};
+
 export const ppBillsRepository = {
+  async listCustomerBundleShipmentLines(
+    tenantId: number,
+    customerGroupId: number,
+    bundleId: number,
+  ): Promise<PpBundlePackableShipmentLine[]> {
+    const { data: slRows, error: slError } = await supabase
+      .from('pp_shipment_line')
+      .select(
+        'id, shipment_id, order_line_id, local_received_qty, local_lost_qty, pp_shipment!inner(id, shipment_code, name), pp_order_lines!inner(id, pp_customer_group_id, product_name, url, origin_order_number)',
+      )
+      .eq('tenant_id', tenantId)
+      .is('deleted_at', null)
+      .gt('local_received_qty', 0)
+      .eq('pp_order_lines.pp_customer_group_id', customerGroupId)
+      .order('id', { ascending: false });
+    if (slError) throw slError;
+
+    const rawRows = Array.isArray(slRows) ? slRows : [];
+    const slIds = rawRows.map((r) => Number((r as Record<string, unknown>).id)).filter(Number.isFinite);
+    if (!slIds.length) return [];
+
+    const [{ data: bbslRows, error: bbslError }, { data: staffLinesData, error: staffLinesError }] =
+      await Promise.all([
+        supabase
+          .from('bill_bundle_shipment_lines')
+          .select('bundle_id, shipment_line_id, packed_qty, delivered_qty, item_weight_kg')
+          .eq('tenant_id', tenantId)
+          .is('deleted_at', null)
+          .in('shipment_line_id', slIds),
+        supabase.rpc('get_pp_order_lines_for_staff', {
+          p_tenant_id: tenantId,
+          p_customer_group_id: customerGroupId,
+        }),
+      ]);
+    if (bbslError) throw bbslError;
+    if (staffLinesError) throw staffLinesError;
+
+    const orderLineStats = new Map<number, { arBilledQty: number; totalPackedQty: number }>();
+    for (const row of Array.isArray(staffLinesData) ? staffLinesData : []) {
+      const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+      const olId = Number(r.id);
+      if (!Number.isFinite(olId)) continue;
+      orderLineStats.set(olId, {
+        arBilledQty: Number(r.ar_billed_qty ?? 0),
+        totalPackedQty: Number(r.packed_qty ?? 0),
+      });
+    }
+
+    const byShipmentLine = new Map<
+      number,
+      {
+        inBundlePacked: number;
+        inBundleDelivered: number;
+        inBundleWeight: number | null;
+        otherPacked: number;
+      }
+    >();
+    for (const row of bbslRows ?? []) {
+      const r = row as Record<string, unknown>;
+      const slId = Number(r.shipment_line_id);
+      const bId = Number(r.bundle_id);
+      const packed = Number(r.packed_qty ?? 0);
+      const delivered = Number(r.delivered_qty ?? 0);
+      const weight = r.item_weight_kg == null ? null : Number(r.item_weight_kg);
+      const cur = byShipmentLine.get(slId) ?? {
+        inBundlePacked: 0,
+        inBundleDelivered: 0,
+        inBundleWeight: null,
+        otherPacked: 0,
+      };
+      if (bId === bundleId) {
+        cur.inBundlePacked += packed;
+        cur.inBundleDelivered += delivered;
+        cur.inBundleWeight = weight;
+      } else {
+        cur.otherPacked += packed;
+      }
+      byShipmentLine.set(slId, cur);
+    }
+
+    return rawRows.map((raw) => {
+      const r = raw as Record<string, unknown>;
+      const slId = Number(r.id);
+      const ship = (r.pp_shipment ?? {}) as Record<string, unknown>;
+      const ol = (r.pp_order_lines ?? {}) as Record<string, unknown>;
+      const localReceived = Number(r.local_received_qty ?? 0);
+      const localLost = Number(r.local_lost_qty ?? 0);
+      const alloc = byShipmentLine.get(slId) ?? {
+        inBundlePacked: 0,
+        inBundleDelivered: 0,
+        inBundleWeight: null,
+        otherPacked: 0,
+      };
+      const availableToPack = Math.max(0, localReceived - localLost - alloc.otherPacked);
+      const unpackedQty = Math.max(
+        0,
+        localReceived - localLost - alloc.otherPacked - alloc.inBundlePacked,
+      );
+      const olId = Number(r.order_line_id);
+      const olStat = orderLineStats.get(olId);
+      const arBilledQty = olStat?.arBilledQty ?? 0;
+      const totalOrderLinePacked = olStat?.totalPackedQty ?? alloc.otherPacked + alloc.inBundlePacked;
+      const excessPacked = Math.max(0, totalOrderLinePacked - arBilledQty);
+      const minPackedInBundle = Math.max(0, alloc.inBundlePacked - excessPacked);
+      return {
+        shipment_line_id: slId,
+        shipment_id: Number(r.shipment_id),
+        shipment_code:
+          typeof ship.shipment_code === 'string'
+            ? ship.shipment_code
+            : `#${String(r.shipment_id)}`,
+        shipment_name: typeof ship.name === 'string' ? ship.name : '',
+        order_line_id: olId,
+        product_name: typeof ol.product_name === 'string' ? ol.product_name : null,
+        url: typeof ol.url === 'string' ? ol.url : '',
+        origin_order_number: typeof ol.origin_order_number === 'string' ? ol.origin_order_number : null,
+        local_received_qty: localReceived,
+        local_lost_qty: localLost,
+        packed_in_bundle_qty: alloc.inBundlePacked,
+        delivered_in_bundle_qty: alloc.inBundleDelivered,
+        item_weight_kg: alloc.inBundleWeight,
+        packed_in_other_bundles_qty: alloc.otherPacked,
+        available_to_pack: availableToPack,
+        unpacked_qty: unpackedQty,
+        ar_billed_qty: arBilledQty,
+        total_order_line_packed_qty: totalOrderLinePacked,
+        min_packed_in_bundle: minPackedInBundle,
+      };
+    });
+  },
+
+  async packBundleLines(
+    tenantId: number,
+    bundleId: number,
+    lines: Array<{ shipment_line_id: number; packed_qty: number; item_weight_kg?: number | null }>,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('pack_pp_bundle_lines', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+      p_lines: lines,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async setBundleWeight(
+    tenantId: number,
+    bundleId: number,
+    weightKg: number,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('set_pp_bundle_weight', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+      p_weight_kg: weightKg,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async handoverBundle(
+    tenantId: number,
+    bundleId: number,
+    deliveries?: Array<{ shipment_line_id: number; delivered_qty: number }> | null,
+  ): Promise<unknown> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('handover_pp_bundle', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+      p_deliveries: deliveries ?? null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
   async listProxyPurchaseApBills(
     tenantId: number,
     options?: {
@@ -350,6 +640,8 @@ export const ppBillsRepository = {
     shippingFee?: number | null,
     taxFee?: number | null,
     otherFee?: number | null,
+    originOrderNumber?: string | null,
+    supplierGroupId?: number | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ap_bill_from_lines', {
       p_tenant_id: tenantId,
@@ -361,9 +653,20 @@ export const ppBillsRepository = {
       p_shipping_fee: shippingFee ?? undefined,
       p_tax_fee: taxFee ?? undefined,
       p_other_fee: otherFee ?? undefined,
+      p_origin_order_number: originOrderNumber?.trim() || undefined,
+      p_supplier_group_id: supplierGroupId ?? undefined,
+      p_request_nonce: crypto.randomUUID(),
     });
     if (error) throw error;
     return parseCreateBillResult(data);
+  },
+
+  async syncApBillDraftFromOrder(tenantId: number, billId: number): Promise<void> {
+    const { error } = await supabase.rpc('sync_pp_ap_bill_draft_from_order', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
   },
 
   async createCargoBillFromShipment(
@@ -410,6 +713,14 @@ export const ppBillsRepository = {
     if (error) throw error;
   },
 
+  async deleteApBillDraft(tenantId: number, billId: number): Promise<void> {
+    const { error } = await supabase.rpc('delete_pp_ap_bill_draft', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+  },
+
   async getArApExtrasSummary(
     tenantId: number,
     customerGroupId: number | null,
@@ -435,6 +746,7 @@ export const ppBillsRepository = {
     note?: string | null,
     quantities?: PpBillQuantitiesMap | null,
     extras?: PpArStoreExtrasInput | null,
+    requestNonce?: string | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ar_bill_from_lines', {
       p_tenant_id: tenantId,
@@ -448,6 +760,7 @@ export const ppBillsRepository = {
       p_other_fee: extras?.otherFee ?? undefined,
       p_apply_profit_on_fees: extras?.applyProfitOnFees ?? false,
       p_ap_fee_allocations: extras?.apFeeAllocations ?? undefined,
+      p_request_nonce: requestNonce || crypto.randomUUID(),
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -526,9 +839,63 @@ export const ppBillsRepository = {
       p_other_fee: extras?.otherFee ?? undefined,
       p_apply_profit_on_fees: extras?.applyProfitOnFees ?? false,
       p_ap_fee_allocations: extras?.apFeeAllocations ?? undefined,
+      p_request_nonce: crypto.randomUUID(),
     });
     if (error) throw error;
     return parseCreateBillResult(data) as UpdatePpApBillDraftResult;
+  },
+
+  async voidArBill(
+    tenantId: number,
+    billId: number,
+    reason?: string | null,
+  ): Promise<unknown> {
+    const { data, error } = await supabase.rpc('void_pp_ar_bill', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+      p_reason: reason?.trim() || undefined,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async createArCreditNote(params: {
+    tenantId: number;
+    parentBillId: number;
+    amount?: number | null;
+    lineQuantities?: Record<string, number> | null;
+    note?: string | null;
+    applyToParent?: boolean;
+  }): Promise<CreatePpApBillResult & { credit_amount?: number }> {
+    const { data, error } = await supabase.rpc('create_pp_ar_credit_note', {
+      p_tenant_id: params.tenantId,
+      p_parent_bill_id: params.parentBillId,
+      p_amount: params.amount ?? undefined,
+      p_line_quantities: params.lineQuantities ?? undefined,
+      p_note: params.note?.trim() || undefined,
+      p_apply_to_parent: params.applyToParent ?? true,
+      p_request_nonce: crypto.randomUUID(),
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    return {
+      ...parseCreateBillResult(data),
+      credit_amount: obj.credit_amount == null ? undefined : Number(obj.credit_amount),
+    };
+  },
+
+  async listArCreditNotes(
+    tenantId: number,
+    parentBillIds: number[],
+  ): Promise<PpArCreditNoteSummary[]> {
+    const ids = parentBillIds.filter((id) => Number.isFinite(id) && id > 0);
+    if (!ids.length) return [];
+    const { data, error } = await supabase.rpc('list_pp_ar_credit_notes', {
+      p_tenant_id: tenantId,
+      p_parent_bill_ids: ids,
+    });
+    if (error) throw error;
+    return parseArCreditNotes(data);
   },
 
   async listArBills(
@@ -563,6 +930,13 @@ export const ppBillsRepository = {
           r.pp_customer_group_id == null ? null : Number(r.pp_customer_group_id),
         customer_group_name:
           typeof r.customer_group_name === 'string' ? r.customer_group_name : null,
+        pp_store_host:
+          typeof r.pp_store_host === 'string' ? r.pp_store_host : null,
+        pp_origin_order_number:
+          typeof r.pp_origin_order_number === 'string' ? r.pp_origin_order_number : null,
+        pp_ar_bill_group_key:
+          typeof r.pp_ar_bill_group_key === 'string' ? r.pp_ar_bill_group_key : null,
+        pp_is_group_charges_bill: Boolean(r.pp_is_group_charges_bill),
         bundles: bundlesRaw.map((b) => {
           const br = (b && typeof b === 'object' ? b : {}) as Record<string, unknown>;
           return {

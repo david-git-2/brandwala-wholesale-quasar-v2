@@ -85,7 +85,7 @@
           </TfEntityListShell>
         </template>
 
-        <template v-else>
+        <template v-else-if="activeTab === 'lines'">
           <TfSkeletonRows v-if="orderLinesQuery.isPending.value" :rows="6" :cols="1" />
           <TfEmptyState
             v-else-if="!orderLines.length"
@@ -95,15 +95,60 @@
           />
           <PpCustomerOrderLineList v-else :lines="orderLines" />
         </template>
+
+        <template v-else>
+          <TfSkeletonRows v-if="customerArBillsQuery.isPending.value" :rows="6" :cols="1" />
+          <TfEmptyState
+            v-else-if="!customerArBills.length"
+            title="No bundles or bills yet"
+            message="Your packed bundles and AR bills will appear here once your items arrive and are billed."
+            icon="ph ph-receipt"
+          />
+          <TfEntityListShell v-else>
+            <TfEntityListRow
+              v-for="bill in customerArBills"
+              :key="bill.bill_id"
+            >
+              <template #title>
+                <span class="text-weight-medium">
+                  {{ bill.invoice_no || `Bill #${bill.bill_id}` }}
+                </span>
+                <span v-if="bill.kind === 'proxy_purchase_ar_cargo'" class="text-caption text-grey-7 q-ml-xs">
+                  (Cargo)
+                </span>
+              </template>
+              <template #meta>
+                <span v-if="bill.invoice_date">{{ formatDate(bill.invoice_date) }}</span>
+                <span v-if="bill.pp_store_host"> · {{ bill.pp_store_host }}</span>
+                <span v-if="bill.pp_origin_order_number"> · #{{ bill.pp_origin_order_number }}</span>
+                <span v-if="bill.bundles.length">
+                  · Bundle: {{ bill.bundles.map((b) => b.bundle_no || `#${b.bundle_id}`).join(', ') }}
+                </span>
+              </template>
+              <template #aside>
+                <div class="row items-center no-wrap q-gutter-xs">
+                  <span class="text-weight-medium">
+                    {{ bill.currency_code }} {{ Number(bill.total_amount ?? 0).toLocaleString() }}
+                  </span>
+                  <TfStatusBadge :status="bill.status" :label="bill.status" />
+                </div>
+              </template>
+            </TfEntityListRow>
+          </TfEntityListShell>
+        </template>
       </template>
 
       <template v-else-if="isSupplierRole">
         <header class="proxy-dashboard-page__head row items-center justify-between q-mb-sm q-gutter-sm">
-          <div class="col min-width-0">
-            <h1 class="text-h6 text-weight-medium q-my-none">Assigned order lines</h1>
-            <p v-if="supplierGroupName" class="text-caption text-grey-7 q-mb-none q-mt-xs">
+          <div class="col min-width-0 row items-center q-gutter-sm">
+            <TfDrawerSectionTabs
+              v-model="supplierTab"
+              :tabs="supplierTabOptions"
+              aria-label="Supplier dashboard sections"
+            />
+            <span v-if="supplierGroupName" class="text-caption text-grey-7">
               {{ supplierGroupName }}
-            </p>
+            </span>
           </div>
           <div class="row items-center no-wrap q-gutter-xs flex-shrink-0">
             <TfBtn
@@ -135,7 +180,12 @@
           </q-btn>
           </div>
         </header>
-        <TfSkeletonRows v-if="supplierOrderLinesQuery.isPending.value" :rows="6" :cols="1" />
+        <PpOriginParcelsPanel
+          v-if="supplierTab === 'parcels'"
+          supplier-scoped
+          :enabled="isSupplierRole && supplierTab === 'parcels'"
+        />
+        <TfSkeletonRows v-else-if="supplierOrderLinesQuery.isPending.value" :rows="6" :cols="1" />
         <TfEmptyState
           v-else-if="!supplierOrderLines.length"
           :title="activeSupplierLineFilterCount > 0 ? 'No matching order lines' : 'No order lines'"
@@ -236,6 +286,7 @@
 </template>
 
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query';
 import { date } from 'quasar';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -249,8 +300,11 @@ import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import PpCustomerOrderLineList from '../../components/order-lines/PpCustomerOrderLineList.vue';
+import PpOriginParcelsPanel from '../../components/PpOriginParcelsPanel.vue';
 import PpSupplierOrderLineFilterDrawer from '../../components/order-lines/PpSupplierOrderLineFilterDrawer.vue';
 import PpSupplierOrderLineList from '../../components/order-lines/PpSupplierOrderLineList.vue';
+import { ppBillsRepository } from '../../repositories/ppBillsRepository';
+import { ppPurchaseQueryKeys } from '../../shared/queryKeys/ppPurchaseQueryKeys';
 import { usePpCustomerDashboardQuery } from '../../composables/usePpCustomerDashboardQuery';
 import { usePpCustomerOrderLinesQuery } from '../../composables/usePpCustomerOrderLinesQuery';
 import { usePpSupplierOrderLinesQuery } from '../../composables/usePpSupplierOrderLinesQuery';
@@ -272,7 +326,7 @@ const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 
-type DashboardTab = 'requests' | 'lines';
+type DashboardTab = 'requests' | 'lines' | 'bills';
 
 const activeTab = ref<DashboardTab>('requests');
 const showDeleteConfirm = ref(false);
@@ -280,6 +334,14 @@ const showDeleteConfirm = ref(false);
 const tabOptions = [
   { name: 'requests', label: 'Requests' },
   { name: 'lines', label: 'Order lines' },
+  { name: 'bills', label: 'Bundles & Bills' },
+];
+
+type SupplierTab = 'lines' | 'parcels';
+const supplierTab = ref<SupplierTab>('lines');
+const supplierTabOptions = [
+  { name: 'lines', label: 'Assigned order lines' },
+  { name: 'parcels', label: 'UK Receiving' },
 ];
 
 const isCustomerRole = computed(() => {
@@ -410,6 +472,20 @@ const statusLabel = (status: PpPurchaseRequestStatus) =>
   status === 'requested' ? 'Requested' : 'Draft';
 
 const formatDate = (value: string) => date.formatDate(value, 'D MMM YYYY');
+
+const customerArBillsQuery = useQuery({
+  queryKey: computed(() =>
+    ppPurchaseQueryKeys.arBillsList(authStore.tenantId, null, 'all'),
+  ),
+  queryFn: async () => {
+    const tid = authStore.tenantId;
+    if (tid == null) return [];
+    return ppBillsRepository.listArBills(tid, null, null, 'all');
+  },
+  enabled: computed(() => isCustomerRole.value && activeTab.value === 'bills' && authStore.tenantId != null),
+});
+
+const customerArBills = computed(() => customerArBillsQuery.data.value ?? []);
 
 const onAddRequest = async () => {
   const created = await createDraft.mutateAsync();

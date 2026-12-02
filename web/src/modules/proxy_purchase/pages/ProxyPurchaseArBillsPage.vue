@@ -1,11 +1,29 @@
 <template>
   <q-page class="q-pa-sm page-fixed-layout column no-wrap overflow-hidden">
-    <header class="row items-center justify-between q-pb-sm flex-shrink-0 q-gutter-sm">
-      <div>
-        <h1 class="text-h6 q-ma-none">AR Product Bills</h1>
-        <p class="text-caption q-ma-none tf-ar-bills__muted">
-          Filter by customer to create or edit draft AR product bills from local warehouse items.
-        </p>
+    <header class="row items-center justify-between q-pb-sm flex-shrink-0 q-gutter-sm wrap">
+      <div class="row items-center q-gutter-md wrap">
+        <div>
+          <h1 class="text-h6 q-ma-none">AR Bills</h1>
+          <p class="text-caption q-ma-none tf-ar-bills__muted">
+            Select a customer to manage bundles, bill store orders from local warehouse, and add AR cargo bills.
+          </p>
+        </div>
+        <q-select
+          v-model="selectedCustomerId"
+          class="tf-ar-bills__customer-select"
+          dense
+          outlined
+          options-dense
+          clearable
+          use-input
+          input-debounce="0"
+          emit-value
+          map-options
+          label="Select customer"
+          :options="filteredCustomerOptions"
+          :loading="customersQuery.isPending.value"
+          @filter="onFilterCustomers"
+        />
       </div>
       <TfBtn
         variant="tertiary"
@@ -16,236 +34,542 @@
       />
     </header>
 
+    <TfEmptyState
+      v-if="selectedCustomerId == null"
+      class="col"
+      icon="ph ph-user"
+      title="Select a customer"
+      message="Choose a customer above to view their bundles and store orders."
+    />
+
     <q-splitter
+      v-else
       v-model="splitterModel"
-      :limits="[20, 45]"
+      :limits="[24, 46]"
       class="col overflow-hidden"
     >
       <template #before>
-        <div class="q-pr-md full-height column no-wrap overflow-hidden">
-          <div class="q-pb-sm column q-gutter-xs">
-            <q-select
-              v-model="selectedCustomerId"
-              dense
-              outlined
-              options-dense
-              clearable
-              use-input
-              input-debounce="0"
-              emit-value
-              map-options
-              label="Filter by customer"
-              :options="filteredCustomerOptions"
-              :loading="filterOptionsQuery.isPending.value"
-              @filter="onFilterCustomers"
-            />
-            <div class="row items-center justify-between q-pt-xs">
+        <div class="q-pr-sm full-height column no-wrap overflow-auto q-gutter-y-sm">
+          <!-- BUNDLES SECTION -->
+          <q-card flat bordered class="column no-wrap">
+            <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
               <div class="row items-center q-gutter-xs">
-                <span class="text-subtitle2">AR Bills</span>
-                <span class="text-caption tf-ar-bills__muted">({{ bills.length }})</span>
+                <q-icon name="ph ph-paperclip" size="16px" />
+                <span class="text-subtitle2">Bundles</span>
+                <span class="text-caption tf-ar-bills__muted">({{ bundles.length }})</span>
               </div>
               <TfBtn
-                variant="primary"
+                v-if="tenantId != null"
+                variant="secondary"
                 size="sm"
                 icon="ph ph-plus"
-                label="Create AR bill"
-                @click="enterCreateMode"
+                label="New bundle"
+                @click="openCreateBundleDialog"
               />
             </div>
-          </div>
-          <q-separator />
+            <q-separator />
+            <div v-if="customerProfileId == null" class="q-pa-sm text-caption tf-ar-bills__muted">
+              Customer group has no linked finance profile.
+            </div>
+            <TfSkeletonRows v-else-if="bundlesQuery.isPending.value" :rows="2" :cols="1" class="q-pa-xs" />
+            <q-list v-else-if="bundles.length > 0" separator dense>
+              <q-item
+                v-for="bnd in bundles"
+                :key="bnd.id"
+                clickable
+                :active="activeView === 'bundle' && selectedBundleId === bnd.id"
+                active-class="tf-ar-bills__row--active"
+                @click="selectBundle(bnd.id)"
+              >
+                <q-item-section>
+                  <q-item-label class="row items-center q-gutter-xs">
+                    <span class="font-mono text-weight-medium">{{ bnd.bundle_no }}</span>
+                    <span v-if="bnd.title && bnd.title !== bnd.bundle_no" class="text-caption ellipsis">
+                      · {{ bnd.title }}
+                    </span>
+                  </q-item-label>
+                  <q-item-label caption class="tf-ar-bills__muted font-mono">
+                    <span v-if="bnd.meta?.profile_name || bnd.meta?.customer_name" class="q-mr-xs">
+                      {{ String(bnd.meta?.profile_name || bnd.meta?.customer_name) }} ·
+                    </span>
+                    {{ bnd.bill_count }} bill{{ bnd.bill_count === 1 ? '' : 's' }} ·
+                    {{ bnd.currency_code }} {{ bnd.total_amount.toFixed(0) }}
+                    <span v-if="bnd.due_amount > 0">
+                      (Due {{ bnd.due_amount.toFixed(0) }})
+                    </span>
+                  </q-item-label>
+                </q-item-section>
+                <q-item-section side>
+                  <TfStatusBadge :status="bnd.status" :label="bnd.status" />
+                </q-item-section>
+              </q-item>
+            </q-list>
+            <div v-else class="q-pa-sm text-caption tf-ar-bills__muted">
+              No bundles yet. Click "New bundle" to create one.
+            </div>
+          </q-card>
 
-          <TfSkeletonRows v-if="billsQuery.isPending.value" :rows="6" :cols="1" class="q-py-sm" />
+          <!-- STORE ORDERS SECTION -->
+          <q-card flat bordered class="col column no-wrap min-h-0">
+            <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
+              <div class="row items-center q-gutter-xs">
+                <q-icon name="ph ph-storefront" size="16px" />
+                <span class="text-subtitle2">Store Orders</span>
+                <span class="text-caption tf-ar-bills__muted">({{ storeOrderGroups.length }})</span>
+              </div>
+            </div>
+            <q-separator />
+            <TfSkeletonRows
+              v-if="
+                billableLinesQuery.isPending.value ||
+                billsQuery.isPending.value ||
+                customerOrderLinesQuery.isPending.value
+              "
+              :rows="5"
+              :cols="1"
+              class="q-pa-xs"
+            />
+            <q-list v-else-if="ordersByStore.length > 0" class="col overflow-auto tf-ar-bills__tree q-py-xs">
+              <div
+                v-for="store in ordersByStore"
+                :key="store.storeHost"
+                class="tf-ar-bills__tree-store"
+              >
+                <!-- LEVEL 1: STORE -->
+                <q-item
+                  clickable
+                  dense
+                  class="tf-ar-bills__tree-store-row"
+                  @click="toggleStoreNode(store.storeHost)"
+                >
+                  <q-item-section side class="q-pr-xs">
+                    <q-icon
+                      :name="collapsedStores[store.storeHost] ? 'ph ph-caret-right' : 'ph ph-caret-down'"
+                      size="14px"
+                    />
+                  </q-item-section>
+                  <q-item-section avatar class="min-width-0 q-pr-xs" style="min-width: unset">
+                    <q-icon name="ph ph-storefront" size="15px" color="primary" />
+                  </q-item-section>
+                  <q-item-section>
+                    <q-item-label class="text-weight-medium ellipsis">
+                      {{ store.storeHost }}
+                    </q-item-label>
+                  </q-item-section>
+                  <q-item-section side>
+                    <q-badge
+                      outline
+                      color="grey-7"
+                      class="font-mono"
+                      :label="`${store.orders.length}`"
+                    />
+                  </q-item-section>
+                </q-item>
 
-          <q-list
-            v-else-if="bills.length > 0"
-            separator
-            class="col overflow-auto"
-          >
-            <q-item
-              v-for="b in bills"
-              :key="b.bill_id"
-              clickable
-              :active="!isCreateMode && selectedBillId === b.bill_id"
-              active-class="tf-ar-bills__row--active"
-              @click="selectBill(b.bill_id)"
-            >
-              <q-item-section>
-                <q-item-label class="text-weight-medium font-mono">
-                  {{ b.invoice_no || `#${b.bill_id}` }}
-                </q-item-label>
-                <q-item-label caption class="tf-ar-bills__muted">
-                  {{ b.customer_group_name || 'Customer' }} · {{ b.currency_code }}
-                  {{ b.total_amount.toFixed(2) }}
-                </q-item-label>
-                <q-item-label v-if="b.bundles.length > 0" caption>
-                  <q-badge
-                    v-for="bnd in b.bundles"
-                    :key="bnd.bundle_id"
-                    outline
-                    color="secondary"
-                    class="q-mr-xs"
-                    :label="bnd.bundle_no || `Bundle #${bnd.bundle_id}`"
-                  />
-                </q-item-label>
-              </q-item-section>
-              <q-item-section side>
-                <TfStatusBadge :status="b.status" :label="b.status" />
-              </q-item-section>
-            </q-item>
-          </q-list>
+                <!-- LEVEL 2: ORDERS UNDER STORE -->
+                <div v-show="!collapsedStores[store.storeHost]" class="tf-ar-bills__tree-children">
+                  <div
+                    v-for="grp in store.orders"
+                    :key="grp.key"
+                    class="tf-ar-bills__tree-order"
+                  >
+                    <q-item
+                      clickable
+                      dense
+                      :active="activeView === 'order' && selectedOrderKey === grp.key"
+                      active-class="tf-ar-bills__row--active"
+                      class="tf-ar-bills__tree-order-row"
+                      @click="selectStoreOrder(grp.key)"
+                    >
+                      <q-item-section side class="q-pr-xs">
+                        <q-btn
+                          v-if="grp.bills.length > 0"
+                          flat
+                          round
+                          dense
+                          size="xs"
+                          :icon="collapsedOrders[grp.key] ? 'ph ph-caret-right' : 'ph ph-caret-down'"
+                          @click.stop="toggleOrderNode(grp.key)"
+                        />
+                        <q-icon v-else name="ph ph-package" size="14px" class="tf-ar-bills__muted" />
+                      </q-item-section>
+                      <q-item-section>
+                        <q-item-label class="row items-center justify-between no-wrap q-gutter-xs">
+                          <q-badge
+                            outline
+                            :color="grp.orderNo === 'NO_ORDER' ? 'warning' : 'primary'"
+                            class="font-mono"
+                            :label="grp.orderNo === 'NO_ORDER' ? 'No Order #' : `#${grp.orderNo}`"
+                          />
+                          <div class="row items-center no-wrap q-gutter-xs">
+                            <q-badge
+                              v-if="grp.billableLines.length > 0"
+                              color="positive"
+                              :label="`${grp.billableLines.length} ready`"
+                            />
+                            <q-badge
+                              v-if="grp.bills.length > 0"
+                              outline
+                              color="grey-7"
+                              class="font-mono"
+                              :label="`${grp.bills.length} bill${grp.bills.length === 1 ? '' : 's'}`"
+                            />
+                          </div>
+                        </q-item-label>
+                      </q-item-section>
+                    </q-item>
 
-          <TfEmptyState
-            v-else
-            icon="ph ph-receipt"
-            title="No AR product bills"
-            message="Select a customer and click Create AR bill to bill local warehouse items."
-            class="q-py-lg"
-          />
+                    <!-- LEVEL 3: BILLS UNDER ORDER -->
+                    <div
+                      v-if="grp.bills.length > 0 && !collapsedOrders[grp.key]"
+                      class="tf-ar-bills__tree-bills"
+                    >
+                      <q-item
+                        v-for="b in grp.bills"
+                        :key="b.bill_id"
+                        clickable
+                        dense
+                        :active="activeView === 'bill' && selectedBillId === b.bill_id"
+                        active-class="tf-ar-bills__row--active"
+                        class="tf-ar-bills__tree-bill-row"
+                        @click="selectBillForEdit(b.bill_id)"
+                      >
+                        <q-item-section side class="q-pr-xs">
+                          <q-icon name="ph ph-receipt" size="13px" class="tf-ar-bills__muted" />
+                        </q-item-section>
+                        <q-item-section>
+                          <q-item-label class="row items-center justify-between no-wrap q-gutter-xs">
+                            <span class="font-mono text-caption text-weight-medium ellipsis">
+                              {{ b.invoice_no || `#${b.bill_id}` }}
+                            </span>
+                            <span class="font-mono text-caption text-weight-medium">
+                              {{ b.total_amount.toFixed(0) }} BDT
+                            </span>
+                          </q-item-label>
+                          <q-item-label caption class="row items-center q-gutter-xs q-pt-xs">
+                            <TfStatusBadge :status="b.status" :label="b.status" />
+                            <q-badge
+                              v-if="b.pp_is_group_charges_bill"
+                              outline
+                              color="secondary"
+                              label="Fees"
+                            />
+                          </q-item-label>
+                        </q-item-section>
+                      </q-item>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </q-list>
+            <TfEmptyState
+              v-else
+              icon="ph ph-package"
+              title="No store orders"
+              message="No local-warehouse items or AR bills found for this customer."
+              class="q-pa-md"
+            />
+          </q-card>
         </div>
       </template>
 
       <template #after>
-        <div class="q-pl-md full-height column no-wrap overflow-auto">
-          <!-- CREATE MODE -->
-          <template v-if="isCreateMode">
-            <div class="row items-center justify-between q-gutter-sm q-pb-sm">
+        <div class="q-pl-sm full-height column no-wrap overflow-auto">
+          <!-- MODE A: STORE ORDER DETAIL & DRAFT AR BILL CREATION -->
+          <template v-if="activeView === 'order' && selectedOrderGroup">
+            <div class="row items-center justify-between q-gutter-sm q-pb-sm wrap">
               <div>
-                <div class="text-subtitle1 text-weight-medium">Create AR Product Bill</div>
+                <div class="text-subtitle1 text-weight-medium row items-center q-gutter-xs">
+                  <span>{{ selectedOrderGroup.storeHost }}</span>
+                  <q-badge
+                    outline
+                    :color="selectedOrderGroup.orderNo === 'NO_ORDER' ? 'warning' : 'primary'"
+                    class="font-mono"
+                    :label="
+                      selectedOrderGroup.orderNo === 'NO_ORDER'
+                        ? 'No Order #'
+                        : `#${selectedOrderGroup.orderNo}`
+                    "
+                  />
+                </div>
                 <div class="text-caption tf-ar-bills__muted">
-                  Select local warehouse items for a customer to create a draft AR bill.
+                  {{ selectedOrderGroup.billableLines.length }} local-warehouse item(s) ready ·
+                  {{ selectedOrderGroup.bills.length }} existing AR bill(s) in this group
                 </div>
               </div>
-              <div class="row items-center q-gutter-xs">
-                <TfBtn variant="tertiary" size="sm" label="Cancel" @click="isCreateMode = false" />
-                <TfBtn
-                  variant="primary"
-                  size="sm"
-                  icon="ph ph-receipt"
-                  label="Create draft AR bill"
-                  :loading="createMutation.isPending.value"
-                  :disable="!canCreateSubmit"
-                  @click="onCreateSubmit"
-                />
-              </div>
+              <TfBtn
+                v-if="selectedOrderGroup.billableLines.length > 0"
+                variant="primary"
+                size="md"
+                icon="ph ph-receipt"
+                label="Create draft AR bill"
+                :loading="createMutation.isPending.value"
+                :disable="!canCreateSubmit"
+                @click="onCreateSubmit"
+              />
             </div>
             <q-separator />
 
-            <div class="q-pt-md q-gutter-md">
-              <q-card flat bordered class="q-pa-md">
-                <div class="row items-end q-col-gutter-md wrap">
-                  <div class="col-12 col-sm-4">
+            <div class="q-pt-sm column q-gutter-sm">
+              <!-- NO ORDER # HELPER BANNER -->
+              <q-banner
+                v-if="selectedOrderGroup.orderNo === 'NO_ORDER' && selectedOrderGroup.billableLines.length > 0"
+                dense
+                rounded
+                class="tf-ar-bills__warn-banner"
+              >
+                <template #avatar>
+                  <q-icon name="ph ph-warning" color="warning" size="20px" />
+                </template>
+                <div class="row items-center justify-between wrap q-gutter-sm">
+                  <span class="text-body2">
+                    These items have no Order #. Set an Order ID below to move them into a store order group, or bill them as No Order #.
+                  </span>
+                  <div class="row items-center q-gutter-xs">
+                    <q-input
+                      v-model="bulkOrderNoInput"
+                      dense
+                      outlined
+                      label="Order #"
+                      class="tf-ar-bills__field"
+                    />
+                    <TfBtn
+                      variant="secondary"
+                      size="sm"
+                      label="Apply to selected"
+                      :disable="!bulkOrderNoInput.trim() || createSelectedLines.length === 0"
+                      :loading="assignOrderNoMutation.isPending.value"
+                      @click="onBulkAssignOrderNo"
+                    />
+                  </div>
+                </div>
+              </q-banner>
+
+              <!-- EXISTING AR BILLS IN THIS GROUP -->
+              <q-card v-if="selectedOrderGroup.bills.length > 0" flat bordered class="q-pa-sm">
+                <div class="text-subtitle2 q-pb-xs">Existing AR Bills in this Store Order Group</div>
+                <q-markup-table flat dense>
+                  <thead>
+                    <tr>
+                      <th class="text-left">Invoice #</th>
+                      <th class="text-left">Status</th>
+                      <th class="text-right">Total (BDT)</th>
+                      <th class="text-right">Paid</th>
+                      <th class="text-right">Due</th>
+                      <th class="text-left">Charges</th>
+                      <th class="text-left">Bundle</th>
+                      <th class="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="b in selectedOrderGroup.bills" :key="b.bill_id">
+                      <td class="font-mono">
+                        <a
+                          href="javascript:void(0)"
+                          class="text-primary text-weight-medium"
+                          @click="selectBillForEdit(b.bill_id)"
+                        >
+                          {{ b.invoice_no || `#${b.bill_id}` }}
+                        </a>
+                        <div v-if="(groupCreditNotesByBillId.get(b.bill_id) ?? []).length > 0" class="q-pt-xs row items-center q-gutter-xs">
+                          <q-badge
+                            v-for="cn in groupCreditNotesByBillId.get(b.bill_id)"
+                            :key="cn.bill_id"
+                            outline
+                            color="deep-orange"
+                            class="cursor-pointer font-mono"
+                            :label="`CN ${cn.invoice_no || `#${cn.bill_id}`} (-${cn.total_amount.toFixed(0)})`"
+                            @click="openBillDetail(cn.bill_id)"
+                          />
+                        </div>
+                      </td>
+                      <td>
+                        <TfStatusBadge :status="b.status" :label="b.status" />
+                      </td>
+                      <td class="text-right font-mono">{{ b.total_amount.toFixed(0) }}</td>
+                      <td class="text-right font-mono">{{ b.paid_amount.toFixed(0) }}</td>
+                      <td class="text-right font-mono">{{ b.due_amount.toFixed(0) }}</td>
+                      <td>
+                        <q-badge
+                          v-if="b.pp_is_group_charges_bill"
+                          outline
+                          color="secondary"
+                          label="Shipping & Tax"
+                        />
+                        <span v-else class="text-caption tf-ar-bills__muted">—</span>
+                      </td>
+                      <td>
+                        <template v-if="b.bundles.length > 0">
+                          <q-badge
+                            v-for="bnd in b.bundles"
+                            :key="bnd.bundle_id"
+                            outline
+                            color="primary"
+                            class="cursor-pointer q-mr-xs"
+                            :label="bnd.bundle_no || `#${bnd.bundle_id}`"
+                            @click="selectBundle(bnd.bundle_id)"
+                          />
+                        </template>
+                        <div v-else-if="openBundleOptions.length > 0" class="row items-center no-wrap q-gutter-xs">
+                          <q-select
+                            v-model="inlineBundleTargetByBillId[b.bill_id]"
+                            dense
+                            outlined
+                            options-dense
+                            emit-value
+                            map-options
+                            placeholder="Select bundle"
+                            :options="openBundleOptions"
+                            class="tf-ar-bills__bundle-select"
+                          />
+                          <TfBtn
+                            variant="secondary"
+                            size="sm"
+                            label="Assign"
+                            :disable="!inlineBundleTargetByBillId[b.bill_id]"
+                            :loading="stapleBillMutation.isPending.value"
+                            @click="onStapleExistingBill(b.bill_id)"
+                          />
+                        </div>
+                        <span v-else class="text-caption tf-ar-bills__muted">No open bundle</span>
+                      </td>
+                      <td class="text-right">
+                        <div class="row items-center justify-end no-wrap q-gutter-xs">
+                          <TfBtn
+                            v-if="b.status !== 'voided'"
+                            variant="danger-trigger"
+                            size="sm"
+                            icon="ph ph-prohibit"
+                            label="Void"
+                            :disable="b.paid_amount > 0 || voidArBillMutation.isPending.value"
+                            @click="openVoidArDialog(b)"
+                          >
+                            <q-tooltip v-if="b.paid_amount > 0">
+                              Cannot void a paid or partially paid AR bill. Issue an AR Credit Note instead.
+                            </q-tooltip>
+                          </TfBtn>
+                          <TfBtn
+                            v-if="['issued', 'partial', 'paid', 'written_off'].includes(b.status)"
+                            variant="secondary"
+                            size="sm"
+                            icon="ph ph-receipt"
+                            label="Credit Note"
+                            @click="openCreditNoteDialog(b)"
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </q-markup-table>
+              </q-card>
+
+              <!-- CREATE DRAFT AR BILL FORM -->
+              <template v-if="selectedOrderGroup.billableLines.length > 0">
+                <q-card flat bordered class="q-pa-md">
+                  <div class="row items-end q-col-gutter-sm wrap">
+                    <q-input
+                      v-model.number="createProfitPct"
+                      class="col-auto tf-ar-bills__field"
+                      type="number"
+                      dense
+                      outlined
+                      label="Profit %"
+                      suffix="%"
+                      :min="0"
+                      step="any"
+                    />
+                    <q-input
+                      v-model.number="createRate"
+                      class="col-auto tf-ar-bills__field-wide"
+                      type="number"
+                      dense
+                      outlined
+                      :label="`Transaction Rate (BDT / 1 ${createSourceCurrency})`"
+                      :disable="createSourceCurrency === 'BDT'"
+                      :min="0"
+                      step="any"
+                    />
+                    <q-badge outline color="primary" class="q-py-xs q-px-sm font-mono" label="Currency: BDT" />
                     <q-select
-                      v-model="createCustomerId"
+                      v-model="createTargetBundleId"
+                      class="col-auto tf-ar-bills__bundle-select"
                       dense
                       outlined
                       options-dense
-                      use-input
-                      input-debounce="0"
+                      clearable
                       emit-value
                       map-options
-                      label="Customer"
-                      :options="filteredCustomerOptions"
-                      @filter="onFilterCustomers"
+                      label="Assign to bundle (optional)"
+                      :options="openBundleOptions"
+                    />
+                    <q-input
+                      v-model="createNote"
+                      class="col min-width-0"
+                      dense
+                      outlined
+                      label="Note"
                     />
                   </div>
-                  <q-input
-                    v-model.number="createProfitPct"
-                    class="col-auto tf-ar-bills__field"
-                    type="number"
-                    dense
-                    outlined
-                    label="Profit %"
-                    suffix="%"
-                    :min="0"
-                    step="any"
-                  />
-                  <q-input
-                    v-model.number="createRate"
-                    class="col-auto tf-ar-bills__field-wide"
-                    type="number"
-                    dense
-                    outlined
-                    :label="`Conversion rate (BDT per 1 ${createSourceCurrency})`"
-                    :disable="createSourceCurrency === 'BDT'"
-                    :min="0"
-                    step="any"
-                  />
-                  <q-input
-                    v-model="createNote"
-                    class="col min-width-0"
-                    dense
-                    outlined
-                    label="Note"
-                  />
-                </div>
-                <q-separator class="q-my-sm" />
-                <div class="row items-center q-gutter-x-lg q-gutter-y-xs text-body2">
-                  <span>
-                    Selected items:
-                    <strong class="font-mono">{{ createSelectedLines.length }}</strong>
-                  </span>
-                  <span>
-                    Order lines total ({{ createSourceCurrency }}):
-                    <strong class="font-mono">
-                      {{ createSourceSubtotal.toFixed(2) }} {{ createSourceCurrency }}
-                    </strong>
-                  </span>
-                  <span>
-                    Profit ({{ Number(createProfitPct || 0) }}%):
-                    <strong class="font-mono">
-                      +{{ createProfitAmount.toFixed(2) }} {{ createSourceCurrency }}
-                    </strong>
-                    <span class="tf-ar-bills__muted font-mono">
-                      ({{ createAfterProfitSubtotal.toFixed(2) }} {{ createSourceCurrency }})
+
+                  <q-separator class="q-my-sm" />
+
+                  <div class="row items-center q-gutter-x-lg q-gutter-y-xs text-body2 wrap">
+                    <span>
+                      Selected: <strong class="font-mono">{{ createSelectedLines.length }}</strong>
                     </span>
-                  </span>
-                  <span v-if="createSourceCurrency !== 'BDT'" class="tf-ar-bills__muted">
-                    Rate: <strong class="font-mono">× {{ createEffectiveRate }}</strong>
-                  </span>
-                  <span class="text-subtitle2">
-                    Bill total (BDT):
-                    <strong class="font-mono text-primary">{{ createBdtTotal.toFixed(0) }} BDT</strong>
+                    <span>
+                      Items ({{ createSourceCurrency }}):
+                      <strong class="font-mono">
+                        {{ createSourceSubtotal.toFixed(2) }} {{ createSourceCurrency }}
+                      </strong>
+                    </span>
+                    <span>
+                      After {{ Number(createProfitPct || 0) }}%:
+                      <strong class="font-mono">
+                        {{ createAfterProfitSubtotal.toFixed(2) }} {{ createSourceCurrency }}
+                      </strong>
+                    </span>
+                    <span class="text-subtitle2">
+                      Bill total (BDT):
+                      <strong class="font-mono text-primary">{{ createBdtTotal.toFixed(0) }} BDT</strong>
+                    </span>
+                  </div>
+
+                  <div
+                    v-if="existingGroupArBillCount > 0"
+                    class="text-caption tf-ar-bills__muted q-mt-xs"
+                  >
+                    An earlier AR bill already exists in this store order group, so shipping &amp; tax/VAT default to 0.
+                  </div>
+
+                  <PpArStoreExtrasCard
+                    v-if="createSelectedLines.length > 0"
+                    :summaries="createApExtrasSummary"
+                    :source-currency="createSourceCurrency"
+                    :profit-pct="Number(createProfitPct || 0)"
+                    :books-exchange-rate="createEffectiveRate"
+                    v-model:shipping-fee="createShippingFee"
+                    v-model:tax-fee="createTaxFee"
+                    v-model:other-fee="createOtherFee"
+                    v-model:apply-profit-on-fees="createApplyProfitOnFees"
+                    @update:allocations="createApFeeAllocations = $event"
+                  />
+
+                  <div v-if="!createGate.ok && createSelectedLines.length > 0" class="text-negative text-caption q-mt-xs">
+                    {{ createGate.reason }}
+                  </div>
+                </q-card>
+              </template>
+
+              <!-- UNIFIED ORDER ITEMS TABLE -->
+              <q-card v-if="displayOrderLines.length > 0" flat bordered>
+                <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
+                  <span class="text-subtitle2">Order Items ({{ displayOrderLines.length }})</span>
+                  <span class="text-caption tf-ar-bills__muted">
+                    Select items &amp; enter delivered quantity to bill
                   </span>
                 </div>
-                <PpArStoreExtrasCard
-                  v-if="createSelectedLines.length > 0"
-                  :summaries="createApExtrasSummary"
-                  :source-currency="createSourceCurrency"
-                  :profit-pct="Number(createProfitPct || 0)"
-                  :books-exchange-rate="createEffectiveRate"
-                  v-model:shipping-fee="createShippingFee"
-                  v-model:tax-fee="createTaxFee"
-                  v-model:other-fee="createOtherFee"
-                  v-model:apply-profit-on-fees="createApplyProfitOnFees"
-                  @update:allocations="createApFeeAllocations = $event"
-                />
-                <div v-if="!createGate.ok && createSelectedLines.length > 0" class="text-negative text-caption q-mt-xs">
-                  {{ createGate.reason }}
-                </div>
-              </q-card>
-
-              <TfEmptyState
-                v-if="createCustomerId == null"
-                icon="ph ph-user"
-                title="Select a customer"
-                message="Choose a customer above to see their items in the local warehouse."
-              />
-
-              <TfSkeletonRows
-                v-else-if="billableLinesQuery.isPending.value"
-                :rows="5"
-                :cols="4"
-              />
-
-              <TfEmptyState
-                v-else-if="createWorkingLines.length === 0"
-                icon="ph ph-package"
-                title="No billable local warehouse items"
-                message="This customer has no unbilled items in the local warehouse."
-              />
-
-              <q-card v-else flat bordered>
+                <q-separator />
                 <q-markup-table flat dense>
                   <thead>
                     <tr>
@@ -253,74 +577,115 @@
                         <q-checkbox
                           :model-value="allCreateSelected"
                           dense
+                          :disable="selectedOrderGroup.billableLines.length === 0"
                           @update:model-value="toggleAllCreateLines"
                         />
                       </th>
                       <th class="text-left">Item</th>
-                      <th class="text-right">Avail</th>
-                      <th class="text-right">Bill Qty</th>
-                      <th class="text-right">Source Price</th>
-                      <th class="text-right">After Profit</th>
+                      <th class="text-right">Local WH</th>
+                      <th class="text-right">Delivered qty</th>
+                      <th class="text-right">Source price</th>
+                      <th class="text-right">After profit</th>
                       <th class="text-right">Line (BDT)</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="line in createWorkingLines" :key="line.id">
+                    <tr v-for="line in displayOrderLines" :key="line.id">
                       <td class="text-center">
-                        <q-checkbox v-model="createSelectedIds" :val="line.id" dense />
+                        <q-badge
+                          v-if="
+                            availableQtyForLine(line.id) <= 0 &&
+                            ((line.ar_billed_qty ?? 0) > 0 ||
+                              line.ar_bill_id != null ||
+                              (line.ar_bills?.length ?? 0) > 0)
+                          "
+                          outline
+                          color="positive"
+                          label="In bill"
+                        />
+                        <q-checkbox
+                          v-else
+                          :model-value="createSelectedIdSet.has(line.id)"
+                          dense
+                          :disable="availableQtyForLine(line.id) <= 0"
+                          @update:model-value="toggleCreateLine(line.id)"
+                        />
                       </td>
                       <td>
-                        <div class="row items-center no-wrap q-gutter-xs">
-                          <q-avatar v-if="line.image_url" class="tf-ar-bills__thumb" square>
-                            <img :src="line.image_url" alt="" />
+                        <div class="row items-center no-wrap q-gutter-sm q-py-xs">
+                          <q-avatar rounded size="96px" class="tf-ar-bills__thumb shrink-0">
+                            <img
+                              v-if="line.image_url"
+                              :src="line.image_url"
+                              :alt="line.product_name || 'Item image'"
+                              style="object-fit: cover"
+                            />
+                            <q-icon v-else name="ph ph-image" size="32px" color="grey-5" />
                           </q-avatar>
-                          <div>
-                            <div>{{ line.product_name || line.description || '—' }}</div>
-                            <div v-if="line.request_number" class="text-caption tf-ar-bills__muted font-mono">
-                              {{ line.request_number }}
+                          <div class="min-width-0">
+                            <div class="text-weight-medium">
+                              {{ line.product_name || line.description || line.url || `Line #${line.id}` }}
+                            </div>
+                            <div class="text-caption tf-ar-bills__muted font-mono">
+                              Ordered: {{ line.needed_qty }}
+                              <template v-if="(line.ar_billed_qty ?? 0) > 0">
+                                · Billed: {{ line.ar_billed_qty }}
+                              </template>
                             </div>
                           </div>
                         </div>
                       </td>
                       <td class="text-right font-mono">
-                        {{ line.ar_billable_qty }}
+                        <q-badge
+                          :color="(line.local_warehouse_qty ?? 0) > 0 ? 'positive' : 'grey-6'"
+                          :outline="(line.local_warehouse_qty ?? 0) === 0"
+                          class="font-mono"
+                          :label="`${line.local_warehouse_qty ?? 0}`"
+                        />
+                        <div
+                          v-if="
+                            availableQtyForLine(line.id) > 0 &&
+                            availableQtyForLine(line.id) !== (line.local_warehouse_qty ?? 0)
+                          "
+                          class="text-caption tf-ar-bills__muted"
+                        >
+                          Avail: {{ availableQtyForLine(line.id) }}
+                        </div>
                       </td>
                       <td class="text-right">
                         <q-input
-                          v-model.number="line.ar_bill_qty"
+                          v-if="availableQtyForLine(line.id) > 0"
+                          :model-value="createBillQty[line.id] ?? availableQtyForLine(line.id)"
                           type="number"
                           dense
                           outlined
                           class="tf-ar-bills__qty"
                           input-class="text-right font-mono"
                           :min="0"
+                          :max="availableQtyForLine(line.id)"
                           step="any"
+                          @update:model-value="setCreateBillQty(line.id, $event, availableQtyForLine(line.id))"
                         />
+                        <span v-else class="text-caption tf-ar-bills__muted font-mono">—</span>
                       </td>
                       <td class="text-right font-mono">
-                        <q-badge
-                          dense
-                          class="q-mr-xs"
-                          :style="ppOrderLineCurrencyStyle(line.currency_code)"
-                          :label="(line.currency_code || 'BDT').toUpperCase()"
-                        />
-                        <span>{{ Number(line.unit_price ?? 0).toFixed(2) }}</span>
-                        <span class="tf-ar-bills__muted">
-                          (={{ (Number(line.unit_price ?? 0) * ppArBillWorkingQty(line)).toFixed(2) }})
-                        </span>
+                        {{ (line.unit_price ?? 0).toFixed(2) }} {{ line.currency_code || '' }}
                       </td>
                       <td class="text-right font-mono">
-                        {{ ppArBilledUnitSource(Number(line.unit_price ?? 0), createProfitPct).toFixed(4) }}
-                        {{ (line.currency_code || 'BDT').toUpperCase() }}
+                        {{ ((line.unit_price ?? 0) * (1 + Number(createProfitPct || 0) / 100)).toFixed(2) }}
                       </td>
                       <td class="text-right font-mono text-weight-medium">
                         {{
-                          ppArLineTotalBdt(
-                            line,
-                            createProfitPct,
-                            createEffectiveRate,
-                            ppArBillWorkingQty(line),
-                          ).toFixed(0)
+                          availableQtyForLine(line.id) > 0
+                            ? Math.round(
+                                Math.round(
+                                  (line.unit_price ?? 0) * (1 + Number(createProfitPct || 0) / 100) * 10000,
+                                ) /
+                                  10000 *
+                                  createEffectiveRate *
+                                  (createBillQty[line.id] ?? availableQtyForLine(line.id)),
+                              )
+                            : 0
                         }}
                       </td>
                     </tr>
@@ -330,58 +695,209 @@
             </div>
           </template>
 
-          <!-- EDIT / VIEW MODE -->
-          <template v-else-if="selectedBillId != null">
-            <TfSkeletonRows v-if="editBillQuery.isPending.value" :rows="6" :cols="2" class="q-py-md" />
-
-            <template v-else-if="editBundle">
-              <div class="row items-center justify-between q-gutter-sm q-pb-sm">
-                <div>
-                  <div class="text-subtitle1 text-weight-medium font-mono">
-                    {{ editBundle.bill.invoice_no || `Bill #${editBundle.bill.bill_id}` }}
-                  </div>
-                  <div class="row items-center q-gutter-xs q-mt-xs">
-                    <TfStatusBadge :status="editBundle.bill.status" :label="editBundle.bill.status" />
-                    <span class="text-caption tf-ar-bills__muted">
-                      · {{ selectedListRow?.customer_group_name || 'Customer' }}
-                      · {{ editBundle.bill.currency_code }} {{ editBundle.bill.total_amount.toFixed(2) }}
-                    </span>
-                  </div>
+          <!-- MODE B: BUNDLE DETAIL & AR CARGO BILL CREATION -->
+          <template v-else-if="activeView === 'bundle' && selectedBundleId != null">
+            <TfSkeletonRows v-if="bundleDetailQuery.isPending.value" :rows="4" :cols="1" />
+            <template v-else-if="bundleDetail">
+              <div class="row items-center justify-between q-gutter-sm q-pb-sm wrap">
+                <div class="row items-center q-gutter-xs">
+                  <span class="text-h6 font-mono">{{ bundleDetail.bundle.bundle_no }}</span>
+                  <span v-if="bundleDetail.bundle.title" class="text-subtitle1">
+                    — {{ bundleDetail.bundle.title }}
+                  </span>
+                  <TfStatusBadge
+                    :status="bundleDetail.bundle.status"
+                    :label="bundleDetail.bundle.status"
+                  />
                 </div>
                 <div class="row items-center q-gutter-xs">
                   <TfBtn
-                    v-if="isEditDraft"
-                    variant="secondary"
-                    size="sm"
-                    icon="ph ph-plus"
-                    label="Add local items"
-                    :disable="editCandidates.length === 0"
-                    @click="showAddItemsDialog = true"
-                  />
-                  <TfBtn
-                    v-if="isEditDraft"
+                    v-if="bundleDetail.bundle.status === 'open'"
                     variant="primary"
                     size="sm"
-                    icon="ph ph-floppy-disk"
-                    label="Save draft"
-                    :loading="updateMutation.isPending.value"
-                    :disable="!canEditSave"
-                    @click="onEditSave"
+                    icon="ph ph-airplane-takeoff"
+                    label="Create AR Cargo Bill"
+                    @click="openCreateCargoDialog"
                   />
                   <TfBtn
+                    v-if="bundleDetail.bundle.status === 'open'"
                     variant="tertiary"
                     size="sm"
-                    icon="ph ph-arrow-square-out"
-                    label="Open in Bills"
-                    @click="openInBills(editBundle.bill.bill_id)"
+                    icon="ph ph-lock-simple"
+                    label="Close bundle"
+                    :loading="updateBundleStatusMutation.isPending.value"
+                    @click="updateBundleStatusMutation.mutate('closed')"
+                  />
+                  <TfBtn
+                    v-else-if="bundleDetail.bundle.status === 'closed'"
+                    variant="tertiary"
+                    size="sm"
+                    icon="ph ph-lock-simple-open"
+                    label="Reopen"
+                    :loading="updateBundleStatusMutation.isPending.value"
+                    @click="updateBundleStatusMutation.mutate('open')"
                   />
                 </div>
               </div>
               <q-separator />
 
-              <div class="q-pt-md q-gutter-md">
+              <div class="row q-gutter-lg text-body2 q-py-sm">
+                <span>
+                  Bills: <strong class="font-mono">{{ bundleDetail.summary.bill_count }}</strong>
+                </span>
+                <span>
+                  Total:
+                  <strong class="font-mono">
+                    {{ bundleDetail.bundle.currency_code }} {{ bundleDetail.summary.total_amount.toFixed(2) }}
+                  </strong>
+                </span>
+                <span>
+                  Paid:
+                  <strong class="font-mono">
+                    {{ bundleDetail.bundle.currency_code }} {{ bundleDetail.summary.paid_amount.toFixed(2) }}
+                  </strong>
+                </span>
+                <span>
+                  Due:
+                  <strong class="font-mono">
+                    {{ bundleDetail.bundle.currency_code }} {{ bundleDetail.summary.due_amount.toFixed(2) }}
+                  </strong>
+                </span>
+              </div>
+
+              <PpBundlePackingCard
+                v-if="tenantId != null && selectedCustomerId != null"
+                :tenant-id="tenantId"
+                :customer-group-id="selectedCustomerId"
+                :bundle-id="bundleDetail.bundle.id"
+                :bundle-status="bundleDetail.bundle.status"
+                :initial-weight-kg="
+                  bundleDetail.bundle.meta?.weight_kg != null
+                    ? Number(bundleDetail.bundle.meta.weight_kg)
+                    : null
+                "
+                @changed="() => void bundleDetailQuery.refetch()"
+              />
+
+              <q-card flat bordered>
+                <q-markup-table v-if="bundleDetail.bills.length > 0" flat dense>
+                  <thead>
+                    <tr>
+                      <th class="text-left">Invoice #</th>
+                      <th class="text-left">Type</th>
+                      <th class="text-left">Store / Order</th>
+                      <th class="text-left">Status</th>
+                      <th class="text-right">Total</th>
+                      <th class="text-right">Due</th>
+                      <th class="text-right" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="item in bundleDetail.bills" :key="item.bill_id">
+                      <td class="font-mono">
+                        <a
+                          href="javascript:void(0)"
+                          class="text-primary text-weight-medium"
+                          @click="openBillDetail(item.bill_id)"
+                        >
+                          {{ item.invoice_no || `#${item.bill_id}` }}
+                        </a>
+                      </td>
+                      <td>
+                        {{ item.kind === 'proxy_purchase_ar_cargo' ? 'AR Cargo' : 'AR Product' }}
+                      </td>
+                      <td>
+                        <q-badge
+                          v-if="item.kind === 'proxy_purchase_ar' && item.meta?.pp_store_host"
+                          outline
+                          color="primary"
+                          class="font-mono"
+                          :label="`${String(item.meta.pp_store_host)} · ${
+                            item.meta.pp_origin_order_number === 'NO_ORDER'
+                              ? 'No Order #'
+                              : `#${String(item.meta.pp_origin_order_number ?? '')}`
+                          }`"
+                        />
+                        <span v-else class="text-caption tf-ar-bills__muted">—</span>
+                      </td>
+                      <td>
+                        <TfStatusBadge :status="item.status" :label="item.status" />
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ item.currency_code }} {{ item.total_amount.toFixed(2) }}
+                      </td>
+                      <td class="text-right font-mono">
+                        {{ item.currency_code }} {{ item.due_amount.toFixed(2) }}
+                      </td>
+                      <td class="text-right">
+                        <TfBtn
+                          v-if="bundleDetail.bundle.status === 'open'"
+                          variant="tertiary"
+                          size="sm"
+                          icon="ph ph-link-break"
+                          label="Unstaple"
+                          :loading="removeBillMutation.isPending.value"
+                          @click="removeBillMutation.mutate(item.bill_id)"
+                        />
+                      </td>
+                    </tr>
+                  </tbody>
+                </q-markup-table>
+                <TfEmptyState
+                  v-else
+                  icon="ph ph-paperclip"
+                  title="Bundle is empty"
+                  message="Assign AR product bills from Store Orders or click Create AR Cargo Bill above."
+                  class="q-pa-lg"
+                />
+              </q-card>
+            </template>
+          </template>
+
+          <!-- MODE C: AR BILL EDIT / VIEW -->
+          <template v-else-if="activeView === 'bill' && selectedBillId != null">
+            <TfSkeletonRows v-if="editBillQuery.isPending.value" :rows="5" :cols="1" />
+            <template v-else-if="editBillHeader">
+              <div class="row items-center justify-between q-gutter-sm q-pb-sm wrap">
+                <div class="row items-center q-gutter-xs">
+                  <span class="text-h6 font-mono">
+                    {{ editBillHeader.invoice_no || `#${editBillHeader.bill_id}` }}
+                  </span>
+                  <TfStatusBadge :status="editBillHeader.status" :label="editBillHeader.status" />
+                  <q-badge outline color="primary" class="font-mono" label="BDT" />
+                </div>
+                <div class="row items-center q-gutter-xs">
+                  <TfBtn
+                    variant="secondary"
+                    size="md"
+                    icon="ph ph-printer"
+                    label="Print"
+                    @click="openArBillPrint(editBillHeader.bill_id)"
+                  />
+                  <TfBtn
+                    variant="secondary"
+                    size="md"
+                    icon="ph ph-arrow-square-out"
+                    label="View bill details"
+                    @click="openBillDetail(editBillHeader.bill_id)"
+                  />
+                  <TfBtn
+                    v-if="editBillHeader.status === 'draft'"
+                    variant="primary"
+                    size="md"
+                    icon="ph ph-floppy-disk"
+                    label="Save draft changes"
+                    :loading="updateBillMutation.isPending.value"
+                    :disable="!canEditSave"
+                    @click="updateBillMutation.mutate()"
+                  />
+                </div>
+              </div>
+              <q-separator />
+
+              <div class="q-pt-sm column q-gutter-sm">
                 <q-card flat bordered class="q-pa-md">
-                  <div class="row items-end q-col-gutter-md wrap">
+                  <div class="row items-end q-col-gutter-sm wrap">
                     <q-input
                       v-model.number="editProfitPct"
                       class="col-auto tf-ar-bills__field"
@@ -390,7 +906,7 @@
                       outlined
                       label="Profit %"
                       suffix="%"
-                      :readonly="!isEditDraft"
+                      :disable="editBillHeader.status !== 'draft'"
                       :min="0"
                       step="any"
                     />
@@ -400,60 +916,91 @@
                       type="number"
                       dense
                       outlined
-                      :label="`Conversion rate (BDT per 1 ${editSourceCurrency})`"
-                      :readonly="!isEditDraft || editSourceCurrency === 'BDT'"
+                      :label="`Transaction Rate (BDT / 1 ${editSourceCurrency})`"
+                      :disable="editBillHeader.status !== 'draft' || editSourceCurrency === 'BDT'"
                       :min="0"
                       step="any"
                     />
-                    <q-input
-                      v-model="editInvoiceDate"
-                      class="col-auto tf-ar-bills__field"
-                      type="date"
-                      dense
-                      outlined
-                      label="Invoice date"
-                      :readonly="!isEditDraft"
-                    />
+                    <div
+                      v-if="editBillListRow && editBillListRow.bundles.length > 0"
+                      class="col-auto row items-center q-gutter-xs q-pb-xs"
+                    >
+                      <span class="text-caption tf-ar-bills__muted">Bundle:</span>
+                      <q-badge
+                        v-for="bnd in editBillListRow.bundles"
+                        :key="bnd.bundle_id"
+                        outline
+                        color="primary"
+                        class="cursor-pointer font-mono"
+                        :label="bnd.bundle_no || `#${bnd.bundle_id}`"
+                        @click="selectBundle(bnd.bundle_id)"
+                      />
+                    </div>
+                    <div v-else class="col-auto row items-center no-wrap q-gutter-xs">
+                      <q-select
+                        v-model="inlineBundleTargetByBillId[editBillHeader.bill_id]"
+                        class="tf-ar-bills__bundle-select"
+                        dense
+                        outlined
+                        options-dense
+                        clearable
+                        emit-value
+                        map-options
+                        label="Assign to bundle (optional)"
+                        :disable="openBundleOptions.length === 0"
+                        :options="openBundleOptions"
+                      />
+                      <TfBtn
+                        v-if="openBundleOptions.length > 0"
+                        variant="secondary"
+                        size="md"
+                        label="Assign"
+                        :disable="!inlineBundleTargetByBillId[editBillHeader.bill_id]"
+                        :loading="stapleBillMutation.isPending.value"
+                        @click="onStapleExistingBill(editBillHeader.bill_id)"
+                      />
+                    </div>
                     <q-input
                       v-model="editNote"
                       class="col min-width-0"
                       dense
                       outlined
                       label="Note"
-                      :readonly="!isEditDraft"
+                      :disable="editBillHeader.status !== 'draft'"
                     />
                   </div>
+
                   <q-separator class="q-my-sm" />
-                  <div class="row items-center q-gutter-x-lg q-gutter-y-xs text-body2">
+
+                  <div class="row items-center q-gutter-x-lg q-gutter-y-xs text-body2 wrap">
                     <span>
-                      Order lines total ({{ editSourceCurrency }}):
+                      Items: <strong class="font-mono">{{ editWorkingLines.length }}</strong>
+                    </span>
+                    <span>
+                      Subtotal ({{ editSourceCurrency }}):
                       <strong class="font-mono">
                         {{ editSourceSubtotal.toFixed(2) }} {{ editSourceCurrency }}
                       </strong>
                     </span>
                     <span>
-                      Profit ({{ Number(editProfitPct || 0) }}%):
+                      After {{ Number(editProfitPct || 0) }}%:
                       <strong class="font-mono">
-                        +{{ editProfitAmount.toFixed(2) }} {{ editSourceCurrency }}
+                        {{ editAfterProfitSubtotal.toFixed(2) }} {{ editSourceCurrency }}
                       </strong>
-                      <span class="tf-ar-bills__muted font-mono">
-                        ({{ editAfterProfitSubtotal.toFixed(2) }} {{ editSourceCurrency }})
-                      </span>
-                    </span>
-                    <span v-if="editSourceCurrency !== 'BDT'" class="tf-ar-bills__muted">
-                      Rate: <strong class="font-mono">× {{ editEffectiveRate }}</strong>
                     </span>
                     <span class="text-subtitle2">
                       Bill total (BDT):
                       <strong class="font-mono text-primary">{{ editBdtTotal.toFixed(0) }} BDT</strong>
                     </span>
                   </div>
+
                   <PpArStoreExtrasCard
+                    v-if="editWorkingLines.length > 0"
                     :summaries="editApExtrasSummary"
                     :source-currency="editSourceCurrency"
                     :profit-pct="Number(editProfitPct || 0)"
                     :books-exchange-rate="editEffectiveRate"
-                    :readonly="!isEditDraft"
+                    :readonly="editBillHeader.status !== 'draft'"
                     v-model:shipping-fee="editShippingFee"
                     v-model:tax-fee="editTaxFee"
                     v-model:other-fee="editOtherFee"
@@ -462,201 +1009,406 @@
                   />
                 </q-card>
 
-                <q-card flat bordered>
+              <q-card flat bordered>
+                  <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
+                    <span class="text-subtitle2">Bill Items ({{ editWorkingLines.length }})</span>
+                    <span v-if="editBillHeader.status !== 'draft'" class="text-caption tf-ar-bills__muted">
+                      Only draft bills can be edited
+                    </span>
+                  </div>
+                  <q-separator />
                   <q-markup-table flat dense>
                     <thead>
                       <tr>
                         <th class="text-left">Item</th>
-                        <th class="text-right">Qty</th>
-                        <th class="text-right">Source Price</th>
-                        <th class="text-right">After Profit</th>
+                        <th class="text-right">Local WH</th>
+                        <th class="text-right">Delivered qty</th>
+                        <th class="text-right">Source price</th>
+                        <th class="text-right">After profit</th>
                         <th class="text-right">Line (BDT)</th>
-                        <th v-if="isEditDraft" class="text-center" />
                       </tr>
                     </thead>
                     <tbody>
                       <tr v-for="line in editWorkingLines" :key="line.id">
                         <td>
-                          <div class="row items-center no-wrap q-gutter-xs">
-                            <q-avatar v-if="line.image_url" class="tf-ar-bills__thumb" square>
-                              <img :src="line.image_url" alt="" />
+                          <div class="row items-center no-wrap q-gutter-sm q-py-xs">
+                            <q-avatar rounded size="96px" class="tf-ar-bills__thumb shrink-0">
+                              <img
+                                v-if="line.image_url"
+                                :src="line.image_url"
+                                :alt="line.product_name || 'Item image'"
+                                style="object-fit: cover"
+                              />
+                              <q-icon v-else name="ph ph-image" size="32px" color="grey-5" />
                             </q-avatar>
-                            <span>{{ line.product_name || line.description || '—' }}</span>
+                            <div class="min-width-0">
+                              <div class="text-weight-medium">
+                                {{ line.product_name || line.description || line.url || `Line #${line.id}` }}
+                              </div>
+                              <div class="text-caption tf-ar-bills__muted font-mono">
+                                Ordered: {{ line.needed_qty }}
+                              </div>
+                            </div>
                           </div>
+                        </td>
+                        <td class="text-right font-mono">
+                          <q-badge
+                            :color="(line.local_warehouse_qty ?? 0) > 0 ? 'positive' : 'grey-6'"
+                            :outline="(line.local_warehouse_qty ?? 0) === 0"
+                            class="font-mono"
+                            :label="`${line.local_warehouse_qty ?? 0}`"
+                          />
                         </td>
                         <td class="text-right">
                           <q-input
-                            v-if="isEditDraft"
-                            v-model.number="line.ar_bill_qty"
+                            v-if="editBillHeader.status === 'draft'"
+                            :model-value="line.ar_bill_qty"
                             type="number"
                             dense
                             outlined
                             class="tf-ar-bills__qty"
                             input-class="text-right font-mono"
                             :min="0"
+                            :max="editMaxQtyForLine(line)"
                             step="any"
+                            @update:model-value="setEditLineQty(line.id, $event, editMaxQtyForLine(line))"
                           />
-                          <span v-else class="font-mono">{{ ppArBillWorkingQty(line) }}</span>
+                          <span v-else class="font-mono">{{ line.ar_bill_qty }}</span>
                         </td>
                         <td class="text-right font-mono">
-                          <q-badge
-                            dense
-                            class="q-mr-xs"
-                            :style="ppOrderLineCurrencyStyle(line.currency_code)"
-                            :label="(line.currency_code || 'BDT').toUpperCase()"
-                          />
-                          <span>{{ Number(line.unit_price ?? 0).toFixed(2) }} × {{ ppArBillWorkingQty(line) }}</span>
-                          <span class="tf-ar-bills__muted">
-                            (={{ (Number(line.unit_price ?? 0) * ppArBillWorkingQty(line)).toFixed(2) }})
-                          </span>
+                          {{ (line.unit_price ?? 0).toFixed(2) }} {{ line.currency_code || '' }}
                         </td>
                         <td class="text-right font-mono">
-                          {{ ppArBilledUnitSource(Number(line.unit_price ?? 0), editProfitPct).toFixed(4) }}
-                          {{ (line.currency_code || 'BDT').toUpperCase() }}
+                          {{ ((line.unit_price ?? 0) * (1 + Number(editProfitPct || 0) / 100)).toFixed(2) }}
                         </td>
                         <td class="text-right font-mono text-weight-medium">
                           {{
-                            ppArLineTotalBdt(
-                              line,
-                              editProfitPct,
-                              editEffectiveRate,
-                              ppArBillWorkingQty(line),
-                            ).toFixed(0)
+                            Math.round(
+                              Math.round(
+                                (line.unit_price ?? 0) * (1 + Number(editProfitPct || 0) / 100) * 10000,
+                              ) /
+                                10000 *
+                                editEffectiveRate *
+                                line.ar_bill_qty,
+                            )
                           }}
-                        </td>
-                        <td v-if="isEditDraft" class="text-center">
-                          <TfBtn
-                            variant="tertiary"
-                            size="sm"
-                            icon="ph ph-trash"
-                            aria-label="Remove line"
-                            :disable="editWorkingLines.length <= 1"
-                            @click="removeEditLine(line.id)"
-                          />
                         </td>
                       </tr>
                     </tbody>
                   </q-markup-table>
                 </q-card>
-
-                <PpBillBundlePanel
-                  v-if="tenantId != null"
-                  :tenant-id="tenantId"
-                  :bill-id="editBundle.bill.bill_id"
-                  :counterparty-profile-id="selectedListRow?.counterparty_profile_id ?? null"
-                  :customer-name="selectedListRow?.customer_group_name ?? null"
-                  :initial-bundle-id="selectedListRow?.bundles?.[0]?.bundle_id ?? null"
-                />
               </div>
             </template>
           </template>
 
           <TfEmptyState
             v-else
-            icon="ph ph-receipt"
-            title="Select an AR bill or create a new one"
-            message="Choose a bill on the left or click Create AR bill to bill local warehouse items."
             class="col"
+            icon="ph ph-receipt"
+            title="Select a bundle or store order"
+            message="Choose a bundle or a store order on the left to view details or create draft AR bills."
           />
         </div>
       </template>
     </q-splitter>
 
-    <q-dialog v-model="showAddItemsDialog">
+    <!-- CREATE BUNDLE DIALOG -->
+    <q-dialog v-model="showCreateBundleDialog">
       <q-card class="tf-ar-bills__dialog">
         <q-card-section>
-          <div class="text-h6">Add local warehouse items</div>
+          <div class="text-h6">Create Bundle</div>
           <div class="text-caption tf-ar-bills__muted">
-            Remaining billable local warehouse items for this customer.
+            Create a new bill bundle for {{ selectedCustomerName || 'this customer' }}.
           </div>
         </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-list separator bordered class="rounded-borders">
-            <q-item
-              v-for="cand in editCandidates"
-              :key="cand.id"
-              tag="label"
-              clickable
-            >
-              <q-item-section avatar>
-                <q-checkbox v-model="addCandidateIds" :val="cand.id" />
-              </q-item-section>
-              <q-item-section>
-                <q-item-label>{{ cand.product_name || cand.description || '—' }}</q-item-label>
-                <q-item-label caption class="font-mono">
-                  Avail: {{ ppArBillableQty(cand) }} · {{ cand.unit_price ?? 0 }}
-                  {{ cand.currency_code || 'BDT' }}
-                </q-item-label>
-              </q-item-section>
-            </q-item>
-          </q-list>
+        <q-card-section class="q-gutter-sm">
+          <q-select
+            v-model="newBundleCustomerId"
+            dense
+            outlined
+            options-dense
+            use-input
+            emit-value
+            map-options
+            input-debounce="0"
+            label="Customer"
+            :options="filteredCustomerOptions"
+            @filter="onFilterCustomers"
+          />
+          <div v-if="selectedBundleCustomer" class="text-caption tf-ar-bills__muted">
+            Customer Profile:
+            <span v-if="selectedBundleCustomer.profile_id != null" class="font-mono text-weight-medium">
+              #{{ selectedBundleCustomer.profile_id }} ({{ selectedBundleCustomer.name }})
+            </span>
+            <span v-else class="text-negative">No profile linked</span>
+          </div>
+          <q-input
+            v-model="newBundleTitle"
+            dense
+            outlined
+            label="Bundle title (optional)"
+            placeholder="e.g. Dec Shipment #1"
+          />
+          <q-input
+            v-model="newBundleNote"
+            dense
+            outlined
+            type="textarea"
+            rows="2"
+            label="Note (optional)"
+          />
         </q-card-section>
         <q-card-actions align="right">
-          <TfBtn variant="tertiary" label="Cancel" @click="showAddItemsDialog = false" />
+          <TfBtn variant="tertiary" label="Cancel" @click="showCreateBundleDialog = false" />
           <TfBtn
             variant="primary"
-            label="Add selected"
-            :disable="addCandidateIds.length === 0"
-            @click="confirmAddCandidates"
+            label="Create bundle"
+            :disable="newBundleCustomerId == null"
+            :loading="createBundleMutation.isPending.value"
+            @click="createBundleMutation.mutate()"
           />
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <!-- CREATE AR CARGO BILL DIALOG -->
+    <q-dialog v-model="showCreateCargoDialog">
+      <q-card class="tf-ar-bills__dialog">
+        <q-card-section>
+          <div class="text-h6">Create AR Cargo Bill</div>
+          <div class="text-caption tf-ar-bills__muted">
+            Creates an AR cargo bill and staples it to {{ bundleDetail?.bundle.bundle_no }}.
+          </div>
+        </q-card-section>
+        <q-card-section class="q-gutter-sm">
+          <div class="row q-col-gutter-sm">
+            <div class="col-6">
+              <q-input
+                v-model.number="cargoWeightKg"
+                type="number"
+                dense
+                outlined
+                label="Weight (kg)"
+                :min="0"
+                step="any"
+              />
+            </div>
+            <div class="col-6">
+              <q-input
+                v-model.number="cargoRatePerKg"
+                type="number"
+                dense
+                outlined
+                label="Rate per kg"
+                :min="0"
+                step="any"
+              />
+            </div>
+          </div>
+          <div class="row q-col-gutter-sm">
+            <div class="col-6">
+              <q-select
+                v-model="cargoCurrency"
+                dense
+                outlined
+                options-dense
+                label="Currency"
+                :options="['BDT', 'GBP', 'USD', 'EUR']"
+              />
+            </div>
+            <div class="col-6">
+              <q-input
+                v-model.number="cargoExchangeRate"
+                type="number"
+                dense
+                outlined
+                label="Conversion rate"
+                :disable="cargoCurrency === 'BDT'"
+                :min="0"
+                step="any"
+              />
+            </div>
+          </div>
+          <q-input
+            v-model="cargoNote"
+            dense
+            outlined
+            label="Note (optional)"
+          />
+          <div class="text-body2 q-pt-xs">
+            Total (BDT):
+            <strong class="font-mono text-primary">{{ cargoBdtTotal.toFixed(2) }} BDT</strong>
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <TfBtn variant="tertiary" label="Cancel" @click="showCreateCargoDialog = false" />
+          <TfBtn
+            variant="primary"
+            label="Create & staple cargo bill"
+            :disable="!canSubmitCargo"
+            :loading="createCargoMutation.isPending.value"
+            @click="createCargoMutation.mutate()"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="voidArDialogOpen">
+      <q-card style="min-width: min(400px, 92vw)">
+        <q-card-section>
+          <div class="text-h6">Void Store AR Bill</div>
+          <div class="text-caption tf-ar-bills__muted">
+            Voiding {{ voidArTarget?.invoice_no || `#${voidArTarget?.bill_id ?? ''}` }} will unlink
+            it from any open bundle, restore available qty, and restore 1st-bill store extras if it
+            was the only active bill in the group.
+          </div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input
+            v-model="voidArReason"
+            dense
+            outlined
+            label="Reason (optional)"
+            placeholder="e.g. Incorrect quantities or wrong customer"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <TfBtn variant="tertiary" label="Cancel" @click="voidArDialogOpen = false" />
+          <TfBtn
+            variant="danger-trigger"
+            icon="ph ph-prohibit"
+            label="Confirm Void"
+            :loading="voidArBillMutation.isPending.value"
+            @click="onConfirmVoidArBill"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <PpArCreditNoteDialog
+      v-if="tenantId != null && creditNoteTarget != null"
+      v-model="creditNoteDialogOpen"
+      :tenant-id="tenantId"
+      :bill-id="creditNoteTarget.bill_id"
+      :bill-invoice-no="creditNoteTarget.invoice_no"
+      :currency-code="creditNoteTarget.currency_code"
+      :total-amount="creditNoteTarget.total_amount"
+      :due-amount="creditNoteTarget.due_amount"
+      :bill-lines="creditNoteBillQuery.data.value?.bill_lines ?? []"
+      :already-credited-amount="
+        (groupCreditNotesByBillId.get(creditNoteTarget.bill_id) ?? []).reduce(
+          (sum, cn) => sum + cn.total_amount,
+          0,
+        )
+      "
+      @created="onArCreditNoteCreated"
+    />
   </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
+import PpArCreditNoteDialog from '../components/PpArCreditNoteDialog.vue';
+import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
+import PpBundlePackingCard from '../components/PpBundlePackingCard.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { billBundleRepository } from 'src/modules/finance/submodules/bills_pays/repositories/billBundleRepository';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
-import PpBillBundlePanel from '../components/PpBillBundlePanel.vue';
-import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
-import { usePpStaffOrderLineFilterOptionsQuery } from '../composables/usePpStaffOrderLineFilterOptionsQuery';
+import { ppPeopleRepository } from '../repositories/ppPeopleRepository';
+import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import {
   ppBillsRepository,
   type PpApExtrasSummaryRow,
   type PpArApFeeAllocation,
+  type PpArBillListRow,
   type PpArBillableLine,
+  type PpArCreditNoteSummary,
 } from '../repositories/ppBillsRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
+import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
+import { gatePpArBillSelection, normalizePpOrderNumber } from '../utils/ppArBillSelection';
+import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
 import {
   ppArAfterProfitSubtotal,
   ppArBdtGrandTotal,
   ppArBillableQty,
-  ppArBilledUnitSource,
   ppArExtrasBdtTotal,
-  ppArLineTotalBdt,
-  ppArProfitAmount,
   ppArSourceSubtotal,
 } from '../utils/ppArBillMath';
-import { ppOrderLineCurrencyStyle } from '../utils/ppOrderLineCurrencies';
-import { gatePpArBillSelection } from '../utils/ppArBillSelection';
 import {
   buildPpArBillQuantities,
   normalizePpArBillWorkingLine,
-  ppArBillWorkingQty,
-  ppBillQuantitiesAllPositive,
   type PpArBillWorkingLine,
 } from '../utils/ppBillQuantities';
+
+type StoreOrderGroup = {
+  key: string;
+  storeHost: string;
+  orderNo: string;
+  orderLines: PpOrderLine[];
+  billableLines: PpArBillableLine[];
+  bills: PpArBillListRow[];
+  hasChargesBill: boolean;
+};
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 const queryClient = useQueryClient();
 
-const splitterModel = ref(30);
-const selectedCustomerId = ref<number | null>(null);
+const parsePositiveIntQuery = (val: unknown): number | null => {
+  const raw = Array.isArray(val) ? val[0] : val;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+const parseStringQuery = (val: unknown): string | null => {
+  const raw = Array.isArray(val) ? val[0] : val;
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw : null;
+};
+
+const initialCustomerId = parsePositiveIntQuery(route.query.customer);
+const initialOrderKey = parseStringQuery(route.query.order);
+const initialBundleId = parsePositiveIntQuery(route.query.bundle);
+const initialBillId = parsePositiveIntQuery(route.query.bill);
+const initialViewParam = parseStringQuery(route.query.view);
+const initialActiveView: 'order' | 'bundle' | 'bill' | null =
+  initialCustomerId == null
+    ? null
+    : initialViewParam === 'order' && initialOrderKey
+      ? 'order'
+      : initialViewParam === 'bundle' && initialBundleId != null
+        ? 'bundle'
+        : initialViewParam === 'bill' && initialBillId != null
+          ? 'bill'
+          : null;
+
+const splitterModel = ref(32);
+const selectedCustomerId = ref<number | null>(initialCustomerId);
 const customerSearch = ref('');
-const selectedBillId = ref<number | null>(null);
-const isCreateMode = ref(false);
+const activeView = ref<'order' | 'bundle' | 'bill' | null>(initialActiveView);
+const selectedOrderKey = ref<string | null>(initialActiveView === 'order' ? initialOrderKey : null);
+const selectedBundleId = ref<number | null>(initialActiveView === 'bundle' ? initialBundleId : null);
+const selectedBillId = ref<number | null>(initialActiveView === 'bill' ? initialBillId : null);
+const collapsedStores = reactive<Record<string, boolean>>({});
+const collapsedOrders = reactive<Record<string, boolean>>({});
+
+const toggleStoreNode = (storeHost: string) => {
+  collapsedStores[storeHost] = !collapsedStores[storeHost];
+};
+
+const toggleOrderNode = (orderKey: string) => {
+  collapsedOrders[orderKey] = !collapsedOrders[orderKey];
+};
 
 const tenantId = computed(() => {
   const tenant = authStore.selectedTenant;
@@ -664,15 +1416,25 @@ const tenantId = computed(() => {
   return tenant.parent_id ?? tenant.id;
 });
 
-const filterOptionsQuery = usePpStaffOrderLineFilterOptionsQuery(
-  computed(() => tenantId.value != null),
+const customersQuery = useQuery({
+  queryKey: computed(() => ppPeopleQueryKeys.groups(tenantId.value ?? 0, 'customer')),
+  queryFn: async () => {
+    const id = tenantId.value;
+    if (id == null) return [];
+    return ppPeopleRepository.listGroups(id, 'customer');
+  },
+  enabled: computed(() => tenantId.value != null),
+});
+
+const customerGroups = computed(() => customersQuery.data.value ?? []);
+const selectedCustomer = computed(
+  () => customerGroups.value.find((g) => g.id === selectedCustomerId.value) ?? null,
 );
+const customerProfileId = computed(() => selectedCustomer.value?.profile_id ?? null);
+const selectedCustomerName = computed(() => selectedCustomer.value?.name ?? null);
 
 const allCustomerOptions = computed(() =>
-  (filterOptionsQuery.data.value?.customer_groups ?? []).map((g) => ({
-    label: g.name,
-    value: g.id,
-  })),
+  customerGroups.value.map((g) => ({ label: g.name, value: g.id })),
 );
 
 const filteredCustomerOptions = computed(() => {
@@ -687,127 +1449,310 @@ const onFilterCustomers = (val: string, update: (fn: () => void) => void) => {
   });
 };
 
+// ---------------- QUERIES FOR SELECTED CUSTOMER ----------------
+const bundlesQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-customer-bundles',
+    tenantId.value,
+    customerProfileId.value,
+  ]),
+  queryFn: async () => {
+    const id = tenantId.value;
+    const profId = customerProfileId.value;
+    if (id == null || profId == null) return [];
+    return billBundleRepository.listBundles({
+      tenantId: id,
+      bundleKind: 'proxy_purchase_ar',
+      counterpartyProfileId: profId,
+    });
+  },
+  enabled: computed(() => tenantId.value != null && customerProfileId.value != null),
+});
+
+const bundles = computed(() => bundlesQuery.data.value ?? []);
+const openBundleOptions = computed(() =>
+  bundles.value
+    .filter((b) => b.status === 'open')
+    .map((b) => ({
+      label: b.title && b.title !== b.bundle_no ? `${b.bundle_no} — ${b.title}` : b.bundle_no ?? `#${b.id}`,
+      value: b.id,
+    })),
+);
+
 const billsQuery = useQuery({
   queryKey: computed(() =>
     ppPurchaseQueryKeys.arBillsList(tenantId.value, selectedCustomerId.value, 'proxy_purchase_ar'),
   ),
   queryFn: async () => {
     const id = tenantId.value;
-    if (id == null) return [];
+    if (id == null || selectedCustomerId.value == null) return [];
     return ppBillsRepository.listArBills(id, selectedCustomerId.value, null, 'proxy_purchase_ar');
   },
-  enabled: computed(() => tenantId.value != null),
+  enabled: computed(() => tenantId.value != null && selectedCustomerId.value != null),
 });
-
-const bills = computed(() => billsQuery.data.value ?? []);
-
-const selectedListRow = computed(
-  () => bills.value.find((b) => b.bill_id === selectedBillId.value) ?? null,
-);
-
-const selectBill = (billId: number) => {
-  isCreateMode.value = false;
-  selectedBillId.value = billId;
-};
-
-// ---------------- CREATE MODE ----------------
-const createCustomerId = ref<number | null>(null);
-const createProfitPct = ref<number>(0);
-const createRate = ref<number>(1);
-const createNote = ref('');
-const createShippingFee = ref<number>(0);
-const createTaxFee = ref<number>(0);
-const createOtherFee = ref<number>(0);
-const createApplyProfitOnFees = ref<boolean>(false);
-const createApFeeAllocations = ref<PpArApFeeAllocation[]>([]);
-const createWorkingLines = ref<(PpArBillWorkingLine & { ar_billable_qty: number })[]>([]);
-const createSelectedIds = ref<number[]>([]);
-
-const enterCreateMode = () => {
-  isCreateMode.value = true;
-  createCustomerId.value = selectedCustomerId.value;
-  createProfitPct.value = 0;
-  createRate.value = 1;
-  createNote.value = '';
-  createShippingFee.value = 0;
-  createTaxFee.value = 0;
-  createOtherFee.value = 0;
-  createApplyProfitOnFees.value = false;
-  createApFeeAllocations.value = [];
-  createSelectedIds.value = [];
-};
 
 const billableLinesQuery = useQuery({
   queryKey: computed(() =>
-    ppPurchaseQueryKeys.arBillableLines(tenantId.value, createCustomerId.value),
+    ppPurchaseQueryKeys.arBillableLines(tenantId.value, selectedCustomerId.value),
   ),
   queryFn: async () => {
     const id = tenantId.value;
-    if (id == null || createCustomerId.value == null) return [] as PpArBillableLine[];
-    return ppBillsRepository.listArBillableLines(id, createCustomerId.value);
+    if (id == null || selectedCustomerId.value == null) return [];
+    return ppBillsRepository.listArBillableLines(id, selectedCustomerId.value);
   },
-  enabled: computed(
-    () => isCreateMode.value && tenantId.value != null && createCustomerId.value != null,
-  ),
+  enabled: computed(() => tenantId.value != null && selectedCustomerId.value != null),
+});
+
+const customerOrderLinesQuery = useQuery({
+  queryKey: computed(() => [
+    'pp',
+    'ar-customer-order-lines',
+    tenantId.value,
+    selectedCustomerId.value,
+  ]),
+  queryFn: async () => {
+    const id = tenantId.value;
+    if (id == null || selectedCustomerId.value == null) return [];
+    return ppPurchaseRequestRepository.listLinesForStaff(id, {
+      pp_customer_group_id: selectedCustomerId.value,
+    });
+  },
+  enabled: computed(() => tenantId.value != null && selectedCustomerId.value != null),
+});
+
+const storeOrderGroups = computed<StoreOrderGroup[]>(() => {
+  const map = new Map<string, StoreOrderGroup>();
+
+  const ensureGroup = (storeHost: string, orderNo: string) => {
+    const key = `${storeHost}::${orderNo}`;
+    let grp = map.get(key);
+    if (!grp) {
+      grp = {
+        key,
+        storeHost,
+        orderNo,
+        orderLines: [],
+        billableLines: [],
+        bills: [],
+        hasChargesBill: false,
+      };
+      map.set(key, grp);
+    }
+    return grp;
+  };
+
+  for (const line of customerOrderLinesQuery.data.value ?? []) {
+    const host = ppOrderLineHostLabel(line.url) || 'unknown';
+    const orderNo = normalizePpOrderNumber(line.origin_order_number);
+    ensureGroup(host, orderNo).orderLines.push(line);
+  }
+
+  for (const line of billableLinesQuery.data.value ?? []) {
+    const host = ppOrderLineHostLabel(line.url) || 'unknown';
+    const orderNo = normalizePpOrderNumber(line.origin_order_number);
+    ensureGroup(host, orderNo).billableLines.push(line);
+  }
+
+  for (const bill of billsQuery.data.value ?? []) {
+    const host = bill.pp_store_host || 'unknown';
+    const orderNo = normalizePpOrderNumber(bill.pp_origin_order_number);
+    const grp = ensureGroup(host, orderNo);
+    grp.bills.push(bill);
+    if (bill.pp_is_group_charges_bill) {
+      grp.hasChargesBill = true;
+    }
+  }
+
+  return [...map.values()].sort((a, b) => {
+    if (a.orderNo === 'NO_ORDER' && b.orderNo !== 'NO_ORDER') return 1;
+    if (b.orderNo === 'NO_ORDER' && a.orderNo !== 'NO_ORDER') return -1;
+    const hostCmp = a.storeHost.localeCompare(b.storeHost);
+    return hostCmp !== 0 ? hostCmp : a.orderNo.localeCompare(b.orderNo);
+  });
+});
+
+const ordersByStore = computed(() => {
+  const byStore = new Map<string, StoreOrderGroup[]>();
+  for (const grp of storeOrderGroups.value) {
+    const list = byStore.get(grp.storeHost);
+    if (list) {
+      list.push(grp);
+    } else {
+      byStore.set(grp.storeHost, [grp]);
+    }
+  }
+  return [...byStore.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([storeHost, orders]) => ({
+      storeHost,
+      orders,
+    }));
+});
+
+const selectedOrderGroup = computed(
+  () => storeOrderGroups.value.find((g) => g.key === selectedOrderKey.value) ?? null,
+);
+
+watch(selectedCustomerId, (newId, oldId) => {
+  if (newId === oldId) return;
+  activeView.value = null;
+  selectedOrderKey.value = null;
+  selectedBundleId.value = null;
+  selectedBillId.value = null;
 });
 
 watch(
-  () => billableLinesQuery.data.value,
-  (rows) => {
-    const list = rows ?? [];
-    createWorkingLines.value = list.map((l) => ({
-      ...normalizePpArBillWorkingLine(l),
-      ar_bill_qty: l.ar_billable_qty,
-      ar_billable_qty: l.ar_billable_qty,
-    }));
-    createSelectedIds.value = list.map((l) => l.id);
+  [selectedCustomerId, activeView, selectedOrderKey, selectedBundleId, selectedBillId],
+  ([customerId, view, orderKey, bundleId, billId]) => {
+    const nextQuery: Record<string, string | string[] | null | undefined> = { ...route.query };
+    delete nextQuery.customer;
+    delete nextQuery.view;
+    delete nextQuery.order;
+    delete nextQuery.bundle;
+    delete nextQuery.bill;
+
+    if (customerId != null) {
+      nextQuery.customer = String(customerId);
+      if (view === 'order' && orderKey) {
+        nextQuery.view = 'order';
+        nextQuery.order = orderKey;
+      } else if (view === 'bundle' && bundleId != null) {
+        nextQuery.view = 'bundle';
+        nextQuery.bundle = String(bundleId);
+      } else if (view === 'bill' && billId != null) {
+        nextQuery.view = 'bill';
+        nextQuery.bill = String(billId);
+      }
+    }
+
+    const same =
+      (route.query.customer ?? undefined) === nextQuery.customer &&
+      (route.query.view ?? undefined) === nextQuery.view &&
+      (route.query.order ?? undefined) === nextQuery.order &&
+      (route.query.bundle ?? undefined) === nextQuery.bundle &&
+      (route.query.bill ?? undefined) === nextQuery.bill;
+
+    if (!same) {
+      void router.replace({ query: nextQuery });
+    }
+  },
+);
+
+const selectBundle = (bundleId: number) => {
+  activeView.value = 'bundle';
+  selectedBundleId.value = bundleId;
+};
+
+const selectStoreOrder = (key: string) => {
+  activeView.value = 'order';
+  selectedOrderKey.value = key;
+};
+
+const selectBillForEdit = (billId: number) => {
+  activeView.value = 'bill';
+  selectedBillId.value = billId;
+};
+
+// ---------------- STORE ORDER MODE: CREATE DRAFT AR BILL ----------------
+const createSelectedIds = ref<number[]>([]);
+const createBillQty = reactive<Record<number, number>>({});
+const createProfitPct = ref<number>(0);
+const createRate = ref<number>(1);
+const createNote = ref('');
+const createTargetBundleId = ref<number | null>(null);
+const createShippingFee = ref<number>(0);
+const createTaxFee = ref<number>(0);
+const createOtherFee = ref<number>(0);
+const createApplyProfitOnFees = ref(false);
+const createApFeeAllocations = ref<PpArApFeeAllocation[]>([]);
+const extrasAutoAppliedForKey = ref<string | null>(null);
+const bulkOrderNoInput = ref('');
+const inlineBundleTargetByBillId = reactive<Record<number, number | null>>({});
+
+watch(
+  () => selectedOrderGroup.value,
+  (grp) => {
+    if (!grp) {
+      createSelectedIds.value = [];
+      return;
+    }
+    const ids = grp.billableLines.map((l) => l.id);
+    createSelectedIds.value = ids;
+    for (const l of grp.billableLines) {
+      createBillQty[l.id] = ppArBillableQty(l);
+    }
+    createShippingFee.value = 0;
+    createTaxFee.value = 0;
+    createOtherFee.value = 0;
+    createApFeeAllocations.value = [];
+    extrasAutoAppliedForKey.value = null;
+    bulkOrderNoInput.value = '';
   },
   { immediate: true },
 );
 
-const createSelectedLines = computed(() => {
-  const set = new Set(createSelectedIds.value);
-  return createWorkingLines.value.filter((l) => set.has(l.id));
+const billableLineById = computed(() => {
+  const map = new Map<number, PpArBillableLine>();
+  for (const l of selectedOrderGroup.value?.billableLines ?? []) {
+    map.set(l.id, l);
+  }
+  return map;
 });
 
-const allCreateSelected = computed(
-  () =>
-    createWorkingLines.value.length > 0 &&
-    createSelectedLines.value.length === createWorkingLines.value.length,
-);
-
-const toggleAllCreateLines = (val: boolean) => {
-  createSelectedIds.value = val ? createWorkingLines.value.map((l) => l.id) : [];
+const availableQtyForLine = (lineId: number) => {
+  const billable = billableLineById.value.get(lineId);
+  return billable ? ppArBillableQty(billable) : 0;
 };
 
-const createSourceCurrency = computed(
-  () => createSelectedLines.value[0]?.currency_code?.trim().toUpperCase() || 'BDT',
+const displayOrderLines = computed<PpOrderLine[]>(() => {
+  const orderLines = selectedOrderGroup.value?.orderLines ?? [];
+  if (orderLines.length > 0) return orderLines;
+  return selectedOrderGroup.value?.billableLines ?? [];
+});
+
+const createSelectedIdSet = computed(() => new Set(createSelectedIds.value));
+const createSelectedLines = computed(() =>
+  (selectedOrderGroup.value?.billableLines ?? []).filter((l) => createSelectedIdSet.value.has(l.id)),
 );
+
+const allCreateSelected = computed(() => {
+  const lines = selectedOrderGroup.value?.billableLines ?? [];
+  return lines.length > 0 && createSelectedIds.value.length === lines.length;
+});
+
+const toggleAllCreateLines = (val: boolean) => {
+  const lines = selectedOrderGroup.value?.billableLines ?? [];
+  createSelectedIds.value = val ? lines.map((l) => l.id) : [];
+};
+
+const toggleCreateLine = (lineId: number) => {
+  if (availableQtyForLine(lineId) <= 0) return;
+  if (createSelectedIdSet.value.has(lineId)) {
+    createSelectedIds.value = createSelectedIds.value.filter((id) => id !== lineId);
+  } else {
+    createSelectedIds.value = [...createSelectedIds.value, lineId];
+  }
+};
+
+const setCreateBillQty = (lineId: number, raw: string | number | null, max: number) => {
+  const n = Number(raw);
+  createBillQty[lineId] = Number.isFinite(n) && n >= 0 ? Math.min(n, max) : 0;
+};
+
+const createSourceCurrency = computed(() => {
+  const first = createSelectedLines.value[0]?.currency_code?.trim().toUpperCase();
+  return first || '';
+});
 
 const createEffectiveRate = computed(() =>
-  createSourceCurrency.value === 'BDT' ? 1 : Math.max(0, Number(createRate.value) || 0),
-);
-
-const createBillQty = (line: PpOrderLine) =>
-  ppArBillWorkingQty(line as PpArBillWorkingLine);
-
-const createSourceSubtotal = computed(() =>
-  ppArSourceSubtotal(createSelectedLines.value, createBillQty),
-);
-
-const createProfitAmount = computed(() =>
-  ppArProfitAmount(createSourceSubtotal.value, Number(createProfitPct.value) || 0),
-);
-
-const createAfterProfitSubtotal = computed(() =>
-  ppArAfterProfitSubtotal(createSourceSubtotal.value, Number(createProfitPct.value) || 0),
+  createSourceCurrency.value === 'BDT' ? 1 : Number(createRate.value || 0),
 );
 
 const createApExtrasSummaryQuery = useQuery({
   queryKey: computed(() => [
     'pp-ar-ap-extras-summary',
     tenantId.value,
-    createCustomerId.value,
+    selectedCustomerId.value,
     createSelectedIds.value.join(','),
   ]),
   queryFn: async () => {
@@ -817,30 +1762,86 @@ const createApExtrasSummaryQuery = useQuery({
     }
     return ppBillsRepository.getArApExtrasSummary(
       id,
-      createCustomerId.value,
+      selectedCustomerId.value,
       createSelectedIds.value,
     );
   },
   enabled: computed(
-    () => isCreateMode.value && tenantId.value != null && createSelectedIds.value.length > 0,
+    () =>
+      activeView.value === 'order' &&
+      tenantId.value != null &&
+      createSelectedIds.value.length > 0,
   ),
 });
 
 const createApExtrasSummary = computed(() => createApExtrasSummaryQuery.data.value ?? []);
 
+const existingGroupArBillCount = computed(() => {
+  const summaryCount = createApExtrasSummary.value[0]?.existing_group_ar_bill_count;
+  if (summaryCount != null) return summaryCount;
+  return selectedOrderGroup.value?.bills.length ?? 0;
+});
+
+watch(
+  [createApExtrasSummary, () => selectedOrderGroup.value?.key],
+  ([summaries, key]) => {
+    if (!key || extrasAutoAppliedForKey.value === key || summaries.length === 0) return;
+    extrasAutoAppliedForKey.value = key;
+    if ((summaries[0]?.existing_group_ar_bill_count ?? 0) === 0) {
+      let ship = 0;
+      let tax = 0;
+      let other = 0;
+      const allocations: PpArApFeeAllocation[] = [];
+      for (const s of summaries) {
+        const sRem = Math.max(0, Number(s.remaining_shipping_fee || 0));
+        const tRem = Math.max(0, Number(s.remaining_tax_fee || 0));
+        const oRem = Math.max(0, Number(s.remaining_other_fee || 0));
+        ship += sRem;
+        tax += tRem;
+        other += oRem;
+        if (sRem > 0 || tRem > 0 || oRem > 0) {
+          allocations.push({
+            ap_bill_id: s.ap_bill_id,
+            shipping_fee: sRem,
+            tax_fee: tRem,
+            other_fee: oRem,
+          });
+        }
+      }
+      createShippingFee.value = Math.round(ship * 10000) / 10000;
+      createTaxFee.value = Math.round(tax * 10000) / 10000;
+      createOtherFee.value = Math.round(other * 10000) / 10000;
+      createApFeeAllocations.value = allocations;
+    } else {
+      createShippingFee.value = 0;
+      createTaxFee.value = 0;
+      createOtherFee.value = 0;
+      createApFeeAllocations.value = [];
+    }
+  },
+);
+
+const qtyOfLine = (l: PpOrderLine) => createBillQty[l.id] ?? ppArBillableQty(l);
+
+const createSourceSubtotal = computed(() =>
+  ppArSourceSubtotal(createSelectedLines.value, qtyOfLine),
+);
+const createAfterProfitSubtotal = computed(() =>
+  ppArAfterProfitSubtotal(createSourceSubtotal.value, Number(createProfitPct.value || 0)),
+);
 const createBdtTotal = computed(
   () =>
     ppArBdtGrandTotal(
       createSelectedLines.value,
-      createProfitPct.value,
+      Number(createProfitPct.value || 0),
       createEffectiveRate.value,
-      createBillQty,
+      qtyOfLine,
     ) +
     ppArExtrasBdtTotal(
       createShippingFee.value,
       createTaxFee.value,
       createOtherFee.value,
-      createProfitPct.value,
+      Number(createProfitPct.value || 0),
       createApplyProfitOnFees.value,
       createEffectiveRate.value,
     ),
@@ -851,24 +1852,38 @@ const createGate = computed(() => gatePpArBillSelection(createSelectedLines.valu
 const canCreateSubmit = computed(
   () =>
     tenantId.value != null &&
-    createCustomerId.value != null &&
+    selectedCustomerId.value != null &&
     createSelectedLines.value.length > 0 &&
     createGate.value.ok &&
-    ppBillQuantitiesAllPositive(createSelectedLines.value, createBillQty) &&
-    createEffectiveRate.value > 0,
+    createEffectiveRate.value > 0 &&
+    createSelectedLines.value.every((l) => (createBillQty[l.id] ?? 0) > 0),
 );
+
+const invalidateCustomerQueries = async () => {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tenantId.value] }),
+  ]);
+};
 
 const createMutation = useMutation({
   mutationFn: async () => {
     const id = tenantId.value;
     if (id == null) throw new Error('No tenant');
-    return ppBillsRepository.createArBillFromLines(
+    const quantities: Record<number, number> = {};
+    for (const l of createSelectedLines.value) {
+      quantities[l.id] = createBillQty[l.id] ?? ppArBillableQty(l);
+    }
+    const submitNonce = crypto.randomUUID();
+    const res = await ppBillsRepository.createArBillFromLines(
       id,
       createSelectedLines.value.map((l) => l.id),
       createProfitPct.value,
       createEffectiveRate.value,
       createNote.value,
-      buildPpArBillQuantities(createSelectedLines.value),
+      quantities,
       {
         shippingFee: createShippingFee.value,
         taxFee: createTaxFee.value,
@@ -876,18 +1891,19 @@ const createMutation = useMutation({
         applyProfitOnFees: createApplyProfitOnFees.value,
         apFeeAllocations: createApFeeAllocations.value,
       },
+      submitNonce,
     );
+    if (createTargetBundleId.value != null) {
+      await billBundleRepository.addBillsToBundle(id, createTargetBundleId.value, [res.bill_id]);
+    }
+    return res;
   },
   onSuccess: async (res) => {
     showSuccessNotification(`Created draft AR bill ${res.invoice_no ?? `#${res.bill_id}`}.`);
-    isCreateMode.value = false;
-    selectedBillId.value = res.bill_id;
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
-      queryClient.invalidateQueries({
-        queryKey: ['pp-purchase-ar-billable-lines', tenantId.value],
-      }),
-    ]);
+    createNote.value = '';
+    createSelectedIds.value = [];
+    for (const k of Object.keys(createBillQty)) delete createBillQty[Number(k)];
+    await invalidateCustomerQueries();
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not create AR bill.');
@@ -895,46 +1911,364 @@ const createMutation = useMutation({
 });
 
 const onCreateSubmit = () => {
-  void createMutation.mutateAsync();
+  if (!canCreateSubmit.value) return;
+  createMutation.mutate();
 };
 
-// ---------------- EDIT / VIEW MODE ----------------
-const editBillQuery = useQuery({
-  queryKey: computed(() => ppPurchaseQueryKeys.editArBill(tenantId.value, selectedBillId.value)),
+const groupBillIds = computed(() =>
+  (selectedOrderGroup.value?.bills ?? []).map((b) => b.bill_id),
+);
+
+const groupCreditNotesQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-ar-group-credit-notes',
+    tenantId.value,
+    groupBillIds.value.join(','),
+  ]),
   queryFn: async () => {
+    if (tenantId.value == null || !groupBillIds.value.length) return [] as PpArCreditNoteSummary[];
+    return ppBillsRepository.listArCreditNotes(tenantId.value, groupBillIds.value);
+  },
+  enabled: computed(() => tenantId.value != null && groupBillIds.value.length > 0),
+});
+
+const groupCreditNotesByBillId = computed(() => {
+  const map = new Map<number, PpArCreditNoteSummary[]>();
+  for (const cn of groupCreditNotesQuery.data.value ?? []) {
+    if (cn.parent_bill_id == null) continue;
+    const list = map.get(cn.parent_bill_id) ?? [];
+    list.push(cn);
+    map.set(cn.parent_bill_id, list);
+  }
+  return map;
+});
+
+const voidArDialogOpen = ref(false);
+const voidArTarget = ref<PpArBillListRow | null>(null);
+const voidArReason = ref('');
+
+const openVoidArDialog = (bill: PpArBillListRow) => {
+  if (bill.paid_amount > 0) return;
+  voidArTarget.value = bill;
+  voidArReason.value = '';
+  voidArDialogOpen.value = true;
+};
+
+const voidArBillMutation = useMutation({
+  mutationFn: async () => {
     const id = tenantId.value;
-    if (id == null || selectedBillId.value == null) return null;
-    return ppBillsRepository.getArBill(id, selectedBillId.value);
+    const target = voidArTarget.value;
+    if (id == null || !target) throw new Error('No bill selected');
+    return ppBillsRepository.voidArBill(id, target.bill_id, voidArReason.value);
+  },
+  onSuccess: async () => {
+    voidArDialogOpen.value = false;
+    showSuccessNotification('Store AR Bill voided.');
+    await Promise.all([
+      invalidateCustomerQueries(),
+      queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+    ]);
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Failed to void AR bill.');
+  },
+});
+
+const onConfirmVoidArBill = () => {
+  void voidArBillMutation.mutateAsync();
+};
+
+const creditNoteDialogOpen = ref(false);
+const creditNoteTarget = ref<PpArBillListRow | null>(null);
+
+const creditNoteBillQuery = useQuery({
+  queryKey: computed(() =>
+    ppPurchaseQueryKeys.editArBill(tenantId.value, creditNoteTarget.value?.bill_id ?? null),
+  ),
+  queryFn: async () => {
+    if (tenantId.value == null || creditNoteTarget.value == null) return null;
+    return ppBillsRepository.getArBill(tenantId.value, creditNoteTarget.value.bill_id);
   },
   enabled: computed(
-    () => !isCreateMode.value && tenantId.value != null && selectedBillId.value != null,
+    () => creditNoteDialogOpen.value && tenantId.value != null && creditNoteTarget.value != null,
   ),
 });
 
-const editBundle = computed(() => editBillQuery.data.value ?? null);
-const isEditDraft = computed(() => editBundle.value?.bill.status === 'draft');
+const openCreditNoteDialog = (bill: PpArBillListRow) => {
+  creditNoteTarget.value = bill;
+  creditNoteDialogOpen.value = true;
+};
 
+const onArCreditNoteCreated = async () => {
+  await Promise.all([
+    invalidateCustomerQueries(),
+    queryClient.invalidateQueries({ queryKey: ['pp-ar-group-credit-notes', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+  ]);
+};
+
+const assignOrderNoMutation = useMutation({
+  mutationFn: async () => {
+    const id = tenantId.value;
+    const orderNo = bulkOrderNoInput.value.trim();
+    if (id == null || !orderNo) throw new Error('Order number is required');
+    for (const line of createSelectedLines.value) {
+      await ppPurchaseRequestRepository.updateLineForStaff(id, {
+        lineId: line.id,
+        url: line.url,
+        needed_qty: line.needed_qty,
+        is_added_to_cart: line.is_added_to_cart,
+        placement_status: line.placement_status,
+        status: line.status,
+        origin_order_number: orderNo,
+      });
+    }
+    return orderNo;
+  },
+  onSuccess: async (orderNo) => {
+    showSuccessNotification(`Assigned Order #${orderNo}.`);
+    bulkOrderNoInput.value = '';
+    await invalidateCustomerQueries();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not update Order #.');
+  },
+});
+
+const onBulkAssignOrderNo = () => {
+  assignOrderNoMutation.mutate();
+};
+
+const stapleBillMutation = useMutation({
+  mutationFn: async ({ bundleId, billId }: { bundleId: number; billId: number }) => {
+    const id = tenantId.value;
+    if (id == null) throw new Error('No tenant');
+    return billBundleRepository.addBillsToBundle(id, bundleId, [billId]);
+  },
+  onSuccess: async () => {
+    showSuccessNotification('Bill assigned to bundle.');
+    await invalidateCustomerQueries();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not assign bill to bundle.');
+  },
+});
+
+const onStapleExistingBill = (billId: number) => {
+  const bundleId = inlineBundleTargetByBillId[billId];
+  if (bundleId == null) return;
+  stapleBillMutation.mutate({ bundleId, billId });
+};
+
+// ---------------- BUNDLE MODE ----------------
+const bundleDetailQuery = useQuery({
+  queryKey: computed(() => ['pp-bundle-detail', tenantId.value, selectedBundleId.value]),
+  queryFn: async () => {
+    const id = tenantId.value;
+    const bndId = selectedBundleId.value;
+    if (id == null || bndId == null) return null;
+    return billBundleRepository.getBundle(id, bndId);
+  },
+  enabled: computed(
+    () => activeView.value === 'bundle' && tenantId.value != null && selectedBundleId.value != null,
+  ),
+});
+
+const bundleDetail = computed(() => bundleDetailQuery.data.value ?? null);
+
+const updateBundleStatusMutation = useMutation({
+  mutationFn: async (status: 'open' | 'closed') => {
+    const id = tenantId.value;
+    const bndId = selectedBundleId.value;
+    if (id == null || bndId == null) throw new Error('No bundle');
+    return billBundleRepository.updateBundle({ tenantId: id, bundleId: bndId, status });
+  },
+  onSuccess: async () => {
+    showSuccessNotification('Bundle updated.');
+    await invalidateCustomerQueries();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not update bundle.');
+  },
+});
+
+const removeBillMutation = useMutation({
+  mutationFn: async (billId: number) => {
+    const id = tenantId.value;
+    const bndId = selectedBundleId.value;
+    if (id == null || bndId == null) throw new Error('No bundle');
+    return billBundleRepository.removeBillFromBundle(id, bndId, billId);
+  },
+  onSuccess: async () => {
+    showSuccessNotification('Bill removed from bundle.');
+    await invalidateCustomerQueries();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not remove bill.');
+  },
+});
+
+// ---------------- DIALOGS: CREATE BUNDLE & CREATE AR CARGO BILL ----------------
+const showCreateBundleDialog = ref(false);
+const newBundleCustomerId = ref<number | null>(null);
+const newBundleTitle = ref('');
+const newBundleNote = ref('');
+const selectedBundleCustomer = computed(
+  () => customerGroups.value.find((g) => g.id === newBundleCustomerId.value) ?? null,
+);
+
+const openCreateBundleDialog = () => {
+  customerSearch.value = '';
+  newBundleCustomerId.value = selectedCustomerId.value;
+  newBundleTitle.value = '';
+  newBundleNote.value = '';
+  showCreateBundleDialog.value = true;
+};
+
+const createBundleMutation = useMutation({
+  mutationFn: async () => {
+    const id = tenantId.value;
+    const custId = newBundleCustomerId.value;
+    const cust = (customersQuery.data.value ?? []).find((c) => c.id === custId) ?? null;
+    if (id == null || cust == null) throw new Error('Select a customer for this bundle');
+    if (cust.profile_id == null) throw new Error('Customer has no profile');
+    return billBundleRepository.createBundle({
+      tenantId: id,
+      bundleKind: 'proxy_purchase_ar',
+      title: newBundleTitle.value.trim() || null,
+      counterpartyProfileId: cust.profile_id,
+      currencyCode: 'BDT',
+      note: newBundleNote.value.trim() || null,
+      meta: {
+        pp_customer_group_id: cust.id,
+        customer_name: cust.name,
+        profile_id: cust.profile_id,
+        profile_name: cust.name,
+      },
+    });
+  },
+  onSuccess: async (detail) => {
+    showCreateBundleDialog.value = false;
+    showSuccessNotification(`Created bundle ${detail.bundle.bundle_no}.`);
+    if (newBundleCustomerId.value != null && newBundleCustomerId.value !== selectedCustomerId.value) {
+      selectedCustomerId.value = newBundleCustomerId.value;
+    }
+    selectBundle(detail.bundle.id);
+    await invalidateCustomerQueries();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not create bundle.');
+  },
+});
+
+const showCreateCargoDialog = ref(false);
+const cargoWeightKg = ref<number>(0);
+const cargoRatePerKg = ref<number>(0);
+const cargoCurrency = ref('BDT');
+const cargoExchangeRate = ref<number>(1);
+const cargoNote = ref('');
+
+const openCreateCargoDialog = () => {
+  cargoWeightKg.value = 0;
+  cargoRatePerKg.value = 0;
+  cargoCurrency.value = 'BDT';
+  cargoExchangeRate.value = 1;
+  cargoNote.value = '';
+  showCreateCargoDialog.value = true;
+};
+
+const cargoEffectiveRate = computed(() =>
+  cargoCurrency.value === 'BDT' ? 1 : Number(cargoExchangeRate.value || 0),
+);
+const cargoBdtTotal = computed(
+  () => Number(cargoWeightKg.value || 0) * Number(cargoRatePerKg.value || 0) * cargoEffectiveRate.value,
+);
+const canSubmitCargo = computed(
+  () =>
+    tenantId.value != null &&
+    selectedCustomerId.value != null &&
+    selectedBundleId.value != null &&
+    Number(cargoWeightKg.value || 0) > 0 &&
+    Number(cargoRatePerKg.value || 0) > 0 &&
+    cargoEffectiveRate.value > 0,
+);
+
+const createCargoMutation = useMutation({
+  mutationFn: async () => {
+    const id = tenantId.value;
+    const custId = selectedCustomerId.value;
+    const bndId = selectedBundleId.value;
+    if (id == null || custId == null || bndId == null) throw new Error('Missing context');
+    return ppBillsRepository.createArCargoBill({
+      tenantId: id,
+      customerGroupId: custId,
+      weightKg: Number(cargoWeightKg.value),
+      cargoRatePerKg: Number(cargoRatePerKg.value),
+      txnCurrencyCode: cargoCurrency.value,
+      booksExchangeRate: cargoEffectiveRate.value,
+      note: cargoNote.value.trim() || null,
+      bundleId: bndId,
+    });
+  },
+  onSuccess: async (res) => {
+    showCreateCargoDialog.value = false;
+    showSuccessNotification(`Created AR cargo bill ${res.invoice_no ?? `#${res.bill_id}`}.`);
+    await invalidateCustomerQueries();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not create AR cargo bill.');
+  },
+});
+
+const openBillDetail = (billId: number) => {
+  const rawSlug = route.params.slug;
+  const slug = typeof rawSlug === 'string' && rawSlug.length > 0 ? rawSlug : undefined;
+  void router.push(billDetailRoute(billId, slug));
+};
+
+const openArBillPrint = (billId: number) => {
+  void router.push({
+    name: 'proxy-purchase-ar-bill-print-page',
+    params: { billId: String(billId) },
+  });
+};
+
+// ---------------- BILL EDIT / VIEW MODE ----------------
 const editProfitPct = ref<number>(0);
 const editRate = ref<number>(1);
 const editNote = ref('');
-const editInvoiceDate = ref('');
 const editShippingFee = ref<number>(0);
 const editTaxFee = ref<number>(0);
 const editOtherFee = ref<number>(0);
-const editApplyProfitOnFees = ref<boolean>(false);
+const editApplyProfitOnFees = ref(false);
 const editApFeeAllocations = ref<PpArApFeeAllocation[]>([]);
 const editWorkingLines = ref<PpArBillWorkingLine[]>([]);
-const showAddItemsDialog = ref(false);
-const addCandidateIds = ref<number[]>([]);
+
+const editBillQuery = useQuery({
+  queryKey: computed(() => ppPurchaseQueryKeys.editArBill(tenantId.value, selectedBillId.value)),
+  queryFn: async () => {
+    const tId = tenantId.value;
+    const bId = selectedBillId.value;
+    if (tId == null || bId == null) throw new Error('Missing bill');
+    return ppBillsRepository.getArBill(tId, bId);
+  },
+  enabled: computed(
+    () => activeView.value === 'bill' && tenantId.value != null && selectedBillId.value != null,
+  ),
+});
+
+const editBillHeader = computed(() => editBillQuery.data.value?.bill ?? null);
+const editBillListRow = computed(
+  () => (billsQuery.data.value ?? []).find((b) => b.bill_id === selectedBillId.value) ?? null,
+);
 
 watch(
-  () => editBundle.value,
+  () => editBillQuery.data.value,
   (bundle) => {
     if (!bundle) return;
-    editProfitPct.value = Number(bundle.bill.profit_pct ?? 0);
-    editRate.value = Number(bundle.bill.books_exchange_rate ?? 1);
+    editProfitPct.value = bundle.bill.profit_pct ?? 0;
+    editRate.value = bundle.bill.books_exchange_rate ?? 1;
     editNote.value = bundle.bill.note ?? '';
-    editInvoiceDate.value = bundle.bill.invoice_date ?? '';
     editShippingFee.value = Number(bundle.bill.shipping_fee ?? 0);
     editTaxFee.value = Number(bundle.bill.tax_fee ?? 0);
     editOtherFee.value = Number(bundle.bill.other_fee ?? 0);
@@ -947,169 +2281,209 @@ watch(
   { immediate: true },
 );
 
-const editSourceCurrency = computed(
-  () =>
-    editWorkingLines.value[0]?.currency_code?.trim().toUpperCase() ||
-    editBundle.value?.bill.txn_currency_code?.trim().toUpperCase() ||
-    'BDT',
-);
+const editSourceCurrency = computed(() => {
+  const fromBill = editBillHeader.value?.txn_currency_code?.trim().toUpperCase();
+  if (fromBill) return fromBill;
+  return editWorkingLines.value[0]?.currency_code?.trim().toUpperCase() || '';
+});
 
 const editEffectiveRate = computed(() =>
   editSourceCurrency.value === 'BDT' ? 1 : Math.max(0, Number(editRate.value) || 0),
 );
 
+const editLineIds = computed(() => editWorkingLines.value.map((l) => l.id));
+
+const editApExtrasSummaryQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-ar-edit-ap-extras-summary',
+    tenantId.value,
+    selectedCustomerId.value,
+    selectedBillId.value,
+    editLineIds.value.join(','),
+  ]),
+  queryFn: async () => {
+    const id = tenantId.value;
+    if (id == null || editLineIds.value.length === 0) return [] as PpApExtrasSummaryRow[];
+    return ppBillsRepository.getArApExtrasSummary(
+      id,
+      selectedCustomerId.value,
+      editLineIds.value,
+      selectedBillId.value,
+    );
+  },
+  enabled: computed(
+    () =>
+      activeView.value === 'bill' &&
+      tenantId.value != null &&
+      selectedBillId.value != null &&
+      editLineIds.value.length > 0,
+  ),
+});
+
+const editApExtrasSummary = computed(() => editApExtrasSummaryQuery.data.value ?? []);
+
+const editMaxQtyForLine = (line: PpArBillWorkingLine) => {
+  const billable = ppArBillableQty(line);
+  return Math.max(billable, line.ar_bill_qty);
+};
+
+const setEditLineQty = (lineId: number, raw: string | number | null, max: number) => {
+  const n = Number(raw);
+  const clamped = Number.isFinite(n) && n >= 0 ? Math.min(n, max) : 0;
+  editWorkingLines.value = editWorkingLines.value.map((l) =>
+    l.id === lineId ? { ...l, ar_bill_qty: clamped } : l,
+  );
+};
+
 const editSourceSubtotal = computed(() =>
-  ppArSourceSubtotal(editWorkingLines.value, createBillQty),
+  ppArSourceSubtotal(editWorkingLines.value, (l) => (l as PpArBillWorkingLine).ar_bill_qty),
 );
-
-const editProfitAmount = computed(() =>
-  ppArProfitAmount(editSourceSubtotal.value, Number(editProfitPct.value) || 0),
-);
-
 const editAfterProfitSubtotal = computed(() =>
-  ppArAfterProfitSubtotal(editSourceSubtotal.value, Number(editProfitPct.value) || 0),
+  ppArAfterProfitSubtotal(editSourceSubtotal.value, Number(editProfitPct.value || 0)),
 );
-
-const editApExtrasSummary = computed(() => editBundle.value?.ap_extras_summary ?? []);
-
 const editBdtTotal = computed(
   () =>
     ppArBdtGrandTotal(
       editWorkingLines.value,
-      editProfitPct.value,
+      Number(editProfitPct.value || 0),
       editEffectiveRate.value,
-      createBillQty,
+      (l) => (l as PpArBillWorkingLine).ar_bill_qty,
     ) +
     ppArExtrasBdtTotal(
       editShippingFee.value,
       editTaxFee.value,
       editOtherFee.value,
-      editProfitPct.value,
+      Number(editProfitPct.value || 0),
       editApplyProfitOnFees.value,
       editEffectiveRate.value,
     ),
 );
 
-const editCandidates = computed(() => {
-  const presentIds = new Set(editWorkingLines.value.map((l) => l.id));
-  return (editBundle.value?.candidates ?? []).filter((c) => !presentIds.has(c.id));
-});
-
-const removeEditLine = (lineId: number) => {
-  if (editWorkingLines.value.length <= 1) return;
-  editWorkingLines.value = editWorkingLines.value.filter((l) => l.id !== lineId);
-};
-
-const confirmAddCandidates = () => {
-  const idSet = new Set(addCandidateIds.value);
-  const toAdd = editCandidates.value.filter((c) => idSet.has(c.id));
-  const bid = editBundle.value?.bill.bill_id;
-  editWorkingLines.value = [
-    ...editWorkingLines.value,
-    ...toAdd.map((l) => normalizePpArBillWorkingLine({ ...l, ar_bill_id: bid ?? null })),
-  ];
-  addCandidateIds.value = [];
-  showAddItemsDialog.value = false;
-};
-
-const editGate = computed(() =>
-  gatePpArBillSelection(editWorkingLines.value, { allowArBillId: selectedBillId.value }),
-);
-
 const canEditSave = computed(
   () =>
-    isEditDraft.value &&
-    tenantId.value != null &&
-    selectedBillId.value != null &&
+    editBillHeader.value?.status === 'draft' &&
     editWorkingLines.value.length > 0 &&
-    editGate.value.ok &&
-    ppBillQuantitiesAllPositive(editWorkingLines.value, createBillQty) &&
-    editEffectiveRate.value > 0,
+    editWorkingLines.value.every((l) => l.ar_bill_qty > 0) &&
+    editEffectiveRate.value > 0 &&
+    Number(editProfitPct.value ?? 0) >= 0,
 );
 
-const updateMutation = useMutation({
+const updateBillMutation = useMutation({
   mutationFn: async () => {
-    const id = tenantId.value;
-    const bid = selectedBillId.value;
-    if (id == null || bid == null) throw new Error('Missing bill');
+    const tId = tenantId.value;
+    const bId = selectedBillId.value;
+    if (tId == null || bId == null) throw new Error('Missing bill');
     return ppBillsRepository.updateArBillDraft(
-      id,
-      bid,
+      tId,
+      bId,
       editWorkingLines.value.map((l) => l.id),
-      editProfitPct.value,
+      Number(editProfitPct.value || 0),
       editEffectiveRate.value,
-      editNote.value,
-      editInvoiceDate.value || null,
+      editNote.value.trim() || null,
+      null,
       buildPpArBillQuantities(editWorkingLines.value),
       {
-        shippingFee: editShippingFee.value,
-        taxFee: editTaxFee.value,
-        otherFee: editOtherFee.value,
+        shippingFee: Number(editShippingFee.value || 0),
+        taxFee: Number(editTaxFee.value || 0),
+        otherFee: Number(editOtherFee.value || 0),
         applyProfitOnFees: editApplyProfitOnFees.value,
         apFeeAllocations: editApFeeAllocations.value,
       },
     );
   },
   onSuccess: async () => {
-    showSuccessNotification('Draft AR bill updated.');
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
-      queryClient.invalidateQueries({
-        queryKey: ppPurchaseQueryKeys.editArBill(tenantId.value, selectedBillId.value),
-      }),
-    ]);
+    showSuccessNotification('Updated draft AR bill.');
+    await queryClient.invalidateQueries({
+      queryKey: ppPurchaseQueryKeys.editArBill(tenantId.value, selectedBillId.value),
+    });
+    await invalidateCustomerQueries();
   },
   onError: (err: unknown) => {
-    showErrorNotification(err instanceof Error ? err.message : 'Could not update AR bill.');
+    showErrorNotification(err instanceof Error ? err.message : 'Could not update draft AR bill.');
   },
 });
-
-const onEditSave = () => {
-  void updateMutation.mutateAsync();
-};
-
-const openInBills = (billId: number) => {
-  const slug =
-    typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
-  void router.push(billDetailRoute(billId, slug));
-};
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .tf-ar-bills__muted {
-  color: var(--tf-text-muted);
+  color: var(--tf-text-secondary, rgba(128, 128, 128, 0.85));
+}
+
+.tf-ar-bills__customer-select {
+  min-width: 240px;
+}
+
+.tf-ar-bills__section-header {
+  background: var(--tf-surface-subtle, rgba(128, 128, 128, 0.06));
 }
 
 .tf-ar-bills__row--active {
-  background-color: var(--tf-surface-selected, rgba(25, 118, 210, 0.08));
+  background: rgba(25, 118, 210, 0.12);
+}
+
+.tf-ar-bills__warn-banner {
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
 .tf-ar-bills__field {
-  min-width: 7.5rem;
-  max-width: 10rem;
+  width: 120px;
 }
 
 .tf-ar-bills__field-wide {
-  min-width: 13rem;
-  max-width: 16rem;
+  width: 185px;
+}
+
+.tf-ar-bills__bundle-select {
+  min-width: 190px;
 }
 
 .tf-ar-bills__qty {
-  width: 5.5rem;
+  width: 90px;
   margin-left: auto;
 }
 
-.tf-ar-bills__thumb {
-  width: 48px;
-  height: 48px;
-  flex-shrink: 0;
-}
-
-.tf-ar-bills__thumb :deep(img) {
-  object-fit: contain;
-}
-
 .tf-ar-bills__dialog {
-  min-width: min(480px, 92vw);
+  min-width: 380px;
+  max-width: 92vw;
+}
+
+.tf-ar-bills__thumb {
+  background: var(--tf-surface-subtle, rgba(128, 128, 128, 0.08));
+  border: 1px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.2));
+}
+
+.tf-ar-bills__tree-store + .tf-ar-bills__tree-store {
+  border-top: 1px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.16));
+}
+
+.tf-ar-bills__tree-store-row {
+  background: var(--tf-surface-subtle, rgba(128, 128, 128, 0.05));
+  min-height: 34px;
+}
+
+.tf-ar-bills__tree-children {
+  margin-left: 16px;
+  padding-left: 8px;
+  border-left: 1px dashed var(--tf-border-subtle, rgba(128, 128, 128, 0.3));
+}
+
+.tf-ar-bills__tree-order-row {
+  border-radius: 6px;
+  margin: 2px 4px 2px 0;
+  min-height: 32px;
+}
+
+.tf-ar-bills__tree-bills {
+  margin-left: 14px;
+  padding-left: 8px;
+  margin-bottom: 4px;
+  border-left: 1px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.24));
+}
+
+.tf-ar-bills__tree-bill-row {
+  border-radius: 6px;
+  margin: 1px 4px 1px 0;
+  min-height: 36px;
 }
 </style>

@@ -7,7 +7,6 @@ import {
   type PpShipmentLineAllocation,
 } from '../repositories/ppShipmentRepository';
 import type { PpShipmentStatus } from '../types/ppShipment';
-import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
 
 export function usePpShipmentMutations() {

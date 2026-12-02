@@ -1,14 +1,51 @@
 <template>
   <q-page class="q-pa-sm page-fixed-layout column no-wrap">
     <header class="row items-center q-gutter-sm q-pb-sm flex-shrink-0">
-      <span class="text-h6 col min-width-0 ellipsis">
-        Edit draft AR bill
-        <span v-if="billHeader?.invoice_no" class="text-weight-regular text-grey-8">
-          · {{ billHeader.invoice_no }}
+      <span class="text-h6 col min-width-0 ellipsis row items-center q-gutter-xs">
+        <span>
+          Edit AR bill
+          <span v-if="billHeader?.invoice_no" class="text-weight-regular text-grey-8">
+            · {{ billHeader.invoice_no }}
+          </span>
         </span>
+        <TfStatusBadge
+          v-if="billHeader"
+          :status="billHeader.status"
+          :label="billHeader.status"
+        />
       </span>
       <TfBtn
-        v-if="workingLines.length && !bundleQuery.isPending.value"
+        v-if="billHeader && !bundleQuery.isPending.value && billHeader.status !== 'voided'"
+        variant="danger-trigger"
+        size="md"
+        icon="ph ph-prohibit"
+        label="Void AR Bill"
+        :disable="paidAmount > 0 || voidMutation.isPending.value"
+        :loading="voidMutation.isPending.value"
+        @click="openVoidDialog"
+      >
+        <q-tooltip v-if="paidAmount > 0">
+          Cannot void a paid or partially paid AR bill. Issue an AR Credit Note instead.
+        </q-tooltip>
+      </TfBtn>
+      <TfBtn
+        v-if="billHeader && !bundleQuery.isPending.value && canIssueCreditNote"
+        variant="secondary"
+        size="md"
+        icon="ph ph-receipt"
+        label="Issue AR Credit Note"
+        @click="showCreditNoteDialog = true"
+      />
+      <TfBtn
+        v-if="billHeader && !bundleQuery.isPending.value"
+        variant="secondary"
+        size="md"
+        icon="ph ph-printer"
+        label="Print"
+        :to="{ name: 'proxy-purchase-ar-bill-print-page', params: { billId: String(billHeader.bill_id) } }"
+      />
+      <TfBtn
+        v-if="workingLines.length && !bundleQuery.isPending.value && billHeader?.status === 'draft'"
         variant="primary"
         size="md"
         icon="ph ph-floppy-disk"
@@ -80,6 +117,14 @@
           <span class="text-weight-medium">
             Bill total:
             <strong class="font-mono">{{ bdtGrandTotal.toFixed(2) }} BDT</strong>
+          </span>
+          <span>
+            Paid:
+            <strong class="font-mono">{{ paidAmount.toFixed(2) }} BDT</strong>
+          </span>
+          <span>
+            Due:
+            <strong class="font-mono">{{ dueAmount.toFixed(2) }} BDT</strong>
           </span>
         </div>
         <PpArStoreExtrasCard
@@ -175,7 +220,87 @@
           icon="ph ph-receipt"
         />
       </q-card>
+
+      <q-card v-if="creditNotes.length > 0" flat bordered class="q-pa-sm q-mt-sm flex-shrink-0">
+        <div class="text-subtitle2 q-pb-xs">Linked AR Credit Notes</div>
+        <q-markup-table flat dense>
+          <thead>
+            <tr>
+              <th class="text-left">Credit Note #</th>
+              <th class="text-left">Status</th>
+              <th class="text-right">Amount</th>
+              <th class="text-right">Unapplied Due</th>
+              <th class="text-left">Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="cn in creditNotes" :key="cn.bill_id">
+              <td class="font-mono">
+                <a
+                  href="javascript:void(0)"
+                  class="text-primary text-weight-medium"
+                  @click="openCreditNoteDetail(cn.bill_id)"
+                >
+                  {{ cn.invoice_no || `#${cn.bill_id}` }}
+                </a>
+              </td>
+              <td>
+                <TfStatusBadge :status="cn.status" :label="cn.status" />
+              </td>
+              <td class="text-right font-mono">{{ cn.currency_code }} {{ cn.total_amount.toFixed(2) }}</td>
+              <td class="text-right font-mono">{{ cn.currency_code }} {{ cn.due_amount.toFixed(2) }}</td>
+              <td class="text-caption">{{ cn.note || '—' }}</td>
+            </tr>
+          </tbody>
+        </q-markup-table>
+      </q-card>
     </template>
+
+    <q-dialog v-model="showVoidDialog">
+      <q-card style="min-width: min(400px, 92vw)">
+        <q-card-section>
+          <div class="text-h6">Void Store AR Bill</div>
+          <div class="text-caption text-grey-7">
+            Voiding {{ billHeader?.invoice_no || `#${billHeader?.bill_id ?? ''}` }} will unlink it
+            from any open bundle, restore available qty, and restore 1st-bill store extras if it was
+            the only active bill in the group.
+          </div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <q-input
+            v-model="voidReason"
+            dense
+            outlined
+            label="Reason (optional)"
+            placeholder="e.g. Incorrect quantities or wrong customer"
+          />
+        </q-card-section>
+        <q-card-actions align="right">
+          <TfBtn variant="tertiary" label="Cancel" @click="showVoidDialog = false" />
+          <TfBtn
+            variant="danger-trigger"
+            icon="ph ph-prohibit"
+            label="Confirm Void"
+            :loading="voidMutation.isPending.value"
+            @click="onConfirmVoid"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <PpArCreditNoteDialog
+      v-if="tenantId != null && billHeader != null"
+      v-model="showCreditNoteDialog"
+      :tenant-id="tenantId"
+      :bill-id="billHeader.bill_id"
+      :bill-invoice-no="billHeader.invoice_no"
+      :currency-code="billHeader.currency_code"
+      :total-amount="billHeader.total_amount"
+      :due-amount="dueAmount"
+      :bill-lines="billCreditLines"
+      :already-credited-amount="alreadyCreditedAmount"
+      @created="onCreditNoteCreated"
+    />
 
     <q-dialog v-model="showAddDialog">
       <q-card class="pp-edit-ar-bill__dialog">
@@ -228,6 +353,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
+import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
+import PpArCreditNoteDialog from '../components/PpArCreditNoteDialog.vue';
 import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
@@ -298,6 +425,80 @@ const bundleQuery = useQuery({
 });
 
 const billHeader = computed(() => bundleQuery.data.value?.bill ?? null);
+const paidAmount = computed(() => Number(billHeader.value?.paid_amount ?? 0));
+const dueAmount = computed(() => Number(billHeader.value?.due_amount ?? 0));
+const billCreditLines = computed(() => bundleQuery.data.value?.bill_lines ?? []);
+const creditNotes = computed(() => bundleQuery.data.value?.credit_notes ?? []);
+const alreadyCreditedAmount = computed(() =>
+  creditNotes.value.reduce((sum, cn) => sum + cn.total_amount, 0),
+);
+const canIssueCreditNote = computed(() => {
+  const st = billHeader.value?.status;
+  return (
+    st != null &&
+    ['issued', 'partial', 'paid', 'written_off'].includes(st) &&
+    (billHeader.value?.total_amount ?? 0) - alreadyCreditedAmount.value > 0
+  );
+});
+
+const showVoidDialog = ref(false);
+const voidReason = ref('');
+const showCreditNoteDialog = ref(false);
+
+const openVoidDialog = () => {
+  if (paidAmount.value > 0) return;
+  voidReason.value = '';
+  showVoidDialog.value = true;
+};
+
+const voidMutation = useMutation({
+  mutationFn: async () => {
+    const tId = tenantId.value;
+    const bId = billId.value;
+    if (tId == null || bId == null) throw new Error('No tenant or bill');
+    return ppBillsRepository.voidArBill(tId, bId, voidReason.value);
+  },
+  onSuccess: async () => {
+    showVoidDialog.value = false;
+    showSuccessNotification('Store AR Bill voided.');
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId.value] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId.value] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tenantId.value] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+      queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.editArBill(tenantId.value, billId.value),
+      }),
+    ]);
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Failed to void AR bill.');
+  },
+});
+
+const onConfirmVoid = () => {
+  void voidMutation.mutateAsync();
+};
+
+const onCreditNoteCreated = async () => {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+    queryClient.invalidateQueries({
+      queryKey: ppPurchaseQueryKeys.editArBill(tenantId.value, billId.value),
+    }),
+  ]);
+};
+
+const openCreditNoteDetail = (cnBillId: number) => {
+  const slug =
+    typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
+  void router.push(billDetailRoute(cnBillId, slug));
+};
 
 watch(
   () => bundleQuery.data.value,

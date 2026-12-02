@@ -6,6 +6,7 @@ export interface PpPeopleGroup {
   tenant_id: number;
   name: string;
   type: PpPeopleGroupType;
+  profile_id?: number | null;
   member_count: number;
   created_at: string;
 }

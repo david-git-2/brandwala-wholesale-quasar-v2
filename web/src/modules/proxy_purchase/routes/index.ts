@@ -34,22 +34,21 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         },
       },
       {
-        path: 'create-ap-bill',
-        name: 'proxy-purchase-create-ap-bill-page',
-        component: () => import('../pages/ProxyPurchaseCreateApBillPage.vue'),
+        path: 'manual',
+        name: 'proxy-purchase-manual-page',
+        component: () => import('../pages/ProxyPurchaseManualPage.vue'),
         meta: {
-          title: 'Create AP bill',
-          headerTitle: 'Create AP bill',
+          title: 'Proxy Purchase Manual',
+          headerTitle: 'Proxy Purchase Manual',
         },
       },
       {
-        path: 'create-ar-bill',
-        name: 'proxy-purchase-create-ar-bill-page',
-        component: () => import('../pages/ProxyPurchaseCreateArBillPage.vue'),
-        meta: {
-          title: 'Create AR bill',
-          headerTitle: 'Create AR bill',
-        },
+        path: 'create-ap-bill',
+        name: 'proxy-purchase-create-ap-bill-page',
+        redirect: (to) => ({
+          name: 'proxy-purchase-store-ap-bill-create-page',
+          query: to.query,
+        }),
       },
       {
         path: 'edit-ap-bill/:billId',
@@ -110,17 +109,8 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         name: 'proxy-purchase-ar-bills-page',
         component: () => import('../pages/ProxyPurchaseArBillsPage.vue'),
         meta: {
-          title: 'AR Product Bills',
-          headerTitle: 'AR Product Bills',
-        },
-      },
-      {
-        path: 'ar-cargo-bills',
-        name: 'proxy-purchase-ar-cargo-bills-page',
-        component: () => import('../pages/ProxyPurchaseArCargoBillsPage.vue'),
-        meta: {
-          title: 'AR Cargo Bills',
-          headerTitle: 'AR Cargo Bills',
+          title: 'AR Bills',
+          headerTitle: 'AR Bills',
         },
       },
       {
@@ -130,6 +120,22 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         meta: {
           title: 'Billing & Profit Report',
           headerTitle: 'Billing & Profit Report',
+        },
+      },
+    ],
+  },
+  {
+    path: '/app/proxy-purchase/ar-bill/:billId/print',
+    component: () => import('layouts/ExternalLayout.vue'),
+    beforeEnter: proxyPurchaseGuard,
+    children: [
+      {
+        path: '',
+        name: 'proxy-purchase-ar-bill-print-page',
+        component: () => import('../pages/ProxyPurchaseArBillPrintPage.vue'),
+        meta: {
+          title: 'Print AR Bill',
+          headerTitle: 'Print AR Bill',
         },
       },
     ],

@@ -32,6 +32,22 @@
     />
 
     <template v-else-if="billHeader">
+      <q-banner
+        v-if="linkedCargoClaims.length > 0"
+        dense
+        rounded
+        class="bg-amber-1 text-amber-10 q-mb-sm"
+      >
+        <template #avatar>
+          <q-icon name="ph ph-warning-circle" color="amber-9" />
+        </template>
+        <div class="text-body2">
+          <strong>{{ linkedCargoClaims.length }} Linked Cargo Claim(s)</strong> · Applied Deduction:
+          <span class="font-mono">{{ linkedClaimsAppliedTotal.toFixed(2) }}</span> · Excess Open
+          Debit:
+          <span class="font-mono">{{ linkedClaimsExcessTotal.toFixed(2) }}</span>
+        </div>
+      </q-banner>
       <q-card flat bordered class="q-pa-md q-mb-sm">
         <div class="row items-center q-col-gutter-md pp-edit-ap-bill__meta-row">
           <q-select
@@ -229,6 +245,7 @@ import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authS
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { ppBillsRepository } from '../repositories/ppBillsRepository';
+import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { gatePpApBillSelection } from '../utils/ppApBillSelection';
 import { ppApBillableQty, ppApLineTotal } from '../utils/ppApBillMath';
 import {
@@ -286,6 +303,20 @@ const bundleQuery = useQuery({
 });
 
 const billHeader = computed(() => bundleQuery.data.value?.bill ?? null);
+
+const linkedCargoClaimsQuery = useQuery({
+  queryKey: computed(() => ['pp-cargo-claims-for-bill', tenantId.value, billId.value]),
+  enabled: computed(() => tenantId.value != null && billId.value != null),
+  queryFn: () => ppShipmentRepository.listCargoClaimsForBill(tenantId.value!, billId.value!),
+});
+
+const linkedCargoClaims = computed(() => linkedCargoClaimsQuery.data.value ?? []);
+const linkedClaimsAppliedTotal = computed(() =>
+  linkedCargoClaims.value.reduce((sum, c) => sum + Number(c.applied_amount ?? 0), 0),
+);
+const linkedClaimsExcessTotal = computed(() =>
+  linkedCargoClaims.value.reduce((sum, c) => sum + Number(c.excess_debit_amount ?? 0), 0),
+);
 
 watch(
   () => bundleQuery.data.value,

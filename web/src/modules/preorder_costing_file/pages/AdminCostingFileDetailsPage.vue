@@ -98,6 +98,18 @@
           <q-btn
             outline
             color="primary"
+            icon="ph ph-file-xls"
+            label="Download Excel"
+            no-caps
+            size="sm"
+            class="pill-btn slim-btn"
+            :disable="!selectedFile || reviewRows.length === 0"
+            :loading="downloadingExcel"
+            @click="handleDownloadExcel"
+          />
+          <q-btn
+            outline
+            color="primary"
             icon="ph ph-users"
             label="Manage viewers"
             no-caps
@@ -1079,6 +1091,7 @@ import type {
 } from 'src/modules/preorder_costing_file/types';
 import { showSuccessNotification } from 'src/utils/appFeedback';
 import { calculateCostingItem } from 'src/modules/preorder_costing_file/utils/costingCalculations';
+import { buildPreorderCostingExcelWorkbook } from 'src/modules/preorder_costing_file/utils/buildPreorderCostingExcelWorkbook';
 import { useCostingFileDetailBreadcrumbs } from 'src/modules/preorder_costing_file/composables/useCostingFileDetailBreadcrumbs';
 
 const route = useRoute();
@@ -1121,6 +1134,7 @@ const pendingRemoveShipItem = ref<CostingFileItem | null>(null);
 const offerDrafts = reactive<Record<number, number | null>>({});
 const quantityDrafts = reactive<Record<number, number | null>>({});
 const itemFieldDrafts = reactive<Record<string, number | null>>({});
+const downloadingExcel = ref(false);
 const pricingForm = reactive({
   cargoRate1Kg: null as number | null,
   cargoRate2Kg: null as number | null,
@@ -1176,6 +1190,44 @@ const openPreview = () => {
   });
 
   window.open(targetRoute.href, '_blank', 'noopener,noreferrer');
+};
+
+const handleDownloadExcel = async () => {
+  if (!selectedFile.value || reviewRows.value.length === 0 || downloadingExcel.value) return;
+
+  downloadingExcel.value = true;
+  const dismissLoading = $q.loading.show({ message: 'Generating Excel...' });
+
+  try {
+    const workbook = await buildPreorderCostingExcelWorkbook({
+      sheetName: 'Costing Items',
+      rows: reviewRows.value,
+      conversionRate: pricingForm.conversionRate,
+      adminProfitRate: pricingForm.adminProfitRate,
+    });
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    const safeTitle = (selectedFile.value.name ?? `costing_file_${selectedFile.value.id}`)
+      .trim()
+      .replace(/[^a-z0-9_-]+/gi, '_')
+      .replace(/^_+|_+$/g, '');
+    anchor.href = url;
+    anchor.download = `${safeTitle || `costing_file_${selectedFile.value.id}`}.xlsx`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  } catch (error) {
+    $q.notify({
+      type: 'negative',
+      message: error instanceof Error ? error.message : 'Failed to generate Excel.',
+    });
+  } finally {
+    dismissLoading();
+    downloadingExcel.value = false;
+  }
 };
 
 const statusChipStyle = (currentStatus: string) => {
@@ -1353,6 +1405,16 @@ const productColumns = [
     align: 'left' as const,
     style: 'width: 110px; min-width: 110px;',
     headerStyle: 'width: 110px; min-width: 110px;',
+    classes: 'costing-page__tone-indigo',
+    headerClasses: 'costing-page__tone-indigo',
+  },
+  {
+    name: 'totalWebPriceGbp',
+    label: 'Web price line total (GBP)',
+    field: 'totalWebPriceGbp',
+    align: 'left' as const,
+    style: 'width: 116px; min-width: 116px;',
+    headerStyle: 'width: 116px; min-width: 116px; white-space: normal; line-height: 1.15;',
     classes: 'costing-page__tone-indigo',
     headerClasses: 'costing-page__tone-indigo',
   },
@@ -1544,6 +1606,16 @@ const reviewColumns = [
     headerClasses: 'costing-page__tone-indigo',
   },
   {
+    name: 'totalWebPriceGbp',
+    label: 'Web price line total (GBP)',
+    field: 'totalWebPriceGbp',
+    align: 'left' as const,
+    style: 'width: 96px; min-width: 96px;',
+    headerStyle: 'width: 96px; min-width: 96px; white-space: normal; line-height: 1.15;',
+    classes: 'costing-page__tone-indigo',
+    headerClasses: 'costing-page__tone-indigo',
+  },
+  {
     name: 'deliveryPriceGbp',
     label: 'Delivery price (GBP)',
     field: 'deliveryPriceGbp',
@@ -1570,6 +1642,16 @@ const reviewColumns = [
     align: 'left' as const,
     style: 'width: 92px; min-width: 92px;',
     headerStyle: 'width: 92px; min-width: 92px; white-space: normal; line-height: 1.15;',
+    classes: 'costing-page__tone-indigo',
+    headerClasses: 'costing-page__tone-indigo',
+  },
+  {
+    name: 'totalPurchasePriceGbp',
+    label: 'Purchase price line total (GBP)',
+    field: 'totalPurchasePriceGbp',
+    align: 'left' as const,
+    style: 'width: 96px; min-width: 96px;',
+    headerStyle: 'width: 96px; min-width: 96px; white-space: normal; line-height: 1.15;',
     classes: 'costing-page__tone-indigo',
     headerClasses: 'costing-page__tone-indigo',
   },
@@ -1719,6 +1801,8 @@ const getProductTotalsValue = (columnName: string) => {
       return `${productRows.value.length} Items`;
     case 'priceInWebGbp':
       return formatFixed(productTotals.value.priceInWebGbp);
+    case 'totalWebPriceGbp':
+      return formatFixed(productTotals.value.totalWebPriceGbp);
     case 'productWeight':
       return formatWhole(productTotals.value.productWeight);
     case 'packageWeight':
@@ -1746,12 +1830,16 @@ const getReviewTotalsValue = (columnName: string) => {
       return formatWhole(reviewTotals.value.totalWeight);
     case 'priceInWebGbp':
       return formatFixed(reviewTotals.value.priceInWebGbp);
+    case 'totalWebPriceGbp':
+      return formatFixed(reviewTotals.value.totalWebPriceGbp);
     case 'deliveryPriceGbp':
       return formatFixed(reviewTotals.value.deliveryPriceGbp);
     case 'auxiliaryPriceGbp':
       return formatFixed(reviewTotals.value.auxiliaryPriceGbp);
     case 'purchasePriceGbp':
       return formatFixed(reviewTotals.value.purchasePriceGbp);
+    case 'totalPurchasePriceGbp':
+      return formatFixed(reviewTotals.value.totalPurchasePriceGbp);
     case 'cargoRateGbp':
       return formatFixed(reviewTotals.value.cargoRateGbp);
     case 'costingPriceGbp':
@@ -1780,7 +1868,7 @@ const getReviewTotalsValue = (columnName: string) => {
 };
 
 const getProductTotalsCellClass = (columnName: string) => {
-  if (columnName === 'priceInWebGbp') {
+  if (columnName === 'priceInWebGbp' || columnName === 'totalWebPriceGbp') {
     return 'costing-page__tone-indigo';
   }
 
@@ -1791,9 +1879,11 @@ const getReviewTotalsCellClass = (columnName: string) => {
   if (
     [
       'priceInWebGbp',
+      'totalWebPriceGbp',
       'deliveryPriceGbp',
       'auxiliaryPriceGbp',
       'purchasePriceGbp',
+      'totalPurchasePriceGbp',
       'costingPriceGbp',
       'totalCostGbp',
     ].includes(columnName)

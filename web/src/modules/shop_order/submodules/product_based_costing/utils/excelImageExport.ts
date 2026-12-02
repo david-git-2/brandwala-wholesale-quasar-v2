@@ -38,6 +38,10 @@ const toProxyImageUrl = (url: string) => {
     return trimmed;
   }
 
+  if (parsed.pathname.includes('/functions/v1/image-proxy')) {
+    return trimmed;
+  }
+
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   if (!supabaseUrl) return trimmed;
 
@@ -54,30 +58,54 @@ const resolveExcelImageFetchUrls = (url: string | null | undefined): string[] =>
   return [...new Set([proxied, direct, original].filter(Boolean))];
 };
 
-const getImageExtension = (blob: Blob, url: string): ExcelImageExtension => {
-  if (blob.type.includes('png')) return 'png';
-  if (blob.type.includes('gif')) return 'gif';
+const getNativeExcelExtension = (blob: Blob, url: string): ExcelImageExtension | null => {
+  const mime = blob.type.toLowerCase();
+  if (mime.includes('png')) return 'png';
+  if (mime.includes('gif')) return 'gif';
+  if (mime.includes('jpeg') || mime.includes('jpg')) return 'jpeg';
+  if (mime.startsWith('image/')) return null; // e.g. webp, avif, svg -> convert to png
   if (/\.png(\?|$)/i.test(url)) return 'png';
   if (/\.gif(\?|$)/i.test(url)) return 'gif';
-  return 'jpeg';
+  if (/\.(jpe?g)(\?|$)/i.test(url)) return 'jpeg';
+  return null;
 };
 
-const loadImageDimensions = (blob: Blob): Promise<{ width: number; height: number }> =>
+const loadImageElement = (blob: Blob): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(blob);
     const img = new Image();
 
     img.onload = () => {
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
       URL.revokeObjectURL(objectUrl);
+      resolve(img);
     };
 
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      reject(new Error('Failed to load image dimensions'));
+      reject(new Error('Failed to load image'));
     };
 
     img.src = objectUrl;
+  });
+
+const convertImageToPngBuffer = (img: HTMLImageElement): Promise<ArrayBuffer> =>
+  new Promise((resolve, reject) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      reject(new Error('Canvas 2D context unavailable'));
+      return;
+    }
+    ctx.drawImage(img, 0, 0);
+    canvas.toBlob((pngBlob) => {
+      if (!pngBlob) {
+        reject(new Error('Failed to encode PNG'));
+        return;
+      }
+      void pngBlob.arrayBuffer().then(resolve, reject);
+    }, 'image/png');
   });
 
 export const getExcelImageWidthPx = (naturalWidth: number, naturalHeight: number) => {
@@ -146,31 +174,50 @@ export function addCenteredWorksheetImage(
 
 export const pixelsToExcelColumnWidth = (px: number) => Math.max(10, px / 7 + 2);
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const tryFetchExcelImage = async (candidate: string): Promise<ExcelEmbeddedImage | null> => {
+  try {
+    const response = await fetch(candidate, { referrerPolicy: 'no-referrer' });
+    if (!response.ok) return null;
+
+    const blob = await response.blob();
+    if (!blob.size) return null;
+
+    const img = await loadImageElement(blob);
+    if (!img.naturalWidth || !img.naturalHeight) return null;
+
+    const nativeExt = getNativeExcelExtension(blob, candidate);
+    const extension: ExcelImageExtension = nativeExt ?? 'png';
+    const buffer = nativeExt ? await blob.arrayBuffer() : await convertImageToPngBuffer(img);
+
+    return {
+      buffer,
+      extension,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+    };
+  } catch {
+    return null;
+  }
+};
+
 export async function fetchImageForExcel(
   imageUrl: string | null | undefined,
 ): Promise<ExcelEmbeddedImage | null> {
   const candidates = resolveExcelImageFetchUrls(imageUrl);
 
   for (const candidate of candidates) {
-    try {
-      const response = await fetch(candidate, { referrerPolicy: 'no-referrer' });
-      if (!response.ok) continue;
+    const result = await tryFetchExcelImage(candidate);
+    if (result) return result;
+  }
 
-      const blob = await response.blob();
-      if (!blob.size) continue;
-
-      const { width, height } = await loadImageDimensions(blob);
-      const buffer = await blob.arrayBuffer();
-
-      return {
-        buffer,
-        extension: getImageExtension(blob, candidate),
-        width,
-        height,
-      };
-    } catch {
-      continue;
-    }
+  // Retry proxy candidate once after a short backoff in case of transient rate-limiting/timeout
+  const proxyCandidate = candidates.find((c) => c.includes('/functions/v1/image-proxy'));
+  if (proxyCandidate) {
+    await sleep(500);
+    const retried = await tryFetchExcelImage(proxyCandidate);
+    if (retried) return retried;
   }
 
   return null;
