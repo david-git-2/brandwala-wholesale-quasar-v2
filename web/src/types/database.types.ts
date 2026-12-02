@@ -4318,36 +4318,48 @@ export type Database = {
       pp_origin_parcels: {
         Row: {
           created_at: string
+          dispatched_at: string | null
+          estimated_arrival_at: string | null
           id: number
           order_line_id: number
+          purchase_batch_id: number | null
           received_at: string | null
           received_by: string | null
           status: string
           tenant_id: number
           tracking_number: string
+          tracking_url: string | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string
+          dispatched_at?: string | null
+          estimated_arrival_at?: string | null
           id?: number
           order_line_id: number
+          purchase_batch_id?: number | null
           received_at?: string | null
           received_by?: string | null
           status?: string
           tenant_id: number
           tracking_number: string
+          tracking_url?: string | null
           updated_at?: string
         }
         Update: {
           created_at?: string
+          dispatched_at?: string | null
+          estimated_arrival_at?: string | null
           id?: number
           order_line_id?: number
+          purchase_batch_id?: number | null
           received_at?: string | null
           received_by?: string | null
           status?: string
           tenant_id?: number
           tracking_number?: string
+          tracking_url?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -4356,6 +4368,13 @@ export type Database = {
             columns: ["order_line_id"]
             isOneToOne: false
             referencedRelation: "pp_order_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pp_origin_parcels_purchase_batch_id_fkey"
+            columns: ["purchase_batch_id"]
+            isOneToOne: false
+            referencedRelation: "pp_purchase_batches"
             referencedColumns: ["id"]
           },
           {
@@ -4487,6 +4506,8 @@ export type Database = {
           store_other_fee: number
           store_tax_amount: number
           tenant_id: number
+          tracking_ids: string[]
+          tracking_urls: string[]
           uk_lost_qty: number
           uk_refund_qty: number
           updated_at: string
@@ -4508,6 +4529,8 @@ export type Database = {
           store_other_fee?: number
           store_tax_amount?: number
           tenant_id: number
+          tracking_ids?: string[]
+          tracking_urls?: string[]
           uk_lost_qty?: number
           uk_refund_qty?: number
           updated_at?: string
@@ -4528,6 +4551,8 @@ export type Database = {
           store_other_fee?: number
           store_tax_amount?: number
           tenant_id?: number
+          tracking_ids?: string[]
+          tracking_urls?: string[]
           uk_lost_qty?: number
           uk_refund_qty?: number
           updated_at?: string
@@ -11920,6 +11945,10 @@ export type Database = {
           shipment_status: string
         }[]
       }
+      _pp_order_line_purchase_batches_json: {
+        Args: { p_order_line_id: number; p_tenant_id: number }
+        Returns: Json
+      }
       _pp_order_line_shipments_json: {
         Args: { p_line_id: number; p_tenant_id: number }
         Returns: Json
@@ -11971,11 +12000,23 @@ export type Database = {
         }
         Returns: Json
       }
+      _pp_sync_order_line_from_batches: {
+        Args: { p_order_line_id: number; p_tenant_id: number }
+        Returns: undefined
+      }
       _pp_sync_order_line_tracking_ids: {
         Args: {
           p_order_line_id: number
           p_tenant_id: number
           p_tracking_urls: string[]
+        }
+        Returns: undefined
+      }
+      _pp_sync_tracking_from_parcels: {
+        Args: {
+          p_batch_id?: number
+          p_order_line_id: number
+          p_tenant_id: number
         }
         Returns: undefined
       }
@@ -14444,12 +14485,28 @@ export type Database = {
         Args: { p_bill_id: number; p_tenant_id: number }
         Returns: undefined
       }
+      delete_pp_batch_parcel: {
+        Args: {
+          p_parcel_id: number
+          p_people_group_member_id?: number
+          p_tenant_id: number
+        }
+        Returns: Json
+      }
       delete_pp_cargo_bill_draft: {
         Args: { p_shipment_id: number; p_tenant_id: number }
         Returns: undefined
       }
       delete_pp_order_line: {
         Args: { p_line_id: number; p_request_id: number; p_tenant_id: number }
+        Returns: Json
+      }
+      delete_pp_order_line_purchase_batch: {
+        Args: {
+          p_batch_id: number
+          p_people_group_member_id?: number
+          p_tenant_id: number
+        }
         Returns: Json
       }
       delete_pp_order_line_staff: {
@@ -15168,6 +15225,14 @@ export type Database = {
       }
       get_pp_order_lines_by_ids: {
         Args: { p_line_ids: number[]; p_tenant_id: number }
+        Returns: Json
+      }
+      get_pp_order_overview: {
+        Args: {
+          p_origin_order_number: string
+          p_people_group_member_id?: number
+          p_tenant_id: number
+        }
         Returns: Json
       }
       get_pp_purchase_request: {
@@ -17026,8 +17091,26 @@ export type Database = {
         Args: { p_tenant_id: number }
         Returns: Json
       }
+      list_pp_order_numbers_for_store_supplier: {
+        Args: {
+          p_people_group_member_id?: number
+          p_supplier_group_id: number
+          p_tenant_id: number
+          p_url_host: string
+        }
+        Returns: Json
+      }
       list_pp_origin_parcels: {
         Args: { p_supplier_group_id?: number; p_tenant_id: number }
+        Returns: Json
+      }
+      list_pp_parcels_for_order_number: {
+        Args: {
+          p_exclude_batch_id?: number
+          p_origin_order_number: string
+          p_people_group_member_id?: number
+          p_tenant_id: number
+        }
         Returns: Json
       }
       list_pp_people_group_members: {
@@ -17464,6 +17547,9 @@ export type Database = {
       }
       list_shop_storefront_listings_for_admin: {
         Args: {
+          p_cursor_grade?: string
+          p_cursor_listing_id?: number
+          p_cursor_name?: string
           p_limit?: number
           p_offset?: number
           p_search?: string
@@ -20790,6 +20876,16 @@ export type Database = {
         }
         Returns: Json
       }
+      update_pp_purchase_batch_trackers: {
+        Args: {
+          p_batch_id: number
+          p_people_group_member_id?: number
+          p_tenant_id: number
+          p_tracking_ids?: string[]
+          p_tracking_urls?: string[]
+        }
+        Returns: Json
+      }
       update_pp_purchase_request_instructions: {
         Args: {
           p_bucket_instructions: Json
@@ -21281,6 +21377,32 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      upsert_pp_batch_parcel: {
+        Args: {
+          p_batch_id: number
+          p_dispatched_at?: string
+          p_estimated_arrival_at?: string
+          p_parcel_id?: number
+          p_people_group_member_id?: number
+          p_tenant_id: number
+          p_tracking_number: string
+          p_tracking_url?: string
+        }
+        Returns: Json
+      }
+      upsert_pp_order_line_purchase_batch: {
+        Args: {
+          p_batch_id?: number
+          p_order_line_id: number
+          p_origin_order_number: string
+          p_payment_ref?: string
+          p_people_group_member_id?: number
+          p_placed_qty: number
+          p_tenant_id: number
+          p_web_purchase_price?: number
+        }
+        Returns: Json
       }
       upsert_preorder_demand:
         | {

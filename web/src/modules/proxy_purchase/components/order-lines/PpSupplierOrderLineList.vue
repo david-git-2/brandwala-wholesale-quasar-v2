@@ -136,7 +136,7 @@ watch(
     minmax(6.5rem, 0.65fr)
     minmax(11rem, 1.25fr)
     4.25rem
-    minmax(9rem, 0.95fr)
+    minmax(12.5rem, 1.2fr)
     minmax(8.5rem, 0.85fr)
     minmax(6.75rem, 0.75fr);
   align-items: stretch;

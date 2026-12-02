@@ -11,7 +11,11 @@
     ["CERAVE", "cerave"],
     ["HERBAL ESSENCES", "herbal-essences"],
     ["H.ESSENCES", "herbal-essences"],
-    ["GIL.VENUS", "gillette"]
+    ["GIL.VENUS", "gillette"],
+    ["BIO-OIL", "bio-oil"],
+    ["BIO OIL", "bio-oil"],
+    ["LIP SMACKER", "lip-smacker"],
+    ["PEPPA PIG", "peppa-pig"]
   ],
   "slug_overrides": {
     "l oreal": "loreal",

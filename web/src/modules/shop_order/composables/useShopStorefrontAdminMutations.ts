@@ -48,7 +48,7 @@ const patchStorefrontListingsCache = (
             ...page,
             listings: patchRows(page.listings),
             meta,
-            total: meta.total ?? page.total,
+            hasMore: Boolean(meta.has_more ?? page.hasMore),
           };
         }),
       };
@@ -99,10 +99,6 @@ export function useDeleteShopStorefrontListingMutation() {
         variables.shopId,
         variables.search,
         (rows) => rows.filter((row) => row.listing_id !== variables.listingId),
-        (meta) => ({
-          ...meta,
-          total: Math.max(0, (meta.total ?? 0) - 1),
-        }),
       );
       void queryClient.invalidateQueries({
         queryKey: shopOrderQueryKeys.pricingListings(variables.shopId),

@@ -63,5 +63,116 @@ export function usePpSupplierOrderLineMutations() {
     },
   });
 
-  return { updateLine, bulkPlace };
+  const upsertBatch = useMutation({
+    mutationFn: async (input: {
+      orderLineId: number;
+      originOrderNumber: string;
+      placedQty: number;
+      batchId?: number | null;
+      paymentRef?: string | null;
+    }) => {
+      const tid = tenantId.value;
+      const memberId = peopleGroupMemberId.value;
+      if (tid == null || memberId == null) throw new Error('Proxy supplier session not ready.');
+      return ppPurchaseRequestRepository.upsertOrderLinePurchaseBatch(tid, {
+        ...input,
+        peopleGroupMemberId: memberId,
+      });
+    },
+    onSuccess: () => {
+      showSuccessNotification('Order batch saved.');
+      invalidateSupplierLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not save order batch.';
+      showErrorNotification(message);
+    },
+  });
+
+  const deleteBatch = useMutation({
+    mutationFn: async (batchId: number) => {
+      const tid = tenantId.value;
+      const memberId = peopleGroupMemberId.value;
+      if (tid == null || memberId == null) throw new Error('Proxy supplier session not ready.');
+      return ppPurchaseRequestRepository.deleteOrderLinePurchaseBatch(tid, batchId, memberId);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Order batch removed.');
+      invalidateSupplierLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not remove order batch.';
+      showErrorNotification(message);
+    },
+  });
+
+  const updateBatchTrackers = useMutation({
+    mutationFn: async (input: {
+      batchId: number;
+      trackingUrls: string[];
+      trackingIds: string[];
+    }) => {
+      const tid = tenantId.value;
+      const memberId = peopleGroupMemberId.value;
+      if (tid == null || memberId == null) throw new Error('Proxy supplier session not ready.');
+      return ppPurchaseRequestRepository.updatePurchaseBatchTrackers(tid, {
+        ...input,
+        peopleGroupMemberId: memberId,
+      });
+    },
+    onSuccess: () => {
+      showSuccessNotification('Trackers updated.');
+      invalidateSupplierLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not update trackers.';
+      showErrorNotification(message);
+    },
+  });
+
+  const upsertParcel = useMutation({
+    mutationFn: async (input: {
+      batchId: number;
+      trackingNumber: string;
+      trackingUrl?: string | null;
+      dispatchedAt?: string | null;
+      estimatedArrivalAt?: string | null;
+      parcelId?: number | null;
+    }) => {
+      const tid = tenantId.value;
+      const memberId = peopleGroupMemberId.value;
+      if (tid == null || memberId == null) throw new Error('Proxy supplier session not ready.');
+      return ppPurchaseRequestRepository.upsertBatchParcel(tid, {
+        ...input,
+        peopleGroupMemberId: memberId,
+      });
+    },
+    onSuccess: () => {
+      showSuccessNotification('Parcel saved.');
+      invalidateSupplierLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not save parcel.';
+      showErrorNotification(message);
+    },
+  });
+
+  const deleteParcel = useMutation({
+    mutationFn: async (parcelId: number) => {
+      const tid = tenantId.value;
+      const memberId = peopleGroupMemberId.value;
+      if (tid == null || memberId == null) throw new Error('Proxy supplier session not ready.');
+      return ppPurchaseRequestRepository.deleteBatchParcel(tid, parcelId, memberId);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Parcel removed.');
+      invalidateSupplierLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not remove parcel.';
+      showErrorNotification(message);
+    },
+  });
+
+  return { updateLine, bulkPlace, upsertBatch, deleteBatch, updateBatchTrackers, upsertParcel, deleteParcel };
 }

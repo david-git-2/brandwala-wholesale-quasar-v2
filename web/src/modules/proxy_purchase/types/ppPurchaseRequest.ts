@@ -70,6 +70,35 @@ export type PpOrderLineShipmentAllocation = {
   claim_amount?: number | null;
 };
 
+export interface PpBatchParcel {
+  id: number;
+  tracking_number: string;
+  tracking_url: string | null;
+  status: 'pending' | 'received';
+  dispatched_at: string | null;
+  estimated_arrival_at: string | null;
+  received_at: string | null;
+  received_qty: number;
+}
+
+export interface PpPurchaseBatch {
+  id: number;
+  origin_order_number: string;
+  placed_qty: number;
+  web_purchase_price: number | null;
+  currency_code: string | null;
+  payment_ref: string | null;
+  tracking_urls?: string[];
+  tracking_ids?: string[];
+  uk_good_received: number;
+  uk_refund_qty?: number;
+  uk_lost_qty?: number;
+  has_issued_ap_bill?: boolean;
+  ap_bill_invoice_no?: string | null;
+  parcels?: PpBatchParcel[];
+  created_at: string;
+}
+
 export interface PpOrderLine {
   id: number;
   purchase_request_id: number;
@@ -125,6 +154,7 @@ export interface PpOrderLine {
   supplier_group_name?: string | null;
   request_number?: string | null;
   request_bucket_instructions?: PpBucketInstruction[];
+  purchase_batches?: PpPurchaseBatch[];
 }
 
 export type { PpBucketInstruction };

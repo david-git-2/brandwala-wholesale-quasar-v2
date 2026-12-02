@@ -1,9 +1,11 @@
 import { supabase } from 'src/boot/supabase';
 import type {
   PpBucketInstruction,
+  PpBatchParcel,
   PpOrderLine,
   PpOrderLineShipmentAllocation,
   PpOrderLinePlacementStatus,
+  PpPurchaseBatch,
   PpPurchaseRequest,
   PpPurchaseRequestListItem,
   PpPurchaseRequestStaffListItem,
@@ -200,7 +202,65 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
       typeof row.supplier_group_name === 'string' ? row.supplier_group_name : null,
     request_number: typeof row.request_number === 'string' ? row.request_number : null,
     request_bucket_instructions: parsePpBucketInstructions(row.request_bucket_instructions),
+    purchase_batches: parsePurchaseBatches(row.purchase_batches),
   };
+}
+
+function parsePurchaseBatches(raw: unknown): PpPurchaseBatch[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item): PpPurchaseBatch | null => {
+      if (item == null || typeof item !== 'object') return null;
+      const b = item as Record<string, unknown>;
+      const id = Number(b.id);
+      if (!Number.isFinite(id)) return null;
+      return {
+        id,
+        origin_order_number: typeof b.origin_order_number === 'string' ? b.origin_order_number : '',
+        placed_qty: Number(b.placed_qty ?? 0),
+        web_purchase_price: b.web_purchase_price == null ? null : Number(b.web_purchase_price),
+        currency_code: typeof b.currency_code === 'string' ? b.currency_code : null,
+        payment_ref: typeof b.payment_ref === 'string' ? b.payment_ref : null,
+        tracking_urls: Array.isArray(b.tracking_urls)
+          ? b.tracking_urls.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          : [],
+        tracking_ids: Array.isArray(b.tracking_ids)
+          ? b.tracking_ids.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          : [],
+        uk_good_received: Number(b.uk_good_received ?? 0),
+        uk_refund_qty: b.uk_refund_qty == null ? 0 : Number(b.uk_refund_qty),
+        uk_lost_qty: b.uk_lost_qty == null ? 0 : Number(b.uk_lost_qty),
+        has_issued_ap_bill: Boolean(b.has_issued_ap_bill),
+        ap_bill_invoice_no:
+          typeof b.ap_bill_invoice_no === 'string' ? b.ap_bill_invoice_no : null,
+        parcels: parseBatchParcels(b.parcels),
+        created_at: typeof b.created_at === 'string' ? b.created_at : '',
+      };
+    })
+    .filter((b): b is PpPurchaseBatch => b != null);
+}
+
+function parseBatchParcels(raw: unknown): PpBatchParcel[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item): PpBatchParcel | null => {
+      if (item == null || typeof item !== 'object') return null;
+      const p = item as Record<string, unknown>;
+      const id = Number(p.id);
+      if (!Number.isFinite(id)) return null;
+      return {
+        id,
+        tracking_number: typeof p.tracking_number === 'string' ? p.tracking_number : '',
+        tracking_url: typeof p.tracking_url === 'string' ? p.tracking_url : null,
+        status: p.status === 'received' ? 'received' : 'pending',
+        dispatched_at: typeof p.dispatched_at === 'string' ? p.dispatched_at : null,
+        estimated_arrival_at:
+          typeof p.estimated_arrival_at === 'string' ? p.estimated_arrival_at : null,
+        received_at: typeof p.received_at === 'string' ? p.received_at : null,
+        received_qty: Number(p.received_qty ?? 0),
+      };
+    })
+    .filter((p): p is PpBatchParcel => p != null);
 }
 
 export function parseLines(data: unknown): PpOrderLine[] {
@@ -663,6 +723,266 @@ export const ppPurchaseRequestRepository = {
       uk_good_received: Number(r.uk_good_received ?? 0),
       created_at: String(r.created_at ?? ''),
     }));
+  },
+
+  async upsertOrderLinePurchaseBatch(
+    tenantId: number,
+    input: {
+      orderLineId: number;
+      originOrderNumber: string;
+      placedQty: number;
+      batchId?: number | null;
+      paymentRef?: string | null;
+      webPurchasePrice?: number | null;
+      peopleGroupMemberId?: number | null;
+    },
+  ): Promise<PpPurchaseBatch[]> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('upsert_pp_order_line_purchase_batch', {
+      p_tenant_id: tenantId,
+      p_order_line_id: input.orderLineId,
+      p_origin_order_number: input.originOrderNumber,
+      p_placed_qty: input.placedQty,
+      p_batch_id: input.batchId ?? null,
+      p_payment_ref: input.paymentRef ?? null,
+      p_web_purchase_price: input.webPurchasePrice ?? null,
+      p_people_group_member_id: input.peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    return parsePurchaseBatches(data);
+  },
+
+  async deleteOrderLinePurchaseBatch(
+    tenantId: number,
+    batchId: number,
+    peopleGroupMemberId?: number | null,
+  ): Promise<PpPurchaseBatch[]> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('delete_pp_order_line_purchase_batch', {
+      p_tenant_id: tenantId,
+      p_batch_id: batchId,
+      p_people_group_member_id: peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    return parsePurchaseBatches(data);
+  },
+
+  async updatePurchaseBatchTrackers(
+    tenantId: number,
+    input: {
+      batchId: number;
+      trackingUrls: string[];
+      trackingIds: string[];
+      peopleGroupMemberId?: number | null;
+    },
+  ): Promise<PpPurchaseBatch[]> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('update_pp_purchase_batch_trackers', {
+      p_tenant_id: tenantId,
+      p_batch_id: input.batchId,
+      p_tracking_urls: input.trackingUrls,
+      p_tracking_ids: input.trackingIds,
+      p_people_group_member_id: input.peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    return parsePurchaseBatches(data);
+  },
+
+  async upsertBatchParcel(
+    tenantId: number,
+    input: {
+      batchId: number;
+      trackingNumber: string;
+      trackingUrl?: string | null;
+      dispatchedAt?: string | null;
+      estimatedArrivalAt?: string | null;
+      parcelId?: number | null;
+      peopleGroupMemberId?: number | null;
+    },
+  ): Promise<PpPurchaseBatch[]> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('upsert_pp_batch_parcel', {
+      p_tenant_id: tenantId,
+      p_batch_id: input.batchId,
+      p_tracking_number: input.trackingNumber,
+      p_tracking_url: input.trackingUrl ?? null,
+      p_dispatched_at: input.dispatchedAt ?? null,
+      p_estimated_arrival_at: input.estimatedArrivalAt ?? null,
+      p_parcel_id: input.parcelId ?? null,
+      p_people_group_member_id: input.peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    return parsePurchaseBatches(data);
+  },
+
+  async deleteBatchParcel(
+    tenantId: number,
+    parcelId: number,
+    peopleGroupMemberId?: number | null,
+  ): Promise<PpPurchaseBatch[]> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('delete_pp_batch_parcel', {
+      p_tenant_id: tenantId,
+      p_parcel_id: parcelId,
+      p_people_group_member_id: peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    return parsePurchaseBatches(data);
+  },
+
+  async listParcelsForOrderNumber(
+    tenantId: number,
+    originOrderNumber: string,
+    excludeBatchId?: number | null,
+    peopleGroupMemberId?: number | null,
+  ): Promise<
+    Array<{
+      tracking_number: string;
+      tracking_url: string | null;
+      dispatched_at: string | null;
+      estimated_arrival_at: string | null;
+      status: 'pending' | 'received';
+    }>
+  > {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('list_pp_parcels_for_order_number', {
+      p_tenant_id: tenantId,
+      p_origin_order_number: originOrderNumber,
+      p_exclude_batch_id: excludeBatchId ?? null,
+      p_people_group_member_id: peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    if (!Array.isArray(data)) return [];
+    return data
+      .map((row) => {
+        if (row == null || typeof row !== 'object') return null;
+        const r = row as Record<string, unknown>;
+        const tracking = typeof r.tracking_number === 'string' ? r.tracking_number : '';
+        if (!tracking) return null;
+        return {
+          tracking_number: tracking,
+          tracking_url: typeof r.tracking_url === 'string' ? r.tracking_url : null,
+          dispatched_at: typeof r.dispatched_at === 'string' ? r.dispatched_at : null,
+          estimated_arrival_at:
+            typeof r.estimated_arrival_at === 'string' ? r.estimated_arrival_at : null,
+          status: (r.status === 'received' ? 'received' : 'pending') as 'pending' | 'received',
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x != null);
+  },
+
+  async getOrderOverview(
+    tenantId: number,
+    originOrderNumber: string,
+    peopleGroupMemberId?: number | null,
+  ): Promise<{
+    origin_order_number: string;
+    has_issued_ap_bill: boolean;
+    ap_bill_invoice_no: string | null;
+    items: Array<{
+      batch_id: number;
+      order_line_id: number;
+      product_name: string;
+      needed_qty: number;
+      placed_qty: number;
+      web_purchase_price: number | null;
+      currency_code: string | null;
+      uk_good_received: number;
+      has_issued_ap_bill: boolean;
+    }>;
+    parcels: Array<{
+      id: number;
+      purchase_batch_id: number | null;
+      order_line_id: number;
+      product_name: string;
+      tracking_number: string;
+      tracking_url: string | null;
+      status: 'pending' | 'received';
+      dispatched_at: string | null;
+      estimated_arrival_at: string | null;
+      received_at: string | null;
+      received_qty: number;
+    }>;
+  }> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('get_pp_order_overview', {
+      p_tenant_id: tenantId,
+      p_origin_order_number: originOrderNumber,
+      p_people_group_member_id: peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    const raw = (data ?? {}) as Record<string, unknown>;
+    const items = Array.isArray(raw.items) ? (raw.items as never[]) : [];
+    const parcels = Array.isArray(raw.parcels) ? (raw.parcels as never[]) : [];
+    return {
+      origin_order_number:
+        typeof raw.origin_order_number === 'string' ? raw.origin_order_number : originOrderNumber,
+      has_issued_ap_bill: Boolean(raw.has_issued_ap_bill),
+      ap_bill_invoice_no:
+        typeof raw.ap_bill_invoice_no === 'string' ? raw.ap_bill_invoice_no : null,
+      items,
+      parcels,
+    };
+  },
+
+  async listOrderNumbersForStoreSupplier(
+    tenantId: number,
+    supplierGroupId: number,
+    urlHost: string,
+    peopleGroupMemberId?: number | null,
+  ): Promise<
+    Array<{
+      origin_order_number: string;
+      line_count: number;
+      total_qty: number;
+    }>
+  > {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('list_pp_order_numbers_for_store_supplier', {
+      p_tenant_id: tenantId,
+      p_supplier_group_id: supplierGroupId,
+      p_url_host: urlHost,
+      p_people_group_member_id: peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    if (!Array.isArray(data)) return [];
+    return data
+      .map((row) => {
+        if (row == null || typeof row !== 'object') return null;
+        const r = row as Record<string, unknown>;
+        const orderNo = typeof r.origin_order_number === 'string' ? r.origin_order_number : '';
+        if (!orderNo) return null;
+        return {
+          origin_order_number: orderNo,
+          line_count: Number(r.line_count ?? 0),
+          total_qty: Number(r.total_qty ?? 0),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x != null);
   },
 
   async listOriginParcels(

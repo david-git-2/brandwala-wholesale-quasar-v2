@@ -22,7 +22,6 @@
         />
 
         <CustomerDashboardTopSection
-          :total-products="totalProducts"
           :total-brands="totalBrands"
           :total-orders-placed="orderGlanceTotal"
           :shops="shops"
@@ -131,7 +130,6 @@ const activeCarts = computed(() =>
   ),
 );
 const latestCart = computed(() => activeCarts.value[0] ?? null);
-const totalProducts = computed(() => dashboard.value?.catalog_glance.total_products ?? 0);
 const totalBrands = computed(() => dashboard.value?.catalog_glance.total_brands ?? 0);
 
 const heroScopeLabel = computed(() => {

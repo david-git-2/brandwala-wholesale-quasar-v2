@@ -89,13 +89,18 @@ export interface ShopStorefrontAdminListing extends ShopCatalogItem {
   minimum_sell_price_currency_id?: number | null;
 }
 
+export type ShopStorefrontAdminListingsCursor = {
+  name: string;
+  grade: string;
+  listing_id: number;
+};
+
 export interface ShopStorefrontAdminListingsResult {
   data: ShopStorefrontAdminListing[];
   meta: {
-    total: number;
-    page: number;
+    has_more: boolean;
     page_size: number;
-    total_pages: number;
+    next_cursor: ShopStorefrontAdminListingsCursor | null;
     shop?: Pick<
       Shop,
       | 'id'
