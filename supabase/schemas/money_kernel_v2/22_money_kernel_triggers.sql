@@ -249,7 +249,30 @@ DECLARE
   v_has_settlements boolean;
 BEGIN
   IF OLD.status = 'voided' THEN
-    RAISE EXCEPTION 'voided bill % cannot be updated', OLD.id;
+    IF NEW.tenant_id             IS DISTINCT FROM OLD.tenant_id
+       OR NEW.invoice_no         IS DISTINCT FROM OLD.invoice_no
+       OR NEW.kind               IS DISTINCT FROM OLD.kind
+       OR NEW.parent_bill_id     IS DISTINCT FROM OLD.parent_bill_id
+       OR NEW.currency_code      IS DISTINCT FROM OLD.currency_code
+       OR NEW.from_profile_id    IS DISTINCT FROM OLD.from_profile_id
+       OR NEW.to_profile_id      IS DISTINCT FROM OLD.to_profile_id
+       OR NEW.counterparty_profile_id IS DISTINCT FROM OLD.counterparty_profile_id
+       OR NEW.counterparty_tenant_id  IS DISTINCT FROM OLD.counterparty_tenant_id
+       OR NEW.source_entity      IS DISTINCT FROM OLD.source_entity
+       OR NEW.source_type        IS DISTINCT FROM OLD.source_type
+       OR NEW.source_id          IS DISTINCT FROM OLD.source_id
+       OR NEW.source_key         IS DISTINCT FROM OLD.source_key
+       OR NEW.total_amount       IS DISTINCT FROM OLD.total_amount
+       OR NEW.due_amount         IS DISTINCT FROM OLD.due_amount
+       OR NEW.paid_amount        IS DISTINCT FROM OLD.paid_amount
+       OR NEW.written_off_amount IS DISTINCT FROM OLD.written_off_amount
+       OR NEW.status             IS DISTINCT FROM OLD.status
+       OR NEW.note               IS DISTINCT FROM OLD.note
+       OR NEW.meta               IS DISTINCT FROM OLD.meta
+       OR NEW.created_by         IS DISTINCT FROM OLD.created_by THEN
+      RAISE EXCEPTION 'voided bill % cannot be updated', OLD.id;
+    END IF;
+    RETURN NEW;
   END IF;
 
   IF OLD.status = 'draft' THEN
@@ -263,7 +286,6 @@ BEGIN
 
   IF NEW.tenant_id             <> OLD.tenant_id
      OR NEW.invoice_no         <> OLD.invoice_no
-     OR NEW.invoice_date       <> OLD.invoice_date
      OR NEW.kind               <> OLD.kind
      OR NEW.parent_bill_id     IS DISTINCT FROM OLD.parent_bill_id
      OR NEW.currency_code      <> OLD.currency_code
@@ -279,21 +301,14 @@ BEGIN
       'issued bill % — structural columns are immutable (void and recreate if needed)', OLD.id;
   END IF;
 
-  IF NEW.total_amount IS DISTINCT FROM OLD.total_amount
-     OR NEW.due_date IS DISTINCT FROM OLD.due_date THEN
+  IF NEW.total_amount IS DISTINCT FROM OLD.total_amount THEN
     SELECT EXISTS (
       SELECT 1 FROM money_kernel.bill_settlements
        WHERE bill_id = OLD.id OR source_bill_id = OLD.id
     ) INTO v_has_settlements;
-  ELSE
-    v_has_settlements := false;
-  END IF;
-
-  IF v_has_settlements THEN
-    IF NEW.total_amount <> OLD.total_amount
-       OR NEW.due_date IS DISTINCT FROM OLD.due_date THEN
+    IF v_has_settlements THEN
       RAISE EXCEPTION
-        'bill % has settlements — total_amount and due_date cannot change', OLD.id;
+        'bill % has settlements — total_amount cannot change', OLD.id;
     END IF;
   END IF;
 

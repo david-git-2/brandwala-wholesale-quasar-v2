@@ -232,6 +232,19 @@
             <q-tooltip>Download Excel</q-tooltip>
           </q-btn>
 
+          <q-btn
+            flat
+            round
+            dense
+            color="grey-8"
+            icon="ph ph-clipboard-text"
+            size="sm"
+            :disable="!hasShipmentLineItems"
+            @click="copyShipmentItemsMarkdown"
+          >
+            <q-tooltip>Copy as Markdown</q-tooltip>
+          </q-btn>
+
           <!-- Lock costs (after receive, before books freeze) -->
           <q-btn
             v-if="canLockShipmentCosts"
@@ -701,6 +714,7 @@ import { useInboundShipmentCalculations } from '../composables/useInboundShipmen
 import { useInboundShipmentActions } from '../composables/useInboundShipmentActions';
 import { useInboundShipmentPageBreadcrumbs } from '../composables/useInboundShipmentPageBreadcrumbs';
 import {
+  calculateLineGrossWeightKg,
   calculateLineLandedCostBdt,
   calculateLineLandedCostBreakdown,
   costingShipmentForPreview,
@@ -731,6 +745,7 @@ import {
   describeLandSplitIssueShort,
   findLandSplitQtyMismatches,
 } from '../utils/landSplitQtyGuard';
+import { buildShipmentItemsMarkdownTable } from '../utils/buildShipmentItemsMarkdown';
 
 const $q = useQuasar();
 const route = useRoute();
@@ -2496,6 +2511,34 @@ const shipmentSectionDownloadOptions = computed(() =>
     name: sec.title || `Section #${sec.id}`,
   })),
 );
+
+const copyShipmentItemsMarkdown = async () => {
+  const rows = displayedItems.value;
+  if (rows.length === 0) {
+    showErrorNotification('No items to copy');
+    return;
+  }
+  const md = buildShipmentItemsMarkdownTable(
+    rows.map((row) => ({
+      sl: row.sl,
+      name: row.name,
+      price: Number(row.price) || 0,
+      quantity: Number(row.quantity) || 0,
+      weightKg: calculateLineGrossWeightKg(row.rawItem),
+      cost: Number(row.cost) || 0,
+    })),
+    {
+      purchaseSymbol: currentPurchaseCurrencySymbol.value,
+      costSymbol: currentCostCurrencySymbol.value,
+    },
+  );
+  try {
+    await copyToClipboard(md);
+    showSuccessNotification('Markdown copied to clipboard');
+  } catch {
+    showErrorNotification('Could not copy to clipboard');
+  }
+};
 
 const downloadDefaultShipmentExcel = () => {
   void downloadExcel({ mode: 'section' });

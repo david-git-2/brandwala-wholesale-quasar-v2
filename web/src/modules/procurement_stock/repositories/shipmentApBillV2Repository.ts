@@ -17,6 +17,7 @@ export type ShipmentApBillSectionMeta = {
 
 export type CreateShipmentApBillPayload = {
   currency_code: string;
+  invoice_date?: string | null;
   lines: ShipmentApBillLineInput[];
   note?: string | null;
   source_key_suffix?: string | null;
@@ -84,6 +85,7 @@ export const shipmentApBillV2Repository = {
     note: string | null;
     sectionId: number | null;
     sectionTitle: string | null;
+    invoiceDate: string | null;
   }> {
     const { data, error } = await db.rpc('rpc_get_bill', {
       p_tenant_id: tenantId,
@@ -106,11 +108,17 @@ export const shipmentApBillV2Repository = {
       typeof billMeta.section_title === 'string' && billMeta.section_title.trim() !== ''
         ? billMeta.section_title.trim()
         : null;
+    const invoiceRaw = payload?.invoice_date;
+    const invoiceDate =
+      typeof invoiceRaw === 'string' && invoiceRaw.trim() !== ''
+        ? invoiceRaw.slice(0, 10)
+        : null;
     return {
       lines: mapRpcBillLinesToInputs(payload?.lines),
       note,
       sectionId,
       sectionTitle,
+      invoiceDate,
     };
   },
 

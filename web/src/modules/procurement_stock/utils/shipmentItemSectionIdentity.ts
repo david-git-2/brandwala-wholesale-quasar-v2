@@ -7,26 +7,15 @@ export type ShipmentItemIdentity = {
   section_id?: number | null;
 };
 
-const norm = (value: string | null | undefined) => {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
-};
-
 export const shipmentItemIdentityMatches = (
   existing: GlobalShipmentItem,
   candidate: ShipmentItemIdentity,
 ): boolean => {
-  if (candidate.product_id != null && existing.product_id === candidate.product_id) {
-    return true;
-  }
-  const barcode = norm(candidate.barcode);
-  if (barcode && norm(existing.barcode) === barcode) return true;
-  const productCode = norm(candidate.product_code);
-  if (productCode && norm(existing.product_code) === productCode) return true;
-  return false;
+  if (candidate.product_id == null || existing.product_id == null) return false;
+  return existing.product_id === candidate.product_id;
 };
 
-/** Same product/code may repeat on another section; not within the target section. */
+/** Same product_id may repeat on another section; not within the target section. */
 export const shipmentItemExistsInSection = (
   items: GlobalShipmentItem[],
   candidate: ShipmentItemIdentity,

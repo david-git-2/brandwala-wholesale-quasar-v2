@@ -643,6 +643,7 @@ AS $$
     SELECT jsonb_build_object(
       'id', b.id,
       'invoice_no', b.invoice_no,
+      'invoice_date', b.invoice_date,
       'invoice_type', b.invoice_type,
       'document_kind', b.document_kind,
       'ap_kind', COALESCE(
@@ -689,6 +690,7 @@ AS $$
     SELECT jsonb_build_object(
       'id', kb.id,
       'invoice_no', kb.invoice_no,
+      'invoice_date', kb.invoice_date,
       'invoice_type', 'ap',
       'document_kind', 'standard',
       'ap_kind', COALESCE(kb.meta->>'ap_kind', split_part(COALESCE(kb.source_key, ''), ':', 1)),
@@ -1166,6 +1168,7 @@ DECLARE
   v_result jsonb;
   v_bill_id bigint;
   v_section_meta jsonb;
+  v_invoice_date date;
 BEGIN
   IF p_shipment_id IS NULL OR p_bucket IS NULL THEN
     RAISE EXCEPTION 'shipment_id and bucket are required';
@@ -1198,6 +1201,10 @@ BEGIN
 
   v_ap_kind := lower(btrim(p_bucket));
   v_currency_code := upper(COALESCE(NULLIF(btrim(p_payload->>'currency_code'), ''), 'BDT'));
+  v_invoice_date := COALESCE(
+    NULLIF(btrim(p_payload->>'invoice_date'), '')::date,
+    CURRENT_DATE
+  );
 
   IF NOT EXISTS (SELECT 1 FROM public.global_currencies c WHERE c.code = v_currency_code) THEN
     RAISE EXCEPTION 'invalid_arguments: currency % not in public.global_currencies', v_currency_code;
@@ -1258,6 +1265,7 @@ BEGIN
     'source_key', v_source_key,
     'idempotency_key', 'shipment-' || v_ship.id::text || '-ap-' || v_source_key,
     'currency_code', v_currency_code,
+    'invoice_date', v_invoice_date,
     'from_profile_id', v_from_kernel,
     'to_profile_id', v_to_kernel,
     'counterparty_profile_id', v_to_kernel,

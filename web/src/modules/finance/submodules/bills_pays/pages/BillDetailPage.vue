@@ -665,7 +665,7 @@ const billDateEditorDraft = ref('');
 
 const canEditBillDates = computed(() => {
   const b = bill.value;
-  if (!b || b.invoice_status === 'voided') return false;
+  if (!b) return false;
   return operatingTenantId.value > 0;
 });
 

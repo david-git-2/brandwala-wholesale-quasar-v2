@@ -17,6 +17,7 @@ export type ShipmentApBillCostLine = {
 export type ShipmentApBillRow = {
   id: number;
   invoice_no: string;
+  invoice_date?: string | null;
   ap_kind: ShipmentApKind | null;
   ap_shipment_id?: number | null;
   source_type: string | null;

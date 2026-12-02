@@ -189,6 +189,65 @@
               </div>
             </div>
 
+            <div
+              v-if="sectionSummaryRows.length > 0"
+              class="bg-white rounded-borders border-grey overflow-hidden"
+            >
+              <div class="text-xxs text-weight-bold text-grey-6 uppercase q-px-sm q-pt-sm" style="letter-spacing: 0.5px">
+                Item list summary
+              </div>
+              <div
+                class="summary-section-row summary-section-row--head text-xxs text-weight-bold text-grey-6 uppercase"
+              >
+                <span>Section</span>
+                <span class="text-right">No</span>
+                <span class="text-right">Total units</span>
+                <span class="text-right">Total weight</span>
+                <span class="text-right">Product purchase</span>
+                <span class="text-right">Total price</span>
+              </div>
+              <div
+                v-for="row in sectionSummaryRows"
+                :key="row.key"
+                class="summary-section-row"
+              >
+                <span class="text-grey-9 text-weight-medium ellipsis">{{ row.title }}</span>
+                <span class="text-right font-mono text-caption text-grey-9">
+                  {{ row.itemCount }}
+                </span>
+                <span class="text-right font-mono text-caption text-grey-9">
+                  {{ row.quantity.toLocaleString() }}
+                </span>
+                <span class="text-right font-mono text-caption text-grey-9">
+                  {{ row.weightKg.toFixed(2) }} kg
+                </span>
+                <span class="text-right font-mono text-caption text-grey-9">
+                  {{ formatMoney(currentPurchaseCurrencySymbol, row.goodsPurchase) }}
+                </span>
+                <span class="text-right font-mono text-caption text-primary">
+                  {{ formatMoney(currentCostCurrencySymbol, row.goodsLanded) }}
+                </span>
+              </div>
+              <div class="summary-section-row summary-section-row--total">
+                <span>Shipment total</span>
+                <span class="text-right font-mono">
+                  {{ sectionSummaryGrand.itemCount }}
+                </span>
+                <span class="text-right font-mono">
+                  {{ sectionSummaryGrand.quantity.toLocaleString() }}
+                </span>
+                <span class="text-right font-mono">
+                  {{ sectionSummaryGrand.weightKg.toFixed(2) }} kg
+                </span>
+                <span class="text-right font-mono">
+                  {{ formatMoney(currentPurchaseCurrencySymbol, sectionSummaryGrand.goodsPurchase) }}
+                </span>
+                <span class="text-right font-mono text-primary">
+                  {{ formatMoney(currentCostCurrencySymbol, sectionSummaryGrand.goodsLanded) }}
+                </span>
+              </div>
+            </div>
+
             <div class="bg-white rounded-borders border-grey overflow-hidden column">
               <div class="row items-center justify-between q-px-sm q-pt-sm">
                 <div class="text-xxs text-weight-bold text-grey-6 uppercase" style="letter-spacing: 0.5px">
@@ -273,6 +332,18 @@
                   </span>
                 </div>
               </template>
+              <div
+                class="row items-center justify-between q-px-sm q-py-sm"
+                style="border-top: 1px solid #e2e8f0"
+              >
+                <span class="text-caption text-grey-7">Cargo weight (input)</span>
+                <span class="text-caption text-weight-bold font-mono text-grey-9">
+                  <template v-if="summaryInputCargoWeightKg != null">
+                    {{ summaryInputCargoWeightKg.toFixed(2) }} kg
+                  </template>
+                  <template v-else>—</template>
+                </span>
+              </div>
             </div>
 
             <div class="bg-white q-pa-sm rounded-borders border-grey">
@@ -308,53 +379,6 @@
                 class="q-mt-sm text-caption text-orange-9"
               >
                 Packaging and invoice cargo weight do not match. Check the Costs tab.
-              </div>
-            </div>
-
-            <div
-              v-if="sectionSummaryRows.length > 0"
-              class="bg-white rounded-borders border-grey overflow-hidden"
-            >
-              <div
-                class="summary-section-row summary-section-row--compact summary-section-row--head text-xxs text-weight-bold text-grey-6 uppercase"
-              >
-                <span>Section</span>
-                <span class="text-right">Units</span>
-                <span class="text-right">Kg</span>
-                <span class="text-right">Landed</span>
-              </div>
-              <div
-                v-for="row in sectionSummaryRows"
-                :key="row.key"
-                class="summary-section-row summary-section-row--compact"
-              >
-                <span class="column min-width-0">
-                  <span class="text-grey-9 text-weight-medium ellipsis">{{ row.title }}</span>
-                  <span class="text-xxs text-grey-6">
-                    {{ row.itemCount }} {{ row.itemCount === 1 ? 'line' : 'lines' }}
-                  </span>
-                </span>
-                <span class="text-right font-mono text-caption text-grey-9">
-                  {{ row.quantity.toLocaleString() }}
-                </span>
-                <span class="text-right font-mono text-caption text-grey-9">
-                  {{ row.weightKg.toFixed(2) }}
-                </span>
-                <span class="text-right font-mono text-caption text-primary">
-                  {{ formatMoney(currentCostCurrencySymbol, row.goodsLanded) }}
-                </span>
-              </div>
-              <div class="summary-section-row summary-section-row--compact summary-section-row--total">
-                <span>Shipment total</span>
-                <span class="text-right font-mono">
-                  {{ sectionSummaryGrand.quantity.toLocaleString() }}
-                </span>
-                <span class="text-right font-mono">
-                  {{ sectionSummaryGrand.weightKg.toFixed(2) }}
-                </span>
-                <span class="text-right font-mono text-primary">
-                  {{ formatMoney(currentCostCurrencySymbol, sectionSummaryGrand.goodsLanded) }}
-                </span>
               </div>
             </div>
 
@@ -1622,6 +1646,7 @@ const sectionSummaryGrand = computed(() => {
   const rows = sectionSummaryRows.value;
   const round2 = (n: number) => Math.round(n * 100) / 100;
   return {
+    itemCount: rows.reduce((s, r) => s + r.itemCount, 0),
     quantity: rows.reduce((s, r) => s + r.quantity, 0),
     weightKg: round2(rows.reduce((s, r) => s + r.weightKg, 0)),
     goodsPurchase: round2(rows.reduce((s, r) => s + r.goodsPurchase, 0)),
@@ -1629,6 +1654,17 @@ const sectionSummaryGrand = computed(() => {
     freightLanded: round2(rows.reduce((s, r) => s + r.freightLanded, 0)),
     goodsLanded: round2(rows.reduce((s, r) => s + r.goodsLanded, 0)),
   };
+});
+
+/** Cargo bill weight from shipment header — not the line packaging estimate fallback. */
+const summaryInputCargoWeightKg = computed((): number | null => {
+  const shipment = shipmentStore.currentShipment;
+  if (!shipment) return null;
+  const raw = shipment.total_weight_kg ?? shipment.received_weight ?? null;
+  if (raw == null) return null;
+  const kg = Number(raw);
+  if (!Number.isFinite(kg) || kg <= 0) return null;
+  return Math.round(kg * 100) / 100;
 });
 
 const drawerTypeOptions = [
@@ -2295,7 +2331,7 @@ const onShipmentApBillCreate = async (
 
 const onShipmentApBillUpdate = async (
   billId: number,
-  payload: Pick<CreateShipmentApBillPayload, 'lines' | 'note' | 'meta'>,
+  payload: Pick<CreateShipmentApBillPayload, 'lines' | 'note' | 'meta' | 'invoice_date'>,
 ) => {
   if (!props.shipmentId) return;
   try {

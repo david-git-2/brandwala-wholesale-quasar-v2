@@ -722,6 +722,10 @@ export const useGlobalShipmentStore = defineStore('global_shipment', {
       return {
         id: Number(result.bill_id),
         invoice_no: String(result.invoice_no ?? ''),
+        invoice_date:
+          typeof result.invoice_date === 'string' && result.invoice_date.trim() !== ''
+            ? String(result.invoice_date).slice(0, 10)
+            : null,
         ap_kind: bucket,
         ap_shipment_id: shipmentId,
         source_type: 'shipment_cost',
@@ -750,6 +754,7 @@ export const useGlobalShipmentStore = defineStore('global_shipment', {
           section_id: payload.meta.section_id,
           section_title: payload.meta.section_title ?? null,
         });
+        if (payload.invoice_date) row.invoice_date = payload.invoice_date.slice(0, 10);
         const rpcLines = result.cost_lines;
         if (Array.isArray(rpcLines) && rpcLines.length > 0) {
           row.cost_lines = (rpcLines as Record<string, unknown>[]).map((l) => ({
@@ -795,6 +800,8 @@ export const useGlobalShipmentStore = defineStore('global_shipment', {
           section_title:
             payload.meta?.section_title ?? existing?.section_title ?? null,
         });
+        if (payload.invoice_date) row.invoice_date = payload.invoice_date.slice(0, 10);
+        else if (existing?.invoice_date) row.invoice_date = existing.invoice_date;
         const rpcLines = result.cost_lines;
         if (Array.isArray(rpcLines) && rpcLines.length > 0) {
           row.cost_lines = (rpcLines as Record<string, unknown>[]).map((l) => ({

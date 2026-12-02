@@ -66,6 +66,9 @@
         </div>
         <div class="text-caption text-grey-7">
           <span class="text-weight-medium text-grey-9">{{ plugCurrency(bill) }}</span>
+          <template v-if="bill.invoice_date">
+            · {{ bill.invoice_date }}
+          </template>
           · Total
           <span class="tf-num text-weight-medium text-grey-9">{{ formatMoney(displayBillTotal(bill)) }}</span>
           <template v-if="showBillDue(bill)">
@@ -158,6 +161,14 @@
           emit-value
           map-options
           :disable="Boolean(editBillId)"
+        />
+        <q-input
+          v-model="formInvoiceDate"
+          type="date"
+          label="Invoice date"
+          outlined
+          dense
+          hide-bottom-space
         />
         <div
           v-for="(line, idx) in formLines"
@@ -285,7 +296,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   create: [bucket: ShipmentApKind, payload: CreateShipmentApBillPayload];
-  update: [billId: number, payload: Pick<CreateShipmentApBillPayload, 'lines' | 'note' | 'meta'>];
+  update: [billId: number, payload: Pick<CreateShipmentApBillPayload, 'lines' | 'note' | 'meta' | 'invoice_date'>];
   issue: [billId: number];
   void: [billId: number];
   open: [billId: number];
@@ -307,7 +318,15 @@ const componentOptions: { label: string; value: string }[] = [
 
 const currencyOptions = ['BDT', 'GBP', 'USD'].map((c) => ({ label: c, value: c }));
 
+const todayIsoDate = () => {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+};
+
 const formCurrency = ref(props.defaultCurrency ?? 'GBP');
+const formInvoiceDate = ref(todayIsoDate());
 const formLines = ref<ShipmentApBillLineInput[]>([
   { cost_component: 'subtotal', amount: 0 },
 ]);
@@ -428,7 +447,8 @@ watch(
 const formValid = computed(
   () =>
     formLines.value.some((l) => Number(l.amount) > 0)
-    && Boolean(formCurrency.value),
+    && Boolean(formCurrency.value)
+    && Boolean(formInvoiceDate.value),
 );
 
 const plugCurrency = (bill: ShipmentApBillRow) =>
@@ -489,6 +509,7 @@ const billNotePayload = (html: string): string | undefined => {
 
 const resetForm = () => {
   formCurrency.value = props.defaultCurrency ?? 'GBP';
+  formInvoiceDate.value = todayIsoDate();
   formLines.value = [{ cost_component: 'subtotal', amount: 0 }];
   formNote.value = '';
   formSectionId.value = null;
@@ -560,6 +581,7 @@ const ensureComponentOption = (component: string) => {
 const openEditDialog = async (bill: ShipmentApBillRow) => {
   editBillId.value = bill.id;
   formCurrency.value = shipmentApBillPlugCurrency(bill) ?? props.defaultCurrency ?? 'GBP';
+  formInvoiceDate.value = bill.invoice_date?.slice(0, 10) || todayIsoDate();
   formNote.value = '';
   formSectionId.value = null;
   dialogOpen.value = true;
@@ -579,6 +601,7 @@ const openEditDialog = async (bill: ShipmentApBillRow) => {
       );
       formNote.value = draft.note ?? '';
       formSectionId.value = draft.sectionId ?? null;
+      if (draft.invoiceDate) formInvoiceDate.value = draft.invoiceDate;
       if (lines.length === 0 && draft.lines.length > 0) {
         lines = draft.lines;
       }
@@ -623,10 +646,12 @@ const submitDialog = async () => {
         lines,
         note: note ?? '',
         meta: sectionMeta,
+        invoice_date: formInvoiceDate.value,
       });
     } else {
       emit('create', activeBucket.value, {
         currency_code: formCurrency.value,
+        invoice_date: formInvoiceDate.value,
         lines,
         meta: sectionMeta,
         ...(note != null ? { note } : {}),

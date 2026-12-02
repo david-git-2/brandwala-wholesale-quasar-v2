@@ -40,6 +40,10 @@ export const parseShipmentApBillRow = (raw: unknown): ShipmentApBillRow => {
   return {
     id: Number(o.id),
     invoice_no: String(o.invoice_no ?? ''),
+    invoice_date:
+      typeof o.invoice_date === 'string' && o.invoice_date.trim() !== ''
+        ? o.invoice_date.slice(0, 10)
+        : null,
     ap_kind: apKind,
     ap_shipment_id:
       o.ap_shipment_id != null && Number.isFinite(Number(o.ap_shipment_id))

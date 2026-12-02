@@ -25522,19 +25522,8 @@ CREATE OR REPLACE FUNCTION "public"."global_shipment_item_conflicts_in_section"(
     where i.shipment_id = p_shipment_id
       and i.section_id is not distinct from p_section_id
       and (p_exclude_item_id is null or i.id <> p_exclude_item_id)
-      and (
-        (p_product_id is not null and i.product_id = p_product_id)
-        or (
-          p_barcode is not null
-          and btrim(p_barcode) <> ''
-          and i.barcode is not distinct from p_barcode
-        )
-        or (
-          p_product_code is not null
-          and btrim(p_product_code) <> ''
-          and i.product_code is not distinct from p_product_code
-        )
-      )
+      and p_product_id is not null
+      and i.product_id = p_product_id
   );
 $$;
 
