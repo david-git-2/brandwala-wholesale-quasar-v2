@@ -194,8 +194,6 @@ type ListProductLookupParams = {
   tenantId?: number | null | undefined;
 };
 
-let isListProductsPaginatedRpcAvailable = true;
-
 const buildEmptyProductPage = (pageSize: number): ProductListPage => ({
   data: [],
   meta: {
@@ -212,16 +210,6 @@ const parseProductListCursor = (raw: unknown): ProductListCursor | null => {
   if (!Number.isFinite(id)) return null;
   const name = typeof cursor.name === 'string' ? cursor.name : '';
   return { name, id };
-};
-
-const isMissingListProductsRpcError = (error: any): boolean => {
-  if (!error) return false;
-  const msg = String(error.message || '').toLowerCase();
-  return (
-    error.code === 'PGRST202' ||
-    msg.includes('function public.list_products_paginated') ||
-    msg.includes('could not find the function')
-  );
 };
 
 const scopeTenantIdCache = new Map<number, number>();
@@ -242,112 +230,6 @@ const resolveProductScopeTenantId = async (tenantId: number): Promise<number> =>
   const resolved = data as number;
   scopeTenantIdCache.set(tenantId, resolved);
   return resolved;
-};
-
-const applyKeysetCursorFilter = (
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  query: any,
-  cursor: ProductListCursor,
-  ascending: boolean,
-) => {
-  const cursorName = cursor.name.replace(/"/g, '\\"');
-  const op = ascending ? 'gt' : 'lt';
-  const idOp = ascending ? 'gt' : 'lt';
-  return query.or(
-    `name.${op}."${cursorName}",and(name.eq."${cursorName}",id.${idOp}.${cursor.id})`,
-  );
-};
-
-const listProductsFallback = async ({
-  pageSize = 20,
-  cursor = null,
-  search = '',
-  searchField = 'name',
-  category,
-  brand,
-  tenantId,
-  vendorCode,
-  marketCode,
-  isAvailable,
-  sortPrice,
-}: ListProductsParams): Promise<ProductListPage> => {
-  const limit = Math.max(1, pageSize);
-  const ascending = sortPrice !== 'desc';
-  const normalizedSearch = normalizeText(search);
-  const normalizedCategory = normalizeText(category ?? null);
-  const normalizedBrand = normalizeText(brand ?? null);
-  const normalizedVendorCode = normalizeText(vendorCode ?? null)?.toUpperCase() ?? null;
-  const normalizedMarketCode = normalizeText(marketCode ?? null)?.toUpperCase() ?? null;
-
-  let query = supabase.from('products').select('*');
-
-  if (tenantId !== null && tenantId !== undefined) {
-    const scopeTenantId = await resolveProductScopeTenantId(tenantId);
-    query = query.eq('tenant_id', scopeTenantId);
-  }
-
-  if (normalizedCategory) {
-    query = query.ilike('category', normalizedCategory);
-  }
-
-  if (normalizedBrand) {
-    query = query.ilike('brand', normalizedBrand);
-  }
-
-  if (normalizedVendorCode) {
-    query = query.ilike('vendor_code', normalizedVendorCode);
-  }
-
-  if (normalizedMarketCode) {
-    query = query.ilike('market_code', normalizedMarketCode);
-  }
-
-  if (typeof isAvailable === 'boolean') {
-    query = query.eq('is_available', isAvailable);
-  }
-
-  if (normalizedSearch) {
-    if (searchField === 'id') {
-      const maybeId = Number(normalizedSearch);
-      if (!Number.isNaN(maybeId) && Number.isFinite(maybeId)) {
-        query = query.eq('id', maybeId);
-      } else {
-        return buildEmptyProductPage(limit);
-      }
-    } else {
-      query = query.ilike(searchField, `%${normalizedSearch}%`);
-    }
-  }
-
-  if (cursor) {
-    query = applyKeysetCursorFilter(query, cursor, ascending);
-  }
-
-  const { data, error } = await query
-    .order('name', { ascending, nullsFirst: false })
-    .order('id', { ascending })
-    .limit(limit + 1);
-
-  if (error) {
-    throw error;
-  }
-
-  const rows = (data as Product[] | null) ?? [];
-  const hasMore = rows.length > limit;
-  const pageRows = hasMore ? rows.slice(0, limit) : rows;
-  const last = pageRows[pageRows.length - 1];
-
-  return {
-    data: pageRows,
-    meta: {
-      has_more: hasMore,
-      next_cursor:
-        hasMore && last
-          ? { name: last.name ?? '', id: last.id }
-          : null,
-      limit,
-    },
-  };
 };
 
 const BRANDS_CACHE_TTL_MS = 20 * 60 * 1000;
@@ -418,6 +300,7 @@ const listCategories = async ({ vendorCode, tenantId }: ListProductLookupParams 
     .map((row) => row.name?.trim() ?? '')
     .filter((category) => category.length > 0);
 };
+
 const listProducts = async ({
   pageSize = 20,
   cursor = null,
@@ -432,25 +315,6 @@ const listProducts = async ({
   sortPrice,
 }: ListProductsParams): Promise<ProductListPage> => {
   const limit = Math.max(1, pageSize);
-
-  const runFallback = () =>
-    listProductsFallback({
-      pageSize: limit,
-      cursor,
-      search,
-      searchField,
-      category,
-      brand,
-      tenantId,
-      vendorCode,
-      marketCode,
-      isAvailable,
-      sortPrice,
-    });
-
-  if (!isListProductsPaginatedRpcAvailable) {
-    return runFallback();
-  }
 
   const { data, error } = await supabase.rpc('list_products_paginated', {
     p_tenant_id: tenantId ?? undefined,
@@ -468,10 +332,6 @@ const listProducts = async ({
   });
 
   if (error) {
-    if (isMissingListProductsRpcError(error)) {
-      isListProductsPaginatedRpcAvailable = false;
-      return runFallback();
-    }
     throw error;
   }
 

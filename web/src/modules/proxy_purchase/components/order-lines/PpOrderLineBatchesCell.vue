@@ -98,7 +98,10 @@
       :batch="activeOrderBatch"
       :needed-qty="neededQty"
       :total-placed-other="totalPlacedOther"
+      :supplier-group-id="supplierGroupId"
+      :store-host="storeHost"
       :default-web-price="defaultWebPrice"
+      :can-receive="canReceive"
       :saving="saving"
       @save-batch="onDialogSaveBatch"
       @delete-batch="onDialogDeleteBatch"
@@ -136,6 +139,8 @@ const props = withDefaults(
     batches: PpPurchaseBatch[];
     neededQty: number;
     hasSupplier: boolean;
+    supplierGroupId?: number | null;
+    storeHost?: string;
     defaultWebPrice?: number | null;
     disabled?: boolean;
     saving?: boolean;
@@ -143,6 +148,8 @@ const props = withDefaults(
     canReceive?: boolean;
   }>(),
   {
+    supplierGroupId: null,
+    storeHost: '',
     defaultWebPrice: null,
     disabled: false,
     saving: false,

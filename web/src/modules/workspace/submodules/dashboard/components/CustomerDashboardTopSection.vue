@@ -1,32 +1,7 @@
 <template>
   <section class="shop-home-top" aria-label="Catalog overview">
     <div class="shop-home-kpi-row row q-col-gutter-md">
-      <div class="col-12 col-sm-4">
-        <q-card
-          flat
-          class="shop-home-card shop-home-kpi shop-home-kpi--interactive q-pa-md cursor-pointer"
-          role="button"
-          tabindex="0"
-          data-test="kpi-total-products"
-          @click="$emit('browse-catalog')"
-          @keydown.enter.prevent="$emit('browse-catalog')"
-        >
-          <div class="shop-home-kpi__inner">
-            <div class="min-w-0">
-              <div class="shop-home-kpi__label row items-center no-wrap q-gutter-xs">
-                <span class="ellipsis">{{ $t('customer_dashboard.total_products') }}</span>
-                <q-icon name="ph ph-arrow-up-right" size="13px" aria-hidden="true" />
-              </div>
-              <div class="shop-home-kpi__value">{{ formatCount(totalProducts) }}</div>
-            </div>
-            <div class="shop-home-kpi__badge shop-home-kpi__badge--primary" aria-hidden="true">
-              <q-icon name="ph ph-package" size="20px" />
-            </div>
-          </div>
-        </q-card>
-      </div>
-
-      <div class="col-12 col-sm-4">
+      <div class="col-12 col-sm-6">
         <q-card flat class="shop-home-card shop-home-kpi q-pa-md">
           <div class="shop-home-kpi__inner">
             <div class="min-w-0">
@@ -40,7 +15,7 @@
         </q-card>
       </div>
 
-      <div class="col-12 col-sm-4">
+      <div class="col-12 col-sm-6">
         <q-card
           flat
           class="shop-home-card shop-home-kpi shop-home-kpi--interactive q-pa-md cursor-pointer"
@@ -173,7 +148,6 @@ import { customerShopTypeI18nKey } from 'src/modules/shop_order/utils/catalogSho
 import type { ShopPortalStat } from '../utils/shopPortalStats';
 
 const props = defineProps<{
-  totalProducts?: number | null;
   totalBrands?: number | null;
   totalOrdersPlaced?: number | null;
   shops: CustomerAccessibleShop[];

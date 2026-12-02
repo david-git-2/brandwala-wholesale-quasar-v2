@@ -77,7 +77,7 @@ export function useShopStaffProductSearchQuery(
 
       const result = await shopStorefrontAdminRepository.listStorefrontAdminListings(
         options.shopId.value!,
-        { search: trimmedSearch.value, limit, offset: 0 },
+        { search: trimmedSearch.value, limit, cursor: null },
       );
       return (result.data ?? []).map((row) => ({
         product_id: row.product_id,

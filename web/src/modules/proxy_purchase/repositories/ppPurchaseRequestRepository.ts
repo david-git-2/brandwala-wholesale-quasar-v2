@@ -946,6 +946,45 @@ export const ppPurchaseRequestRepository = {
     };
   },
 
+  async listOrderNumbersForStoreSupplier(
+    tenantId: number,
+    supplierGroupId: number,
+    urlHost: string,
+    peopleGroupMemberId?: number | null,
+  ): Promise<
+    Array<{
+      origin_order_number: string;
+      line_count: number;
+      total_qty: number;
+    }>
+  > {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('list_pp_order_numbers_for_store_supplier', {
+      p_tenant_id: tenantId,
+      p_supplier_group_id: supplierGroupId,
+      p_url_host: urlHost,
+      p_people_group_member_id: peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    if (!Array.isArray(data)) return [];
+    return data
+      .map((row) => {
+        if (row == null || typeof row !== 'object') return null;
+        const r = row as Record<string, unknown>;
+        const orderNo = typeof r.origin_order_number === 'string' ? r.origin_order_number : '';
+        if (!orderNo) return null;
+        return {
+          origin_order_number: orderNo,
+          line_count: Number(r.line_count ?? 0),
+          total_qty: Number(r.total_qty ?? 0),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x != null);
+  },
+
   async listOriginParcels(
     tenantId: number,
     supplierGroupId?: number | null,

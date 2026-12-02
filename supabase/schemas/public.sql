@@ -11852,7 +11852,7 @@ CREATE OR REPLACE FUNCTION "public"."customer_accessible_catalog_glance"("p_tena
     SELECT product_id, product_brand FROM listing_products
   )
   SELECT jsonb_build_object(
-    'total_products', coalesce((SELECT count(*)::bigint FROM combined), 0),
+    'total_products', 0,
     'total_brands', coalesce((
       SELECT count(*)::bigint
       FROM (
@@ -32749,6 +32749,10 @@ begin
     if cardinality(v_tokens) = 0 then
       v_tokens := array[trim(p_search)];
     end if;
+
+    if cardinality(v_tokens) > 5 then
+      v_tokens := v_tokens[1:5];
+    end if;
   end if;
 
   v_cursor_name := coalesce(p_cursor_name, '');
@@ -32767,11 +32771,11 @@ begin
           (v_search_field = 'name' and (
             cardinality(v_tokens) = 0
             or (
-              select coalesce(bool_and(
-                coalesce(p.name, '') ilike ('%' || t || '%')
-                or coalesce(p.brand, '') ilike ('%' || t || '%')
-              ), true)
-              from unnest(v_tokens) t
+              (p.name ilike ('%' || v_tokens[1] || '%') or p.brand ilike ('%' || v_tokens[1] || '%'))
+              and (cardinality(v_tokens) < 2 or p.name ilike ('%' || v_tokens[2] || '%') or p.brand ilike ('%' || v_tokens[2] || '%'))
+              and (cardinality(v_tokens) < 3 or p.name ilike ('%' || v_tokens[3] || '%') or p.brand ilike ('%' || v_tokens[3] || '%'))
+              and (cardinality(v_tokens) < 4 or p.name ilike ('%' || v_tokens[4] || '%') or p.brand ilike ('%' || v_tokens[4] || '%'))
+              and (cardinality(v_tokens) < 5 or p.name ilike ('%' || v_tokens[5] || '%') or p.brand ilike ('%' || v_tokens[5] || '%'))
             )
           ))
           or (v_search_field = 'barcode' and p.barcode ilike ('%' || trim(p_search) || '%'))
@@ -32804,11 +32808,11 @@ begin
           (v_search_field = 'name' and (
             cardinality(v_tokens) = 0
             or (
-              select coalesce(bool_and(
-                coalesce(p.name, '') ilike ('%' || t || '%')
-                or coalesce(p.brand, '') ilike ('%' || t || '%')
-              ), true)
-              from unnest(v_tokens) t
+              (p.name ilike ('%' || v_tokens[1] || '%') or p.brand ilike ('%' || v_tokens[1] || '%'))
+              and (cardinality(v_tokens) < 2 or p.name ilike ('%' || v_tokens[2] || '%') or p.brand ilike ('%' || v_tokens[2] || '%'))
+              and (cardinality(v_tokens) < 3 or p.name ilike ('%' || v_tokens[3] || '%') or p.brand ilike ('%' || v_tokens[3] || '%'))
+              and (cardinality(v_tokens) < 4 or p.name ilike ('%' || v_tokens[4] || '%') or p.brand ilike ('%' || v_tokens[4] || '%'))
+              and (cardinality(v_tokens) < 5 or p.name ilike ('%' || v_tokens[5] || '%') or p.brand ilike ('%' || v_tokens[5] || '%'))
             )
           ))
           or (v_search_field = 'barcode' and p.barcode ilike ('%' || trim(p_search) || '%'))
@@ -33738,7 +33742,7 @@ $$;
 ALTER FUNCTION "public"."list_shop_product_listings"("p_shop_id" bigint) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text" DEFAULT NULL::"text", "p_limit" integer DEFAULT 200, "p_offset" integer DEFAULT 0) RETURNS "jsonb"
+CREATE OR REPLACE FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text" DEFAULT NULL::"text", "p_limit" integer DEFAULT 200, "p_offset" integer DEFAULT 0, "p_cursor_name" "text" DEFAULT NULL::"text", "p_cursor_grade" "text" DEFAULT NULL::"text", "p_cursor_listing_id" bigint DEFAULT NULL::bigint) RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
@@ -33753,7 +33757,6 @@ declare
   v_markup_percentage numeric;
   v_quantity_display_mode text;
   v_limit integer;
-  v_offset integer;
   v_result jsonb;
 begin
   select
@@ -33796,14 +33799,12 @@ begin
       '[]'::jsonb,
       'meta',
       jsonb_build_object(
-        'total',
-        0,
-        'page',
-        1,
+        'has_more',
+        false,
         'page_size',
         0,
-        'total_pages',
-        1,
+        'next_cursor',
+        null::jsonb,
         'shop',
         jsonb_build_object(
           'id',
@@ -33820,7 +33821,6 @@ begin
   end if;
 
   v_limit := greatest(1, least(coalesce(p_limit, 200), 500));
-  v_offset := greatest(0, coalesce(p_offset, 0));
 
   with filtered as (
     select
@@ -33889,9 +33889,27 @@ begin
     select
       f.*
     from filtered f
-    order by f.product_name asc, f.grade_slug asc nulls last, f.listing_id asc
+    where (
+      p_cursor_listing_id is null
+      or (
+        coalesce(f.product_name, ''),
+        coalesce(f.grade_slug, ''),
+        f.listing_id
+      ) > (
+        coalesce(p_cursor_name, ''),
+        coalesce(p_cursor_grade, ''),
+        p_cursor_listing_id
+      )
+    )
+    order by f.product_name asc nulls last, f.grade_slug asc nulls last, f.listing_id asc
+    limit v_limit + 1
+  ),
+  trimmed as (
+    select
+      paged.*
+    from paged
+    order by paged.product_name asc, paged.grade_slug asc nulls last, paged.listing_id asc
     limit v_limit
-    offset v_offset
   )
   select
     jsonb_build_object(
@@ -34062,35 +34080,34 @@ begin
                 p.listing_id asc
             )
           from
-            paged p
+            trimmed p
         ),
         '[]'::jsonb
       ),
       'meta',
       jsonb_build_object(
-        'total',
-        (
-          select
-            count(*)
-          from
-            filtered
-        ),
-        'page',
-        (v_offset / v_limit) + 1,
+        'has_more',
+        (select count(*) from paged) > v_limit,
         'page_size',
         v_limit,
-        'total_pages',
-        greatest(
-          1,
-          ceil(
-            (
-              select
-                count(*)::numeric
-              from
-                filtered
-            ) / v_limit::numeric
+        'next_cursor',
+        case
+          when (select count(*) from paged) > v_limit then (
+            select jsonb_build_object(
+              'name', coalesce(t.product_name, ''),
+              'grade', coalesce(t.grade_slug, ''),
+              'listing_id', t.listing_id
+            )
+            from (
+              select *
+              from trimmed
+              order by product_name asc, grade_slug asc nulls last, listing_id asc
+              offset greatest(v_limit - 1, 0)
+              limit 1
+            ) t
           )
-        ),
+          else null::jsonb
+        end,
         'shop',
         jsonb_build_object(
           'id',
@@ -34121,7 +34138,7 @@ end;
 $$;
 
 
-ALTER FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer) OWNER TO "postgres";
+ALTER FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer, "p_cursor_name" "text", "p_cursor_grade" "text", "p_cursor_listing_id" bigint) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."list_shops"("p_tenant_id" bigint, "p_limit" integer DEFAULT 200, "p_offset" integer DEFAULT 0, "p_search" "text" DEFAULT NULL::"text", "p_active" boolean DEFAULT NULL::boolean) RETURNS TABLE("id" bigint, "tenant_id" bigint, "name" "text", "slug" "text", "shop_type" "public"."shop_type_enum", "vendor_code" "text", "order_mode" "public"."shop_order_mode_enum", "is_negotiable" boolean, "show_stock_quantity" boolean, "default_currency_id" bigint, "global_stock_type_id" bigint, "is_active" boolean, "allow_delivery" boolean, "buy_currency_id" bigint, "sell_currency_id" bigint, "pricing_method" "text", "markup_percentage" numeric, "quantity_display_mode" "text", "display_quantity_add" integer, "default_print_charge_amount" numeric, "default_packing_charge_amount" numeric, "deduct_charges_from_margin" boolean, "vendor_filters" "jsonb", "deduct_print_from_margin" boolean, "deduct_packing_from_margin" boolean, "description" "text", "category_ids" bigint[], "created_at" timestamp with time zone, "updated_at" timestamp with time zone, "total_count" bigint, "tenant_name" "text")
@@ -68316,9 +68333,9 @@ GRANT ALL ON FUNCTION "public"."list_shop_product_listings"("p_shop_id" bigint) 
 
 
 
-GRANT ALL ON FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer) TO "anon";
-GRANT ALL ON FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer) TO "authenticated";
-GRANT ALL ON FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer) TO "service_role";
+GRANT ALL ON FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer, "p_cursor_name" "text", "p_cursor_grade" "text", "p_cursor_listing_id" bigint) TO "anon";
+GRANT ALL ON FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer, "p_cursor_name" "text", "p_cursor_grade" "text", "p_cursor_listing_id" bigint) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_shop_storefront_listings_for_admin"("p_shop_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer, "p_cursor_name" "text", "p_cursor_grade" "text", "p_cursor_listing_id" bigint) TO "service_role";
 
 
 

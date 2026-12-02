@@ -3,7 +3,7 @@
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <q-card style="width: 440px; max-width: 95vw">
+    <q-card style="width: 460px; max-width: 95vw">
       <q-card-section class="row items-center q-pb-xs">
         <div class="text-subtitle1 text-weight-bold">
           {{ isCreateMode ? 'Add Order' : `Edit Order #${batch?.origin_order_number}` }}
@@ -30,16 +30,44 @@
         <div class="row q-col-gutter-sm">
           <div class="col-12 col-sm-7">
             <q-input
-              v-model="originOrderNumber"
+              v-if="isLockedByIssuedBill"
+              :model-value="originOrderNumber"
               outlined
               dense
               hide-bottom-space
+              readonly
+              label="Order ID *"
+            />
+            <q-select
+              v-else
+              v-model="originOrderNumber"
+              :options="filteredOrderOptions"
+              outlined
+              dense
+              hide-bottom-space
+              use-input
+              fill-input
+              hide-selected
+              emit-value
+              map-options
+              options-dense
+              input-debounce="0"
+              new-value-mode="add-unique"
               autofocus
               label="Order ID *"
-              :readonly="isLockedByIssuedBill"
+              :loading="loadingSuggestions"
               :disable="saving"
-              @keyup.enter="submitOrder"
-            />
+              @filter="onFilterOptions"
+              @input-value="onOrderIdInput"
+            >
+              <template #no-option>
+                <q-item dense>
+                  <q-item-section class="text-caption text-grey-6">
+                    Type a new Order ID
+                  </q-item-section>
+                </q-item>
+              </template>
+            </q-select>
           </div>
           <div class="col-12 col-sm-5">
             <q-input
@@ -105,6 +133,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { ppPurchaseRequestRepository } from '../../repositories/ppPurchaseRequestRepository';
 import type { PpPurchaseBatch } from '../../types/ppPurchaseRequest';
 
 const props = withDefaults(
@@ -113,11 +143,17 @@ const props = withDefaults(
     batch: PpPurchaseBatch | null;
     neededQty: number;
     totalPlacedOther: number;
+    supplierGroupId?: number | null;
+    storeHost?: string;
     defaultWebPrice?: number | null;
+    canReceive?: boolean;
     saving?: boolean;
   }>(),
   {
+    supplierGroupId: null,
+    storeHost: '',
     defaultWebPrice: null,
+    canReceive: false,
     saving: false,
   },
 );
@@ -135,6 +171,8 @@ const emit = defineEmits<{
   'delete-batch': [batchId: number];
 }>();
 
+const authStore = useAuthStore();
+
 const isCreateMode = computed(() => props.batch == null);
 const isLockedByIssuedBill = computed(() => Boolean(props.batch?.has_issued_ap_bill));
 const maxAllowedQty = computed(() => Math.max(0, props.neededQty - props.totalPlacedOther));
@@ -142,6 +180,61 @@ const maxAllowedQty = computed(() => Math.max(0, props.neededQty - props.totalPl
 const originOrderNumber = ref('');
 const placedQty = ref<number | null>(null);
 const webPurchasePrice = ref<number | null>(null);
+
+type OrderOption = { label: string; value: string };
+const allOrderOptions = ref<OrderOption[]>([]);
+const filteredOrderOptions = ref<OrderOption[]>([]);
+const loadingSuggestions = ref(false);
+
+const loadSuggestions = async () => {
+  const tid = authStore.tenantId;
+  const sgId = props.supplierGroupId;
+  const host = (props.storeHost ?? '').trim();
+  if (!tid || !sgId || !host) {
+    allOrderOptions.value = [];
+    filteredOrderOptions.value = [];
+    return;
+  }
+  loadingSuggestions.value = true;
+  try {
+    const rows = await ppPurchaseRequestRepository.listOrderNumbersForStoreSupplier(
+      tid,
+      sgId,
+      host,
+      props.canReceive ? null : authStore.customerGroupMemberId,
+    );
+    const mapped = rows.map((r) => ({
+      value: r.origin_order_number,
+      label: `#${r.origin_order_number} (${r.line_count} item${r.line_count === 1 ? '' : 's'} · ${r.total_qty} pcs)`,
+    }));
+    allOrderOptions.value = mapped;
+    filteredOrderOptions.value = mapped;
+  } catch {
+    allOrderOptions.value = [];
+    filteredOrderOptions.value = [];
+  } finally {
+    loadingSuggestions.value = false;
+  }
+};
+
+const onFilterOptions = (val: string, update: (fn: () => void) => void) => {
+  update(() => {
+    const needle = val.trim().toLowerCase();
+    if (!needle) {
+      filteredOrderOptions.value = allOrderOptions.value;
+    } else {
+      filteredOrderOptions.value = allOrderOptions.value.filter(
+        (opt) =>
+          opt.value.toLowerCase().includes(needle) ||
+          opt.label.toLowerCase().includes(needle),
+      );
+    }
+  });
+};
+
+const onOrderIdInput = (val: string) => {
+  originOrderNumber.value = val;
+};
 
 const canDeleteBatch = computed(
   () =>
@@ -172,6 +265,9 @@ watch(
       originOrderNumber.value = '';
       placedQty.value = maxAllowedQty.value > 0 ? maxAllowedQty.value : 1;
       webPurchasePrice.value = props.defaultWebPrice ?? null;
+    }
+    if (!isLockedByIssuedBill.value) {
+      void loadSuggestions();
     }
   },
   { immediate: true },

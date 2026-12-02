@@ -17091,6 +17091,15 @@ export type Database = {
         Args: { p_tenant_id: number }
         Returns: Json
       }
+      list_pp_order_numbers_for_store_supplier: {
+        Args: {
+          p_people_group_member_id?: number
+          p_supplier_group_id: number
+          p_tenant_id: number
+          p_url_host: string
+        }
+        Returns: Json
+      }
       list_pp_origin_parcels: {
         Args: { p_supplier_group_id?: number; p_tenant_id: number }
         Returns: Json
@@ -17538,6 +17547,9 @@ export type Database = {
       }
       list_shop_storefront_listings_for_admin: {
         Args: {
+          p_cursor_grade?: string
+          p_cursor_listing_id?: number
+          p_cursor_name?: string
           p_limit?: number
           p_offset?: number
           p_search?: string

@@ -195,6 +195,8 @@
             :batches="lineBatches"
             :needed-qty="line.needed_qty"
             :has-supplier="line.pp_supplier_group_id != null"
+            :supplier-group-id="line.pp_supplier_group_id"
+            :store-host="hostLabel"
             :default-web-price="line.unit_price"
             :disabled="updating"
             :saving="batchSaving"
