@@ -10,7 +10,9 @@
         :key="batch.id"
         class="pp-order-line-batches-cell__branch"
       >
-        <div class="pp-order-line-batches-cell__order-col row items-center no-wrap q-gutter-x-xs">
+        <div
+          class="pp-order-line-batches-cell__order-col row items-center no-wrap q-gutter-x-xs cursor-pointer"
+        >
           <q-icon
             v-if="batch.has_issued_ap_bill"
             name="ph ph-lock"
@@ -20,32 +22,33 @@
           >
             <q-tooltip>Locked by issued Store AP Bill {{ batch.ap_bill_invoice_no || '' }}</q-tooltip>
           </q-icon>
-          <span class="font-mono text-weight-medium ellipsis">
+          <span class="font-mono text-weight-medium ellipsis pp-order-line-batches-cell__order-trigger">
             #{{ batch.origin_order_number }}
           </span>
           <q-badge color="grey-7" outline :label="`${batch.placed_qty}`" class="font-mono shrink-0" />
-          <TfBtn
-            variant="icon"
-            size="sm"
-            icon="ph ph-pencil-simple"
-            class="shrink-0"
-            :disable="disabled || saving"
-            aria-label="Edit order"
-            @click="openEditOrderDialog(batch)"
-          >
-            <q-tooltip>Edit Order ID &amp; Qty</q-tooltip>
-          </TfBtn>
-          <TfBtn
-            variant="icon"
-            size="sm"
-            icon="ph ph-package"
-            class="shrink-0"
-            :disable="disabled || saving"
-            aria-label="Manage parcels"
-            @click="openParcelsDialog(batch)"
-          >
-            <q-tooltip>Manage parcels &amp; tracking</q-tooltip>
-          </TfBtn>
+
+          <q-menu auto-close>
+            <q-list dense style="min-width: 170px">
+              <q-item clickable @click="openEditOrderDialog(batch)">
+                <q-item-section avatar style="min-width: 28px">
+                  <q-icon name="ph ph-pencil-simple" size="16px" />
+                </q-item-section>
+                <q-item-section>Edit line order ID</q-item-section>
+              </q-item>
+              <q-item clickable @click="openOrderOverviewDialog(batch)">
+                <q-item-section avatar style="min-width: 28px">
+                  <q-icon name="ph ph-receipt" size="16px" />
+                </q-item-section>
+                <q-item-section>Edit order ID</q-item-section>
+              </q-item>
+              <q-item clickable @click="openParcelsDialog(batch)">
+                <q-item-section avatar style="min-width: 28px">
+                  <q-icon name="ph ph-package" size="16px" />
+                </q-item-section>
+                <q-item-section>Edit parcel</q-item-section>
+              </q-item>
+            </q-list>
+          </q-menu>
         </div>
 
         <div
@@ -101,6 +104,13 @@
       @delete-batch="onDialogDeleteBatch"
     />
 
+    <PpOrderOverviewDialog
+      v-model="overviewDialogOpen"
+      :origin-order-number="overviewOrderNumber"
+      :primary-batch-id="overviewBatchId"
+      :can-receive="canReceive"
+    />
+
     <PpBatchParcelsDialog
       v-model="parcelsDialogOpen"
       :batch="activeParcelsBatch"
@@ -119,6 +129,7 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 import type { PpPurchaseBatch } from '../../types/ppPurchaseRequest';
 import PpBatchParcelsDialog from './PpBatchParcelsDialog.vue';
 import PpOrderBatchDialog from './PpOrderBatchDialog.vue';
+import PpOrderOverviewDialog from './PpOrderOverviewDialog.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -193,6 +204,10 @@ const totalPlacedOther = computed(() =>
     .reduce((sum, b) => sum + (Number.isFinite(b.placed_qty) ? b.placed_qty : 0), 0),
 );
 
+const overviewDialogOpen = ref(false);
+const overviewOrderNumber = ref('');
+const overviewBatchId = ref<number | null>(null);
+
 const parcelsDialogOpen = ref(false);
 const parcelsBatchId = ref<number | null>(null);
 
@@ -210,6 +225,12 @@ const openCreateOrderDialog = () => {
 const openEditOrderDialog = (batch: PpPurchaseBatch) => {
   editingOrderBatchId.value = batch.id;
   orderDialogOpen.value = true;
+};
+
+const openOrderOverviewDialog = (batch: PpPurchaseBatch) => {
+  overviewOrderNumber.value = batch.origin_order_number;
+  overviewBatchId.value = batch.id;
+  overviewDialogOpen.value = true;
 };
 
 const openParcelsDialog = (batch: PpPurchaseBatch) => {
@@ -243,7 +264,7 @@ const formatShortDate = (iso: string): string => {
 <style scoped>
 .pp-order-line-batches-cell__branch {
   display: grid;
-  grid-template-columns: minmax(9.5rem, 1fr) minmax(10rem, 1.2fr);
+  grid-template-columns: minmax(8.5rem, 0.9fr) minmax(10.5rem, 1.2fr);
   gap: 0.4rem;
   align-items: start;
   padding: 0.25rem 0.35rem;
@@ -257,6 +278,18 @@ const formatShortDate = (iso: string): string => {
 
 .pp-order-line-batches-cell__order-col {
   min-width: 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.pp-order-line-batches-cell__order-col:hover {
+  background: var(--tf-disabled-bg);
+}
+
+.pp-order-line-batches-cell__order-trigger {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
 }
 
 .pp-order-line-batches-cell__trackers-col {

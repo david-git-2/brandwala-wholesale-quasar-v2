@@ -889,6 +889,63 @@ export const ppPurchaseRequestRepository = {
       .filter((x): x is NonNullable<typeof x> => x != null);
   },
 
+  async getOrderOverview(
+    tenantId: number,
+    originOrderNumber: string,
+    peopleGroupMemberId?: number | null,
+  ): Promise<{
+    origin_order_number: string;
+    has_issued_ap_bill: boolean;
+    ap_bill_invoice_no: string | null;
+    items: Array<{
+      batch_id: number;
+      order_line_id: number;
+      product_name: string;
+      needed_qty: number;
+      placed_qty: number;
+      web_purchase_price: number | null;
+      currency_code: string | null;
+      uk_good_received: number;
+      has_issued_ap_bill: boolean;
+    }>;
+    parcels: Array<{
+      id: number;
+      purchase_batch_id: number | null;
+      order_line_id: number;
+      product_name: string;
+      tracking_number: string;
+      tracking_url: string | null;
+      status: 'pending' | 'received';
+      dispatched_at: string | null;
+      estimated_arrival_at: string | null;
+      received_at: string | null;
+      received_qty: number;
+    }>;
+  }> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('get_pp_order_overview', {
+      p_tenant_id: tenantId,
+      p_origin_order_number: originOrderNumber,
+      p_people_group_member_id: peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    const raw = (data ?? {}) as Record<string, unknown>;
+    const items = Array.isArray(raw.items) ? (raw.items as never[]) : [];
+    const parcels = Array.isArray(raw.parcels) ? (raw.parcels as never[]) : [];
+    return {
+      origin_order_number:
+        typeof raw.origin_order_number === 'string' ? raw.origin_order_number : originOrderNumber,
+      has_issued_ap_bill: Boolean(raw.has_issued_ap_bill),
+      ap_bill_invoice_no:
+        typeof raw.ap_bill_invoice_no === 'string' ? raw.ap_bill_invoice_no : null,
+      items,
+      parcels,
+    };
+  },
+
   async listOriginParcels(
     tenantId: number,
     supplierGroupId?: number | null,

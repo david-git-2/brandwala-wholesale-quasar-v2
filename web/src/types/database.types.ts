@@ -15227,6 +15227,14 @@ export type Database = {
         Args: { p_line_ids: number[]; p_tenant_id: number }
         Returns: Json
       }
+      get_pp_order_overview: {
+        Args: {
+          p_origin_order_number: string
+          p_people_group_member_id?: number
+          p_tenant_id: number
+        }
+        Returns: Json
+      }
       get_pp_purchase_request: {
         Args: { p_request_id: number; p_tenant_id: number }
         Returns: Json

@@ -35,37 +35,26 @@
           />
         </div>
 
-        <div v-if="orderParcels.length" class="q-pa-sm rounded-borders pp-batch-parcels-dialog__receive-box q-gutter-y-xs">
-          <div class="text-caption text-weight-medium text-grey-8">
-            Existing parcels on Order #{{ batch?.origin_order_number }}
-          </div>
-          <div class="row items-center wrap q-gutter-xs">
-            <TfBtn
-              v-for="op in orderParcels"
-              :key="op.tracking_number"
-              variant="secondary"
-              size="sm"
-              icon="ph ph-link"
-              :label="op.tracking_number"
-              :disable="saving"
-              @click="linkExistingParcel(op)"
-            />
-          </div>
-        </div>
-
-        <div v-if="!parcels.length" class="text-caption text-grey-6">
+        <div v-if="!parcels.length && !orderParcels.length" class="text-caption text-grey-6">
           No parcels recorded yet. Click "Add parcel" to create Parcel 1.
         </div>
 
         <q-card
           v-for="parcel in parcels"
-          :key="parcel.id"
+          :key="`linked-${parcel.id}`"
           flat
           bordered
           class="q-pa-sm q-gutter-y-sm"
         >
           <div class="row items-center justify-between wrap q-gutter-xs">
             <div class="row items-center q-gutter-xs">
+              <q-checkbox
+                :model-value="true"
+                :disable="parcel.status === 'received' || saving"
+                dense
+                label="In this parcel"
+                @update:model-value="(val) => { if (!val) emit('delete-parcel', parcel.id); }"
+              />
               <span class="font-mono text-weight-medium">{{ parcel.tracking_number }}</span>
               <q-badge
                 :color="parcel.status === 'received' ? 'positive' : 'amber-8'"
@@ -230,6 +219,40 @@
                 @click="submitReceiveParcel(parcel.id)"
               />
             </div>
+          </div>
+        </q-card>
+
+        <q-card
+          v-for="op in orderParcels"
+          :key="`sibling-${op.tracking_number}`"
+          flat
+          bordered
+          class="q-pa-sm"
+        >
+          <div class="row items-center justify-between wrap q-gutter-xs">
+            <div class="row items-center q-gutter-xs">
+              <q-checkbox
+                :model-value="false"
+                :disable="saving"
+                dense
+                label="In this parcel"
+                @update:model-value="(val) => { if (val) linkExistingParcel(op); }"
+              />
+              <span class="font-mono text-weight-medium">{{ op.tracking_number }}</span>
+              <q-badge
+                :color="op.status === 'received' ? 'positive' : 'grey-6'"
+                outline
+                :label="op.status === 'received' ? 'Arrived' : 'Other item in order'"
+              />
+            </div>
+            <TfBtn
+              v-if="op.tracking_url"
+              variant="icon"
+              size="sm"
+              icon="ph ph-arrow-square-out"
+              aria-label="Open tracking URL"
+              @click="openPpOrderLineUrl(op.tracking_url)"
+            />
           </div>
         </q-card>
       </q-card-section>
@@ -404,9 +427,10 @@ const setParcelField = (parcelId: number, field: keyof ParcelDraft, value: strin
 
 const addQuickParcel = () => {
   if (!props.batch) return;
-  const existingNames = new Set(
-    parcels.value.map((p) => p.tracking_number.trim().toLowerCase()),
-  );
+  const existingNames = new Set([
+    ...parcels.value.map((p) => p.tracking_number.trim().toLowerCase()),
+    ...orderParcels.value.map((p) => p.tracking_number.trim().toLowerCase()),
+  ]);
   let idx = 1;
   while (existingNames.has(`parcel ${idx}`)) {
     idx += 1;
