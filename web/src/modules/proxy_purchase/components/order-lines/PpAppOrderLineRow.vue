@@ -167,20 +167,17 @@
         <q-input
           :model-value="placedQtyDisplay"
           type="number"
-          min="0"
-          step="1"
           dense
           borderless
           hide-bottom-space
+          readonly
+          disable
           placeholder="—"
           input-class="font-mono text-center excel-cell-input-native"
           class="excel-cell-input excel-cell-input--qty-tint pp-app-order-line-row__qty-input"
-          :disable="updating"
-          aria-label="Ordered quantity"
-          @update:model-value="onPlacedQtyInput"
-          @blur="savePlacedQty"
-          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+          aria-label="Ordered quantity total"
         />
+        <q-tooltip>Total ordered across batches (edit per-order qty in Order #)</q-tooltip>
       </div>
 
       <div
@@ -259,19 +256,14 @@
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--order-number"
         @click.stop
       >
-        <q-input
-          :model-value="originOrderNumberDraft"
-          dense
-          borderless
-          hide-bottom-space
-          placeholder="—"
-          input-class="excel-cell-input-native"
-          class="excel-cell-input pp-app-order-line-row__tracking-input"
-          :disable="updating"
-          aria-label="Order number"
-          @update:model-value="onOriginOrderNumberInput"
-          @blur="saveOriginOrderNumber"
-          @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+        <PpOrderLineBatchesCell
+          :batches="lineBatches"
+          :needed-qty="line.needed_qty"
+          :has-supplier="line.pp_supplier_group_id != null"
+          :disabled="updating"
+          :saving="batchSaving"
+          @save-batch="onSaveBatch"
+          @delete-batch="onDeleteBatch"
         />
       </div>
 
@@ -429,6 +421,8 @@ import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { usePpStaffOrderLineMutations } from '../../composables/usePpStaffOrderLineMutations';
+import PpOrderLineBatchesCell from './PpOrderLineBatchesCell.vue';
 import PpOrderLineStageBreakdown from './PpOrderLineStageBreakdown.vue';
 import { derivePpLineQuantityStatus } from '../../utils/ppOrderLineQuantityStatus';
 import {
@@ -564,8 +558,28 @@ const stageBreakdownProps = computed(() => {
 });
 const neededQtyDraft = ref<number | null>(props.line.needed_qty);
 const cartQtyDraft = ref<number | null>(props.line.cart_qty ?? 0);
-const placedQtyDraft = ref<number | null>(props.line.placed_qty);
 const unitPriceDraft = ref<number | null>(parseLineUnitPrice(props.line.unit_price));
+
+const { upsertBatch, deleteBatch } = usePpStaffOrderLineMutations();
+const lineBatches = computed(() => props.line.purchase_batches ?? []);
+const batchSaving = computed(
+  () => upsertBatch.isPending.value || deleteBatch.isPending.value,
+);
+const onSaveBatch = (payload: {
+  batchId?: number | null;
+  originOrderNumber: string;
+  placedQty: number;
+}) => {
+  upsertBatch.mutate({
+    orderLineId: props.line.id,
+    originOrderNumber: payload.originOrderNumber,
+    placedQty: payload.placedQty,
+    batchId: payload.batchId ?? null,
+  });
+};
+const onDeleteBatch = (batchId: number) => {
+  deleteBatch.mutate(batchId);
+};
 
 watch(
   () => props.line.needed_qty,
@@ -580,12 +594,6 @@ watch(
   },
 );
 watch(
-  () => props.line.placed_qty,
-  (value) => {
-    placedQtyDraft.value = value;
-  },
-);
-watch(
   () => props.line.unit_price,
   (value) => {
     unitPriceDraft.value = parseLineUnitPrice(value);
@@ -594,7 +602,12 @@ watch(
 
 const neededQtyDisplay = computed(() => (neededQtyDraft.value == null ? '' : neededQtyDraft.value));
 const cartQtyDisplay = computed(() => (cartQtyDraft.value == null ? '' : cartQtyDraft.value));
-const placedQtyDisplay = computed(() => (placedQtyDraft.value == null ? '' : placedQtyDraft.value));
+const placedQtyDisplay = computed(() => {
+  if (lineBatches.value.length > 0) {
+    return lineBatches.value.reduce((sum, b) => sum + b.placed_qty, 0);
+  }
+  return props.line.placed_qty == null ? '' : props.line.placed_qty;
+});
 const unitPriceDisplay = computed(() => (unitPriceDraft.value == null ? '' : unitPriceDraft.value));
 
 const parseOptionalQty = (value: string | number | null | undefined): number | null => {
@@ -608,9 +621,6 @@ const onNeededQtyInput = (value: string | number | null) => {
 };
 const onCartQtyInput = (value: string | number | null) => {
   cartQtyDraft.value = parseOptionalQty(value);
-};
-const onPlacedQtyInput = (value: string | number | null) => {
-  placedQtyDraft.value = parseOptionalQty(value);
 };
 const onUnitPriceInput = (value: string | number | null) => {
   unitPriceDraft.value = parseOptionalQty(value);
@@ -634,16 +644,6 @@ const saveCartQty = () => {
   }
   if (next === (props.line.cart_qty ?? 0)) return;
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { cart_qty: next }));
-};
-
-const savePlacedQty = () => {
-  const next = placedQtyDraft.value;
-  if (next != null && (!Number.isFinite(next) || next < 0)) {
-    placedQtyDraft.value = props.line.placed_qty;
-    return;
-  }
-  if (next === props.line.placed_qty) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { placed_qty: next }));
 };
 
 const saveUnitPrice = () => {
@@ -679,7 +679,6 @@ const onPriceStep = (event: KeyboardEvent, delta: 1 | -1) => {
   currentInput.blur();
 };
 
-const originOrderNumberDraft = ref(props.line.origin_order_number?.trim() ?? '');
 const syncTrackerDrafts = (
   urls?: readonly (string | null | undefined)[] | null,
   singleUrl?: string | null,
@@ -710,13 +709,6 @@ const trackerIndices = computed(() => {
 });
 
 watch(
-  () => props.line.origin_order_number,
-  (value) => {
-    originOrderNumberDraft.value = value?.trim() ?? '';
-  },
-);
-
-watch(
   () => [
     props.line.tracking_urls,
     props.line.tracking_url,
@@ -729,18 +721,6 @@ watch(
     trackingIdsDraft.value = synced.ids;
   },
 );
-
-const onOriginOrderNumberInput = (value: string | number | null) => {
-  originOrderNumberDraft.value = value == null ? '' : String(value);
-};
-
-const saveOriginOrderNumber = () => {
-  const next = originOrderNumberDraft.value.trim() || null;
-  const prev = props.line.origin_order_number?.trim() || null;
-  if (next === prev) return;
-  originOrderNumberDraft.value = next ?? '';
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { origin_order_number: next }));
-};
 
 const onTrackingUrlInput = (idx: number, value: string | number | null) => {
   const next = [...trackingUrlsDraft.value];
@@ -828,7 +808,7 @@ const onCurrencyChange = (value: string | null) => {
     5rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
-    minmax(7.5rem, 0.8fr)
+    minmax(12rem, 1.15fr)
     minmax(12rem, 1.2fr)
     minmax(10rem, 1fr)
     minmax(6.5rem, 0.72fr)

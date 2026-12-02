@@ -142,5 +142,44 @@ export function usePpStaffOrderLineMutations() {
     },
   });
 
-  return { addLine, importLines, updateLine, updateLines, deleteLine, deleteLines };
+  const upsertBatch = useMutation({
+    mutationFn: async (input: {
+      orderLineId: number;
+      originOrderNumber: string;
+      placedQty: number;
+      batchId?: number | null;
+      paymentRef?: string | null;
+      webPurchasePrice?: number | null;
+    }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      return ppPurchaseRequestRepository.upsertOrderLinePurchaseBatch(tid, input);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Order batch saved.');
+      invalidateStaffLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not save order batch.';
+      showErrorNotification(message);
+    },
+  });
+
+  const deleteBatch = useMutation({
+    mutationFn: async (batchId: number) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      return ppPurchaseRequestRepository.deleteOrderLinePurchaseBatch(tid, batchId);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Order batch removed.');
+      invalidateStaffLines();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not remove order batch.';
+      showErrorNotification(message);
+    },
+  });
+
+  return { addLine, importLines, updateLine, updateLines, deleteLine, deleteLines, upsertBatch, deleteBatch };
 }

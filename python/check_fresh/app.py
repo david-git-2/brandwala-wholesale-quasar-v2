@@ -39,10 +39,9 @@ class InputRow:
 
 @dataclass
 class SheetPreview:
-    rows: list[InputRow]
     columns: list[tuple[int, str]]
-    name_col: int
-    batch_col: int
+    name_col: int | None
+    batch_col: int | None
 
 
 def read_header_map(ws, header_row: int) -> dict[str, int]:
@@ -78,16 +77,6 @@ def read_sheet_preview(file_bytes: bytes, header_row: int) -> SheetPreview:
     try:
         ws = wb[wb.sheetnames[0]]
         col_map = read_header_map(ws, header_row)
-        name_col = pick_column(col_map, NAME_ALIASES)
-        batch_col = pick_column(col_map, BATCH_ALIASES)
-        if not name_col or not batch_col:
-            missing = []
-            if not name_col:
-                missing.append("name (or product / description)")
-            if not batch_col:
-                missing.append("batch (or batch code)")
-            raise ValueError("Missing column(s): " + ", ".join(missing))
-
         header_text: dict[int, str] = {}
         header = next(ws.iter_rows(min_row=header_row, max_row=header_row), None)
         if header:
@@ -102,7 +91,21 @@ def read_sheet_preview(file_bytes: bytes, header_row: int) -> SheetPreview:
             (col, column_label(col, header_text.get(col, "")))
             for col in range(1, MFG_LAST_COL + 1)
         ]
+        return SheetPreview(
+            columns=columns,
+            name_col=pick_column(col_map, NAME_ALIASES),
+            batch_col=pick_column(col_map, BATCH_ALIASES),
+        )
+    finally:
+        wb.close()
 
+
+def read_input_rows(
+    file_bytes: bytes, header_row: int, name_col: int, batch_col: int
+) -> list[InputRow]:
+    wb = openpyxl.load_workbook(BytesIO(file_bytes), data_only=True)
+    try:
+        ws = wb[wb.sheetnames[0]]
         rows: list[InputRow] = []
         for excel_row in range(header_row + 1, (ws.max_row or header_row) + 1):
             name_val = ws.cell(excel_row, name_col).value
@@ -112,10 +115,24 @@ def read_sheet_preview(file_bytes: bytes, header_row: int) -> SheetPreview:
             if not name and not batch:
                 continue
             rows.append(InputRow(excel_row=excel_row, name=name, batch=batch))
-
-        return SheetPreview(rows=rows, columns=columns, name_col=name_col, batch_col=batch_col)
+        return rows
     finally:
         wb.close()
+
+
+def column_select_index(columns: list[tuple[int, str]], col: int | None) -> int:
+    if col:
+        for i, (c, _) in enumerate(columns):
+            if c == col:
+                return i
+    return 0
+
+
+def detected_caption(columns: list[tuple[int, str]], col: int | None, header_row: int) -> str:
+    if not col:
+        return f"Not found on header row {header_row}. Pick the column."
+    label = next((title for c, title in columns if c == col), "")
+    return f"Auto-detected on header row {header_row}: {label}"
 
 
 def default_column(columns: list[tuple[int, str]], aliases: frozenset[str], fallback: int) -> int:
@@ -143,13 +160,22 @@ def expire_formula(mfg_letter: str, row: int) -> str:
     return f'=IF({cell}="","",EDATE({cell},36))'
 
 
-def remaining_formula(mfg_letter: str, expire_letter: str, row: int) -> str:
+DAYS_AHEAD_NOTE = (
+    "How many days ahead to check remaining. 0 means today. "
+    "Type 30 to see remaining in 30 days. Change the number and remaining updates."
+)
+
+
+def remaining_formula(
+    mfg_letter: str, expire_letter: str, days_cell: str, row: int
+) -> str:
     made = f"{mfg_letter}{row}"
     expires = f"{expire_letter}{row}"
+    as_of = f"(TODAY()+N({days_cell}))"
     msg = "If more than 18 months then will be accepted"
     return (
-        f'=IF({made}="","{msg}",IF({expires}<TODAY(),"expired",'
-        f'DATEDIF(TODAY(),{expires},"m")&" months "&DATEDIF(TODAY(),{expires},"md")&" days"))'
+        f'=IF({made}="","{msg}",IF({expires}<{as_of},"expired",'
+        f'DATEDIF({as_of},{expires},"m")&" months "&DATEDIF({as_of},{expires},"md")&" days"))'
     )
 
 
@@ -172,11 +198,18 @@ def build_output_workbook(
     brand_map = load_brand_map()
     wb = openpyxl.load_workbook(BytesIO(file_bytes))
     ws = wb[wb.sheetnames[0]]
+    days_label_col = remaining_col + 1
+    days_value_col = remaining_col + 2
+    note_col = remaining_col + 3
     mfg_letter = get_column_letter(mfg_col)
     expire_letter = get_column_letter(expire_col)
+    days_cell = f"${get_column_letter(days_value_col)}${header_row}"
     ensure_header(ws, header_row, mfg_col, "manufacturing date")
     ensure_header(ws, header_row, expire_col, "expire date")
     ensure_header(ws, header_row, remaining_col, "remaining")
+    ws.cell(header_row, days_label_col).value = "days from today"
+    ws.cell(header_row, days_value_col).value = 0
+    ws.cell(header_row, note_col).value = DAYS_AHEAD_NOTE
 
     planned: list[tuple[InputRow, str]] = []
     pairs: list[tuple[str, str]] = []
@@ -233,7 +266,9 @@ def build_output_workbook(
                     )
             expire_cell.value = expire_formula(mfg_letter, row)
             expire_cell.number_format = "dd/mm/yyyy"
-            remaining_cell.value = remaining_formula(mfg_letter, expire_letter, row)
+            remaining_cell.value = remaining_formula(
+                mfg_letter, expire_letter, days_cell, row
+            )
             log_lines.append(line)
             if on_item:
                 on_item(done, total, line)
@@ -253,6 +288,7 @@ def build_output_workbook(
         remaining_range = f"{get_column_letter(remaining_col)}{first}:{get_column_letter(remaining_col)}{last}"
         made_ref = f"{mfg_letter}{first}"
         expire_ref = f"{expire_letter}{first}"
+        as_of_ref = f"(TODAY()+N({days_cell}))"
         # Order matters: first matching rule wins (stopIfTrue).
         ws.conditional_formatting.add(
             remaining_range,
@@ -261,7 +297,7 @@ def build_output_workbook(
         ws.conditional_formatting.add(
             remaining_range,
             FormulaRule(
-                formula=[f"AND(ISNUMBER({expire_ref}),{expire_ref}>=EDATE(TODAY(),17))"],
+                formula=[f"AND(ISNUMBER({expire_ref}),{expire_ref}>=EDATE({as_of_ref},17))"],
                 font=Font(color="00B050"),
                 stopIfTrue=True,
             ),
@@ -269,7 +305,7 @@ def build_output_workbook(
         ws.conditional_formatting.add(
             remaining_range,
             FormulaRule(
-                formula=[f"AND(ISNUMBER({expire_ref}),{expire_ref}<EDATE(TODAY(),17))"],
+                formula=[f"AND(ISNUMBER({expire_ref}),{expire_ref}<EDATE({as_of_ref},17))"],
                 font=Font(color="FF0000"),
                 stopIfTrue=True,
             ),
@@ -293,9 +329,11 @@ def markdown_table(headers: list[str], rows: list[list[str]]) -> str:
 st.set_page_config(page_title="CheckFresh batch dates", layout="centered")
 st.title("CheckFresh batch dates")
 st.write(
-    "Upload a spreadsheet with **name** (product title) and **batch** columns. "
-    "Pick the manufacturing date column (A to P). Expire is the next column, and remaining is the one after that. "
-    "Those two cells are Excel formulas, so pasting into another sheet with the same layout still calculates. "
+    "Upload a spreadsheet with **Description** and **Batch ID** (or Batch Code) columns. "
+    "Those two are auto-detected from the header row; you can override. "
+    "Pick the manufacturing date column (A to P). Expire is the next column, remaining after that, "
+    "After remaining, one cell is days from today (0) with a note beside it. Remaining uses today plus that number. "
+    "Expire and remaining are Excel formulas, so pasting into another sheet with the same layout still calculates. "
     "Expiry is **36 months** after manufacture. "
     "Edit slug overrides in "
     f"`{Path(__file__).resolve().parent / 'brand_map.json'}` when a brand does not match."
@@ -307,7 +345,7 @@ header_row = st.number_input(
     min_value=1,
     step=1,
     value=DEFAULT_HEADER_ROW,
-    help="Row that contains name and batch headers.",
+    help="Row that contains Description and Batch ID headers.",
 )
 
 st.subheader("Expected headers")
@@ -315,8 +353,8 @@ st.markdown(
     markdown_table(
         ["Role", "Accepted header names"],
         [
-            ["Product name", "name, product, product name, description"],
-            ["Batch code", "batch, batch code, lot, lot code"],
+            ["Description", "description, name, product, product name"],
+            ["Batch ID", "batch id, batch, batch code, lot, lot code"],
         ],
     )
 )
@@ -325,21 +363,45 @@ preview: SheetPreview | None = None
 if uploaded is not None:
     try:
         preview = read_sheet_preview(uploaded.getvalue(), int(header_row))
-        st.success(
-            "Found "
-            f"{len(preview.rows)} data row(s). Mapped: "
-            f"{get_column_letter(preview.name_col)}: name, "
-            f"{get_column_letter(preview.batch_col)}: batch"
-        )
     except Exception as exc:
         st.error(str(exc))
         preview = None
 
 mfg_col = expire_col = remaining_col = None
+name_col = batch_col = None
+rows: list[InputRow] = []
 columns_ok = False
 if preview is not None:
     labels = [label for _, label in preview.columns]
     by_label = {label: col for col, label in preview.columns}
+    file_key = f"{uploaded.name}-{int(header_row)}" if uploaded is not None else "none"
+
+    st.subheader("Input columns")
+    desc_label = st.selectbox(
+        "Description column",
+        labels,
+        index=column_select_index(preview.columns, preview.name_col),
+        key=f"desc-{file_key}",
+        help="Product title. Auto-filled from the header row; change if wrong.",
+    )
+    st.caption(detected_caption(preview.columns, preview.name_col, int(header_row)))
+    batch_label = st.selectbox(
+        "Batch ID column",
+        labels,
+        index=column_select_index(preview.columns, preview.batch_col),
+        key=f"batch-{file_key}",
+        help="Batch / lot code. Auto-filled from the header row; change if wrong.",
+    )
+    st.caption(detected_caption(preview.columns, preview.batch_col, int(header_row)))
+    name_col = by_label[desc_label]
+    batch_col = by_label[batch_label]
+    if uploaded is not None:
+        rows = read_input_rows(uploaded.getvalue(), int(header_row), name_col, batch_col)
+    st.success(
+        f"{len(rows)} data row(s) from header row {int(header_row)}: "
+        f"{get_column_letter(name_col)} Description, {get_column_letter(batch_col)} Batch ID"
+    )
+
     mfg_default = default_column(preview.columns, MFG_HEADER_ALIASES, 6)
     if mfg_default > MFG_LAST_COL:
         mfg_default = 6
@@ -357,7 +419,8 @@ if preview is not None:
     st.caption(
         f"Manufacturing date in {get_column_letter(mfg_col)}. "
         f"Expire in {get_column_letter(expire_col)} = EDATE({get_column_letter(mfg_col)}row, 36). "
-        f"Remaining in {get_column_letter(remaining_col)}."
+        f"Remaining in {get_column_letter(remaining_col)}. "
+        f"One days-from-today cell after remaining on the header row (default 0)."
     )
 
 run = st.button(
@@ -366,7 +429,7 @@ run = st.button(
     disabled=(
         uploaded is None
         or preview is None
-        or not preview.rows
+        or not rows
         or not columns_ok
         or st.session_state.get("running", False)
     ),
@@ -387,7 +450,7 @@ if run and uploaded is not None and preview is not None and mfg_col and expire_c
     try:
         out_bytes, logs = build_output_workbook(
             uploaded.getvalue(),
-            preview.rows,
+            rows,
             int(header_row),
             mfg_col,
             expire_col,
@@ -404,9 +467,9 @@ if run and uploaded is not None and preview is not None and mfg_col and expire_c
             "name": out_name,
             "logs": logs,
             "ok": ok,
-            "total": len(preview.rows),
+            "total": len(rows),
         }
-        progress.progress(1.0, text=f"Done. {ok} of {len(preview.rows)} dated.")
+        progress.progress(1.0, text=f"Done. {ok} of {len(rows)} dated.")
         live_log.empty()
     finally:
         st.session_state["running"] = False

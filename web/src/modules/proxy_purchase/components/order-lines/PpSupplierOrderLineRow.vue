@@ -83,19 +83,16 @@
           <q-input
             :model-value="placedQtyDisplay"
             type="number"
-            min="0"
-            step="1"
             dense
             borderless
             hide-bottom-space
             placeholder="—"
+            readonly
             input-class="font-mono text-center excel-cell-input-native"
             class="excel-cell-input excel-cell-input--qty-tint pp-supplier-order-line-row__qty-input"
-            :disable="updating || !canEditPlacedQty"
-            @update:model-value="onPlacedQtyInput"
-            @blur="savePlacedQty"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+            disable
           />
+          <q-tooltip>Total ordered across batches (edit per-order qty in Checkout)</q-tooltip>
         </div>
         <div class="pp-supplier-order-line-row__qty-tier">
           <span class="pp-supplier-order-line-row__qty-tier-label">Local good</span>
@@ -124,16 +121,6 @@
       >
         <div class="column q-gutter-y-xs full-width">
           <q-input
-            :model-value="originDraft"
-            dense
-            borderless
-            hide-bottom-space
-            placeholder="Order #"
-            :disable="updating"
-            @update:model-value="onOriginInput"
-            @blur="saveCheckoutFields"
-          />
-          <q-input
             :model-value="paymentDraft"
             dense
             borderless
@@ -142,6 +129,15 @@
             :disable="updating"
             @update:model-value="onPaymentInput"
             @blur="saveCheckoutFields"
+          />
+          <PpOrderLineBatchesCell
+            :batches="lineBatches"
+            :needed-qty="line.needed_qty"
+            :has-supplier="line.pp_supplier_group_id != null"
+            :disabled="updating || !canEditPlacedQty"
+            :saving="batchSaving"
+            @save-batch="onSaveBatch"
+            @delete-batch="onDeleteBatch"
           />
         </div>
       </div>
@@ -199,6 +195,8 @@
 import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfToneSelect from 'src/components/ui/TfToneSelect.vue';
+import { usePpSupplierOrderLineMutations } from '../../composables/usePpSupplierOrderLineMutations';
+import PpOrderLineBatchesCell from './PpOrderLineBatchesCell.vue';
 import { normalizePpTrackingUrls, openPpOrderLineUrl, ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
 import {
   canSupplierChangePlacement,
@@ -230,14 +228,27 @@ const emit = defineEmits<{
   'toggle-select': [lineId: number, selected: boolean];
 }>();
 
-const placedQtyDraft = ref<number | null>(props.line.placed_qty);
-
-watch(
-  () => props.line.placed_qty,
-  (value) => {
-    placedQtyDraft.value = value;
-  },
+const { upsertBatch, deleteBatch } = usePpSupplierOrderLineMutations();
+const lineBatches = computed(() => props.line.purchase_batches ?? []);
+const batchSaving = computed(
+  () => upsertBatch.isPending.value || deleteBatch.isPending.value,
 );
+const onSaveBatch = (payload: {
+  batchId?: number | null;
+  originOrderNumber: string;
+  placedQty: number;
+}) => {
+  upsertBatch.mutate({
+    orderLineId: props.line.id,
+    originOrderNumber: payload.originOrderNumber,
+    placedQty: payload.placedQty,
+    batchId: payload.batchId ?? null,
+    paymentRef: paymentDraft.value.trim() || null,
+  });
+};
+const onDeleteBatch = (batchId: number) => {
+  deleteBatch.mutate(batchId);
+};
 
 const placementOptions = computed(() => ppSupplierPlacementSelectOptions(props.line.placement_status));
 
@@ -276,45 +287,20 @@ const priceLabel = computed(() => {
 
 const customerDescription = computed(() => props.line.description?.trim() || '');
 
-const placedQtyDisplay = computed(() =>
-  placedQtyDraft.value == null ? '' : placedQtyDraft.value,
-);
+const placedQtyDisplay = computed(() => {
+  if (lineBatches.value.length > 0) {
+    return lineBatches.value.reduce((sum, b) => sum + b.placed_qty, 0);
+  }
+  return props.line.placed_qty == null ? '' : props.line.placed_qty;
+});
 
 const localReceivedDisplay = computed(() => {
   const sum = ppOrderLineLocalReceivedSum(props.line);
   return sum > 0 ? sum : '';
 });
 
-const parseOptionalQty = (value: string | number | null | undefined): number | null => {
-  if (value === '' || value == null) return null;
-  const n = Number(value);
-  if (!Number.isFinite(n)) return null;
-  return n;
-};
-
-const onPlacedQtyInput = (value: string | number | null) => {
-  placedQtyDraft.value = parseOptionalQty(value);
-};
-
-const savePlacedQty = () => {
-  const next = placedQtyDraft.value;
-  if (next != null && (!Number.isFinite(next) || next < 0)) {
-    placedQtyDraft.value = props.line.placed_qty;
-    return;
-  }
-  if (next === props.line.placed_qty) return;
-  emit('patch', buildPpSupplierOrderLineUpdate(props.line, { placed_qty: next }));
-};
-
-const originDraft = ref(props.line.origin_order_number?.trim() ?? '');
 const paymentDraft = ref(props.line.payment_ref?.trim() ?? '');
 
-watch(
-  () => props.line.origin_order_number,
-  (v) => {
-    originDraft.value = v?.trim() ?? '';
-  },
-);
 watch(
   () => props.line.payment_ref,
   (v) => {
@@ -322,16 +308,11 @@ watch(
   },
 );
 
-const onOriginInput = (value: string | number | null) => {
-  originDraft.value = value == null ? '' : String(value);
-};
-
 const onPaymentInput = (value: string | number | null) => {
   paymentDraft.value = value == null ? '' : String(value);
 };
 
 const checkoutDirty = () =>
-  originDraft.value.trim() !== (props.line.origin_order_number?.trim() ?? '') ||
   paymentDraft.value.trim() !== (props.line.payment_ref?.trim() ?? '');
 
 const saveCheckoutFields = () => {
@@ -339,7 +320,6 @@ const saveCheckoutFields = () => {
   emit(
     'patch',
     buildPpSupplierOrderLineUpdate(props.line, {
-      origin_order_number: originDraft.value.trim() || null,
       payment_ref: paymentDraft.value.trim() || null,
     }),
   );
@@ -350,7 +330,10 @@ const onPlacementChange = (value: string | number | null) => {
   const placement = value as PpOrderLinePlacementStatus;
   if (placement === props.line.placement_status) return;
   if (placement === 'order_placed') {
-    const origin = originDraft.value.trim();
+    const origin =
+      lineBatches.value[0]?.origin_order_number?.trim() ||
+      props.line.origin_order_number?.trim() ||
+      '';
     const payment = paymentDraft.value.trim();
     if (!origin || !payment) {
       showErrorNotification('Order # and payment ref are required to place.');
@@ -393,7 +376,7 @@ const placementCellClass = computed(() => ppPlacementCellClass(props.line.placem
     minmax(6.5rem, 0.65fr)
     minmax(11rem, 1.25fr)
     4.25rem
-    minmax(9rem, 0.95fr)
+    minmax(12.5rem, 1.2fr)
     minmax(8.5rem, 0.85fr)
     minmax(6.75rem, 0.75fr);
   align-items: stretch;

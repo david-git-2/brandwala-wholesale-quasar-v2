@@ -4,6 +4,7 @@ import type {
   PpOrderLine,
   PpOrderLineShipmentAllocation,
   PpOrderLinePlacementStatus,
+  PpPurchaseBatch,
   PpPurchaseRequest,
   PpPurchaseRequestListItem,
   PpPurchaseRequestStaffListItem,
@@ -200,7 +201,32 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
       typeof row.supplier_group_name === 'string' ? row.supplier_group_name : null,
     request_number: typeof row.request_number === 'string' ? row.request_number : null,
     request_bucket_instructions: parsePpBucketInstructions(row.request_bucket_instructions),
+    purchase_batches: parsePurchaseBatches(row.purchase_batches),
   };
+}
+
+function parsePurchaseBatches(raw: unknown): PpPurchaseBatch[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item): PpPurchaseBatch | null => {
+      if (item == null || typeof item !== 'object') return null;
+      const b = item as Record<string, unknown>;
+      const id = Number(b.id);
+      if (!Number.isFinite(id)) return null;
+      return {
+        id,
+        origin_order_number: typeof b.origin_order_number === 'string' ? b.origin_order_number : '',
+        placed_qty: Number(b.placed_qty ?? 0),
+        web_purchase_price: b.web_purchase_price == null ? null : Number(b.web_purchase_price),
+        currency_code: typeof b.currency_code === 'string' ? b.currency_code : null,
+        payment_ref: typeof b.payment_ref === 'string' ? b.payment_ref : null,
+        uk_good_received: Number(b.uk_good_received ?? 0),
+        uk_refund_qty: b.uk_refund_qty == null ? 0 : Number(b.uk_refund_qty),
+        uk_lost_qty: b.uk_lost_qty == null ? 0 : Number(b.uk_lost_qty),
+        created_at: typeof b.created_at === 'string' ? b.created_at : '',
+      };
+    })
+    .filter((b): b is PpPurchaseBatch => b != null);
 }
 
 export function parseLines(data: unknown): PpOrderLine[] {
@@ -663,6 +689,54 @@ export const ppPurchaseRequestRepository = {
       uk_good_received: Number(r.uk_good_received ?? 0),
       created_at: String(r.created_at ?? ''),
     }));
+  },
+
+  async upsertOrderLinePurchaseBatch(
+    tenantId: number,
+    input: {
+      orderLineId: number;
+      originOrderNumber: string;
+      placedQty: number;
+      batchId?: number | null;
+      paymentRef?: string | null;
+      webPurchasePrice?: number | null;
+      peopleGroupMemberId?: number | null;
+    },
+  ): Promise<PpPurchaseBatch[]> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('upsert_pp_order_line_purchase_batch', {
+      p_tenant_id: tenantId,
+      p_order_line_id: input.orderLineId,
+      p_origin_order_number: input.originOrderNumber,
+      p_placed_qty: input.placedQty,
+      p_batch_id: input.batchId ?? null,
+      p_payment_ref: input.paymentRef ?? null,
+      p_web_purchase_price: input.webPurchasePrice ?? null,
+      p_people_group_member_id: input.peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    return parsePurchaseBatches(data);
+  },
+
+  async deleteOrderLinePurchaseBatch(
+    tenantId: number,
+    batchId: number,
+    peopleGroupMemberId?: number | null,
+  ): Promise<PpPurchaseBatch[]> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('delete_pp_order_line_purchase_batch', {
+      p_tenant_id: tenantId,
+      p_batch_id: batchId,
+      p_people_group_member_id: peopleGroupMemberId ?? null,
+    });
+    if (error) throw error;
+    return parsePurchaseBatches(data);
   },
 
   async listOriginParcels(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import http.cookiejar
 import json
 import re
@@ -12,7 +13,7 @@ import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -25,7 +26,9 @@ BRAND_MAP_PATH = Path(__file__).resolve().parent / "brand_map.json"
 NAME_ALIASES = frozenset(
     {"name", "product", "product_name", "product name", "description"}
 )
-BATCH_ALIASES = frozenset({"batch", "batch_code", "batch code", "lot", "lot code"})
+BATCH_ALIASES = frozenset(
+    {"batch", "batch_code", "batch code", "batch_id", "batch id", "lot", "lot code"}
+)
 
 NOT_FOUND_REMAINING = "If more than 18 months then will be accepted"
 
@@ -92,15 +95,45 @@ def parse_production_date(raw: str | None) -> date | None:
     if not raw or not str(raw).strip():
         return None
     text = str(raw).strip()
-    for fmt in ("%Y-%m-%d", "%Y-%m"):
+    for fmt in ("%Y-%m-%d", "%Y-%m", "%Y"):
         try:
             dt = datetime.strptime(text, fmt)
             if fmt == "%Y-%m":
                 return date(dt.year, dt.month, 1)
+            if fmt == "%Y":
+                return date(dt.year, 1, 1)
             return dt.date()
         except ValueError:
             continue
     return None
+
+
+def is_full_production_date(raw: str | None) -> bool:
+    return bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(raw or "").strip()))
+
+
+def shift_months(value: date, months: int) -> date:
+    month_index = value.month - 1 + months
+    year = value.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(value.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def date_from_age(raw: str | None, today: date | None = None) -> date | None:
+    if not raw or not str(raw).strip():
+        return None
+    text = str(raw).strip().lower()
+    years_m = re.search(r"(\d+)\s+years?", text)
+    months_m = re.search(r"(\d+)\s+months?", text)
+    days_m = re.search(r"(\d+)\s+days?", text)
+    if not (years_m or months_m or days_m):
+        return None
+    years = int(years_m.group(1)) if years_m else 0
+    months = int(months_m.group(1)) if months_m else 0
+    days = int(days_m.group(1)) if days_m else 0
+    made = shift_months(today or date.today(), -(years * 12 + months))
+    return made - timedelta(days=days)
 
 
 def decode_batch(slug: str, batch: str) -> DecodeResult:
@@ -158,18 +191,15 @@ def decode_batch(slug: str, batch: str) -> DecodeResult:
         return m.group(1).strip() if m else None
 
     production_raw = cell("Production date")
+    age_raw = cell("Age")
     prod_date = parse_production_date(production_raw)
-    if production_raw and prod_date is None:
-        return DecodeResult(
-            slug,
-            fields.get("marka"),
-            None,
-            cell("Age"),
-            cell("Notes"),
-            f"unparsed date: {production_raw}",
-        )
+    if not is_full_production_date(production_raw):
+        from_age = date_from_age(age_raw)
+        if from_age:
+            prod_date = from_age
     if not prod_date:
-        return DecodeResult(slug, fields.get("marka"), None, cell("Age"), cell("Notes"), "no date in response")
+        err = f"unparsed date: {production_raw}" if production_raw else "no date in response"
+        return DecodeResult(slug, fields.get("marka"), None, age_raw, cell("Notes"), err)
 
     return DecodeResult(
         slug,

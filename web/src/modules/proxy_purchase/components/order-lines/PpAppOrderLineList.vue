@@ -396,7 +396,7 @@ defineExpose({
     5rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
-    minmax(7.5rem, 0.8fr)
+    minmax(12rem, 1.15fr)
     minmax(12rem, 1.2fr)
     minmax(10rem, 1fr)
     minmax(6.5rem, 0.72fr)
