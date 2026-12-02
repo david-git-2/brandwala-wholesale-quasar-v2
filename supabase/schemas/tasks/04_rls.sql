@@ -21,16 +21,10 @@ CREATE POLICY "task_projects_delete" ON "public"."task_projects"
     FOR DELETE TO "authenticated"
     USING ("public"."is_app_tenant_owner"("tenant_id"));
 
--- tasks policies: active app-scoped members can access only entries they created or are assigned to
+-- tasks policies: all active app-scoped members in the tenant can access all tenant entries
 CREATE POLICY "tasks_select" ON "public"."tasks"
     FOR SELECT TO "authenticated"
-    USING (
-        "public"."has_active_app_tenant_membership"("tenant_id")
-        AND (
-            "created_by_user_id" = "auth"."uid"()
-            OR "auth"."uid"() = ANY ("assigned_user_ids")
-        )
-    );
+    USING ("public"."has_active_app_tenant_membership"("tenant_id"));
 
 CREATE POLICY "tasks_insert" ON "public"."tasks"
     FOR INSERT TO "authenticated"
@@ -41,24 +35,12 @@ CREATE POLICY "tasks_insert" ON "public"."tasks"
 
 CREATE POLICY "tasks_update" ON "public"."tasks"
     FOR UPDATE TO "authenticated"
-    USING (
-        "public"."has_active_app_tenant_membership"("tenant_id")
-        AND (
-            "created_by_user_id" = "auth"."uid"()
-            OR "auth"."uid"() = ANY ("assigned_user_ids")
-        )
-    )
+    USING ("public"."has_active_app_tenant_membership"("tenant_id"))
     WITH CHECK ("public"."has_active_app_tenant_membership"("tenant_id"));
 
 CREATE POLICY "tasks_delete" ON "public"."tasks"
     FOR DELETE TO "authenticated"
-    USING (
-        "public"."has_active_app_tenant_membership"("tenant_id")
-        AND (
-            "created_by_user_id" = "auth"."uid"()
-            OR "auth"."uid"() = ANY ("assigned_user_ids")
-        )
-    );
+    USING ("public"."has_active_app_tenant_membership"("tenant_id"));
 
 GRANT ALL ON TABLE "public"."task_projects" TO "anon";
 GRANT ALL ON TABLE "public"."task_projects" TO "authenticated";

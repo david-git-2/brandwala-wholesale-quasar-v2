@@ -31,6 +31,10 @@
         autofocus
       />
 
+      <div v-if="task" class="text-caption task-creator-meta">
+        Created by <span class="text-weight-medium">{{ creatorLabel }}</span>
+      </div>
+
       <!-- 3. metadata -->
       <div class="row q-col-gutter-sm">
         <div v-if="form.entryType !== 'note'" class="col-12 col-sm-6">
@@ -109,7 +113,18 @@
             map-options
             hide-bottom-space
             label="Assignees"
-          />
+          >
+            <template #selected-item="scope">
+              <q-chip
+                removable
+                dense
+                :tabindex="scope.tabindex"
+                @remove="scope.removeAtIndex(scope.index)"
+              >
+                {{ memberNameById.get(scope.opt.value) ?? scope.opt.label }}
+              </q-chip>
+            </template>
+          </q-select>
         </div>
       </div>
 
@@ -294,6 +309,19 @@ const priorityOptions = [
 const projectOptions = computed(() =>
   props.projects.map((p) => ({ label: p.name, value: p.slug })),
 );
+
+const memberNameById = computed(() => {
+  const map = new Map<string, string>();
+  for (const m of props.members) {
+    map.set(m.user_id, m.name?.trim() || m.email);
+  }
+  return map;
+});
+
+const creatorLabel = computed(() => {
+  if (!props.task) return '';
+  return memberNameById.value.get(props.task.created_by_user_id) ?? props.task.created_by;
+});
 
 const memberOptions = computed(() =>
   props.members.map((m) => ({

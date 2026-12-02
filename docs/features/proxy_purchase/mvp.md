@@ -133,6 +133,7 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Add a **Manual** button on the Order Line page (`ProxyPurchaseHomePage.vue`) that opens the full-page user manual (`ProxyPurchaseManualPage.vue`) in a new tab.
   - [x] Redesign `ProxyPurchaseManualPage.vue` as a **two-column master-detail manual** (left = chapters + indented sub-topics, right = selected chapter with Previous/Next buttons), using flat grey/soft-colored boxes (no `<q-card>`, no left pipe lines), larger readable typography, and plain 15-year-old-friendly English (zero database jargon).
   - [x] Document **Welcome & Core Roles** (**App Tenant**, **Supplier**, **Customer**, **Cargo**) and **Steps 1–8**: Creating a Request (Customer Draft/Submit, App Tenant on-behalf-of, Excel `.xlsx` import), Item Details/Supplier/Cart, Placing the Order (`Order #` & `Processing`), Store AP Bills (`Supplier + Store + Order #` grouping, `Shipping fee`/`Tax fee`/`Other fee`), Cargo Flights & Cargo AP Bills, Local Warehouse & Customer Bundles (pack & weigh), and Customer AR Bills & Delivery (including once-per-`Order #` store charges across split shipments).
+  - [x] Add an **`ENG` / `বাংলা` (Bangla) translator toggle** (`TfSegmented`) in the `ProxyPurchaseManualPage.vue` header backed by `proxyPurchaseManualCopy.ts`, translating the manual title, TOC, Welcome & Core Roles, Chapters 1–9, and Previous/Next navigation into Bangla with `.locale-bn` typography.
 
 #### 5. Verification
 - [ ] **4.1 Run Typecheck, Lint & Local Supabase Migration Check**
@@ -338,10 +339,10 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
   - [x] Keep **Order #** (`origin_order_number`) and **Tracking** (`tracking_ids` / `tracking_urls`) as dedicated inline Excel-style cells and update `ProxyPurchaseManualPage.vue` Quick-Reference docs accordingly.
 
 #### 3. User Manual & Operating Guide (MVP 4)
-- [ ] **3.1 In-App User Manual — Split Orders, Staggered AR, Bundle Rollovers & AR Corrections (`ProxyPurchaseManualPage.vue`)**
-  - [ ] Document **Split Orders / Batches** (splitting 1 requested line across multiple Suppliers, Store Order #s, or currencies), partial packing from BD Warehouse, split Store AR Bills across flights, **Customer Bundle Rollovers** (locking fully paid bills & rolling over unpaid/partially paid balances), voiding unpaid AR bills, and issuing **AR Credit Notes** in plain English (zero database jargon).
-- [ ] **3.2 Rewrite Order Lines Quick Reference in Plain English & Same Box UI (`ProxyPurchaseManualPage.vue`)**
-  - [ ] Rewrite **Chapter 9 (`9. Order Lines Quick Reference`)** — stage badges, inline Excel-style edits, Edit drawer, and unplaced/post-checkout cancellations — in the same 15-year-old-friendly plain English and flat grey/colored box UI (removing remaining database/code terms like `needed_qty`, `placed_qty`, `draft`, `web_purchase_price`).
+- [ ] **3.1 In-App User Manual — Split Orders, Staggered AR, Bundle Rollovers & AR Corrections (`ProxyPurchaseManualPage.vue`, `proxyPurchaseManualCopy.ts`)**
+  - [ ] Document **Split Orders / Batches** (splitting 1 requested line across multiple Suppliers, Store Order #s, or currencies), partial packing from BD Warehouse, split Store AR Bills across flights, **Customer Bundle Rollovers** (locking fully paid bills & rolling over unpaid/partially paid balances), voiding unpaid AR bills, and issuing **AR Credit Notes** in plain English (zero database jargon), and translate the new content to **Bangla (`bn`)** in `proxyPurchaseManualCopy.ts`.
+- [ ] **3.2 Rewrite Order Lines Quick Reference in Plain English & Same Box UI (`ProxyPurchaseManualPage.vue`, `proxyPurchaseManualCopy.ts`)**
+  - [ ] Rewrite **Chapter 9 (`9. Order Lines Quick Reference`)** — stage badges, inline Excel-style edits, Edit drawer, and unplaced/post-checkout cancellations — in the same 15-year-old-friendly plain English and flat grey/colored box UI (removing remaining database/code terms like `needed_qty`, `placed_qty`, `draft`, `web_purchase_price`), and update its **Bangla (`bn`)** translation in `proxyPurchaseManualCopy.ts`.
 
 #### 4. Verification (MVP 4)
 - [ ] **4.1 Typecheck, Lint & Local Supabase Migration Check**
@@ -370,6 +371,33 @@ Before starting MVP 1, the following existing stubs and misalignments in `supaba
 - **Case 39** (Whole-profit pool & Supplier Profit-Share AP Bill in `BDT`)
 
 ### Tasks
-#### 1. User Manual & Operating Guide (MVP 5)
-- [ ] **1.1 In-App User Manual — Supplier Profit-Share Settlement (`ProxyPurchaseManualPage.vue`)**
-  - [ ] Document in plain English (zero database jargon) how closed store orders are detected, how the `BDT` profit pool and Supplier profit-share percentage work, how Supplier Profit-Share AP Bills (`BDT`) are created, and what happens if a linked Store AR Bill is voided or credited.
+
+#### 1. Backend Schema & RPCs (MVP 5)
+- [ ] **1.1 Supplier Profit-Share Config (`pp_people_group`)**
+  - [ ] Add `profit_share_pct` (`numeric(5,2)`, default `50.00`, check `0..100`) to `public.pp_people_group` for `type = 'supplier'`.
+  - [ ] Update `list_pp_people_groups`, `create_pp_people_group`, and add/update supplier config RPCs to read and edit `profit_share_pct`.
+- [ ] **1.2 Order Closure Detection & Whole-Profit Pool Calculation (Case 39)**
+  - [ ] Add RPC/query to detect closed store orders grouped by `(pp_supplier_group_id, store_host, origin_order_number)` where every `placed_qty` unit is accounted for (`ar_billed_qty` + refunded/written-off units).
+  - [ ] Compute `Order Profit (BDT)` = `(Store AR Items BDT − Actual Store AP Items Cost in BDT) + (Store AR Store Fees BDT − Actual Store AP Store Fees in BDT)`, converting AP costs/fees at the Store AR Bill's `exchange_rate` (or configured settlement rate) and excluding refunded/lost units.
+  - [ ] Compute `Supplier Profit-Share (BDT)` = `max(0, Order Profit BDT) × profit_share_pct` (generating no bill when `Order Profit ≤ 0`).
+- [ ] **1.3 Supplier Profit-Share AP Bill (`BDT`) Generation & AR Void/Credit Offset**
+  - [ ] Add RPC to generate a `BDT` **Supplier Profit-Share AP Bill** payable to `pp_supplier_group_id` with idempotency protection so a closed store order cannot be double-settled.
+  - [ ] Link Store AR Bills / store order keys to the generated Profit-Share AP Bill so voiding or issuing an **AR Credit Note** on a linked Store AR Bill voids an unpaid Profit-Share AP Bill or creates an offsetting **AP Vendor Credit Note** (`kind = 'credit_note'`).
+
+#### 2. UI / UX — MVP 5 Flows
+- [ ] **2.1 Supplier Profit-Share % Config (`ProxyPeopleGroupsPanel.vue`, `PpPeopleGroupDrawer.vue`)**
+  - [ ] Display and allow editing `profit_share_pct` (default `50%`) on UK Supplier records in `ProxyPeopleGroupsPanel.vue` / `PpPeopleGroupDrawer.vue`.
+- [ ] **2.2 Closed Orders & Profit-Share Settlement UI (`ProxyPurchaseBillsPanel.vue`, `ProxyPurchaseBillingReportPanel.vue`, `ProxyPurchaseEditApBillPage.vue`)**
+  - [ ] Show closed store orders eligible for profit-share settlement with breakdown of `Store AR BDT`, `Actual Store AP BDT`, `Order Profit (BDT)`, `profit_share_pct`, and `Supplier Profit-Share (BDT)` (and indicate `No Payout` when `Order Profit ≤ 0`).
+  - [ ] Add action to generate the `BDT` **Supplier Profit-Share AP Bill**, view it in `ProxyPurchaseBillsPanel.vue` / `ProxyPurchaseEditApBillPage.vue`, and surface linked AP Vendor Credit Note offsets if a Store AR Bill is later voided or credited.
+
+#### 3. User Manual & Operating Guide (MVP 5)
+- [ ] **3.1 In-App User Manual — Supplier Profit-Share Settlement (`ProxyPurchaseManualPage.vue`, `proxyPurchaseManualCopy.ts`)**
+  - [ ] Document in plain English (zero database jargon) how closed store orders are detected, how the `BDT` profit pool and Supplier profit-share percentage work, how Supplier Profit-Share AP Bills (`BDT`) are created, and what happens if a linked Store AR Bill is voided or credited, and translate the new section to **Bangla (`bn`)** in `proxyPurchaseManualCopy.ts`.
+
+#### 4. Verification (MVP 5)
+- [ ] **4.1 Typecheck, Lint & Local Supabase Migration Check**
+  - [ ] Run `vue-tsc` and ESLint on `web/src/modules/proxy_purchase/`.
+  - [ ] Apply incremental local migrations (`supabase migration up`, never resetting the local DB) and verify schema + RPCs.
+- [ ] **4.2 End-to-End MVP 5 Smoke Test**
+  - [ ] Verify: Store order closes only when all `placed_qty` units are AR-billed, refunded, or written off → `Order Profit (BDT)` includes item markup + store fee surplus and excludes lost/refunded units → `Supplier Profit-Share AP Bill (BDT)` uses supplier `profit_share_pct` (`50%` / `40%`) and skips when `Order Profit ≤ 0` → Voiding/crediting a linked Store AR Bill voids or offsets the Profit-Share AP Bill (Case 39).

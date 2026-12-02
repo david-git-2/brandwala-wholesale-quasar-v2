@@ -91,7 +91,10 @@ Deno.serve(async (request) => {
     const upstream = await fetch(targetUrl.toString(), {
       method: 'GET',
       headers: {
-        accept: 'image/*,*/*;q=0.8',
+        accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+        'accept-language': 'en-GB,en;q=0.9',
+        'user-agent':
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       },
     })
 

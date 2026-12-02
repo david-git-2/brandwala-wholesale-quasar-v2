@@ -203,8 +203,31 @@
         />
       </div>
 
-      <div class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--price tf-num">
-        {{ priceLabel }}
+      <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--price tf-num"
+        @click.stop
+      >
+        <q-input
+          :model-value="unitPriceDisplay"
+          type="number"
+          min="0"
+          step="0.01"
+          dense
+          borderless
+          hide-bottom-space
+          placeholder="—"
+          input-class="font-mono text-center excel-cell-input-native"
+          class="excel-cell-input excel-cell-input--price-tint pp-app-order-line-row__price-input"
+          :disable="updating"
+          data-pp-price-input
+          aria-label="Unit price"
+          @update:model-value="onUnitPriceInput"
+          @blur="saveUnitPrice"
+          @keydown.enter.prevent="onPriceStep($event, 1)"
+          @keydown.down.prevent="onPriceStep($event, 1)"
+          @keydown.up.prevent="onPriceStep($event, -1)"
+          @keydown.esc.prevent="cancelUnitPriceEdit"
+        />
       </div>
 
       <div
@@ -493,14 +516,11 @@ const supplierCheckoutLabel = computed(() => {
   return orderNo ? `UK #${orderNo}` : payment ?? '';
 });
 
-const priceLabel = computed(() => {
-  const price = props.line.unit_price;
-  if (price == null || Number.isNaN(Number(price))) return '—';
-  return Number(price).toLocaleString(undefined, {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  });
-});
+const parseLineUnitPrice = (value: number | null | undefined): number | null => {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
 
 const customerLabel = computed(() => {
   const name = props.line.customer_group_name?.trim();
@@ -545,6 +565,7 @@ const stageBreakdownProps = computed(() => {
 const neededQtyDraft = ref<number | null>(props.line.needed_qty);
 const cartQtyDraft = ref<number | null>(props.line.cart_qty ?? 0);
 const placedQtyDraft = ref<number | null>(props.line.placed_qty);
+const unitPriceDraft = ref<number | null>(parseLineUnitPrice(props.line.unit_price));
 
 watch(
   () => props.line.needed_qty,
@@ -564,10 +585,17 @@ watch(
     placedQtyDraft.value = value;
   },
 );
+watch(
+  () => props.line.unit_price,
+  (value) => {
+    unitPriceDraft.value = parseLineUnitPrice(value);
+  },
+);
 
 const neededQtyDisplay = computed(() => (neededQtyDraft.value == null ? '' : neededQtyDraft.value));
 const cartQtyDisplay = computed(() => (cartQtyDraft.value == null ? '' : cartQtyDraft.value));
 const placedQtyDisplay = computed(() => (placedQtyDraft.value == null ? '' : placedQtyDraft.value));
+const unitPriceDisplay = computed(() => (unitPriceDraft.value == null ? '' : unitPriceDraft.value));
 
 const parseOptionalQty = (value: string | number | null | undefined): number | null => {
   if (value === '' || value == null) return null;
@@ -583,6 +611,9 @@ const onCartQtyInput = (value: string | number | null) => {
 };
 const onPlacedQtyInput = (value: string | number | null) => {
   placedQtyDraft.value = parseOptionalQty(value);
+};
+const onUnitPriceInput = (value: string | number | null) => {
+  unitPriceDraft.value = parseOptionalQty(value);
 };
 
 const saveNeededQty = () => {
@@ -613,6 +644,39 @@ const savePlacedQty = () => {
   }
   if (next === props.line.placed_qty) return;
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { placed_qty: next }));
+};
+
+const saveUnitPrice = () => {
+  const next = unitPriceDraft.value;
+  const prev = parseLineUnitPrice(props.line.unit_price);
+  if (next != null && (!Number.isFinite(next) || next < 0)) {
+    unitPriceDraft.value = prev;
+    return;
+  }
+  if (next === prev) return;
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { unit_price: next }));
+};
+
+const cancelUnitPriceEdit = (event: KeyboardEvent) => {
+  unitPriceDraft.value = parseLineUnitPrice(props.line.unit_price);
+  (event.target as HTMLInputElement | null)?.blur();
+};
+
+const onPriceStep = (event: KeyboardEvent, delta: 1 | -1) => {
+  const currentInput = event.target as HTMLInputElement | null;
+  if (!currentInput) return;
+  const sheet = currentInput.closest('.pp-app-order-line-table__sheet');
+  const inputs = sheet
+    ? Array.from(sheet.querySelectorAll<HTMLInputElement>('[data-pp-price-input] input'))
+    : [];
+  const idx = inputs.indexOf(currentInput);
+  const nextInput = idx >= 0 ? inputs[idx + delta] : undefined;
+  if (nextInput && !nextInput.disabled) {
+    nextInput.focus();
+    nextInput.select();
+    return;
+  }
+  currentInput.blur();
 };
 
 const originOrderNumberDraft = ref(props.line.origin_order_number?.trim() ?? '');
@@ -761,7 +825,7 @@ const onCurrencyChange = (value: string | null) => {
     4.25rem
     4.5rem
     minmax(11rem, 1.15fr)
-    4.25rem
+    5rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
     minmax(7.5rem, 0.8fr)
@@ -1001,10 +1065,6 @@ const onCurrencyChange = (value: string | null) => {
 }
 
 .pp-app-order-line-row__cell--quantities {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: center;
-  gap: 5px 4px;
   padding-top: 0.35rem;
   padding-bottom: 0.35rem;
 }
@@ -1216,51 +1276,65 @@ const onCurrencyChange = (value: string | null) => {
   min-height: 36px;
 }
 
-.pp-app-order-line-row__cell--quantities {
+.pp-app-order-line-row__cell--quantities,
+.pp-app-order-line-row__cell--price {
   padding-left: 0.3rem;
   padding-right: 0.3rem;
 }
 
-.pp-app-order-line-row__qty-input {
+.pp-app-order-line-row__qty-input,
+.pp-app-order-line-row__price-input {
   width: 100%;
   min-width: 0;
 }
 
 .pp-app-order-line-row__cell--quantities :deep(.q-field--dense .q-field__control),
-.pp-app-order-line-row__cell--quantities :deep(.q-field--dense .q-field__marginal) {
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense .q-field__marginal),
+.pp-app-order-line-row__cell--price :deep(.q-field--dense .q-field__control),
+.pp-app-order-line-row__cell--price :deep(.q-field--dense .q-field__marginal) {
   height: 30px;
   min-height: 30px;
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.q-field--dense .q-field__control) {
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense .q-field__control),
+.pp-app-order-line-row__cell--price :deep(.q-field--dense .q-field__control) {
   padding: 0 5px;
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.q-field--dense.q-field--labeled .q-field__native) {
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense.q-field--labeled .q-field__native),
+.pp-app-order-line-row__cell--price :deep(.q-field--dense.q-field--labeled .q-field__native) {
   padding-top: 11px;
   padding-bottom: 1px;
   font-size: 12px;
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.q-field--dense.q-field--float .q-field__label) {
+.pp-app-order-line-row__cell--quantities :deep(.q-field--dense.q-field--float .q-field__label),
+.pp-app-order-line-row__cell--price :deep(.q-field--dense.q-field--float .q-field__label) {
   top: 2px;
   font-size: 10px;
   transform: translateY(0) scale(0.85);
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input--qty-tint:hover .q-field__control),
 .pp-app-order-line-row__cell--quantities :deep(.excel-cell-input--qty-tint:hover .q-field__control) {
   background-color: color-mix(in srgb, var(--tf-ops-hue-qty) 55%, var(--tf-neutral-surface)) !important;
 }
 
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input--qty-tint.q-field--focused .q-field__control),
 .pp-app-order-line-row__cell--quantities :deep(.excel-cell-input--qty-tint.q-field--focused .q-field__control) {
   background-color: color-mix(in srgb, var(--tf-ops-hue-qty) 55%, var(--tf-neutral-surface)) !important;
   border: 1.5px solid var(--tf-ops-accent-qty) !important;
 }
 
+.pp-app-order-line-row__cell--price :deep(.excel-cell-input--price-tint:hover .q-field__control) {
+  background-color: color-mix(in srgb, var(--tf-ops-hue-price) 55%, var(--tf-neutral-surface)) !important;
+}
+
+.pp-app-order-line-row__cell--price :deep(.excel-cell-input--price-tint.q-field--focused .q-field__control) {
+  background-color: color-mix(in srgb, var(--tf-ops-hue-price) 55%, var(--tf-neutral-surface)) !important;
+  border: 1.5px solid var(--tf-ops-accent-price) !important;
+}
+
 .pp-app-order-line-row__cell--quantities :deep(.excel-cell-input-native),
-.pp-app-order-line-row__cell--quantities :deep(.excel-cell-input-native) {
+.pp-app-order-line-row__cell--price :deep(.excel-cell-input-native) {
   font-size: 12px;
   font-weight: 700;
   padding: 0 !important;

@@ -301,6 +301,14 @@
                 </template>
               </div>
             </div>
+            <div class="row items-center q-gutter-md q-mt-xs text-body2 text-weight-bold font-mono">
+              <span>
+                Subtotal: {{ selectedGroupCurrency ? `${selectedGroupCurrency} ` : '' }}{{ selectedGroupSubtotal.toFixed(2) }}
+              </span>
+              <span>
+                Total: {{ selectedGroupCurrency ? `${selectedGroupCurrency} ` : '' }}{{ selectedGroupTotal.toFixed(2) }}
+              </span>
+            </div>
             <div
               v-if="selectedGroup.bill?.status === 'draft'"
               class="row items-center q-gutter-xs q-mt-xs wrap"
@@ -1006,6 +1014,55 @@ const draftShippingFee = ref<number | null>(0);
 const draftTaxFee = ref<number | null>(0);
 const draftOtherFee = ref<number | null>(0);
 
+const roundMoney = (val: number) => Math.round(val * 100) / 100;
+
+const selectedGroupCurrency = computed(() => {
+  const group = selectedGroup.value;
+  if (!group) return '';
+  if (group.bill?.currency_code) return group.bill.currency_code;
+  if (!group.bill && group.orderNo && inlineCurrency.value) return inlineCurrency.value;
+  return group.lines.find((l) => l.currency_code)?.currency_code ?? '';
+});
+
+const selectedGroupSubtotal = computed(() => {
+  const group = selectedGroup.value;
+  if (!group) return 0;
+  let sum = 0;
+  for (const l of group.lines) {
+    const rawPlaced = Number(qtyDrafts[l.id]?.placed_qty ?? l.placed_qty ?? 0);
+    const qty = rawPlaced > 0 ? rawPlaced : l.needed_qty;
+    const unitPrice = Number(l.web_purchase_price ?? l.unit_price ?? 0);
+    if (Number.isFinite(qty) && Number.isFinite(unitPrice)) {
+      sum += qty * unitPrice;
+    }
+  }
+  return roundMoney(sum);
+});
+
+const selectedGroupTotal = computed(() => {
+  const group = selectedGroup.value;
+  if (!group) return 0;
+  if (!group.bill) {
+    const fees = group.orderNo
+      ? normalizeFee(inlineShippingFee.value) +
+        normalizeFee(inlineTaxFee.value) +
+        normalizeFee(inlineOtherFee.value)
+      : 0;
+    return roundMoney(selectedGroupSubtotal.value + fees);
+  }
+  if (group.bill.status === 'draft') {
+    if (selectedDraftBillQuery.isPending.value) {
+      return roundMoney(Number(group.bill.total_amount ?? 0));
+    }
+    const fees =
+      normalizeFee(draftShippingFee.value) +
+      normalizeFee(draftTaxFee.value) +
+      normalizeFee(draftOtherFee.value);
+    return roundMoney(selectedGroupSubtotal.value + fees);
+  }
+  return roundMoney(Number(group.bill.total_amount ?? 0));
+});
+
 watch(
   () => selectedDraftBillQuery.data.value?.bill,
   (bill) => {
@@ -1189,8 +1246,8 @@ const onConfirmDeleteBill = () => {
 }
 
 .pp-store-ap-bill__thumb {
-  width: 36px;
-  height: 36px;
+  width: 1in;
+  height: 1in;
   border-radius: 6px;
   overflow: hidden;
   border: 1px solid var(--tf-neutral-border);

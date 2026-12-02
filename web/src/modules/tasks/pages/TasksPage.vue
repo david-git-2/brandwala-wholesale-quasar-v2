@@ -49,7 +49,7 @@
       </div>
     </q-card>
 
-    <div class="col overflow-auto q-mt-sm">
+    <div class="col task-list-scroll q-mt-sm">
       <TfSkeletonRows v-if="isLoading && !items.length" :rows="8" :cols="4" />
 
       <TfEmptyState
@@ -79,7 +79,7 @@
               class="task-list-row"
               @click="openEditDrawer(item)"
             >
-              <q-item-section side class="q-pr-sm">
+              <q-item-section side top class="q-pr-sm">
                 <TaskEntrySignifier
                   :entry-type="item.entry_type"
                   :status="item.status"
@@ -88,39 +88,117 @@
                 />
               </q-item-section>
 
-              <q-item-section>
+              <q-item-section class="task-row-main">
                 <q-item-label
-                  class="text-body2 text-weight-medium"
+                  class="text-body2 text-weight-medium task-row-title"
                   :class="{ 'task-title-done': item.entry_type === 'task' && item.status === 'done' }"
                 >
                   {{ item.title }}
                 </q-item-label>
-                <q-item-label v-if="item.description" caption lines="1">
-                  {{ item.description }}
-                </q-item-label>
+
+                <div class="row items-center wrap q-gutter-xs q-mt-xs">
+                  <button
+                    v-if="item.entry_type === 'task'"
+                    type="button"
+                    class="task-inline-trigger"
+                    @click.stop
+                  >
+                    <TfStatusBadge :status="item.status ?? 'todo'" />
+                    <q-menu auto-close>
+                      <q-list dense style="min-width: 140px">
+                        <q-item
+                          v-for="opt in statusOptions"
+                          :key="opt.value"
+                          clickable
+                          :active="item.status === opt.value"
+                          @click="onChangeStatus(item, opt.value)"
+                        >
+                          <q-item-section>{{ opt.label }}</q-item-section>
+                        </q-item>
+                      </q-list>
+                    </q-menu>
+                  </button>
+
+                  <button
+                    v-if="item.entry_type === 'task'"
+                    type="button"
+                    class="task-inline-trigger"
+                    @click.stop
+                  >
+                    <TfStatusBadge :status="item.priority ?? 'medium'" />
+                    <q-menu auto-close>
+                      <q-list dense style="min-width: 140px">
+                        <q-item
+                          v-for="opt in priorityOptions"
+                          :key="opt.value"
+                          clickable
+                          :active="item.priority === opt.value"
+                          @click="onChangePriority(item, opt.value)"
+                        >
+                          <q-item-section>{{ opt.label }}</q-item-section>
+                        </q-item>
+                      </q-list>
+                    </q-menu>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="task-inline-trigger"
+                    @click.stop
+                  >
+                    <q-badge
+                      v-if="item.project_slug"
+                      outline
+                      color="primary"
+                      class="task-project-badge"
+                    >
+                      {{ projectNameBySlug.get(item.project_slug) ?? item.project_slug }}
+                    </q-badge>
+                    <q-badge
+                      v-else
+                      outline
+                      color="grey-6"
+                      class="task-project-badge task-project-badge--empty"
+                    >
+                      No Project
+                    </q-badge>
+                    <q-menu auto-close>
+                      <q-list dense style="min-width: 160px">
+                        <q-item
+                          clickable
+                          :active="!item.project_slug"
+                          @click="onChangeProject(item, null)"
+                        >
+                          <q-item-section class="text-grey-7">None</q-item-section>
+                        </q-item>
+                        <q-item
+                          v-for="project in projects"
+                          :key="project.id"
+                          clickable
+                          :active="item.project_slug === project.slug"
+                          @click="onChangeProject(item, project.slug)"
+                        >
+                          <q-item-section>{{ project.name }}</q-item-section>
+                        </q-item>
+                      </q-list>
+                    </q-menu>
+                  </button>
+                </div>
               </q-item-section>
 
-              <q-item-section side>
-                <div class="row items-center q-gutter-xs no-wrap">
-                  <q-badge v-if="item.project_slug" outline color="primary">
-                    {{ projectNameBySlug.get(item.project_slug) ?? item.project_slug }}
-                  </q-badge>
-                  <span v-if="item.due_date" class="text-caption task-meta-date">
-                    {{ item.due_date }}
-                  </span>
+              <q-item-section
+                v-if="item.assigned_user_ids.length || item.due_date"
+                side
+                top
+                class="task-row-right"
+              >
+                <div class="column items-end q-gutter-y-xs">
                   <span v-if="item.assigned_user_ids.length" class="text-caption task-meta-assignees">
                     {{ formatAssignees(item.assigned_user_ids) }}
                   </span>
-                  <TfStatusBadge
-                    v-if="item.entry_type === 'task' && item.priority"
-                    :status="item.priority"
-                    size="sm"
-                  />
-                  <TfStatusBadge
-                    v-if="item.entry_type === 'task' && item.status"
-                    :status="item.status"
-                    size="sm"
-                  />
+                  <span v-if="item.due_date" class="text-caption task-meta-date">
+                    {{ item.due_date }}
+                  </span>
                 </div>
               </q-item-section>
             </q-item>
@@ -181,7 +259,13 @@ import { useAppTenantMembers } from '../composables/useAppTenantMembers';
 import { useTaskMutations } from '../composables/useTaskMutations';
 import { useTaskProjects } from '../composables/useTaskProjects';
 import { useTasksQuery } from '../composables/useTasksQuery';
-import type { TaskFilters, TaskGroupBy, TaskItem } from '../types';
+import type {
+  TaskFilters,
+  TaskGroupBy,
+  TaskItem,
+  TaskPriority,
+  TaskStatus,
+} from '../types';
 
 const filterSidebarOpen = ref(false);
 
@@ -200,9 +284,21 @@ const selectedTask = ref<TaskItem | null>(null);
 const configDialogOpen = ref(false);
 
 const { items, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } = useTasksQuery(filters);
-const { toggleTaskStatus } = useTaskMutations();
+const { toggleTaskStatus, updateTask } = useTaskMutations();
 const { projects } = useTaskProjects();
 const { members } = useAppTenantMembers();
+
+const statusOptions: Array<{ label: string; value: TaskStatus }> = [
+  { label: 'To Do', value: 'todo' },
+  { label: 'In Progress', value: 'in_progress' },
+  { label: 'Done', value: 'done' },
+];
+
+const priorityOptions: Array<{ label: string; value: TaskPriority }> = [
+  { label: 'High', value: 'high' },
+  { label: 'Medium', value: 'medium' },
+  { label: 'Low', value: 'low' },
+];
 
 const projectNameBySlug = computed(() => {
   const map = new Map<string, string>();
@@ -258,6 +354,25 @@ function onToggleTask(item: TaskItem) {
   toggleTaskStatus.mutate({ taskId: item.id, nextStatus });
 }
 
+function onChangeStatus(item: TaskItem, status: TaskStatus) {
+  if (item.status === status) return;
+  updateTask.mutate({ taskId: item.id, status });
+}
+
+function onChangePriority(item: TaskItem, priority: TaskPriority) {
+  if (item.priority === priority) return;
+  updateTask.mutate({ taskId: item.id, priority });
+}
+
+function onChangeProject(item: TaskItem, projectSlug: string | null) {
+  if ((item.project_slug ?? null) === projectSlug) return;
+  if (projectSlug) {
+    updateTask.mutate({ taskId: item.id, projectSlug });
+  } else {
+    updateTask.mutate({ taskId: item.id, clearProjectSlug: true });
+  }
+}
+
 function openCreateDrawer() {
   selectedTask.value = null;
   drawerOpen.value = true;
@@ -270,9 +385,55 @@ function openEditDrawer(item: TaskItem) {
 </script>
 
 <style scoped lang="scss">
+.task-list-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
 .task-list-surface {
   border-radius: var(--tf-radius-sm, 8px);
   background: var(--tf-neutral-0);
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.task-list-row {
+  max-width: 100%;
+}
+
+.task-row-main {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.task-row-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.task-row-right {
+  max-width: 140px;
+  flex-shrink: 0;
+}
+
+.task-inline-trigger {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  max-width: 100%;
+}
+
+.task-project-badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-project-badge--empty {
+  opacity: 0.75;
 }
 
 .task-group-header {
@@ -289,5 +450,9 @@ function openEditDrawer(item: TaskItem) {
 .task-meta-assignees {
   color: var(--tf-neutral-600);
   font-family: var(--tf-font-mono, monospace);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

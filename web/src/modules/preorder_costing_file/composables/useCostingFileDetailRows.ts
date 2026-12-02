@@ -31,6 +31,8 @@ export type AdminProductRow = {
   extraInformation2: string;
   priceInWebGbpValue: number | null;
   priceInWebGbp: string;
+  totalWebPriceGbpValue: number | null;
+  totalWebPriceGbp: string;
   productWeightValue: number | null;
   productWeight: number | string;
   packageWeightValue: number | null;
@@ -57,6 +59,8 @@ export type AdminReviewRow = {
   totalWeight: number;
   priceInWebGbpValue: number | null;
   priceInWebGbp: string;
+  totalWebPriceGbpValue: number | null;
+  totalWebPriceGbp: string;
   deliveryPriceGbpValue: number | null;
   deliveryPriceGbp: string;
   status: string | null;
@@ -65,6 +69,8 @@ export type AdminReviewRow = {
   auxiliaryPriceGbp: string;
   purchasePriceGbpValue: number;
   purchasePriceGbp: string;
+  totalPurchasePriceGbpValue: number;
+  totalPurchasePriceGbp: string;
   cargoRateValue: number | null;
   cargoRateGbp: string;
   costingPriceGbpValue: number;
@@ -115,25 +121,33 @@ export type CustomerProductRow = {
 };
 
 export const buildAdminProductRows = (items: CostingFileItem[]): AdminProductRow[] =>
-  items.map((item, index) => ({
-    id: item.id,
-    sl: index + 1,
-    imageUrl: item.image_url,
-    websiteUrl: item.website_url,
-    name: item.name ?? '-',
-    itemType: item.item_type ?? '-',
-    size: item.size ?? '-',
-    color: item.color ?? '-',
-    extraInformation1: item.extra_information_1 ?? '-',
-    extraInformation2: item.extra_information_2 ?? '-',
-    priceInWebGbpValue: item.price_in_web_gbp,
-    priceInWebGbp: item.price_in_web_gbp == null ? '-' : Number(item.price_in_web_gbp).toFixed(2),
-    productWeightValue: item.product_weight,
-    productWeight: item.product_weight == null ? '-' : item.product_weight,
-    packageWeightValue: item.package_weight,
-    packageWeight: item.package_weight == null ? '-' : item.package_weight,
-    quantity: item.quantity,
-  }));
+  items.map((item, index) => {
+    const quantity = toNumber(item.quantity);
+    const totalWebPriceGbpValue =
+      item.price_in_web_gbp == null ? null : Number(item.price_in_web_gbp) * quantity;
+
+    return {
+      id: item.id,
+      sl: index + 1,
+      imageUrl: item.image_url,
+      websiteUrl: item.website_url,
+      name: item.name ?? '-',
+      itemType: item.item_type ?? '-',
+      size: item.size ?? '-',
+      color: item.color ?? '-',
+      extraInformation1: item.extra_information_1 ?? '-',
+      extraInformation2: item.extra_information_2 ?? '-',
+      priceInWebGbpValue: item.price_in_web_gbp,
+      priceInWebGbp: formatGbp(item.price_in_web_gbp),
+      totalWebPriceGbpValue,
+      totalWebPriceGbp: formatGbp(totalWebPriceGbpValue),
+      productWeightValue: item.product_weight,
+      productWeight: item.product_weight == null ? '-' : item.product_weight,
+      packageWeightValue: item.package_weight,
+      packageWeight: item.package_weight == null ? '-' : item.package_weight,
+      quantity: item.quantity,
+    };
+  });
 
 export const buildAdminReviewRows = (
   items: CostingFileItem[],
@@ -164,6 +178,9 @@ export const buildAdminReviewRows = (
       calculated.costingPriceBdt > 0 ? (profitAmount / calculated.costingPriceBdt) * 100 : 0;
     const profitRate = calculated.costingPriceBdt > 0 ? `${profitRateValue.toFixed(2)}%` : '-';
     const quantity = Number(item.quantity ?? 0);
+    const totalWebPriceGbpValue =
+      item.price_in_web_gbp == null ? null : Number(item.price_in_web_gbp) * quantity;
+    const totalPurchasePriceGbpValue = calculated.itemPriceGbp * quantity;
     const totalCostBdt = calculated.costingPriceBdt * quantity;
     const totalCostGbp = calculated.costingPriceGbp * quantity;
     const totalOfferPriceBdt = calculated.offerPriceBdt * quantity;
@@ -190,6 +207,8 @@ export const buildAdminReviewRows = (
       totalWeight: calculated.totalWeight,
       priceInWebGbpValue: item.price_in_web_gbp,
       priceInWebGbp: formatGbp(item.price_in_web_gbp),
+      totalWebPriceGbpValue,
+      totalWebPriceGbp: formatGbp(totalWebPriceGbpValue),
       deliveryPriceGbpValue: item.delivery_price_gbp,
       deliveryPriceGbp: formatGbp(item.delivery_price_gbp),
       status: item.status,
@@ -198,6 +217,8 @@ export const buildAdminReviewRows = (
       auxiliaryPriceGbp: formatGbp(calculated.auxiliaryPriceGbp),
       purchasePriceGbpValue: calculated.itemPriceGbp,
       purchasePriceGbp: formatGbp(calculated.itemPriceGbp),
+      totalPurchasePriceGbpValue,
+      totalPurchasePriceGbp: formatGbp(totalPurchasePriceGbpValue),
       cargoRateValue: item.cargo_rate ?? calculated.cargoRate,
       cargoRateGbp: formatGbp(item.cargo_rate ?? calculated.cargoRate),
       costingPriceGbpValue: calculated.costingPriceGbp,
@@ -283,6 +304,7 @@ export const buildCustomerProductRows = (
 export const summarizeAdminProductRows = (rows: AdminProductRow[]) => ({
   quantity: rows.reduce((sum, row) => sum + toNumber(row.quantity), 0),
   priceInWebGbp: rows.reduce((sum, row) => sum + toNumber(row.priceInWebGbpValue), 0),
+  totalWebPriceGbp: rows.reduce((sum, row) => sum + toNumber(row.totalWebPriceGbpValue), 0),
   productWeight: rows.reduce((sum, row) => sum + toNumber(row.productWeightValue), 0),
   packageWeight: rows.reduce((sum, row) => sum + toNumber(row.packageWeightValue), 0),
 });
@@ -295,9 +317,11 @@ export const summarizeAdminReviewRows = (rows: AdminReviewRow[]) => {
       sum.packageWeight += toNumber(row.packageWeightValue);
       sum.totalWeight += row.totalWeight;
       sum.priceInWebGbp += toNumber(row.priceInWebGbpValue);
+      sum.totalWebPriceGbp += toNumber(row.totalWebPriceGbpValue);
       sum.deliveryPriceGbp += toNumber(row.deliveryPriceGbpValue);
       sum.auxiliaryPriceGbp += row.auxiliaryPriceGbpValue;
       sum.purchasePriceGbp += row.purchasePriceGbpValue;
+      sum.totalPurchasePriceGbp += row.totalPurchasePriceGbpValue;
       sum.cargoRateGbp += toNumber(row.cargoRateValue);
       sum.costingPriceGbp += row.costingPriceGbpValue;
       sum.costingPriceBdt += row.costingPriceBdtValue;
@@ -315,9 +339,11 @@ export const summarizeAdminReviewRows = (rows: AdminReviewRow[]) => {
       packageWeight: 0,
       totalWeight: 0,
       priceInWebGbp: 0,
+      totalWebPriceGbp: 0,
       deliveryPriceGbp: 0,
       auxiliaryPriceGbp: 0,
       purchasePriceGbp: 0,
+      totalPurchasePriceGbp: 0,
       cargoRateGbp: 0,
       costingPriceGbp: 0,
       costingPriceBdt: 0,

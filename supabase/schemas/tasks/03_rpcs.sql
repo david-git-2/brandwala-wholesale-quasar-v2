@@ -348,10 +348,6 @@ BEGIN
     FROM "public"."tasks" "t"
     WHERE "t"."tenant_id" = "p_tenant_id"
       AND "t"."deleted_at" IS NULL
-      AND (
-        "t"."created_by_user_id" = v_uid
-        OR v_uid = ANY ("t"."assigned_user_ids")
-      )
       AND (v_entry_type IS NULL OR "t"."entry_type" = v_entry_type)
       AND (v_status IS NULL OR "t"."status" = v_status)
       AND (v_priority IS NULL OR "t"."priority" = v_priority)
@@ -631,11 +627,7 @@ BEGIN
   FROM "public"."tasks" "t"
   WHERE "t"."id" = "p_task_id"
     AND "t"."tenant_id" = "p_tenant_id"
-    AND "t"."deleted_at" IS NULL
-    AND (
-      "t"."created_by_user_id" = v_uid
-      OR v_uid = ANY ("t"."assigned_user_ids")
-    );
+    AND "t"."deleted_at" IS NULL;
 
   IF v_existing."id" IS NULL THEN
     RAISE EXCEPTION 'Task not found or not allowed to update' USING ERRCODE = '42501';
@@ -812,11 +804,7 @@ BEGIN
   SET "deleted_at" = "now"()
   WHERE "id" = "p_task_id"
     AND "tenant_id" = "p_tenant_id"
-    AND "deleted_at" IS NULL
-    AND (
-      "created_by_user_id" = v_uid
-      OR v_uid = ANY ("assigned_user_ids")
-    );
+    AND "deleted_at" IS NULL;
 
   GET DIAGNOSTICS v_updated = ROW_COUNT;
 
