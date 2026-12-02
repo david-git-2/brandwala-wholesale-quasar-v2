@@ -7335,6 +7335,7 @@ export type Database = {
           shop_id: number
           shop_type_snapshot: Database["public"]["Enums"]["shop_type_enum"]
           status: Database["public"]["Enums"]["shop_order_status"]
+          status_set_at: NonNullable<Json>
           tenant_id: number
           tracking_url: string | null
           updated_at: string
@@ -7436,6 +7437,7 @@ export type Database = {
           shop_id: number
           shop_type_snapshot: Database["public"]["Enums"]["shop_type_enum"]
           status?: Database["public"]["Enums"]["shop_order_status"]
+          status_set_at?: NonNullable<Json>
           tenant_id: number
           tracking_url?: string | null
           updated_at?: string
@@ -7532,6 +7534,7 @@ export type Database = {
           shop_id?: number
           shop_type_snapshot?: Database["public"]["Enums"]["shop_type_enum"]
           status?: Database["public"]["Enums"]["shop_order_status"]
+          status_set_at?: NonNullable<Json>
           tenant_id?: number
           tracking_url?: string | null
           updated_at?: string

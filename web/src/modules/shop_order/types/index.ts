@@ -573,6 +573,7 @@ export interface ShopOrder {
   tenant_name?: string | null;
   shop_id: number;
   shop_name?: string;
+  shop_vendor_code?: string | null;
   customer_group_id: number;
   customer_group_name?: string;
   cart_id: number | null;
@@ -610,6 +611,7 @@ export interface ShopOrder {
   shop_sell_currency_symbol?: string | null;
   shop_buy_currency_symbol?: string | null;
   created_by_email: string;
+  status_set_at?: Record<string, string> | null;
   created_at: string;
   updated_at: string;
   cod_charge_amount?: number;

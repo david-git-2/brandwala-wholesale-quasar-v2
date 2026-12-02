@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS "public"."shop_orders" (
     "cancel_reason" "text",
     "auto_gifts_applied_at" timestamp with time zone,
     "auto_gifts_apply_result" "jsonb",
+    "status_set_at" "jsonb" DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT "shop_orders_delivery_zone_check" CHECK (("delivery_zone" = ANY (ARRAY['inside_dhaka'::"text", 'outside_dhaka'::"text"]))),
     CONSTRAINT "shop_orders_payout_settlement_status_check" CHECK ((("payout_settlement_status" IS NULL) OR ("payout_settlement_status" = ANY (ARRAY['unpaid'::"text", 'partial'::"text", 'paid'::"text"])))),
     CONSTRAINT "shop_orders_profit_basis_check" CHECK (("profit_basis" = ANY (ARRAY['purchase'::"text", 'total_cost'::"text"]))),
@@ -33586,6 +33587,7 @@ BEGIN
       o.tenant_id,
       o.shop_id,
       s.name AS shop_name,
+      s.vendor_code AS shop_vendor_code,
       o.customer_group_id,
       cg.name AS customer_group_name,
       o.order_no,
@@ -33595,6 +33597,7 @@ BEGIN
       o.status,
       o.created_at,
       o.updated_at,
+      o.status_set_at,
       o.hidden_from_customer,
       o.catalog_manual_price_entry,
       o.placement_scope,
@@ -33624,6 +33627,7 @@ BEGIN
         OR o.order_no ILIKE ('%' || p_search || '%')
         OR o.name ILIKE ('%' || p_search || '%')
         OR s.name ILIKE ('%' || p_search || '%')
+        OR s.vendor_code ILIKE ('%' || p_search || '%')
         OR cg.name ILIKE ('%' || p_search || '%')
         OR t.name ILIKE ('%' || p_search || '%')
       )
@@ -46151,6 +46155,34 @@ $$;
 
 
 ALTER FUNCTION "public"."set_shop_listing_group_visibility"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_listing_id" bigint, "p_visible" boolean) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."set_shop_order_status_set_at"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    AS $$
+begin
+  if tg_op = 'INSERT' then
+    new.status_set_at := jsonb_set(
+      coalesce(new.status_set_at, '{}'::jsonb),
+      array[new.status::text],
+      to_jsonb(now()::text),
+      true
+    );
+  elsif tg_op = 'UPDATE' and new.status is distinct from old.status then
+    new.status_set_at := jsonb_set(
+      coalesce(new.status_set_at, '{}'::jsonb),
+      array[new.status::text],
+      to_jsonb(now()::text),
+      true
+    );
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."set_shop_order_status_set_at"() OWNER TO "postgres";
+
 
 
 CREATE OR REPLACE FUNCTION "public"."set_shop_order_updated_at"() RETURNS "trigger"
@@ -62446,6 +62478,10 @@ CREATE OR REPLACE TRIGGER "trg_shop_order_write_preorder_demand" AFTER UPDATE ON
 
 
 CREATE OR REPLACE TRIGGER "trg_shop_orders_sync_collection_source" BEFORE INSERT OR UPDATE OF "global_invoice_id" ON "public"."shop_orders" FOR EACH ROW EXECUTE FUNCTION "public"."sync_shop_order_collection_source_from_invoice"();
+
+
+
+CREATE OR REPLACE TRIGGER "trg_shop_orders_status_set_at" BEFORE INSERT OR UPDATE OF "status" ON "public"."shop_orders" FOR EACH ROW EXECUTE FUNCTION "public"."set_shop_order_status_set_at"();
 
 
 

@@ -95,17 +95,49 @@
                     {{ $t('shop_admin.copy_order_no', 'Copy Order No') }}
                   </q-tooltip>
                 </q-btn>
-                <span class="order-card__dot" aria-hidden="true">·</span>
-                <span class="order-card__timestamp flex-shrink-0">{{ formatListTimestamp(order.created_at) }}</span>
+                <q-btn
+                  flat
+                  dense
+                  round
+                  size="xs"
+                  color="grey-6"
+                  icon="ph ph-clock"
+                  class="order-status-dates-btn flex-shrink-0"
+                  :aria-label="$t('shop_admin.order_status_dates', 'Status dates')"
+                  @click.stop
+                >
+                  <q-tooltip anchor="top middle" self="bottom middle" :offset="[0, 4]">
+                    {{ $t('shop_admin.order_status_dates', 'Status dates') }}
+                  </q-tooltip>
+                  <q-menu anchor="bottom left" self="top left" class="order-status-dates-menu q-pa-sm">
+                    <div class="text-caption text-weight-bold text-grey-8 q-mb-xs">
+                      {{ $t('shop_admin.order_status_dates', 'Status dates') }}
+                    </div>
+                    <div
+                      v-if="!statusSetAtEntries(order).length"
+                      class="text-caption text-grey-6"
+                    >
+                      {{ $t('shop_admin.order_status_dates_empty', 'No status dates yet') }}
+                    </div>
+                    <div
+                      v-for="entry in statusSetAtEntries(order)"
+                      :key="entry.status"
+                      class="row items-center no-wrap q-gutter-x-sm q-py-xs order-status-dates-menu__row"
+                    >
+                      <span class="text-caption text-weight-medium text-grey-9">{{ entry.label }}</span>
+                      <span class="text-caption text-grey-7">{{ entry.formattedDate }}</span>
+                    </div>
+                  </q-menu>
+                </q-btn>
               </div>
             </div>
 
             <div class="order-list-row__col order-list-row__col--ops min-width-0">
               <div class="order-card__ops-line ellipsis">
-                <span>{{ order.shop_name || '—' }}</span>
-                <template v-if="placementChannelLabel(order)">
+                <span class="text-weight-bold">{{ order.shop_vendor_code?.trim() || '—' }}</span>
+                <template v-if="order.shop_name">
                   <span class="order-card__dot" aria-hidden="true">·</span>
-                  <span>{{ placementChannelLabel(order) }}</span>
+                  <span>{{ order.shop_name }}</span>
                 </template>
                 <template v-if="isParentTenant && order.tenant_name">
                   <span class="order-card__dot" aria-hidden="true">·</span>
@@ -117,15 +149,6 @@
                   {{ order.item_count ?? 0 }}
                   {{ order.item_count === 1 ? $t('shop_admin.item_singular', 'item') : $t('shop_admin.items_plural', 'items') }}
                 </span>
-                <template v-if="orderActorDisplay(order)">
-                  <span class="order-card__dot" aria-hidden="true">·</span>
-                  <span class="order-card__actor">
-                    {{ orderActorDisplay(order) }}
-                    <q-tooltip v-if="order.created_by_email" anchor="top middle" self="bottom middle">
-                      {{ order.created_by_email }}
-                    </q-tooltip>
-                  </span>
-                </template>
               </div>
             </div>
 
@@ -258,27 +281,30 @@ const onInfiniteLoad = (_index: number, done: (stop?: boolean) => void) => {
 
 const { t } = useI18n();
 
-const formatListTimestamp = (dateStr: string) => {
+const formatStatusSetAtDate = (dateStr: string) => {
   if (!dateStr) return '—';
-  return date.formatDate(dateStr, 'D MMM, HH:mm');
+  return date.formatDate(dateStr, 'MMMM D, YYYY');
 };
 
-const placementChannelLabel = (order: ShopOrder): string | null => {
-  if (order.placement_scope === 'app') {
-    return t('shop_admin.placement_channel_mobile_app', 'Mobile App');
-  }
-  if (order.placement_scope === 'shop') {
-    return t('shop_admin.placement_channel_shopfront', 'Shopfront');
-  }
-  return null;
-};
+type StatusSetAtMenuEntry = { status: string; label: string; formattedDate: string; sortKey: number };
 
-const orderActorDisplay = (order: ShopOrder): string | null => {
-  const email = (order.created_by_email || '').trim();
-  if (!email) return null;
-  const at = email.indexOf('@');
-  if (at > 0) return email.slice(0, at);
-  return email;
+const statusSetAtEntries = (order: ShopOrder): StatusSetAtMenuEntry[] => {
+  const raw = order.status_set_at;
+  if (!raw || typeof raw !== 'object') return [];
+  const entries: StatusSetAtMenuEntry[] = [];
+  for (const [statusKey, atRaw] of Object.entries(raw)) {
+    if (typeof atRaw !== 'string' || !atRaw.trim()) continue;
+    const parsed = new Date(atRaw);
+    const sortKey = Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+    entries.push({
+      status: statusKey,
+      label: statusLabel(statusKey),
+      formattedDate: formatStatusSetAtDate(atRaw),
+      sortKey,
+    });
+  }
+  entries.sort((a, b) => a.sortKey - b.sortKey);
+  return entries;
 };
 
 const showNegotiableFlag = (order: ShopOrder): boolean => {
