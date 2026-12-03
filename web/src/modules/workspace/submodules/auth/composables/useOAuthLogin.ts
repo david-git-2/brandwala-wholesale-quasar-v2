@@ -114,16 +114,11 @@ export function useOAuthLogin(
   const resolvedScope = scope ?? (route.meta as { authScope?: AuthScope }).authScope ?? 'app';
   const currentScope = scopeConfig[resolvedScope];
 
-  const logAuthContext = (message: string, payload?: unknown) => {
-    console.log(`[auth:${resolvedScope}] ${message}`, payload ?? '');
-  };
-
   const sendBackToLogin = async (
-    message: string,
-    payload?: unknown,
+    _message: string,
+    _payload?: unknown,
     loginError = 'no_membership',
   ) => {
-    logAuthContext(message, payload);
     authStore.clearAccess();
     if (resolvedScope === 'shop') {
       clearShopOrderQueryCache();
@@ -338,8 +333,6 @@ export function useOAuthLogin(
       return false;
     }
 
-    logAuthContext('Platform membership match found', result);
-
     await saveAndRedirect({
       scope: 'platform',
       matchedRole: result.matched_role,
@@ -431,11 +424,6 @@ export function useOAuthLogin(
       await sendBackToLogin('App bootstrap returned no usable context', bundle);
       return false;
     }
-
-    logAuthContext('App membership and bootstrap resolved', {
-      login: result,
-      bootstrap,
-    });
 
     const tenant: AuthTenantSnapshot = {
       id: bootstrap.tenant_id,
@@ -615,11 +603,6 @@ export function useOAuthLogin(
         );
         return false;
       }
-
-      logAuthContext('Shop customer access and bootstrap resolved', {
-        login: chosen,
-        snapshot,
-      });
 
       await saveAndRedirect(snapshot);
       return true;
@@ -838,13 +821,6 @@ export function useOAuthLogin(
       return false;
     }
 
-    logAuthContext('Current route', {
-      path: route.path,
-      fullPath: route.fullPath,
-      url: window.location.href,
-      email: userEmail,
-    });
-
     const user = buildUserSnapshot(session, userEmail);
 
     if (resolvedScope === 'platform') {
@@ -912,7 +888,6 @@ export function useOAuthLogin(
       return;
     }
 
-    logAuthContext('Google OAuth started', data);
   };
 
   return {

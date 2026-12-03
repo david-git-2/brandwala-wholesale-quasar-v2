@@ -26,19 +26,19 @@
             :visible-columns="catalogVisibleColumns"
             :can-download-excel="canDownloadCatalogExcel"
             :can-fill-wts-excel="hasWtsProducts"
+            :can-copy-to-pbc="true"
+            :copying-to-pbc="isCopyingCatalogToPbc"
+            @copy-to-pbc="handleCopyCatalogToPbc"
             :updating="isCatalogWorkflowUpdating"
             :target-status="catalogTargetUpdatingStatus"
             :is-refreshing="isReloadingOrder"
-            :saving-rates="isSavingRates"
             @update:visible-columns="onCatalogVisibleColumnsUpdate"
             @download-excel="handleCatalogDownloadExcel"
             @fill-wts-excel="openWtsFilePicker"
             @refresh="reloadOrderDetails"
-            @open-settings="showCatalogSettingsDialog = true"
+            @open-settings="openCatalogSettings"
             @open-bulk-paste="openCatalogBulkPaste"
             @update-status="onCatalogWorkflowStatusClick"
-            @save-rates="handleSaveRates"
-            @change-rates="handleChangeRates"
           />
         </div>
 
@@ -203,6 +203,9 @@
       v-if="currentOrder"
       v-model="showCatalogSettingsDialog"
       :order="currentOrder"
+      :items="orderItems"
+      :initial-tab="catalogSettingsInitialTab"
+      :saving-rates="isSavingRates"
       :item-count="catalogSummarySnapshot.itemCount"
       :buy-currency-symbol="catalogSummarySnapshot.buyCurrencySymbol"
       :sell-currency-symbol="catalogSummarySnapshot.sellCurrencySymbol"
@@ -220,6 +223,8 @@
       @cancel-order="onCatalogSettingsCancelOrder"
       @open-bill="onOpenBillFromDrawer"
       @create-bill="onCreateBillFromDrawer"
+      @save-rates="handleSaveRates"
+      @change-rates="handleChangeRates"
     />
 
     <CatalogOrderStatusOverrideDialog
@@ -277,6 +282,7 @@ import {
   useStaffSetCatalogOrderedQtyMutation,
 } from '../../composables/useCatalogOrderMutations';
 import { useCatalogOrderExcelDownload } from '../../composables/useCatalogOrderExcelDownload';
+import { useCopyCatalogOrderToPbcMutation } from '../../submodules/product_based_costing/composables/useProductBasedCostingFileMutations';
 import {
   fetchWtsProductIds,
   useWtsOrderExcelFill,
@@ -317,7 +323,9 @@ import CatalogOrderBulkPastePanel from '../../components/CatalogOrderBulkPastePa
 import CatalogOrderItemsTable from '../../components/CatalogOrderItemsTable.vue';
 import CatalogOrderStaffActions from '../../components/CatalogOrderStaffActions.vue';
 import CatalogOrderStatusOverrideDialog from '../../components/CatalogOrderStatusOverrideDialog.vue';
-import CatalogOrderSettingsDialog from '../../components/CatalogOrderSettingsDialog.vue';
+import CatalogOrderSettingsDialog, {
+  type CatalogOrderSettingsTab,
+} from '../../components/CatalogOrderSettingsDialog.vue';
 import CatalogBacklogDrawer from '../../components/CatalogBacklogDrawer.vue';
 import WtsOrderExcelReportDialog from '../../components/WtsOrderExcelReportDialog.vue';
 import type { ShopOrderBillListItem } from '../../types/shopOrderBillList';
@@ -336,6 +344,8 @@ const shopOrderStore = useShopOrderStore();
 const { t } = useI18n();
 const $q = useQuasar();
 const { downloadCatalogOrderExcel } = useCatalogOrderExcelDownload();
+const { mutateAsync: copyCatalogOrderToPbc, isPending: isCopyingCatalogToPbc } =
+  useCopyCatalogOrderToPbcMutation();
 const {
   reportDialogOpen: wtsReportDialogOpen,
   reportData: wtsReportData,
@@ -537,7 +547,13 @@ const handleUpdateCatalogOrderItem = ({
 const showBacklogDrawer = ref(false);
 const showStatusOverrideDialog = ref(false);
 const showCatalogSettingsDialog = ref(false);
+const catalogSettingsInitialTab = ref<CatalogOrderSettingsTab>('summary');
 const catalogBulkPasteRef = ref<InstanceType<typeof CatalogOrderBulkPastePanel> | null>(null);
+
+function openCatalogSettings(tab: CatalogOrderSettingsTab = 'summary') {
+  catalogSettingsInitialTab.value = tab;
+  showCatalogSettingsDialog.value = true;
+}
 
 const openCatalogBulkPaste = () => {
   catalogBulkPasteRef.value?.openBulkPasteDialog('all');
@@ -626,6 +642,62 @@ function handleCatalogDownloadExcel(payload: { includeImages: boolean }) {
   void downloadCatalogOrderExcel($q, currentOrder.value, orderItems.value, {
     includeImages: payload.includeImages,
   });
+}
+
+function handleCopyCatalogToPbc() {
+  const order = currentOrder.value;
+  if (!order || !orderItems.value.length) return;
+
+  const orderLabel = order.order_no?.trim() || order.name?.trim() || `#${order.id}`;
+
+  $q.dialog({
+    title: 'Copy to PBC',
+    html: true,
+    message: [
+      `Create a new product-based costing file from order <b>${orderLabel}</b>.`,
+      '',
+      'Each copied line will use:',
+      '• Quantity: 1',
+      '• Product weight: from this order',
+      '• Package weight: from this order',
+      '• Prices: from this order',
+    ].join('<br>'),
+    cancel: true,
+    persistent: true,
+    ok: {
+      label: 'Copy',
+      color: 'primary',
+      unelevated: true,
+    },
+    cancel: {
+      label: t('shop_admin.cancel'),
+      flat: true,
+    },
+  }).onOk(() => {
+    void runCopyCatalogToPbc();
+  });
+}
+
+async function runCopyCatalogToPbc() {
+  const order = currentOrder.value;
+  if (!order || !orderItems.value.length) return;
+
+  try {
+    await ensureAllCatalogItemsLoaded();
+    const { copiedFileId } = await copyCatalogOrderToPbc({
+      order,
+      items: orderItems.value,
+    });
+    await router.push({
+      name: 'product-based-costing-file-details-page',
+      params: {
+        tenantSlug: route.params.tenantSlug,
+        id: copiedFileId,
+      },
+    });
+  } catch {
+    // mutation shows dialog
+  }
 }
 
 const catalogAllColumnNames = [

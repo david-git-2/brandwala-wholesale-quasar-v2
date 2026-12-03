@@ -40,6 +40,17 @@
           />
         </q-tab-panel>
 
+        <q-tab-panel name="rates" class="catalog-settings-tab-pane q-pa-md">
+          <CatalogOrderRatesBar
+            variant="card"
+            :order="order"
+            :items="items"
+            :saving="savingRates"
+            @save-rates="(payload) => emit('save-rates', payload)"
+            @change-rates="(payload) => emit('change-rates', payload)"
+          />
+        </q-tab-panel>
+
         <q-tab-panel name="bills" class="catalog-settings-tab-pane q-pa-md">
           <CatalogOrderBillsPanel
             v-if="order"
@@ -137,16 +148,31 @@ import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel
 import TfDrawerSectionTabsHeader from 'src/components/ui/TfDrawerSectionTabsHeader.vue';
 import CatalogOrderItemsSummaryCards from './CatalogOrderItemsSummaryCards.vue';
 import CatalogOrderBillsPanel from './CatalogOrderBillsPanel.vue';
-import type { ShopOrder } from '../types';
+import CatalogOrderRatesBar from './CatalogOrderRatesBar.vue';
+import type { ShopOrder, ShopOrderItem } from '../types';
 import type { ShopOrderBillListItem } from '../types/shopOrderBillList';
 import type { CostingTotalsSummary } from 'src/types/costingTotalsSummary';
 import { canShowCatalogOrderBillsTab } from '../utils/catalogOrderStatus';
 
 export type CatalogOrderSummaryTotals = CostingTotalsSummary;
 
+export type CatalogOrderSettingsTab = 'summary' | 'rates' | 'bills' | 'actions';
+
+export type CatalogOrderRatesPayload = {
+  conversion_rate: number | null;
+  cargo_rate: number | null;
+  profit_rate: number | null;
+  first_offer_rate: number | null;
+  final_offer_rate: number | null;
+  profit_basis: 'purchase' | 'total_cost';
+};
+
 const props = defineProps<{
   modelValue: boolean;
   order: ShopOrder | null;
+  items?: ShopOrderItem[];
+  initialTab?: CatalogOrderSettingsTab;
+  savingRates?: boolean;
   itemCount: number;
   buyCurrencySymbol: string;
   sellCurrencySymbol: string;
@@ -168,10 +194,13 @@ const emit = defineEmits<{
   (e: 'open-bill', bill: ShopOrderBillListItem): void;
   (e: 'create-bill'): void;
   (e: 'update-hidden-from-customer', hidden: boolean): void;
+  (e: 'save-rates', payload: CatalogOrderRatesPayload): void;
+  (e: 'change-rates', payload: CatalogOrderRatesPayload): void;
 }>();
 
 const settingsTabs = [
   { name: 'summary', label: 'Summary', icon: 'ph ph-chart-pie-slice' },
+  { name: 'rates', label: 'Rates', icon: 'ph ph-percent' },
   { name: 'bills', label: 'Bills', icon: 'ph ph-receipt' },
   { name: 'actions', label: 'Actions', icon: 'ph ph-dots-three-outline' },
 ] as const;
@@ -197,6 +226,21 @@ watch(showBillsTab, (visible) => {
     activeTab.value = 'summary';
   }
 });
+
+function resolveInitialTab(tab: CatalogOrderSettingsTab | undefined): CatalogOrderSettingsTab {
+  const next = tab ?? 'summary';
+  if (next === 'bills' && !showBillsTab.value) return 'summary';
+  return next;
+}
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) {
+      activeTab.value = resolveInitialTab(props.initialTab);
+    }
+  },
+);
 </script>
 
 <style scoped>

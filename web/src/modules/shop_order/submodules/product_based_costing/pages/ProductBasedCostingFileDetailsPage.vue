@@ -49,43 +49,15 @@
 
         </div>
 
-        <!-- Center / Rates Bar Quick Summary -->
-        <div class="row items-center q-gutter-x-sm no-wrap q-mx-sm">
-          <div class="rates-pill row items-center q-gutter-x-xs q-px-sm q-py-2xs bg-grey-2 rounded-borders text-caption text-grey-8 font-mono">
-            <span><strong>FX:</strong> {{ sellMark }}{{ conversionRateValue }}</span>
-            <span class="text-grey-4">|</span>
-            <span><strong>Cargo:</strong> {{ buyMark }}{{ cargoRateValue }}/kg</span>
-            <span class="text-grey-4">|</span>
-            <span><strong>Profit:</strong> {{ profitRateValue }}%</span>
-            <span class="text-grey-4">|</span>
-            <span><strong>Offer:</strong> {{ offerPricingModeValue === 'gbp_vat_then_profit' ? 'VAT then £' : 'On cost' }}</span>
-            <template v-if="offerPricingModeValue === 'gbp_vat_then_profit'">
-              <span class="text-grey-4">|</span>
-              <span><strong>VAT:</strong> {{ vatRateValue }}%</span>
-            </template>
-            <q-btn
-              flat
-              round
-              dense
-              size="xs"
-              icon="ph ph-sliders-horizontal"
-              color="primary"
-              class="q-ml-2xs"
-              @click="toggleRatesEditor"
-            >
-              <q-tooltip>Edit rates (FX, Cargo, Profit)</q-tooltip>
-            </q-btn>
-          </div>
-        </div>
-
         <!-- Right Header Action Controls -->
         <div class="row items-center q-gutter-x-xs no-wrap col-auto">
           <q-btn
-            flat
-            round
+            outline
             dense
+            color="grey-8"
             icon="ph ph-arrows-clockwise"
-            class="text-grey-7"
+            size="sm"
+            class="rounded-sq-btn"
             :loading="isRefreshing"
             :aria-label="$t('common.refresh', 'Refresh')"
             data-test="pbc-file-refresh"
@@ -94,29 +66,48 @@
             <q-tooltip :delay="400">{{ $t('common.refresh', 'Refresh') }}</q-tooltip>
           </q-btn>
 
-          <!-- Add Products Button -->
-          <TfBtn
-            variant="primary"
+          <q-btn
+            outline
+            dense
+            no-caps
+            color="grey-8"
+            class="text-weight-bold q-px-sm rounded-sq-btn"
+            icon="ph ph-sliders-horizontal"
+            :label="$t('product_based_costing.rates')"
+            size="sm"
+            data-test="pbc-file-rates"
+            @click="openSettingsDrawer('rates')"
+          >
+            <q-tooltip>Edit conversion, cargo, and profit rates</q-tooltip>
+          </q-btn>
+
+          <q-btn
+            outline
+            dense
+            no-caps
+            color="primary"
             icon="ph ph-plus"
             :label="$t('product_based_costing.add_products')"
-            class="q-px-sm rounded-sq-btn text-weight-bold"
-            style="border-radius: 8px"
+            size="sm"
+            class="text-weight-bold q-px-sm rounded-sq-btn"
+            data-test="pbc-file-add-products"
             @click="openCatalogDialog"
           />
 
-          <!-- Backlog Auto-Suggest Button -->
-          <TfBtn
+          <q-btn
             v-if="availableBacklogItems.length"
-            variant="secondary"
+            outline
+            dense
+            no-caps
             color="orange-9"
             icon="ph ph-tray"
             :label="`Backlog (${availableBacklogItems.length})`"
-            class="q-px-sm rounded-sq-btn text-weight-bold bg-orange-1"
-            style="border-radius: 8px"
+            size="sm"
+            class="text-weight-bold q-px-sm rounded-sq-btn"
             @click="openBacklogDrawer"
           >
             <q-tooltip :delay="400">Review open unfulfilled demand backlog for this customer</q-tooltip>
-          </TfBtn>
+          </q-btn>
 
           <q-btn-toggle
             v-model="itemsView"
@@ -124,9 +115,9 @@
             unelevated
             no-caps
             size="sm"
-            toggle-color="primary"
             color="white"
             text-color="primary"
+            toggle-color="primary"
             class="pbc-items-view-toggle border-grey rounded-sq-btn"
             :options="[
               { icon: 'ph ph-rows', value: 'table' },
@@ -134,15 +125,18 @@
             ]"
           />
 
-          <!-- Columns Menu -->
-          <TfBtn
-            variant="tertiary"
+          <q-btn
+            outline
+            dense
+            no-caps
             color="grey-8"
-            class="rounded-sq-btn text-weight-bold q-px-sm border-grey"
             icon="ph ph-columns"
             :label="$t('product_based_costing.columns')"
-            style="border-radius: 8px"
+            size="sm"
+            class="text-weight-bold q-px-sm rounded-sq-btn"
+            aria-label="Choose table columns"
           >
+            <q-tooltip :delay="400">{{ $t('product_based_costing.show_columns') }}</q-tooltip>
             <q-menu :auto-close="false">
               <q-list style="min-width: 240px; max-height: 400px" class="q-pa-xs">
                 <q-item class="q-pb-none">
@@ -191,20 +185,21 @@
                 </q-item>
               </q-list>
             </q-menu>
-          </TfBtn>
+          </q-btn>
 
           <q-btn
-            unelevated
-            round
+            outline
             dense
-            color="grey-2"
-            text-color="grey-9"
+            no-caps
+            color="primary"
             icon="ph ph-gear"
+            label="Details"
             size="sm"
-            class="border-grey pbc-v2-header-settings-btn"
-            @click="openSettingsDrawer()"
+            class="text-weight-bold q-px-sm rounded-sq-btn"
+            data-test="pbc-file-details"
+            @click="openSettingsDrawer('details')"
           >
-            <q-tooltip>File Settings</q-tooltip>
+            <q-tooltip>Costing file settings and totals</q-tooltip>
           </q-btn>
 
         </div>
@@ -224,137 +219,6 @@
         >
           {{ file.order_for }}
         </span>
-      </div>
-
-      <!-- Expandable Inline Rates Editor Bar -->
-      <div v-if="ratesExpanded" class="pbc-rates-editor">
-        <div class="pbc-rates-editor__grid">
-          <div class="pbc-rates-group">
-            <div class="pbc-rates-group__title">{{ $t('product_based_costing.currencies_section') }}</div>
-            <div class="row q-col-gutter-sm q-mb-sm">
-              <div class="col-6">
-                <q-select
-                  v-model="localRates.buy_currency_id"
-                  :options="currencyOptions"
-                  dense
-                  outlined
-                  emit-value
-                  map-options
-                  :loading="loadingCurrencies"
-                  :label="$t('product_based_costing.buy_currency_label')"
-                  hide-bottom-space
-                />
-              </div>
-              <div class="col-6">
-                <q-select
-                  v-model="localRates.sell_currency_id"
-                  :options="currencyOptions"
-                  dense
-                  outlined
-                  emit-value
-                  map-options
-                  :loading="loadingCurrencies"
-                  :label="$t('product_based_costing.sell_currency_label')"
-                  hide-bottom-space
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="pbc-rates-group">
-            <div class="pbc-rates-group__title">Landed cost</div>
-            <div class="row q-col-gutter-sm">
-              <div class="col-6">
-                <q-input
-                  v-model.number="localRates.conversion_rate"
-                  dense
-                  outlined
-                  type="number"
-                  :prefix="editorSellMark"
-                  :label="$t('product_based_costing.conversion_rate_fx_short', editorCurrencyI18n)"
-                  hide-bottom-space
-                />
-              </div>
-              <div class="col-6">
-                <q-input
-                  v-model.number="localRates.cargo_rate_kg_gbp"
-                  dense
-                  outlined
-                  type="number"
-                  :prefix="editorBuyMark"
-                  suffix="/kg"
-                  :label="$t('product_based_costing.cargo_rate_label')"
-                  hide-bottom-space
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="pbc-rates-group">
-            <div class="pbc-rates-group__title">Offer price</div>
-            <q-btn-toggle
-              v-model="localRates.offer_pricing_mode"
-              unelevated
-              no-caps
-              dense
-              spread
-              toggle-color="primary"
-              class="pbc-rates-mode-toggle q-mb-xs"
-              :options="offerPricingModeOptions"
-            />
-            <div class="text-caption text-grey-7 q-mb-sm">
-              {{
-                localRates.offer_pricing_mode === 'gbp_vat_then_profit'
-                  ? 'VAT on the £ web price, then cargo, FX, and profit like cost-plus.'
-                  : 'Profit is added on landed cost in ৳.'
-              }}
-            </div>
-            <div class="row q-col-gutter-sm">
-              <div :class="localRates.offer_pricing_mode === 'gbp_vat_then_profit' ? 'col-6' : 'col-12'">
-                <q-input
-                  v-model.number="localRates.profit_rate"
-                  dense
-                  outlined
-                  type="number"
-                  suffix="%"
-                  label="Profit"
-                  hide-bottom-space
-                />
-              </div>
-              <div v-if="localRates.offer_pricing_mode === 'gbp_vat_then_profit'" class="col-6">
-                <q-input
-                  v-model.number="localRates.vat_rate"
-                  dense
-                  outlined
-                  type="number"
-                  suffix="%"
-                  label="VAT"
-                  hide-bottom-space
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="pbc-rates-editor__actions">
-            <TfBtn
-              variant="tertiary"
-              size="md"
-              label="Cancel"
-              class="rounded-sq-btn"
-              style="border-radius: 8px"
-              @click="cancelRatesEdit"
-            />
-            <TfBtn
-              variant="primary"
-              size="md"
-              label="Save"
-              class="rounded-sq-btn q-px-md"
-              style="border-radius: 8px"
-              :loading="savingRates"
-              @click="handleSaveRates"
-            />
-          </div>
-        </div>
       </div>
     </div>
 
@@ -1448,7 +1312,6 @@ import {
   pbcFileSellCurrencyCode,
 } from '../utils/pbcFileCurrencies';
 import { DEFAULT_PBC_PREVIEW_SCREENSHOT_COLUMNS } from '../utils/pbcPreviewScreenshot';
-import { useGlobalCurrencies } from 'src/modules/tenant/submodules/global_reference/composables/useGlobalCurrencies';
 
 const props = defineProps<{
   id?: string | number;
@@ -1602,23 +1465,6 @@ const bulkPasteFieldLabel = computed(() => {
   }
 });
 
-const ratesExpanded = ref(false);
-const savingRates = ref(false);
-const localRates = reactive({
-  conversion_rate: 140,
-  cargo_rate_kg_gbp: 0,
-  profit_rate: 25,
-  vat_rate: 0,
-  offer_pricing_mode: 'landed_cost_plus' as 'landed_cost_plus' | 'gbp_vat_then_profit',
-  buy_currency_id: null as number | null,
-  sell_currency_id: null as number | null,
-});
-
-const offerPricingModeOptions = [
-  { label: 'On cost', value: 'landed_cost_plus' },
-  { label: 'VAT then £', value: 'gbp_vat_then_profit' },
-];
-
 // Inline title editing
 const isEditingName = ref(false);
 const editingNameValue = ref('');
@@ -1632,7 +1478,6 @@ const deleteItemMutation = useDeleteProductBasedCostingItemMutation();
 const deleteItemsBulkMutation = useDeleteProductBasedCostingItemsBulkMutation();
 const recalculateOfferPricesMutation = useRecalculateOfferPricesMutation();
 
-// Rates (saved file only — draft edits stay in localRates until Save)
 const cargoRateValue = computed(() => file.value?.cargo_rate_kg_gbp ?? 0);
 const conversionRateValue = computed(() => file.value?.conversion_rate ?? 140);
 const profitRateValue = computed(() => file.value?.profit_rate ?? 25);
@@ -1645,15 +1490,6 @@ const showPriceGbpWithVatColumn = computed(
   () => offerPricingModeValue.value === 'gbp_vat_then_profit',
 );
 
-const { currencies, loadingCurrencies } = useGlobalCurrencies();
-
-const currencyOptions = computed(() =>
-  currencies.value.map((c) => ({
-    label: `${c.code} (${c.symbol})`,
-    value: c.id,
-  })),
-);
-
 const fileBuyCurrencyCode = computed(() => pbcFileBuyCurrencyCode(file.value));
 const fileSellCurrencyCode = computed(() => pbcFileSellCurrencyCode(file.value));
 const buyMark = computed(() => pbcCurrencyMark(fileBuyCurrencyCode.value));
@@ -1662,29 +1498,6 @@ const sellMark = computed(() => pbcCurrencyMark(fileSellCurrencyCode.value));
 const currencyI18n = computed(() => ({
   buy: fileBuyCurrencyCode.value,
   sell: fileSellCurrencyCode.value,
-}));
-
-const currencyCodeById = (id: number | null | undefined): string | null => {
-  if (id == null) return null;
-  const row = currencies.value.find((c) => c.id === id);
-  return row?.code?.trim() ? row.code.toUpperCase() : null;
-};
-
-const editorBuyCurrencyCode = computed(
-  () =>
-    currencyCodeById(localRates.buy_currency_id) ??
-    fileBuyCurrencyCode.value,
-);
-const editorSellCurrencyCode = computed(
-  () =>
-    currencyCodeById(localRates.sell_currency_id) ??
-    fileSellCurrencyCode.value,
-);
-const editorBuyMark = computed(() => pbcCurrencyMark(editorBuyCurrencyCode.value));
-const editorSellMark = computed(() => pbcCurrencyMark(editorSellCurrencyCode.value));
-const editorCurrencyI18n = computed(() => ({
-  buy: editorBuyCurrencyCode.value,
-  sell: editorSellCurrencyCode.value,
 }));
 
 function formatCostBdtUnitBreakdown(row: {
@@ -1783,39 +1596,6 @@ function formatOfferPriceBdtBreakdown(row: {
   );
   return lines.join('\n');
 }
-
-function syncLocalRatesFromFile(source: NonNullable<typeof file.value>) {
-  localRates.conversion_rate = source.conversion_rate ?? 140;
-  localRates.cargo_rate_kg_gbp = source.cargo_rate_kg_gbp ?? 0;
-  localRates.profit_rate = source.profit_rate ?? 25;
-  localRates.vat_rate = source.vat_rate ?? 0;
-  localRates.offer_pricing_mode = normalizeOfferPricingMode(source.offer_pricing_mode);
-  localRates.buy_currency_id = source.buy_currency_id ?? null;
-  localRates.sell_currency_id = source.sell_currency_id ?? null;
-}
-
-function toggleRatesEditor() {
-  if (!ratesExpanded.value && file.value) {
-    syncLocalRatesFromFile(file.value);
-  }
-  ratesExpanded.value = !ratesExpanded.value;
-}
-
-function cancelRatesEdit() {
-  if (file.value) {
-    syncLocalRatesFromFile(file.value);
-  }
-  ratesExpanded.value = false;
-}
-
-watch(
-  file,
-  (newFile) => {
-    if (!newFile || ratesExpanded.value) return;
-    syncLocalRatesFromFile(newFile);
-  },
-  { immediate: true },
-);
 
 const totalItemsCount = computed(
   () => summaryMetrics.value.lineCount || costingItems.value.length,
@@ -2627,32 +2407,6 @@ async function saveInlineName() {
   }
 }
 
-// Rates Save
-async function handleSaveRates() {
-  if (!fileId.value) return;
-  savingRates.value = true;
-  try {
-    await updateFileMutation.mutateAsync({
-      id: fileId.value,
-      conversion_rate: localRates.conversion_rate || 0,
-      cargo_rate_kg_gbp: localRates.cargo_rate_kg_gbp || 0,
-      profit_rate: localRates.profit_rate || 0,
-      vat_rate: localRates.vat_rate || 0,
-      offer_pricing_mode: localRates.offer_pricing_mode,
-      buy_currency_id: localRates.buy_currency_id ?? undefined,
-      sell_currency_id: localRates.sell_currency_id ?? undefined,
-    });
-    await recalculateOfferPricesMutation.mutateAsync(fileId.value);
-    if (file.value) {
-      syncLocalRatesFromFile(file.value);
-    }
-    ratesExpanded.value = false;
-    $q.notify({ type: 'positive', message: 'Rates updated and prices recalculated' });
-  } finally {
-    savingRates.value = false;
-  }
-}
-
 // Modal Handlers
 const editFormData = computed(() => {
   if (!file.value) return null;
@@ -3101,10 +2855,6 @@ function goBackToList() {
   margin-top: 4px;
 }
 
-.pbc-v2-header-settings-btn :deep(.q-icon) {
-  font-size: 17px;
-}
-
 .pbc-v2-top-section__code {
   font-size: 11px;
   line-height: 1.2;
@@ -3482,67 +3232,6 @@ function goBackToList() {
   line-height: 1.45;
   white-space: pre;
   text-align: left;
-}
-
-.pbc-rates-editor {
-  border-top: 1px solid var(--tf-neutral-border);
-  margin-top: 6px;
-  padding-top: 10px;
-  padding-bottom: 4px;
-}
-
-.pbc-rates-editor__grid {
-  display: grid;
-  grid-template-columns: minmax(240px, 0.9fr) minmax(320px, 1.4fr) auto;
-  gap: 10px 12px;
-  align-items: stretch;
-}
-
-.pbc-rates-group {
-  background: color-mix(in srgb, var(--tf-neutral-surface) 96%, var(--tf-neutral-ink) 4%);
-  border: 1px solid var(--tf-neutral-border);
-  border-radius: 8px;
-  padding: 8px 10px 10px;
-}
-
-.pbc-rates-group__title {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--tf-neutral-muted);
-  margin-bottom: 6px;
-}
-
-.pbc-rates-mode-toggle {
-  border: 1px solid var(--tf-neutral-border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.pbc-rates-mode-toggle :deep(.q-btn) {
-  border-radius: 0;
-  font-weight: 600;
-  font-size: 12px;
-}
-
-.pbc-rates-editor__actions {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 6px;
-  min-width: 96px;
-}
-
-@media (max-width: 1023px) {
-  .pbc-rates-editor__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .pbc-rates-editor__actions {
-    flex-direction: row;
-    justify-content: flex-end;
-  }
 }
 
 .name-inline-title:hover .edit-icon {

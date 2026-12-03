@@ -79,9 +79,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, provide, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppLogoMark from 'src/components/brand/AppLogoMark.vue';
+import {
+  applyLoginOgMeta,
+  matchLoginOg,
+} from 'src/modules/workspace/submodules/auth/loginOgMeta';
 import { SHOP_TYPE_AUTH_GHOST_LABEL } from 'src/modules/tenant/composables/useShopEntryShopType';
 import { getShopTypePathFromRoute } from 'src/modules/tenant/utils/tenantRouteContext';
 
@@ -146,6 +150,37 @@ const tagline = computed(() => {
       return 'See your portfolio.';
     default:
       return 'Run your business.';
+  }
+});
+
+const documentTitleBeforeOg = ref<string | null>(null);
+
+function syncLoginOgFromRoute() {
+  if (route.name === 'auth-callback-page') return;
+
+  const og = matchLoginOg(route.path);
+  if (!og) return;
+
+  if (documentTitleBeforeOg.value === null) {
+    documentTitleBeforeOg.value = document.title;
+  }
+  applyLoginOgMeta(og);
+}
+
+onMounted(() => {
+  void nextTick(() => syncLoginOgFromRoute());
+});
+
+watch(
+  () => route.fullPath,
+  () => {
+    void nextTick(() => syncLoginOgFromRoute());
+  },
+);
+
+onUnmounted(() => {
+  if (documentTitleBeforeOg.value !== null) {
+    document.title = documentTitleBeforeOg.value;
   }
 });
 </script>

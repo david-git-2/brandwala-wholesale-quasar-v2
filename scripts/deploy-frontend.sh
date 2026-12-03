@@ -223,6 +223,12 @@ if [[ "${CLEAN_DIST}" == "true" ]]; then
   find web/dist/spa -name ".DS_Store" -type f -delete 2>/dev/null || true
 fi
 
+if [[ -d web/functions ]]; then
+  echo "Copying Pages Functions (login OG middleware) into dist..."
+  rm -rf web/dist/spa/functions
+  cp -R web/functions web/dist/spa/functions
+fi
+
 wrangler_cmd --version
 deploy_log ""
 deploy_log "Next: Cloudflare auth check, then Pages upload (upload prints progress dots every 2s)."

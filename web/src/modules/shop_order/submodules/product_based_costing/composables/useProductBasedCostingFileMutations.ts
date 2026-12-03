@@ -8,6 +8,8 @@ import {
   pbcFileSellCurrencyCode,
 } from '../utils/pbcFileCurrencies';
 import { parseSupabaseError, showSuccessNotification, showWarningDialog } from 'src/utils/appFeedback';
+import { mapCatalogOrderToPbcCreate } from 'src/modules/shop_order/utils/mapCatalogOrderToPbcCreate';
+import type { ShopOrder, ShopOrderItem } from 'src/modules/shop_order/types';
 import type {
   ProductBasedCostingFileCreateInput,
   ProductBasedCostingFileListPage,
@@ -195,6 +197,63 @@ export function useCopyProductBasedCostingFileMutation() {
     },
     onError: (error) => {
       showMutationWarning(error, 'Failed to copy costing file.');
+    },
+  });
+}
+
+export type CopyCatalogOrderToPbcInput = {
+  order: ShopOrder;
+  items: ShopOrderItem[];
+};
+
+export function useCopyCatalogOrderToPbcMutation() {
+  const queryClient = useQueryClient();
+  const authStore = useAuthStore();
+
+  return useMutation({
+    mutationFn: async ({ order, items }: CopyCatalogOrderToPbcInput) => {
+      if (!items.length) {
+        throw new Error('Add at least one line before copying to PBC.');
+      }
+
+      const storageTenantId = resolveProductBasedCostingStorageTenantId(
+        authStore.selectedTenant,
+        order.tenant_id ?? authStore.tenantId,
+      );
+
+      if (storageTenantId == null) {
+        throw new Error('Tenant is required to copy to PBC.');
+      }
+
+      const { file, items: lineItems } = mapCatalogOrderToPbcCreate(order, items);
+
+      const fileCreateResult = await productBasedCostingRepository.createProductBasedCostingFile({
+        ...file,
+        tenant_id: storageTenantId,
+      });
+
+      if (!fileCreateResult?.id) {
+        throw new Error('Failed to create PBC file from catalog order.');
+      }
+
+      const copiedFileId = fileCreateResult.id;
+      const nextName = file.name ?? `File #${copiedFileId}`;
+
+      for (const line of lineItems) {
+        await productBasedCostingRepository.createProductBasedCostingItem({
+          ...line,
+          product_based_costing_file_id: copiedFileId,
+        });
+      }
+
+      return { copiedFileId, nextName };
+    },
+    onSuccess: (data) => {
+      showSuccessNotification(`PBC file #${data.copiedFileId} created`);
+      void queryClient.invalidateQueries({ queryKey: productBasedCostingQueryKeys.all });
+    },
+    onError: (error) => {
+      showMutationWarning(error, 'Failed to copy catalog order to PBC.');
     },
   });
 }

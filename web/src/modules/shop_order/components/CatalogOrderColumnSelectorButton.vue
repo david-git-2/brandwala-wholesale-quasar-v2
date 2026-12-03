@@ -1,11 +1,13 @@
 <template>
   <q-btn
-    flat
-    round
+    outline
     dense
+    no-caps
     color="grey-8"
     icon="ph ph-columns"
+    label="Columns"
     size="sm"
+    class="text-weight-bold q-px-sm rounded-sq-btn"
     aria-label="Choose table columns"
   >
     <q-tooltip>Choose table columns</q-tooltip>
@@ -137,3 +139,9 @@ function toggleColumn(colValue: string, active: boolean) {
   emit('update:visible-columns', current);
 }
 </script>
+
+<style scoped>
+.rounded-sq-btn {
+  border-radius: 8px !important;
+}
+</style>

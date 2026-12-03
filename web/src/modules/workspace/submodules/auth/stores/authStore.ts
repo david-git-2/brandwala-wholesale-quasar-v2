@@ -434,11 +434,6 @@ export const useAuthStore = defineStore('auth', () => {
       });
       writeFreshnessTimestamp(Date.now());
       if (!error && data !== null && Number(data) !== permissionVersion.value) {
-        console.log(
-          '[authStore] Permission version mismatch. Re-bootstrapping silently...',
-          data,
-          permissionVersion.value,
-        );
         await silentRebootstrap();
       }
     } catch (e) {

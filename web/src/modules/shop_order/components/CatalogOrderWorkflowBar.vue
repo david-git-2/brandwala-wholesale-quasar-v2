@@ -27,24 +27,14 @@
           </q-badge>
         </div>
 
-        <CatalogOrderRatesBar
-          variant="compact"
-          compact-layout="header"
-          :order="order"
-          :items="items"
-          :saving="savingRates"
-          @save-rates="emit('save-rates', $event)"
-          @change-rates="emit('change-rates', $event)"
-        />
-
         <div class="row items-center justify-end q-gutter-x-xs no-wrap workflow-trailing catalog-workflow-header-grid__actions">
         <q-btn
-          flat
-          round
+          outline
           dense
           color="grey-8"
           icon="ph ph-arrows-clockwise"
           size="sm"
+          class="rounded-sq-btn"
           aria-label="Reload order"
           :loading="isRefreshing"
           @click="emit('refresh')"
@@ -55,8 +45,21 @@
           outline
           dense
           no-caps
-          color="primary"
-          class="text-weight-bold q-px-sm"
+          color="grey-8"
+          class="text-weight-bold q-px-sm rounded-sq-btn"
+          icon="ph ph-sliders-horizontal"
+          label="Rates"
+          size="sm"
+          @click="emit('open-settings', 'rates')"
+        >
+          <q-tooltip>Edit conversion, cargo, and profit rates</q-tooltip>
+        </q-btn>
+        <q-btn
+          outline
+          dense
+          no-caps
+          color="grey-8"
+          class="text-weight-bold q-px-sm rounded-sq-btn"
           icon="ph ph-clipboard-text"
           label="Bulk Paste"
           size="sm"
@@ -70,12 +73,14 @@
           @update:visible-columns="emit('update:visible-columns', $event)"
         />
         <q-btn-dropdown
-          flat
-          round
+          outline
           dense
+          no-caps
           color="grey-8"
           icon="ph ph-file-xls"
+          label="XLS"
           size="sm"
+          class="text-weight-bold q-px-sm rounded-sq-btn"
           auto-close
           :disable="!canDownloadExcel"
         >
@@ -103,27 +108,45 @@
         </q-btn-dropdown>
         <q-btn
           v-if="canFillWtsExcel"
-          flat
+          outline
           dense
           no-caps
           color="positive"
           icon="ph ph-file-arrow-up"
           label="WTS Excel"
           size="sm"
-          class="q-px-xs"
+          class="text-weight-bold q-px-sm rounded-sq-btn"
           :disable="!canDownloadExcel"
           @click="emit('fill-wts-excel')"
         >
           <q-tooltip>Upload WTS Excel/CSV and fill Qty Req from confirmed quantities</q-tooltip>
         </q-btn>
         <q-btn
-          flat
-          round
+          v-if="canCopyToPbc"
+          outline
           dense
-          color="grey-8"
-          icon="ph ph-gear"
+          no-caps
+          color="indigo"
+          icon="ph ph-copy"
+          label="Copy to PBC"
           size="sm"
-          @click="emit('open-settings')"
+          class="text-weight-bold q-px-sm rounded-sq-btn"
+          :disable="!canDownloadExcel"
+          :loading="copyingToPbc"
+          @click="emit('copy-to-pbc')"
+        >
+          <q-tooltip>Create a PBC file from this order (qty 1 per line)</q-tooltip>
+        </q-btn>
+        <q-btn
+          outline
+          dense
+          no-caps
+          color="primary"
+          icon="ph ph-gear"
+          label="Details"
+          size="sm"
+          class="text-weight-bold q-px-sm rounded-sq-btn"
+          @click="emit('open-settings', 'summary')"
         >
           <q-tooltip>Order settings and totals</q-tooltip>
         </q-btn>
@@ -145,8 +168,8 @@
 import { computed } from 'vue';
 import type { ShopOrder, ShopOrderItem } from '../types';
 import CatalogOrderColumnSelectorButton from './CatalogOrderColumnSelectorButton.vue';
-import CatalogOrderRatesBar from './CatalogOrderRatesBar.vue';
 import CatalogOrderStatusWorkflowBar from './CatalogOrderStatusWorkflowBar.vue';
+import type { CatalogOrderSettingsTab } from './CatalogOrderSettingsDialog.vue';
 import OrderPricingModeBadge from './OrderPricingModeBadge.vue';
 import { isCatalogStaffReadOnly } from '../utils/catalogOrderStatus';
 
@@ -157,42 +180,22 @@ const props = defineProps<{
   visibleColumns?: string[];
   canDownloadExcel?: boolean;
   canFillWtsExcel?: boolean;
+  canCopyToPbc?: boolean;
+  copyingToPbc?: boolean;
   isRefreshing?: boolean;
   updating?: boolean;
   targetStatus?: string | null;
-  savingRates?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'update:visible-columns', columns: string[]): void;
   (e: 'download-excel', payload: { includeImages: boolean }): void;
   (e: 'fill-wts-excel'): void;
+  (e: 'copy-to-pbc'): void;
   (e: 'refresh'): void;
-  (e: 'open-settings'): void;
+  (e: 'open-settings', tab?: CatalogOrderSettingsTab): void;
   (e: 'open-bulk-paste'): void;
   (e: 'update-status', status: string): void;
-  (
-    e: 'save-rates',
-    payload: {
-      conversion_rate: number | null;
-      cargo_rate: number | null;
-      profit_rate: number | null;
-      first_offer_rate: number | null;
-      final_offer_rate: number | null;
-      profit_basis: 'purchase' | 'total_cost';
-    },
-  ): void;
-  (
-    e: 'change-rates',
-    payload: {
-      conversion_rate: number | null;
-      cargo_rate: number | null;
-      profit_rate: number | null;
-      first_offer_rate: number | null;
-      final_offer_rate: number | null;
-      profit_basis: 'purchase' | 'total_cost';
-    },
-  ): void;
 }>();
 
 const canBulkPaste = computed(() => !isCatalogStaffReadOnly(props.order?.status));
@@ -200,26 +203,27 @@ const canBulkPaste = computed(() => !isCatalogStaffReadOnly(props.order?.status)
 
 <style scoped>
 .catalog-workflow-header-grid {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
+  display: flex;
   align-items: center;
-  column-gap: 8px;
-  row-gap: 4px;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .catalog-workflow-header-grid__identity {
-  grid-column: 1;
-  grid-row: 1;
+  min-width: 0;
 }
 
 .catalog-workflow-header-grid__actions {
-  grid-column: 3;
-  grid-row: 1;
+  margin-left: auto;
 }
 
 .workflow-trailing {
   flex-shrink: 0;
+}
+
+.rounded-sq-btn {
+  border-radius: 8px !important;
 }
 
 @media (max-width: 599px) {

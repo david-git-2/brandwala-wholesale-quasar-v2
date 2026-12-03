@@ -1,96 +1,111 @@
 <template>
-  <q-card v-if="variant === 'card'" flat bordered class="q-pa-md bg-grey-1">
-    <div class="row items-center justify-between q-mb-sm">
-      <div class="text-subtitle2 text-weight-bold text-grey-9 row items-center gap-2">
-        <q-icon name="ph ph-sliders-horizontal" size="18px" color="primary" />
-        Order Calculation Rates
-      </div>
-      <q-badge outline color="primary" class="text-caption">
-        Formula: {{ formulaExplanation }}
-      </q-badge>
+  <div v-if="variant === 'card'" class="column q-gutter-y-md catalog-rates-drawer">
+    <div class="text-subtitle2 text-weight-bold text-grey-9 row items-center q-gutter-x-xs">
+      <q-icon name="ph ph-sliders-horizontal" size="18px" color="primary" />
+      <span>Order calculation rates</span>
     </div>
 
-    <div class="row items-end q-col-gutter-sm">
-      <div class="col-12 col-sm-6 col-md-2">
-        <q-input
-          v-model.number="conversion_rate"
-          dense
-          outlined
-          type="number"
-          step="0.01"
-          class="bg-white soft-input"
-          label="Conversion Rate (FX)"
-          @update:model-value="onRateChange"
-        />
+    <div>
+      <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+        Conversion rate (FX)
       </div>
-
-      <div class="col-12 col-sm-6 col-md-2">
-        <q-input
-          v-model.number="cargo_rate"
-          dense
-          outlined
-          type="number"
-          step="0.01"
-          class="bg-white soft-input"
-          label="Cargo Rate (kg/GBP)"
-          @update:model-value="onRateChange"
-        />
-      </div>
-
-      <div class="col-12 col-sm-6 col-md-2">
-        <q-input
-          v-model.number="first_offer_rate"
-          dense
-          outlined
-          type="number"
-          step="0.01"
-          class="bg-white soft-input"
-          label="1st Offer Profit Rate (%)"
-          @update:model-value="onRateChange"
-        />
-      </div>
-
-      <div v-if="showFinalOfferRate" class="col-12 col-sm-6 col-md-2">
-        <q-input
-          v-model.number="final_offer_rate"
-          dense
-          outlined
-          type="number"
-          step="0.01"
-          class="bg-white soft-input"
-          label="Final Offer Profit Rate (%)"
-          @update:model-value="onRateChange"
-        />
-      </div>
-
-      <div class="col-12 col-sm-6 col-md-2">
-        <q-select
-          v-model="profit_basis"
-          dense
-          outlined
-          emit-value
-          map-options
-          :options="basisOptions"
-          class="bg-white soft-input"
-          label="Profit Basis"
-          @update:model-value="onRateChange"
-        />
-      </div>
-
-      <div class="col-12 col-sm-6 col-md-2">
-        <q-btn
-          color="primary"
-          unelevated
-          no-caps
-          dense
-          class="full-width q-py-xs"
-          label="Apply Rates"
-          :loading="saving"
-          @click="onSave"
-        />
-      </div>
+      <q-input
+        v-model.number="conversion_rate"
+        dense
+        outlined
+        type="number"
+        step="0.01"
+        :prefix="sellCurrency"
+        class="bg-white soft-input font-mono"
+        hide-bottom-space
+        @update:model-value="onRateChange"
+      />
     </div>
-  </q-card>
+
+    <div>
+      <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+        Cargo rate (per kg)
+      </div>
+      <q-input
+        v-model.number="cargo_rate"
+        dense
+        outlined
+        type="number"
+        step="0.01"
+        :prefix="buyCurrency"
+        suffix="/kg"
+        class="bg-white soft-input font-mono"
+        hide-bottom-space
+        @update:model-value="onRateChange"
+      />
+    </div>
+
+    <div>
+      <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+        1st offer profit rate
+      </div>
+      <q-input
+        v-model.number="first_offer_rate"
+        dense
+        outlined
+        type="number"
+        step="0.01"
+        suffix="%"
+        class="bg-white soft-input font-mono"
+        hide-bottom-space
+        @update:model-value="onRateChange"
+      />
+    </div>
+
+    <div v-if="showFinalOfferRate">
+      <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+        Final offer profit rate
+      </div>
+      <q-input
+        v-model.number="final_offer_rate"
+        dense
+        outlined
+        type="number"
+        step="0.01"
+        suffix="%"
+        class="bg-white soft-input font-mono"
+        hide-bottom-space
+        @update:model-value="onRateChange"
+      />
+    </div>
+
+    <div>
+      <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">Profit basis</div>
+      <q-select
+        v-model="profit_basis"
+        dense
+        outlined
+        emit-value
+        map-options
+        :options="basisOptions"
+        class="bg-white soft-input"
+        hide-bottom-space
+        @update:model-value="onRateChange"
+      />
+    </div>
+
+    <div class="text-caption text-grey-6">
+      Formula: {{ formulaExplanation }}
+    </div>
+
+    <div class="q-pt-sm">
+      <q-btn
+        unelevated
+        color="primary"
+        icon="ph ph-check"
+        no-caps
+        label="Save rate changes"
+        class="full-width rounded-sq-btn text-weight-bold"
+        :loading="saving"
+        @click="onSave"
+      />
+    </div>
+  </div>
 
   <div
     v-else
@@ -237,7 +252,10 @@
 import { ref, computed, watch } from 'vue';
 import type { ShopOrder, ShopOrderItem } from '../types';
 import { normalizeCatalogOrderStatus } from '../utils/catalogOrderStatus';
-import { resolveCatalogPurchaseCurrencySymbol } from '../utils/resolveCatalogOrderCurrency';
+import {
+  resolveCatalogPurchaseCurrencySymbol,
+  resolveCatalogSellCurrencySymbol,
+} from '../utils/resolveCatalogOrderCurrency';
 
 const props = withDefaults(
   defineProps<{
@@ -287,6 +305,8 @@ const ratesExpanded = ref(false);
 const buyCurrency = computed(() =>
   resolveCatalogPurchaseCurrencySymbol(props.order, props.items ?? []),
 );
+
+const sellCurrency = computed(() => resolveCatalogSellCurrencySymbol(props.order));
 
 const showFinalOfferRate = computed(
   () => normalizeCatalogOrderStatus(props.order?.status) !== 'submitted',
@@ -367,6 +387,10 @@ function cancelCompactEdit() {
 
 .rounded-sq-btn {
   border-radius: 8px !important;
+}
+
+.catalog-rates-drawer {
+  min-width: 0;
 }
 
 .rates-pill {
