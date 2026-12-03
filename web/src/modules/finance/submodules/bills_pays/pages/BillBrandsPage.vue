@@ -15,6 +15,9 @@
           <tr>
             <th class="text-left">Name</th>
             <th class="text-left">Address</th>
+            <th class="text-left">Phone</th>
+            <th class="text-left">WhatsApp</th>
+            <th class="text-left">Email</th>
             <th class="text-right">Actions</th>
           </tr>
         </thead>
@@ -22,26 +25,34 @@
           <tr v-for="brand in brands" :key="brand.id">
             <td>{{ brand.name }}</td>
             <td class="text-grey-8">{{ brand.address }}</td>
+            <td class="text-grey-8">{{ brand.phone || '—' }}</td>
+            <td class="text-grey-8">{{ brand.whatsapp || '—' }}</td>
+            <td class="text-grey-8 contact-cell">{{ brand.email || '—' }}</td>
             <td class="text-right">
               <q-btn flat dense round icon="ph ph-pencil-simple" @click="openEdit(brand)" />
               <q-btn flat dense round icon="ph ph-trash" color="negative" @click="confirmDelete(brand)" />
             </td>
           </tr>
           <tr v-if="!brands.length">
-            <td colspan="3" class="text-center text-grey-6 q-pa-lg">No brands yet. Add one for print letterhead.</td>
+            <td colspan="6" class="text-center text-grey-6 q-pa-lg">No brands yet. Add one for print letterhead.</td>
           </tr>
         </tbody>
       </q-markup-table>
     </div>
 
     <q-dialog v-model="dialogOpen" persistent>
-      <q-card style="min-width: 360px">
+      <q-card style="min-width: 400px; max-width: 96vw">
         <q-card-section>
           <div class="text-h6">{{ editingId ? 'Edit brand' : 'New brand' }}</div>
         </q-card-section>
         <q-card-section class="q-gutter-y-md">
           <q-input v-model="formName" outlined dense label="Name *" />
           <q-input v-model="formAddress" outlined dense label="Address" type="textarea" autogrow />
+          <q-input v-model="formBranch" outlined dense label="Branch" />
+          <q-input v-model="formStore" outlined dense label="Store" />
+          <q-input v-model="formPhone" outlined dense label="Phone" />
+          <q-input v-model="formWhatsapp" outlined dense label="WhatsApp" />
+          <q-input v-model="formEmail" outlined dense label="Email" type="email" />
         </q-card-section>
         <q-card-actions align="right">
           <q-btn flat no-caps label="Cancel" v-close-popup />
@@ -97,12 +108,39 @@ const dialogOpen = ref(false);
 const editingId = ref<number | null>(null);
 const formName = ref('');
 const formAddress = ref('');
+const formBranch = ref('');
+const formStore = ref('');
+const formPhone = ref('');
+const formWhatsapp = ref('');
+const formEmail = ref('');
 const saving = ref(false);
+
+const nullIfEmpty = (value: string): string | null => {
+  const trimmed = value.trim();
+  return trimmed.length ? trimmed : null;
+};
+
+const contactPatch = () => ({
+  branch: nullIfEmpty(formBranch.value),
+  store: nullIfEmpty(formStore.value),
+  phone: nullIfEmpty(formPhone.value),
+  whatsapp: nullIfEmpty(formWhatsapp.value),
+  email: nullIfEmpty(formEmail.value),
+});
+
+const resetForm = () => {
+  formName.value = '';
+  formAddress.value = '';
+  formBranch.value = '';
+  formStore.value = '';
+  formPhone.value = '';
+  formWhatsapp.value = '';
+  formEmail.value = '';
+};
 
 const openCreate = () => {
   editingId.value = null;
-  formName.value = '';
-  formAddress.value = '';
+  resetForm();
   dialogOpen.value = true;
 };
 
@@ -110,6 +148,11 @@ const openEdit = (brand: InvoiceBrand) => {
   editingId.value = brand.id;
   formName.value = brand.name;
   formAddress.value = brand.address;
+  formBranch.value = brand.branch ?? '';
+  formStore.value = brand.store ?? '';
+  formPhone.value = brand.phone ?? '';
+  formWhatsapp.value = brand.whatsapp ?? '';
+  formEmail.value = brand.email ?? '';
   dialogOpen.value = true;
 };
 
@@ -124,7 +167,11 @@ const saveBrand = async () => {
     if (editingId.value) {
       await billsRepository.updateBillBrand({
         id: editingId.value,
-        patch: { name: formName.value.trim(), address: formAddress.value.trim() },
+        patch: {
+          name: formName.value.trim(),
+          address: formAddress.value.trim(),
+          ...contactPatch(),
+        },
       });
       showSuccessNotification('Brand updated.');
     } else {
@@ -132,6 +179,7 @@ const saveBrand = async () => {
         tenant_id: tenantId.value,
         name: formName.value.trim(),
         address: formAddress.value.trim(),
+        ...contactPatch(),
       });
       showSuccessNotification('Brand created.');
     }
@@ -167,8 +215,14 @@ const goBack = () => {
   height: calc(100vh - 55px);
 }
 .brands-table {
-  max-width: 720px;
+  max-width: 1100px;
   margin: 0 auto;
   background: var(--tf-neutral-surface, #fff);
+}
+.contact-cell {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

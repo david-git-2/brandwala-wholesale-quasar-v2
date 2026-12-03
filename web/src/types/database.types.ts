@@ -1115,14 +1115,14 @@ isOneToOne: false
                   ]
                 },"invoice_brands": {
                   Row: {
-                    "address": string,"created_at": string,"id": number,"name": string,"tenant_id": number,"updated_at": string
+                    "address": string,"branch": string | null,"created_at": string,"email": string | null,"id": number,"name": string,"phone": string | null,"store": string | null,"tenant_id": number,"updated_at": string,"whatsapp": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address": string,"created_at"?: string,"id"?: number,"name": string,"tenant_id": number,"updated_at"?: string
+                    "address": string,"branch"?: string | null,"created_at"?: string,"email"?: string | null,"id"?: number,"name": string,"phone"?: string | null,"store"?: string | null,"tenant_id": number,"updated_at"?: string,"whatsapp"?: string | null
                   }
                   Update: {
-                    "address"?: string,"created_at"?: string,"id"?: number,"name"?: string,"tenant_id"?: number,"updated_at"?: string
+                    "address"?: string,"branch"?: string | null,"created_at"?: string,"email"?: string | null,"id"?: number,"name"?: string,"phone"?: string | null,"store"?: string | null,"tenant_id"?: number,"updated_at"?: string,"whatsapp"?: string | null
                   }
                   Relationships: [
                     {

@@ -374,6 +374,11 @@ CREATE TABLE IF NOT EXISTS "public"."invoice_brands" (
     "tenant_id" bigint NOT NULL,
     "name" "text" NOT NULL,
     "address" "text" NOT NULL,
+    "branch" "text",
+    "store" "text",
+    "phone" "text",
+    "whatsapp" "text",
+    "email" "text",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
 );

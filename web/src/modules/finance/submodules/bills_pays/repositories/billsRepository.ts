@@ -135,6 +135,11 @@ export type BillBrand = {
   tenant_id: number;
   name: string;
   address: string;
+  branch?: string | null;
+  store?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
+  email?: string | null;
   created_at?: string;
   updated_at?: string;
 };
