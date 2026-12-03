@@ -29,9 +29,11 @@ import { mapDropshipManagementOrderResponse } from '../utils/dropshipManagementO
 import { moneyKernelRepository } from 'src/modules/finance/submodules/bills_pays/repositories/moneyKernelRepository';
 import { buildShopOrderKernelDraftBillPayload } from '../utils/buildShopOrderKernelDraftBillPayload';
 import {
+  buildCatalogBillChargeKernelLine,
   buildCatalogBillKernelLineFromPick,
   catalogBillLineRowToKernelLine,
   type CatalogBillLineSourceRow,
+  isCatalogBillChargeLine,
   kernelLinesToJson,
   kernelLinesWithoutStockPick,
   mergeCatalogPickIntoKernelLines,
@@ -1967,18 +1969,26 @@ const loadCatalogDraftBillLineRows = async (billId: number): Promise<CatalogBill
   if (!payload.success) {
     throw new Error(payload.error ?? 'list_catalog_draft_bill_lines failed');
   }
-  return (payload.lines ?? []).map((row) => ({
-    global_stock_id: row.global_stock_id == null ? null : Number(row.global_stock_id),
-    name_snapshot: (row.name_snapshot as string | null | undefined) ?? null,
-    quantity: Number(row.quantity ?? 0),
-    sell_price_amount: Number(row.sell_price_amount ?? 0),
-    line_total_amount: Number(row.line_total_amount ?? 0),
-    shipment_item_id: row.shipment_item_id == null ? null : Number(row.shipment_item_id),
-    product_id: row.product_id == null ? null : Number(row.product_id),
-    source_entity: (row.source_entity as string | null | undefined) ?? null,
-    source_id: (row.source_id as string | null | undefined) ?? null,
-    line_meta: parseCatalogBillLineMeta(row.line_meta),
-  }));
+  return (payload.lines ?? []).map((row) => {
+    const rawKind = typeof row.item_kind === 'string' ? row.item_kind.trim().toLowerCase() : '';
+    const item_kind = rawKind === 'charge' ? 'charge' : 'stock';
+    return {
+      id: row.id == null ? null : Number(row.id),
+      item_kind,
+      global_stock_id: row.global_stock_id == null ? null : Number(row.global_stock_id),
+      name_snapshot: (row.name_snapshot as string | null | undefined) ?? null,
+      quantity: Number(row.quantity ?? 0),
+      sell_price_amount: Number(row.sell_price_amount ?? 0),
+      line_total_amount: Number(row.line_total_amount ?? 0),
+      shipment_item_id: row.shipment_item_id == null ? null : Number(row.shipment_item_id),
+      shipment_id: row.shipment_id == null ? null : Number(row.shipment_id),
+      shipment_name: typeof row.shipment_name === 'string' ? row.shipment_name : null,
+      product_id: row.product_id == null ? null : Number(row.product_id),
+      source_entity: (row.source_entity as string | null | undefined) ?? null,
+      source_id: (row.source_id as string | null | undefined) ?? null,
+      line_meta: parseCatalogBillLineMeta(row.line_meta),
+    } satisfies CatalogBillLineSourceRow;
+  });
 };
 
 const syncCatalogDraftBillKernelLines = async (
@@ -1995,6 +2005,34 @@ const syncCatalogDraftBillKernelLines = async (
   if (!updated.bill_id) {
     throw new Error(updated.error ?? 'rpc_update_draft_bill_v2 failed');
   }
+};
+
+const appendCatalogDraftBillChargeLine = async (params: {
+  booksTenantId: number;
+  billId: number;
+  description: string;
+  amount: number;
+}): Promise<void> => {
+  const existingRows = await loadCatalogDraftBillLineRows(params.billId);
+  const kernelLines = existingRows.map(catalogBillLineRowToKernelLine);
+  const chargeLine = buildCatalogBillChargeKernelLine(params.description, params.amount);
+  await syncCatalogDraftBillKernelLines(params.booksTenantId, params.billId, [...kernelLines, chargeLine]);
+};
+
+const removeCatalogDraftBillChargeLine = async (params: {
+  booksTenantId: number;
+  billId: number;
+  lineId: number;
+}): Promise<void> => {
+  const existingRows = await loadCatalogDraftBillLineRows(params.billId);
+  const target = existingRows.find((r) => isCatalogBillChargeLine(r) && Number(r.id) === params.lineId);
+  if (!target) {
+    throw new Error('Charge line not found');
+  }
+  const kernelLines = existingRows
+    .filter((r) => !(isCatalogBillChargeLine(r) && Number(r.id) === params.lineId))
+    .map(catalogBillLineRowToKernelLine);
+  await syncCatalogDraftBillKernelLines(params.booksTenantId, params.billId, kernelLines);
 };
 
 export type CatalogDraftBillSettlement = {
@@ -2426,6 +2464,8 @@ export const shopOrderRepository = {
   setCatalogDraftBillLineQtyFromStock,
   bulkFifoPickCatalogDraftBill,
   bulkClearCatalogDraftBillPicks,
+  appendCatalogDraftBillChargeLine,
+  removeCatalogDraftBillChargeLine,
   deleteCatalogShopOrderDraftBill,
   markShopOrderItemUnavailable,
   clearShopOrderItemUnavailable,

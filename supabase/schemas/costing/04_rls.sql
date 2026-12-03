@@ -72,6 +72,18 @@ GRANT ALL ON FUNCTION "public"."can_manage_costing_file_viewers"("p_tenant_id" b
 
 GRANT ALL ON FUNCTION "public"."can_manage_costing_file_viewers"("p_tenant_id" bigint) TO "service_role";
 
+GRANT ALL ON FUNCTION "public"."can_manage_costing"("p_tenant_id" bigint) TO "anon";
+
+GRANT ALL ON FUNCTION "public"."can_manage_costing"("p_tenant_id" bigint) TO "authenticated";
+
+GRANT ALL ON FUNCTION "public"."can_manage_costing"("p_tenant_id" bigint) TO "service_role";
+
+GRANT ALL ON FUNCTION "public"."can_view_costing_internal"("p_tenant_id" bigint) TO "anon";
+
+GRANT ALL ON FUNCTION "public"."can_view_costing_internal"("p_tenant_id" bigint) TO "authenticated";
+
+GRANT ALL ON FUNCTION "public"."can_view_costing_internal"("p_tenant_id" bigint) TO "service_role";
+
 GRANT ALL ON FUNCTION "public"."can_manage_costing_item"("p_file_id" bigint) TO "anon";
 
 GRANT ALL ON FUNCTION "public"."can_manage_costing_item"("p_file_id" bigint) TO "authenticated";

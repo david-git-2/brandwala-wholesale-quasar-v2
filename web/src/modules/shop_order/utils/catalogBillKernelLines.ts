@@ -4,13 +4,19 @@ import type { ShopOrderItem } from '../types';
 
 export const CATALOG_BILL_LINE_SOURCE_ENTITY = 'public.shop_order_items' as const;
 
+export type CatalogBillLineItemKind = 'stock' | 'charge';
+
 export type CatalogBillLineSourceRow = {
+  id?: number | null;
+  item_kind?: CatalogBillLineItemKind;
   global_stock_id: number | null;
   name_snapshot: string | null;
   quantity: number;
   sell_price_amount: number;
   line_total_amount: number;
   shipment_item_id: number | null;
+  shipment_id?: number | null;
+  shipment_name?: string | null;
   product_id: number | null;
   source_entity: string | null;
   source_id: string | null;
@@ -23,21 +29,42 @@ export function resolveCatalogOrderItemSellPrice(item: ShopOrderItem): number {
   );
 }
 
+export function isCatalogBillChargeLine(row: CatalogBillLineSourceRow): boolean {
+  return row.item_kind === 'charge';
+}
+
+export function buildCatalogBillChargeKernelLine(description: string, amount: number): Record<string, unknown> {
+  const trimmed = description.trim() || 'Charge';
+  const unit = Math.max(0, Number(amount));
+  return {
+    item_kind: 'charge',
+    description: trimmed,
+    quantity: 1,
+    unit_price: unit,
+    line_total: unit,
+    meta: { currency_code: 'BDT' },
+  };
+}
+
 export function catalogBillLineRowToKernelLine(row: CatalogBillLineSourceRow): Record<string, unknown> {
   const qty = Number(row.quantity);
   const unit = Number(row.sell_price_amount);
   const lineTotal = Number(row.line_total_amount ?? qty * unit);
   const meta = { ...(row.line_meta ?? {}), currency_code: 'BDT' };
+  const itemKind: CatalogBillLineItemKind = row.item_kind === 'charge' ? 'charge' : 'stock';
   const base: Record<string, unknown> = {
-    item_kind: 'stock',
+    item_kind: itemKind,
     description: row.name_snapshot?.trim() || 'Line',
     quantity: qty,
     unit_price: unit,
     line_total: lineTotal,
-    global_stock_id: row.global_stock_id ?? undefined,
-    shipment_item_id: row.shipment_item_id ?? undefined,
     meta,
   };
+  if (itemKind === 'charge') {
+    return base;
+  }
+  base.global_stock_id = row.global_stock_id ?? undefined;
+  base.shipment_item_id = row.shipment_item_id ?? undefined;
   if (row.source_entity && row.source_id) {
     base.source_entity = row.source_entity;
     base.source_id = row.source_id;
@@ -243,6 +270,7 @@ export function qtyOnBillForOrderItem(
   orderItemId: number,
 ): number {
   return lines.reduce((sum, row) => {
+    if (isCatalogBillChargeLine(row)) return sum;
     if (catalogBillLineOrderItemId(row) !== orderItemId) return sum;
     return sum + Number(row.quantity ?? 0);
   }, 0);

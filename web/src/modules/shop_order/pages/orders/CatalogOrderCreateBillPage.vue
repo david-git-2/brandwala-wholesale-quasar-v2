@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import SmartImage from 'src/components/SmartImage.vue';
 import CatalogOrderBillStockDialog from '../../components/CatalogOrderBillStockDialog.vue';
+import CatalogOrderBillChargesSheet from '../../components/CatalogOrderBillChargesSheet.vue';
 import { shopOrderRepository } from '../../repositories/shopOrderRepository';
 import { qtyOnBillForOrderItem } from '../../utils/catalogBillKernelLines';
 import { useShopOrderBillItemCoverage } from '../../composables/useShopOrderBillItemCoverage';
@@ -15,6 +16,8 @@ import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils
 import { usePageBreadcrumbs } from 'src/composables/useBreadcrumbs';
 import { catalogOrderCustomerQuantity } from '../../utils/catalogOrderStatus';
 import type { ShopOrderItem } from '../../types';
+import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
+import TfBtn from 'src/components/ui/TfBtn.vue';
 import {
   showErrorNotification,
   showSuccessNotification,
@@ -121,9 +124,28 @@ const billInvoiceNo = computed(() => {
 });
 
 const pickDialogOpen = ref(false);
+const chargesSheetOpen = ref(false);
 const pickTargetItem = ref<ShopOrderItem | null>(null);
 const selectedItemIds = ref<number[]>([]);
 const bulkBusy = ref(false);
+const bulkPickConfirmOpen = ref(false);
+const bulkClearConfirmOpen = ref(false);
+const bulkPickReportOpen = ref(false);
+const bulkPickPendingCount = ref(0);
+const bulkClearPendingCount = ref(0);
+const pendingBulkPickOrderItemIds = ref<number[]>([]);
+const pendingBulkClearOrderItemIds = ref<number[]>([]);
+
+type BulkPickReportRow = {
+  orderItemId: number;
+  label: string;
+  pickedDelta: number;
+  shortRemaining: number | null;
+};
+
+const bulkPickReportAdded = ref<BulkPickReportRow[]>([]);
+const bulkPickReportShort = ref<BulkPickReportRow[]>([]);
+const bulkPickReportNoChange = ref<BulkPickReportRow[]>([]);
 
 type CreateBillTableRow = {
   item: ShopOrderItem;
@@ -331,15 +353,58 @@ const refreshPickMeta = async () => {
 };
 
 const openPick = (row: CreateBillTableRow) => {
-  if (!isDraftBill.value || row.remaining <= 0) return;
+  if (!isDraftBill.value || billId.value <= 0) return;
+  if (row.remaining <= 0 && row.picked <= 0) return;
   pickTargetItem.value = row.item;
   pickDialogOpen.value = true;
 };
 
-const onBulkPickStock = async () => {
-  const deskId = deskTenantId.value;
-  const draftBillId = billId.value;
-  if (!isDraftBill.value || deskId == null || draftBillId <= 0) return;
+const rowLabelForOrderItem = (orderItemId: number): string => {
+  const row = tableRows.value.find((r) => r.item.id === orderItemId);
+  return row?.item.name?.trim() || `#${orderItemId}`;
+};
+
+const buildBulkPickReport = (
+  orderItemIds: number[],
+  pickedBefore: Map<number, number>,
+  shortfalls: Array<{ order_item_id: number; remaining: number }>,
+) => {
+  const shortById = new Map(shortfalls.map((sf) => [sf.order_item_id, sf.remaining]));
+  const added: BulkPickReportRow[] = [];
+  const short: BulkPickReportRow[] = [];
+  const noChange: BulkPickReportRow[] = [];
+
+  for (const orderItemId of orderItemIds) {
+    const row = tableRows.value.find((r) => r.item.id === orderItemId);
+    const pickedAfter = row?.picked ?? 0;
+    const before = pickedBefore.get(orderItemId) ?? 0;
+    const pickedDelta = pickedAfter - before;
+    const shortRemaining = shortById.get(orderItemId) ?? null;
+    const line: BulkPickReportRow = {
+      orderItemId,
+      label: rowLabelForOrderItem(orderItemId),
+      pickedDelta,
+      shortRemaining,
+    };
+
+    if (pickedDelta > 0) {
+      added.push(line);
+    }
+    if (shortRemaining != null && shortRemaining > 0) {
+      short.push(line);
+    }
+    if (pickedDelta <= 0 && (shortRemaining == null || shortRemaining <= 0)) {
+      noChange.push(line);
+    }
+  }
+
+  bulkPickReportAdded.value = added;
+  bulkPickReportShort.value = short;
+  bulkPickReportNoChange.value = noChange;
+};
+
+const onBulkPickStock = () => {
+  if (!isDraftBill.value || deskTenantId.value == null || billId.value <= 0) return;
 
   const orderItemIds = tableRows.value
     .filter((row) => selectedItemIds.value.includes(row.item.id) && row.remaining > 0)
@@ -352,6 +417,26 @@ const onBulkPickStock = async () => {
     return;
   }
 
+  pendingBulkPickOrderItemIds.value = orderItemIds;
+  bulkPickPendingCount.value = orderItemIds.length;
+  bulkPickConfirmOpen.value = true;
+};
+
+const onConfirmBulkPick = async () => {
+  const deskId = deskTenantId.value;
+  const draftBillId = billId.value;
+  const orderItemIds = [...pendingBulkPickOrderItemIds.value];
+  if (!isDraftBill.value || deskId == null || draftBillId <= 0 || orderItemIds.length === 0) {
+    bulkPickConfirmOpen.value = false;
+    return;
+  }
+
+  const pickedBefore = new Map<number, number>();
+  for (const id of orderItemIds) {
+    const row = tableRows.value.find((r) => r.item.id === id);
+    pickedBefore.set(id, row?.picked ?? 0);
+  }
+
   bulkBusy.value = true;
   try {
     const res = await shopOrderRepository.bulkFifoPickCatalogDraftBill({
@@ -360,29 +445,11 @@ const onBulkPickStock = async () => {
       orderItemIds,
     });
     await refreshPickMeta();
+    await billLinesQuery.refetch();
+    buildBulkPickReport(orderItemIds, pickedBefore, res.shortfalls ?? []);
+    bulkPickConfirmOpen.value = false;
     clearSelection();
-
-    const shortfalls = res.shortfalls ?? [];
-    if (shortfalls.length > 0) {
-      const shortNames = shortfalls
-        .map((sf) => {
-          const row = tableRows.value.find((r) => r.item.id === sf.order_item_id);
-          return row?.item.name?.trim() || `#${sf.order_item_id}`;
-        })
-        .slice(0, 5)
-        .join(', ');
-      showErrorNotification(
-        t(
-          'shop_admin.catalog_bulk_pick_short',
-          'Bulk pick finished, but stock was short for: {names}',
-          { names: shortNames },
-        ),
-      );
-    } else {
-      showSuccessNotification(
-        t('shop_admin.catalog_bulk_pick_done', 'Bulk pick applied (oldest stock first).'),
-      );
-    }
+    bulkPickReportOpen.value = true;
   } catch (err) {
     showErrorNotification(parseSupabaseError(err, 'Bulk pick failed'));
     await refreshPickMeta();
@@ -391,10 +458,8 @@ const onBulkPickStock = async () => {
   }
 };
 
-const onBulkRemovePicked = async () => {
-  const deskId = deskTenantId.value;
-  const draftBillId = billId.value;
-  if (!isDraftBill.value || deskId == null || draftBillId <= 0) return;
+const onBulkRemovePicked = () => {
+  if (!isDraftBill.value || deskTenantId.value == null || billId.value <= 0) return;
 
   const orderItemIds = tableRows.value
     .filter((row) => selectedItemIds.value.includes(row.item.id) && row.picked > 0)
@@ -410,16 +475,19 @@ const onBulkRemovePicked = async () => {
     return;
   }
 
-  const confirmed = await requestConfirmation(
-    t(
-      'shop_admin.catalog_bulk_remove_confirm',
-      'Remove picked stock for {count} line(s) from this draft bill? Holds will be released.',
-      { count: orderItemIds.length },
-    ),
-    t('shop_admin.catalog_bulk_remove_picked', 'Remove picked stock'),
-    t('common.remove', 'Remove'),
-  );
-  if (!confirmed) return;
+  pendingBulkClearOrderItemIds.value = orderItemIds;
+  bulkClearPendingCount.value = orderItemIds.length;
+  bulkClearConfirmOpen.value = true;
+};
+
+const onConfirmBulkClear = async () => {
+  const deskId = deskTenantId.value;
+  const draftBillId = billId.value;
+  const orderItemIds = [...pendingBulkClearOrderItemIds.value];
+  if (!isDraftBill.value || deskId == null || draftBillId <= 0 || orderItemIds.length === 0) {
+    bulkClearConfirmOpen.value = false;
+    return;
+  }
 
   bulkBusy.value = true;
   try {
@@ -430,6 +498,7 @@ const onBulkRemovePicked = async () => {
     });
     await refreshPickMeta();
     clearSelection();
+    bulkClearConfirmOpen.value = false;
     showSuccessNotification(
       t('shop_admin.catalog_bulk_remove_done', 'Removed picked stock from this bill.'),
     );
@@ -573,6 +642,13 @@ watch(
           </div>
         </div>
         <div class="row items-center q-gutter-x-sm">
+          <TfBtn
+            v-if="isDraftBill"
+            variant="tertiary"
+            icon="ph ph-plus-circle"
+            :label="$t('shop_admin.catalog_bill_extra_charges', 'Additional charges')"
+            @click="chargesSheetOpen = true"
+          />
           <q-btn
             v-if="billId > 0"
             flat
@@ -686,7 +762,6 @@ watch(
             icon="ph ph-package"
             :label="t('shop_admin.catalog_bulk_pick_stock', 'Bulk pick stock')"
             :disable="!selectedHasRemaining || bulkBusy"
-            :loading="bulkBusy"
             @click="onBulkPickStock"
           />
         </div>
@@ -751,9 +826,13 @@ watch(
               dense
               no-caps
               unelevated
-              color="primary"
-              :disable="props.row.remaining <= 0 || billId <= 0"
-              :label="$t('shop_admin.catalog_pick_stock', 'Pick stock')"
+              :color="props.row.picked > 0 ? 'negative' : 'primary'"
+              :disable="(props.row.remaining <= 0 && props.row.picked <= 0) || billId <= 0"
+              :label="
+                props.row.picked > 0
+                  ? $t('shop_admin.catalog_remove_stock', 'Remove stock')
+                  : $t('shop_admin.catalog_pick_stock', 'Pick stock')
+              "
               @click="openPick(props.row)"
             />
           </q-td>
@@ -779,6 +858,198 @@ watch(
       :on-this-bill-quantity="pickDialogQuantities.onThisBill"
       @updated="onBillStockUpdated"
     />
+
+    <CatalogOrderBillChargesSheet
+      v-model="chargesSheetOpen"
+      :books-tenant-id="booksTenantId"
+      :bill-id="billId"
+      :lines="billLines"
+      @saved="refreshPickMeta"
+    />
+
+    <TfConfirmDialog
+      v-model="bulkPickConfirmOpen"
+      :title="t('shop_admin.catalog_bulk_pick_stock', 'Bulk pick stock')"
+      :message="
+        t(
+          'shop_admin.catalog_bulk_pick_confirm_lead',
+          'Pick stock for {count} selected line(s) on this draft bill?',
+          { count: bulkPickPendingCount },
+        )
+      "
+      success-confirm
+      :confirm-label="t('shop_admin.catalog_bulk_pick_confirm_action', 'Pick stock')"
+      :confirm-loading="bulkBusy"
+      @confirm="onConfirmBulkPick"
+    >
+      <ul class="q-pl-md q-mb-none q-mt-sm catalog-bulk-confirm-list text-body2">
+        <li>
+          {{
+            t(
+              'shop_admin.catalog_bulk_pick_bullet_fifo',
+              'Uses oldest sellable stock first (FIFO) for checked lines only.',
+            )
+          }}
+        </li>
+        <li>
+          {{
+            t(
+              'shop_admin.catalog_bulk_pick_bullet_holds',
+              'Creates or updates holds and draft bill lines on this bill.',
+            )
+          }}
+        </li>
+        <li>
+          {{
+            t(
+              'shop_admin.catalog_bulk_pick_bullet_lots',
+              'May split across multiple lots; partial pick if ATP is insufficient.',
+            )
+          }}
+        </li>
+        <li>
+          {{
+            t(
+              'shop_admin.catalog_bulk_pick_bullet_no_issue',
+              'Does not issue the bill.',
+            )
+          }}
+        </li>
+      </ul>
+    </TfConfirmDialog>
+
+    <TfConfirmDialog
+      v-model="bulkClearConfirmOpen"
+      :title="t('shop_admin.catalog_bulk_remove_picked', 'Remove picked stock')"
+      :message="
+        t(
+          'shop_admin.catalog_bulk_clear_confirm_lead',
+          'Remove picked stock for {count} selected line(s)?',
+          { count: bulkClearPendingCount },
+        )
+      "
+      destructive
+      :confirm-label="t('common.remove', 'Remove')"
+      :confirm-loading="bulkBusy"
+      @confirm="onConfirmBulkClear"
+    >
+      <ul class="q-pl-md q-mb-none q-mt-sm catalog-bulk-confirm-list text-body2">
+        <li>
+          {{
+            t(
+              'shop_admin.catalog_bulk_clear_bullet_lines',
+              'Applies to checked lines that have quantity on this bill.',
+            )
+          }}
+        </li>
+        <li>
+          {{
+            t(
+              'shop_admin.catalog_bulk_clear_bullet_draft',
+              'Removes draft bill stock lines for those order items.',
+            )
+          }}
+        </li>
+        <li>
+          {{
+            t(
+              'shop_admin.catalog_bulk_clear_bullet_release',
+              'Releases holds so stock becomes sellable again.',
+            )
+          }}
+        </li>
+        <li>
+          {{
+            t(
+              'shop_admin.catalog_bulk_clear_bullet_keep_bill',
+              'Does not delete the draft bill header.',
+            )
+          }}
+        </li>
+      </ul>
+    </TfConfirmDialog>
+
+    <q-dialog v-model="bulkPickReportOpen">
+      <q-card flat bordered class="catalog-bulk-pick-report">
+        <q-card-section>
+          <div class="tf-confirm-dialog__title">
+            {{ t('shop_admin.catalog_bulk_report_title', 'Bulk pick report') }}
+          </div>
+          <p class="q-mt-xs q-mb-none text-body2 text-grey-8">
+            {{
+              t(
+                'shop_admin.catalog_bulk_report_lead',
+                'Summary for the lines you selected.',
+              )
+            }}
+          </p>
+
+          <div v-if="bulkPickReportAdded.length > 0" class="q-mt-md">
+            <p class="text-caption text-weight-medium text-positive q-mb-xs">
+              {{ t('shop_admin.catalog_bulk_report_added', 'Added to this bill') }}
+            </p>
+            <ul class="q-pl-md q-my-none catalog-bulk-report-list">
+              <li v-for="row in bulkPickReportAdded" :key="`add-${row.orderItemId}`">
+                {{ row.label }} —
+                {{
+                  t('shop_admin.catalog_bulk_report_added_qty', '+{qty}', {
+                    qty: row.pickedDelta,
+                  })
+                }}
+              </li>
+            </ul>
+          </div>
+
+          <div v-if="bulkPickReportShort.length > 0" class="q-mt-md">
+            <p class="text-caption text-weight-medium text-warning q-mb-xs">
+              {{ t('shop_admin.catalog_bulk_report_short', 'Could not fully pick') }}
+            </p>
+            <ul class="q-pl-md q-my-none catalog-bulk-report-list">
+              <li v-for="row in bulkPickReportShort" :key="`short-${row.orderItemId}`">
+                {{ row.label }} —
+                {{
+                  t('shop_admin.catalog_bulk_report_short_qty', '{qty} still needed', {
+                    qty: row.shortRemaining ?? 0,
+                  })
+                }}
+                <template v-if="row.pickedDelta > 0">
+                  {{
+                    t('shop_admin.catalog_bulk_report_short_partial', ' ({added} added)', {
+                      added: row.pickedDelta,
+                    })
+                  }}
+                </template>
+              </li>
+            </ul>
+          </div>
+
+          <div v-if="bulkPickReportNoChange.length > 0" class="q-mt-md">
+            <p class="text-caption text-weight-medium text-grey-8 q-mb-xs">
+              {{ t('shop_admin.catalog_bulk_report_none', 'No change') }}
+            </p>
+            <ul class="q-pl-md q-my-none catalog-bulk-report-list">
+              <li v-for="row in bulkPickReportNoChange" :key="`none-${row.orderItemId}`">
+                {{ row.label }} —
+                {{
+                  t(
+                    'shop_admin.catalog_bulk_report_none_reason',
+                    'No quantity added (already on bill or no ATP).',
+                  )
+                }}
+              </li>
+            </ul>
+          </div>
+        </q-card-section>
+        <q-card-actions align="right" class="tf-confirm-dialog__actions row q-gutter-sm">
+          <TfBtn
+            variant="primary"
+            size="md"
+            :label="t('common.close', 'Close')"
+            @click="bulkPickReportOpen = false"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -790,6 +1061,17 @@ watch(
 
 .catalog-create-bill-body {
   min-height: 0;
+}
+
+.catalog-bulk-confirm-list,
+.catalog-bulk-report-list {
+  color: var(--tf-neutral-muted, #5f6b7a);
+}
+
+.catalog-bulk-pick-report {
+  min-width: 320px;
+  max-width: 480px;
+  border-radius: var(--tf-radius-sm);
 }
 
 .catalog-create-bill-bulk-bar {

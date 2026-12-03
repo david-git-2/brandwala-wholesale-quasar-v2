@@ -131,6 +131,22 @@ $$;
 
 ALTER FUNCTION "public"."can_manage_costing_file_viewers"("p_tenant_id" bigint) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."can_manage_costing"("p_tenant_id" bigint) RETURNS boolean
+    LANGUAGE "sql" STABLE
+    AS $$
+  select public.is_tenant_staff(p_tenant_id)
+$$;
+
+ALTER FUNCTION "public"."can_manage_costing"("p_tenant_id" bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."can_view_costing_internal"("p_tenant_id" bigint) RETURNS boolean
+    LANGUAGE "sql" STABLE
+    AS $$
+  select public.is_tenant_staff(p_tenant_id)
+$$;
+
+ALTER FUNCTION "public"."can_view_costing_internal"("p_tenant_id" bigint) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."can_manage_costing_item"("p_file_id" bigint) RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'

@@ -178,7 +178,7 @@ FROM public.bill_lines;
 CREATE OR REPLACE FUNCTION public.get_bill_desk_row(p_bill_id bigint)
 RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = money_kernel, public, pg_temp
 AS $$

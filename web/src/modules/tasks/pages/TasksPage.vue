@@ -76,7 +76,7 @@
               :key="item.id"
               clickable
               :ripple="false"
-              class="task-list-row"
+              class="task-list-row items-stretch"
               @click="openEditDrawer(item)"
             >
               <q-item-section side top class="q-pr-sm">
@@ -96,56 +96,8 @@
                   {{ item.title }}
                 </q-item-label>
 
-                <div class="row items-center wrap q-gutter-xs q-mt-xs">
-                  <button
-                    v-if="item.entry_type === 'task'"
-                    type="button"
-                    class="task-inline-trigger"
-                    @click.stop
-                  >
-                    <TfStatusBadge :status="item.status ?? 'todo'" />
-                    <q-menu auto-close>
-                      <q-list dense style="min-width: 140px">
-                        <q-item
-                          v-for="opt in statusOptions"
-                          :key="opt.value"
-                          clickable
-                          :active="item.status === opt.value"
-                          @click="onChangeStatus(item, opt.value)"
-                        >
-                          <q-item-section>{{ opt.label }}</q-item-section>
-                        </q-item>
-                      </q-list>
-                    </q-menu>
-                  </button>
-
-                  <button
-                    v-if="item.entry_type === 'task'"
-                    type="button"
-                    class="task-inline-trigger"
-                    @click.stop
-                  >
-                    <TfStatusBadge :status="item.priority ?? 'medium'" />
-                    <q-menu auto-close>
-                      <q-list dense style="min-width: 140px">
-                        <q-item
-                          v-for="opt in priorityOptions"
-                          :key="opt.value"
-                          clickable
-                          :active="item.priority === opt.value"
-                          @click="onChangePriority(item, opt.value)"
-                        >
-                          <q-item-section>{{ opt.label }}</q-item-section>
-                        </q-item>
-                      </q-list>
-                    </q-menu>
-                  </button>
-
-                  <button
-                    type="button"
-                    class="task-inline-trigger"
-                    @click.stop
-                  >
+                <div class="row items-center no-wrap q-mt-xs q-gutter-sm task-row-meta" @click.stop>
+                  <button type="button" class="task-inline-trigger" @click.stop>
                     <q-badge
                       v-if="item.project_slug"
                       outline
@@ -183,23 +135,41 @@
                       </q-list>
                     </q-menu>
                   </button>
+
+                  <div
+                    v-if="item.assigned_user_ids.length"
+                    class="row items-center task-assignee-avatars"
+                  >
+                    <q-avatar
+                      v-for="(uid, idx) in item.assigned_user_ids"
+                      :key="uid"
+                      size="22px"
+                      class="task-assignee-avatar"
+                      :class="{ 'task-assignee-avatar--overlap': idx > 0 }"
+                      :color="'primary'"
+                      text-color="white"
+                    >
+                      {{ assigneeInitial(uid) }}
+                      <q-tooltip>{{ assigneeLabel(uid) }}</q-tooltip>
+                    </q-avatar>
+                  </div>
                 </div>
               </q-item-section>
 
               <q-item-section
-                v-if="item.assigned_user_ids.length || item.due_date"
+                v-if="showRowSquares(item)"
                 side
-                top
-                class="task-row-right"
+                class="task-row-squares-section"
               >
-                <div class="column items-end q-gutter-y-xs">
-                  <span v-if="item.assigned_user_ids.length" class="text-caption task-meta-assignees">
-                    {{ formatAssignees(item.assigned_user_ids) }}
-                  </span>
-                  <span v-if="item.due_date" class="text-caption task-meta-date">
-                    {{ item.due_date }}
-                  </span>
-                </div>
+                <TaskRowSquares
+                  :item="item"
+                  :status-options="statusOptions"
+                  :priority-options="priorityOptions"
+                  :disabled="updateTask.isPending.value"
+                  @change-status="onChangeStatus(item, $event)"
+                  @change-priority="onChangePriority(item, $event)"
+                  @change-due-date="onChangeDueDate(item, $event)"
+                />
               </q-item-section>
             </q-item>
           </q-list>
@@ -250,11 +220,11 @@ import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
-import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import TaskConfigDialog from '../components/TaskConfigDialog.vue';
 import TaskDetailDrawer from '../components/TaskDetailDrawer.vue';
 import TaskEntrySignifier from '../components/TaskEntrySignifier.vue';
 import TaskFiltersBar from '../components/TaskFiltersBar.vue';
+import TaskRowSquares from '../components/TaskRowSquares.vue';
 import { useAppTenantMembers } from '../composables/useAppTenantMembers';
 import { useTaskMutations } from '../composables/useTaskMutations';
 import { useTaskProjects } from '../composables/useTaskProjects';
@@ -314,10 +284,17 @@ const memberLabelById = computed(() => {
   return map;
 });
 
-function formatAssignees(userIds: string[]): string {
-  const labels = userIds.map((id) => memberLabelById.value.get(id) ?? 'Member');
-  if (labels.length <= 2) return labels.join(', ');
-  return `${labels.slice(0, 2).join(', ')} +${labels.length - 2}`;
+function assigneeLabel(userId: string): string {
+  return memberLabelById.value.get(userId) ?? 'Member';
+}
+
+function assigneeInitial(userId: string): string {
+  const label = assigneeLabel(userId).trim();
+  return (label.charAt(0) || '?').toUpperCase();
+}
+
+function showRowSquares(item: TaskItem): boolean {
+  return item.entry_type === 'task' || item.entry_type === 'event';
 }
 
 const groupedSections = computed(() => {
@@ -373,6 +350,15 @@ function onChangeProject(item: TaskItem, projectSlug: string | null) {
   }
 }
 
+function onChangeDueDate(item: TaskItem, dueDate: string | null) {
+  if ((item.due_date ?? null) === dueDate) return;
+  if (dueDate) {
+    updateTask.mutate({ taskId: item.id, dueDate });
+  } else {
+    updateTask.mutate({ taskId: item.id, clearDueDate: true });
+  }
+}
+
 function openCreateDrawer() {
   selectedTask.value = null;
   drawerOpen.value = true;
@@ -399,6 +385,7 @@ function openEditDrawer(item: TaskItem) {
 
 .task-list-row {
   max-width: 100%;
+  padding-right: 0;
 }
 
 .task-row-main {
@@ -411,9 +398,27 @@ function openEditDrawer(item: TaskItem) {
   overflow-wrap: anywhere;
 }
 
-.task-row-right {
-  max-width: 140px;
+.task-row-squares-section {
+  padding: 0 !important;
+  align-self: stretch;
+}
+
+.task-row-meta {
+  min-width: 0;
+}
+
+.task-assignee-avatars {
   flex-shrink: 0;
+}
+
+.task-assignee-avatar {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.task-assignee-avatar--overlap {
+  margin-left: -6px;
+  box-shadow: 0 0 0 1px var(--tf-neutral-0);
 }
 
 .task-inline-trigger {
@@ -446,13 +451,4 @@ function openEditDrawer(item: TaskItem) {
   color: var(--tf-neutral-500);
 }
 
-.task-meta-date,
-.task-meta-assignees {
-  color: var(--tf-neutral-600);
-  font-family: var(--tf-font-mono, monospace);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 </style>

@@ -856,12 +856,16 @@ BEGIN
   SELECT coalesce(
     jsonb_agg(
       jsonb_build_object(
+        'id', bl.id,
+        'item_kind', bl.item_kind::text,
         'global_stock_id', bl.global_stock_id,
         'name_snapshot', bl.description,
         'quantity', bl.quantity,
         'sell_price_amount', bl.unit_price,
         'line_total_amount', bl.line_total,
         'shipment_item_id', bl.shipment_item_id,
+        'shipment_id', coalesce(bl.shipment_id, gsi.shipment_id),
+        'shipment_name', gship.name,
         'product_id', bl.product_id,
         'source_entity', bl.source_entity,
         'source_id', bl.source_id,
@@ -873,6 +877,11 @@ BEGIN
   )
   INTO v_lines
   FROM money_kernel.bill_lines bl
+  LEFT JOIN public.global_stocks gs ON gs.id = bl.global_stock_id
+  LEFT JOIN public.global_shipment_items gsi
+    ON gsi.id = coalesce(bl.shipment_item_id, gs.shipment_item_id)
+  LEFT JOIN public.global_shipments gship
+    ON gship.id = coalesce(bl.shipment_id, gsi.shipment_id)
   WHERE bl.bill_id = p_bill_id
     AND bl.tenant_id = v_books_tenant_id
     AND bl.item_kind IN ('stock', 'charge');

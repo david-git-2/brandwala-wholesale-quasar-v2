@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import {
   shopOrderRepository,
+  type ActiveStockPick,
   type OrderItemPickStockRow,
 } from '../repositories/shopOrderRepository';
 import type { ShopOrderItem } from '../types';
@@ -72,11 +73,17 @@ const tableRows = computed(() => {
     if (!key || onBill <= 0 || seen.has(key)) continue;
     seen.add(key);
     const linePickId = Number(line.line_meta?.shop_order_item_stock_pick_id ?? 0);
+    const shipmentId = Number(
+      line.shipment_id ??
+        line.line_meta?.shipment_id ??
+        (line.line_meta?.shipment_ref as Record<string, unknown> | undefined)?.shipment_id ??
+        0,
+    );
     extras.push({
       global_stock_id: stockId,
       shipment_item_id: line.shipment_item_id ?? 0,
-      shipment_id: 0,
-      shipment_name: line.name_snapshot?.trim() || 'On bill',
+      shipment_id: shipmentId,
+      shipment_name: line.shipment_name?.trim() || (shipmentId > 0 ? `Shipment #${shipmentId}` : ''),
       item_name: line.name_snapshot ?? item.name,
       product_id: line.product_id ?? item.product_id,
       product_code: null,
@@ -195,8 +202,16 @@ const loadRows = async () => {
       productId: props.orderItem.product_id,
       limit: 50,
     });
-    rows.value = result.data;
-    await syncOrderBillQtyFromApi(result.data);
+    const seen = new Set(result.data.map((row) => stockKey(row.global_stock_id)));
+    const fromPicks: OrderItemPickStockRow[] = [];
+    for (const pick of result.meta.active_picks ?? []) {
+      const key = stockKey(pick.global_stock_id);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      fromPicks.push(activePickToStockRow(pick));
+    }
+    rows.value = [...result.data, ...fromPicks];
+    await syncOrderBillQtyFromApi(rows.value);
   } catch (err) {
     showErrorNotification(parseSupabaseError(err, 'Failed to load stock'));
   } finally {
@@ -228,6 +243,30 @@ watch(
 );
 
 const close = () => emit('update:modelValue', false);
+
+const activePickToStockRow = (pick: ActiveStockPick): OrderItemPickStockRow => ({
+  global_stock_id: pick.global_stock_id,
+  shipment_item_id: 0,
+  shipment_id: pick.shipment_id,
+  shipment_name: pick.shipment_name,
+  item_name: pick.item_name ?? '',
+  product_id: 0,
+  product_code: pick.product_code ?? null,
+  barcode: pick.barcode ?? null,
+  available_atp: 0,
+  unit_cost_amount: Number(pick.unit_cost_amount ?? 0),
+  already_picked: pick.quantity,
+  pick_id: pick.id,
+});
+
+const shipmentLabel = (row: OrderItemPickStockRow): string => {
+  const product = (props.orderItem?.name ?? row.item_name ?? '').trim();
+  const ship = (row.shipment_name ?? '').trim();
+  if (ship && ship !== product && !/^stock #\d+$/i.test(ship)) return ship;
+  const shipmentId = Number(row.shipment_id ?? 0);
+  if (shipmentId > 0) return `Shipment #${shipmentId}`;
+  return ship || `Stock #${row.global_stock_id}`;
+};
 
 const parseQtyInput = (stockId: number | string): number => {
   const key = stockKey(stockId);
@@ -278,6 +317,61 @@ const rowsNeedingUpdate = (): OrderItemPickStockRow[] =>
     return targetQty !== current;
   });
 
+const applyStockQty = async (row: OrderItemPickStockRow, quantity: number) => {
+  const item = props.orderItem;
+  const booksId = props.booksTenantId;
+  if (!item || booksId == null || props.billId <= 0) {
+    showErrorNotification('Open a draft bill first.');
+    return false;
+  }
+  const res = await shopOrderRepository.setCatalogDraftBillLineQtyFromStock({
+    booksTenantId: booksId,
+    billId: props.billId,
+    orderItem: item,
+    stockRow: row,
+    quantity,
+  });
+  if (!res.success) throw new Error('Update failed');
+  return true;
+};
+
+const onRemoveRow = async (row: OrderItemPickStockRow) => {
+  saving.value = true;
+  try {
+    await applyStockQty(row, 0);
+    const key = stockKey(row.global_stock_id);
+    if (key) {
+      qtyEditsByStockId.value = { ...qtyEditsByStockId.value, [key]: 0 };
+    }
+    await syncOrderBillQtyFromApi(tableRows.value);
+    emit('updated');
+  } catch (err) {
+    showErrorNotification(parseSupabaseError(err, 'Failed to remove stock'));
+  } finally {
+    saving.value = false;
+  }
+};
+
+const onRemoveAll = async () => {
+  const toClear = tableRows.value.filter((row) => billQtyOnThisBill(row.global_stock_id) > 0);
+  if (toClear.length === 0) {
+    close();
+    return;
+  }
+  saving.value = true;
+  try {
+    for (const row of toClear) {
+      await applyStockQty(row, 0);
+    }
+    emit('updated');
+    close();
+  } catch (err) {
+    showErrorNotification(parseSupabaseError(err, 'Failed to remove stock'));
+  } finally {
+    saving.value = false;
+  }
+};
+
 const onDone = async () => {
   const item = props.orderItem;
   const booksId = props.booksTenantId;
@@ -295,15 +389,7 @@ const onDone = async () => {
   saving.value = true;
   try {
     for (const row of toApply) {
-      const targetQty = parseQtyInput(row.global_stock_id);
-      const res = await shopOrderRepository.setCatalogDraftBillLineQtyFromStock({
-        booksTenantId: booksId,
-        billId: props.billId,
-        orderItem: item,
-        stockRow: row,
-        quantity: targetQty,
-      });
-      if (!res.success) throw new Error('Update failed');
+      await applyStockQty(row, parseQtyInput(row.global_stock_id));
     }
     await syncOrderBillQtyFromApi(tableRows.value);
     emit('updated');
@@ -321,7 +407,7 @@ const onDone = async () => {
     <q-card class="catalog-bill-stock-dialog" style="width: min(640px, 94vw); border-radius: 12px">
       <q-card-section class="row items-start no-wrap q-pb-sm">
         <div class="col min-width-0">
-          <div class="text-subtitle1 text-weight-bold ellipsis">
+          <div class="text-subtitle1 text-weight-bold">
             {{ orderItem?.name ?? 'Bill stock' }}
           </div>
           <div class="text-caption text-grey-7 q-mt-xs">
@@ -365,6 +451,14 @@ const onDone = async () => {
               headerStyle: 'width: 5.5rem',
               style: 'width: 5.5rem',
             },
+            {
+              name: 'actions',
+              label: '',
+              field: 'global_stock_id',
+              align: 'center',
+              headerStyle: 'width: 2.75rem',
+              style: 'width: 2.75rem',
+            },
           ]"
           :loading="loading"
           hide-pagination
@@ -373,8 +467,8 @@ const onDone = async () => {
         >
           <template #body-cell-shipment="props">
             <q-td :props="props">
-              <div class="text-body2">{{ props.row.shipment_name }}</div>
-              <div class="text-caption text-grey-6">#{{ props.row.global_stock_id }}</div>
+              <div class="text-body2">{{ shipmentLabel(props.row) }}</div>
+              <div class="text-caption text-grey-6">Stock #{{ props.row.global_stock_id }}</div>
               <div
                 v-if="billQtyOnThisBill(props.row.global_stock_id) > 0"
                 class="text-caption text-positive"
@@ -407,6 +501,22 @@ const onDone = async () => {
             </q-td>
           </template>
 
+          <template #body-cell-actions="cell">
+            <q-td :props="cell" class="text-center">
+              <q-btn
+                v-if="billQtyOnThisBill(cell.row.global_stock_id) > 0"
+                flat
+                dense
+                round
+                icon="ph ph-trash"
+                color="negative"
+                aria-label="Remove this stock"
+                :disable="saving"
+                @click="onRemoveRow(cell.row)"
+              />
+            </q-td>
+          </template>
+
           <template #no-data>
             <div class="text-caption text-grey-6 q-pa-md text-center">
               {{ loading ? 'Loading…' : 'No sellable stock for this product.' }}
@@ -418,16 +528,27 @@ const onDone = async () => {
       <q-separator />
 
       <q-card-actions align="between" class="q-px-md q-py-sm">
-        <q-btn flat no-caps color="grey-8" label="Cancel" @click="close" />
         <q-btn
-          unelevated
+          flat
           no-caps
-          color="primary"
-          label="Done"
-          style="border-radius: 8px"
-          :loading="saving"
-          @click="onDone"
+          color="negative"
+          icon="ph ph-trash"
+          label="Remove all"
+          :disable="saving || onThisBillQuantity <= 0"
+          @click="onRemoveAll"
         />
+        <div class="row q-gutter-sm">
+          <q-btn flat no-caps color="grey-8" label="Cancel" @click="close" />
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            label="Update quantity"
+            style="border-radius: 8px"
+            :loading="saving"
+            @click="onDone"
+          />
+        </div>
       </q-card-actions>
     </q-card>
   </q-dialog>
