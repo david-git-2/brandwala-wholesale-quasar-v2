@@ -29,6 +29,13 @@ export type ProductListPage = {
   };
 };
 
+export type ProductLookupListPage = {
+  items: string[];
+  hasMore: boolean;
+  nextCursorName: string | null;
+  nextCursorId: number | null;
+};
+
 export type ProductStoreState = {
   items: Product[];
   loading: boolean;

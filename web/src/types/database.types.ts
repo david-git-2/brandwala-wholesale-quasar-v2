@@ -7947,6 +7947,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"list_product_brands_for_tenant_page":
+{ Args: { "p_cursor_id"?: number,"p_cursor_name"?: string,"p_limit"?: number,"p_search"?: string,"p_tenant_id": number,"p_vendor_code"?: string,"p_vendor_id"?: number }; Returns: Json
+                           },
 "list_product_categories_for_tenant":
 { Args: { "p_tenant_id": number,"p_vendor_code"?: string,"p_vendor_id"?: number }; Returns: {
               "created_at": string,
@@ -7964,6 +7967,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"list_product_categories_for_tenant_page":
+{ Args: { "p_cursor_id"?: number,"p_cursor_name"?: string,"p_limit"?: number,"p_search"?: string,"p_tenant_id": number,"p_vendor_code"?: string,"p_vendor_id"?: number }; Returns: Json
+                           },
 "list_products_paginated":
 { Args: { "p_brand"?: string,"p_category"?: string,"p_cursor_id"?: number,"p_cursor_name"?: string,"p_is_available"?: boolean,"p_limit"?: number,"p_market_code"?: string,"p_search"?: string,"p_search_field"?: string,"p_sort_dir"?: string,"p_tenant_id"?: number,"p_vendor_code"?: string }; Returns: Json
                            },

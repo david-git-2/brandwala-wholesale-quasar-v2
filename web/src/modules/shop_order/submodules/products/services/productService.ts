@@ -13,6 +13,7 @@ import type {
   ProductDeleteInput,
   ProductListCursor,
   ProductListPage,
+  ProductLookupListPage,
   ProductUpdateInput,
 } from '../types';
 
@@ -34,6 +35,13 @@ type ListProductLookupParams = {
   vendorCode?: string | null | undefined;
   vendorId?: number | null | undefined;
   tenantId?: number | null | undefined;
+};
+
+type ListProductLookupPageParams = ListProductLookupParams & {
+  search?: string | null | undefined;
+  limit?: number;
+  cursorName?: string | null | undefined;
+  cursorId?: number | null | undefined;
 };
 
 type ProductServiceResult<T> = {
@@ -71,6 +79,34 @@ const listCategories = async (
       success: true,
       data,
     };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to load categories.',
+    };
+  }
+};
+
+const listBrandsPage = async (
+  params: ListProductLookupPageParams = {},
+): Promise<ProductServiceResult<ProductLookupListPage>> => {
+  try {
+    const data = await productRepository.listBrandsPage(params);
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to load brands.',
+    };
+  }
+};
+
+const listCategoriesPage = async (
+  params: ListProductLookupPageParams = {},
+): Promise<ProductServiceResult<ProductLookupListPage>> => {
+  try {
+    const data = await productRepository.listCategoriesPage(params);
+    return { success: true, data };
   } catch (error) {
     return {
       success: false,
@@ -300,6 +336,8 @@ const deleteProductCategory = async (
 export const productService = {
   listBrands,
   listCategories,
+  listBrandsPage,
+  listCategoriesPage,
   listProductBrands,
   createProductBrand,
   updateProductBrand,

@@ -14,6 +14,7 @@ import type {
   ProductDeleteInput,
   ProductListCursor,
   ProductListPage,
+  ProductLookupListPage,
   ProductUpdateInput,
 } from '../types';
 
@@ -299,6 +300,96 @@ const listCategories = async ({ vendorCode, tenantId }: ListProductLookupParams 
   return ((data as Array<{ name: string | null }> | null) ?? [])
     .map((row) => row.name?.trim() ?? '')
     .filter((category) => category.length > 0);
+};
+
+const LOOKUP_PAGE_SIZE = 40;
+
+type ListProductLookupPageParams = {
+  vendorCode?: string | null | undefined;
+  vendorId?: number | null | undefined;
+  tenantId?: number | null | undefined;
+  search?: string | null | undefined;
+  limit?: number;
+  cursorName?: string | null | undefined;
+  cursorId?: number | null | undefined;
+};
+
+type LookupPageRpcPayload = {
+  items?: Array<{ id?: number; name?: string | null }>;
+  has_more?: boolean;
+  next_cursor_name?: string | null;
+  next_cursor_id?: number | null;
+};
+
+const parseLookupPage = (data: unknown): ProductLookupListPage => {
+  const payload = (data ?? null) as LookupPageRpcPayload | null;
+  const items = (payload?.items ?? [])
+    .map((row) => row.name?.trim() ?? '')
+    .filter((name) => name.length > 0);
+
+  return {
+    items,
+    hasMore: Boolean(payload?.has_more),
+    nextCursorName: payload?.next_cursor_name ?? null,
+    nextCursorId:
+      typeof payload?.next_cursor_id === 'number' ? payload.next_cursor_id : null,
+  };
+};
+
+const listBrandsPage = async (
+  params: ListProductLookupPageParams = {},
+): Promise<ProductLookupListPage> => {
+  if (typeof params.tenantId !== 'number') {
+    return { items: [], hasMore: false, nextCursorName: null, nextCursorId: null };
+  }
+
+  const normalizedVendorCode = normalizeText(params.vendorCode)?.toUpperCase() ?? null;
+  const search = normalizeText(params.search);
+  const limit = Math.max(1, params.limit ?? LOOKUP_PAGE_SIZE);
+
+  const { data, error } = await supabase.rpc('list_product_brands_for_tenant_page', {
+    p_tenant_id: params.tenantId,
+    p_vendor_code: normalizedVendorCode,
+    p_vendor_id: params.vendorId ?? null,
+    p_search: search,
+    p_limit: limit,
+    p_cursor_name: params.cursorName ?? null,
+    p_cursor_id: params.cursorId ?? null,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return parseLookupPage(data);
+};
+
+const listCategoriesPage = async (
+  params: ListProductLookupPageParams = {},
+): Promise<ProductLookupListPage> => {
+  if (typeof params.tenantId !== 'number') {
+    return { items: [], hasMore: false, nextCursorName: null, nextCursorId: null };
+  }
+
+  const normalizedVendorCode = normalizeText(params.vendorCode)?.toUpperCase() ?? null;
+  const search = normalizeText(params.search);
+  const limit = Math.max(1, params.limit ?? LOOKUP_PAGE_SIZE);
+
+  const { data, error } = await supabase.rpc('list_product_categories_for_tenant_page', {
+    p_tenant_id: params.tenantId,
+    p_vendor_code: normalizedVendorCode,
+    p_vendor_id: params.vendorId ?? null,
+    p_search: search,
+    p_limit: limit,
+    p_cursor_name: params.cursorName ?? null,
+    p_cursor_id: params.cursorId ?? null,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return parseLookupPage(data);
 };
 
 const listProducts = async ({
@@ -667,6 +758,8 @@ const lookupProductsByCodes = async ({
 export const productRepository = {
   listBrands,
   listCategories,
+  listBrandsPage,
+  listCategoriesPage,
   listProductBrands,
   createProductBrand,
   updateProductBrand,

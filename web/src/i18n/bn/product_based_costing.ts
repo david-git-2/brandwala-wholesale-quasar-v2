@@ -299,6 +299,7 @@ export default {
   vendor: 'ভেন্ডর',
   category: 'ক্যাটাগরি',
   apply_filters: 'ফিল্টার প্রয়োগ',
+  load_more: 'আরও লোড করুন',
   already_on_file_named: '"{name}" ইতিমধ্যে এই কস্টিং ফাইলে আছে।',
   paste_at_least_one_code: 'কমপক্ষে একটি বারকোড বা পণ্য কোড পেস্ট করুন।',
   quantity_min_1: 'পরিমাণ কমপক্ষে ১ হতে হবে।',

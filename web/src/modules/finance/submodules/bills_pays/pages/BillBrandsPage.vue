@@ -72,20 +72,73 @@
       </q-card>
     </q-dialog>
 
-    <q-dialog v-model="termsDialogOpen" persistent maximized>
-      <q-card class="column no-wrap" style="min-width: 520px; max-width: 960px; width: 100%">
-        <q-card-section class="row items-center justify-between shrink-0">
-          <div>
-            <div class="text-h6">Terms &amp; conditions</div>
-            <div v-if="termsBrand" class="text-caption text-grey-7">{{ termsBrand.name }}</div>
+    <q-drawer
+      v-model="termsDrawerOpen"
+      side="right"
+      overlay
+      bordered
+      :width="480"
+      class="terms-drawer column no-wrap"
+    >
+      <div class="row items-center justify-between q-pa-md shrink-0">
+        <div>
+          <div class="text-h6">
+            {{ termFormActive ? (termEditingId ? 'Edit term group' : 'New term group') : 'Terms & conditions' }}
           </div>
-          <q-btn flat dense round icon="ph ph-x" v-close-popup />
-        </q-card-section>
-        <q-separator />
-        <q-card-section v-if="brandTermsQuery.isPending.value" class="col flex flex-center">
+          <div v-if="termsBrand && !termFormActive" class="text-caption text-grey-7">
+            {{ termsBrand.name }}
+          </div>
+        </div>
+        <q-btn flat dense round icon="ph ph-x" @click="closeTermsDrawer" />
+      </div>
+      <q-separator />
+
+      <form
+        v-if="termFormActive"
+        class="column col overflow-auto q-pa-md q-gutter-y-md"
+        @submit.prevent="saveTerm"
+      >
+        <q-select
+          v-model="termFormKind"
+          :options="BILL_BRAND_TERM_KIND_OPTIONS"
+          option-value="value"
+          option-label="label"
+          emit-value
+          map-options
+          outlined
+          dense
+          label="Type"
+        />
+        <q-input v-model="termFormTitle" outlined dense label="Title *" />
+        <div class="col-grow">
+          <div class="text-caption text-grey-7 q-mb-xs">Body</div>
+          <q-editor
+            v-model="termFormBody"
+            min-height="12rem"
+            flat
+            bordered
+            :toolbar="[['bold', 'italic', 'underline'], ['unordered', 'ordered']]"
+          />
+        </div>
+        <div class="row justify-end q-gutter-sm q-pt-sm">
+          <q-btn flat no-caps label="Back" @click="cancelTermForm" />
+          <q-btn
+            unelevated
+            color="primary"
+            no-caps
+            label="Save"
+            type="submit"
+            :loading="termSaving"
+            :disable="!termFormTitle.trim().length"
+          />
+        </div>
+      </form>
+
+      <div v-else class="column col overflow-hidden">
+        <div v-if="brandTermsQuery.isPending.value" class="col flex flex-center">
           <q-spinner color="primary" size="32px" />
-        </q-card-section>
-        <q-card-section v-else class="col scroll">
+        </div>
+        <div v-else class="col overflow-auto q-pa-md">
           <div class="row justify-end q-mb-sm">
             <q-btn unelevated dense no-caps color="primary" icon="ph ph-plus" label="Add group" @click="openTermCreate" />
           </div>
@@ -104,53 +157,9 @@
               <q-item-section class="text-grey-6">No term groups yet.</q-item-section>
             </q-item>
           </q-list>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
-
-    <q-dialog v-model="termEditOpen" persistent>
-      <q-card style="min-width: 480px; max-width: 96vw">
-        <q-card-section>
-          <div class="text-h6">{{ termEditingId ? 'Edit term group' : 'New term group' }}</div>
-        </q-card-section>
-        <q-card-section class="q-gutter-y-md">
-          <q-select
-            v-model="termFormKind"
-            :options="BILL_BRAND_TERM_KIND_OPTIONS"
-            option-value="value"
-            option-label="label"
-            emit-value
-            map-options
-            outlined
-            dense
-            label="Type"
-          />
-          <q-input v-model="termFormTitle" outlined dense label="Title *" />
-          <div>
-            <div class="text-caption text-grey-7 q-mb-xs">Body</div>
-            <q-editor
-              v-model="termFormBody"
-              min-height="8rem"
-              flat
-              bordered
-              :toolbar="[['bold', 'italic', 'underline'], ['unordered', 'ordered']]"
-            />
-          </div>
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat no-caps label="Cancel" v-close-popup />
-          <q-btn
-            unelevated
-            color="primary"
-            no-caps
-            label="Save"
-            :loading="termSaving"
-            :disable="!termFormTitle.trim().length"
-            @click="saveTerm"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+        </div>
+      </div>
+    </q-drawer>
   </q-page>
 </template>
 
@@ -204,9 +213,9 @@ const formWhatsapp = ref('');
 const formEmail = ref('');
 const saving = ref(false);
 
-const termsDialogOpen = ref(false);
+const termsDrawerOpen = ref(false);
 const termsBrand = ref<InvoiceBrand | null>(null);
-const termEditOpen = ref(false);
+const termFormActive = ref(false);
 const termEditingId = ref<number | null>(null);
 const termFormKind = ref<BillBrandTermKind>('other');
 const termFormTitle = ref('');
@@ -217,7 +226,7 @@ const brandTermsQuery = useQuery({
   queryKey: computed(() => billsQueryKeys.brandTerms(termsBrand.value?.id ?? null)),
   queryFn: () =>
     billsRepository.listBillBrandTerms({ invoice_brand_id: termsBrand.value!.id }),
-  enabled: computed(() => termsBrand.value != null && termsDialogOpen.value),
+  enabled: computed(() => termsBrand.value != null && termsDrawerOpen.value),
   staleTime: 30_000,
 });
 
@@ -302,7 +311,20 @@ const saveBrand = async () => {
 
 const openTerms = (brand: InvoiceBrand) => {
   termsBrand.value = brand;
-  termsDialogOpen.value = true;
+  termFormActive.value = false;
+  termsDrawerOpen.value = true;
+};
+
+const closeTermsDrawer = () => {
+  termsDrawerOpen.value = false;
+  termFormActive.value = false;
+  termsBrand.value = null;
+};
+
+const cancelTermForm = () => {
+  termFormActive.value = false;
+  termEditingId.value = null;
+  resetTermForm();
 };
 
 const resetTermForm = () => {
@@ -314,7 +336,7 @@ const resetTermForm = () => {
 const openTermCreate = () => {
   termEditingId.value = null;
   resetTermForm();
-  termEditOpen.value = true;
+  termFormActive.value = true;
 };
 
 const openTermEdit = (term: BillBrandTerm) => {
@@ -322,7 +344,7 @@ const openTermEdit = (term: BillBrandTerm) => {
   termFormKind.value = term.kind;
   termFormTitle.value = term.title;
   termFormBody.value = term.body_html ?? '';
-  termEditOpen.value = true;
+  termFormActive.value = true;
 };
 
 const saveTerm = async () => {
@@ -351,7 +373,7 @@ const saveTerm = async () => {
       });
       showSuccessNotification('Term group created.');
     }
-    termEditOpen.value = false;
+    cancelTermForm();
     void queryClient.invalidateQueries({ queryKey: billsQueryKeys.brandTerms(termsBrand.value.id) });
   } catch (err) {
     showErrorNotification(err instanceof Error ? err.message : 'Could not save term group.');
@@ -404,5 +426,8 @@ const goBack = () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.terms-drawer {
+  background: var(--tf-neutral-surface, #fff);
 }
 </style>

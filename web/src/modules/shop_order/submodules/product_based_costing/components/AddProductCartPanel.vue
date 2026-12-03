@@ -88,9 +88,11 @@
         />
 
         <q-select
+          v-if="showBrandSelect"
           v-model="draftBrand"
           :options="brandOptions"
           :label="$t('product_based_costing.table_col_brand')"
+          :loading="brandLookupLoading"
           filled
           dense
           use-input
@@ -100,12 +102,32 @@
           new-value-mode="add-unique"
           popup-content-class="add-product-cart-filter-menu"
           @filter="filterBrands"
-        />
+        >
+          <template #after-options>
+            <q-item
+              v-if="brandHasMore"
+              v-ripple
+              clickable
+              :disable="brandLoadingMore"
+              class="text-primary"
+              @click.stop="loadMoreBrands"
+            >
+              <q-item-section>
+                <span v-if="brandLoadingMore" class="row items-center q-gutter-x-sm">
+                  <q-spinner color="primary" size="16px" />
+                </span>
+                <span v-else>{{ $t('product_based_costing.load_more') }}</span>
+              </q-item-section>
+            </q-item>
+          </template>
+        </q-select>
 
         <q-select
+          v-if="showCategorySelect"
           v-model="draftCategory"
           :options="categoryOptions"
           :label="$t('product_based_costing.category')"
+          :loading="categoryLookupLoading"
           filled
           dense
           use-input
@@ -115,7 +137,25 @@
           new-value-mode="add-unique"
           popup-content-class="add-product-cart-filter-menu"
           @filter="filterCategories"
-        />
+        >
+          <template #after-options>
+            <q-item
+              v-if="categoryHasMore"
+              v-ripple
+              clickable
+              :disable="categoryLoadingMore"
+              class="text-primary"
+              @click.stop="loadMoreCategories"
+            >
+              <q-item-section>
+                <span v-if="categoryLoadingMore" class="row items-center q-gutter-x-sm">
+                  <q-spinner color="primary" size="16px" />
+                </span>
+                <span v-else>{{ $t('product_based_costing.load_more') }}</span>
+              </q-item-section>
+            </q-item>
+          </template>
+        </q-select>
       </div>
 
       <template #footer>
@@ -176,6 +216,7 @@ const createMutation = useCreateProductBasedCostingItemMutation();
 const deleteMutation = useDeleteProductBasedCostingItemMutation();
 
 const PAGE_SIZE = 24;
+const LOOKUP_PAGE_SIZE = 40;
 
 const fileIdRef = computed(() => props.fileId);
 const { data: fileItems } = useProductBasedCostingItemsQuery(fileIdRef);
@@ -195,10 +236,22 @@ const draftVendorId = ref<number | null>(null);
 const draftBrand = ref('');
 const draftCategory = ref('');
 
-const allBrands = ref<string[]>([]);
-const allCategories = ref<string[]>([]);
+const showBrandSelect = ref(false);
+const showCategorySelect = ref(false);
 const brandOptions = ref<string[]>([]);
 const categoryOptions = ref<string[]>([]);
+const brandHasMore = ref(false);
+const categoryHasMore = ref(false);
+const brandNextCursorName = ref<string | null>(null);
+const brandNextCursorId = ref<number | null>(null);
+const categoryNextCursorName = ref<string | null>(null);
+const categoryNextCursorId = ref<number | null>(null);
+const brandCurrentSearch = ref<string | null>(null);
+const categoryCurrentSearch = ref<string | null>(null);
+const brandLookupLoading = ref(false);
+const categoryLookupLoading = ref(false);
+const brandLoadingMore = ref(false);
+const categoryLoadingMore = ref(false);
 
 const actionProductId = ref<number | null>(null);
 const scrollContainerRef = ref<HTMLElement | null>(null);
@@ -322,9 +375,84 @@ const onDraftVendorSelect = (vendorId: number | null) => {
   void onDraftVendorChange(vendorId);
 };
 
-const syncBrandCategoryOptions = () => {
-  brandOptions.value = [...allBrands.value];
-  categoryOptions.value = [...allCategories.value];
+const resetBrandLookupState = () => {
+  showBrandSelect.value = false;
+  brandOptions.value = [];
+  brandHasMore.value = false;
+  brandNextCursorName.value = null;
+  brandNextCursorId.value = null;
+  brandCurrentSearch.value = null;
+};
+
+const resetCategoryLookupState = () => {
+  showCategorySelect.value = false;
+  categoryOptions.value = [];
+  categoryHasMore.value = false;
+  categoryNextCursorName.value = null;
+  categoryNextCursorId.value = null;
+  categoryCurrentSearch.value = null;
+};
+
+const applyBrandPage = (page: {
+  items: string[];
+  hasMore: boolean;
+  nextCursorName: string | null;
+  nextCursorId: number | null;
+}) => {
+  brandOptions.value = [...page.items];
+  brandHasMore.value = page.hasMore;
+  brandNextCursorName.value = page.nextCursorName;
+  brandNextCursorId.value = page.nextCursorId;
+};
+
+const applyCategoryPage = (page: {
+  items: string[];
+  hasMore: boolean;
+  nextCursorName: string | null;
+  nextCursorId: number | null;
+}) => {
+  categoryOptions.value = [...page.items];
+  categoryHasMore.value = page.hasMore;
+  categoryNextCursorName.value = page.nextCursorName;
+  categoryNextCursorId.value = page.nextCursorId;
+};
+
+const fetchBrandPage = async (params: {
+  vendorCode: string | null;
+  vendorId: number;
+  tenantId: number;
+  search?: string | null;
+  cursorName?: string | null;
+  cursorId?: number | null;
+}) => {
+  return productService.listBrandsPage({
+    tenantId: params.tenantId,
+    vendorCode: params.vendorCode,
+    vendorId: params.vendorId,
+    search: params.search ?? null,
+    limit: LOOKUP_PAGE_SIZE,
+    cursorName: params.cursorName ?? null,
+    cursorId: params.cursorId ?? null,
+  });
+};
+
+const fetchCategoryPage = async (params: {
+  vendorCode: string | null;
+  vendorId: number;
+  tenantId: number;
+  search?: string | null;
+  cursorName?: string | null;
+  cursorId?: number | null;
+}) => {
+  return productService.listCategoriesPage({
+    tenantId: params.tenantId,
+    vendorCode: params.vendorCode,
+    vendorId: params.vendorId,
+    search: params.search ?? null,
+    limit: LOOKUP_PAGE_SIZE,
+    cursorName: params.cursorName ?? null,
+    cursorId: params.cursorId ?? null,
+  });
 };
 
 const onDraftVendorChange = async (
@@ -340,10 +468,8 @@ const onDraftVendorChange = async (
     draftCategory.value = '';
   }
 
-  allBrands.value = [];
-  allCategories.value = [];
-  brandOptions.value = [];
-  categoryOptions.value = [];
+  resetBrandLookupState();
+  resetCategoryLookupState();
 
   if (!vendorId) return;
 
@@ -351,19 +477,38 @@ const onDraftVendorChange = async (
   const tenantId = authStore.tenantId;
   if (typeof tenantId !== 'number') return;
 
-  const [brandsRes, catsRes] = await Promise.all([
-    productService.listBrands({ vendorCode: code, tenantId }),
-    productService.listCategories({ vendorCode: code, tenantId }),
-  ]);
+  brandLookupLoading.value = true;
+  categoryLookupLoading.value = true;
 
-  if (brandsRes.success && brandsRes.data) {
-    allBrands.value = brandsRes.data;
-  }
-  if (catsRes.success && catsRes.data) {
-    allCategories.value = catsRes.data;
-  }
+  try {
+    const [brandsRes, catsRes] = await Promise.all([
+      fetchBrandPage({ vendorCode: code, vendorId, tenantId }),
+      fetchCategoryPage({ vendorCode: code, vendorId, tenantId }),
+    ]);
 
-  syncBrandCategoryOptions();
+    if (brandsRes.success && brandsRes.data) {
+      const hasAny = brandsRes.data.items.length > 0 || brandsRes.data.hasMore;
+      showBrandSelect.value = hasAny;
+      if (hasAny) {
+        applyBrandPage(brandsRes.data);
+      } else if (!preserveSelections) {
+        draftBrand.value = '';
+      }
+    }
+
+    if (catsRes.success && catsRes.data) {
+      const hasAny = catsRes.data.items.length > 0 || catsRes.data.hasMore;
+      showCategorySelect.value = hasAny;
+      if (hasAny) {
+        applyCategoryPage(catsRes.data);
+      } else if (!preserveSelections) {
+        draftCategory.value = '';
+      }
+    }
+  } finally {
+    brandLookupLoading.value = false;
+    categoryLookupLoading.value = false;
+  }
 
   if (preserveSelections) {
     draftBrand.value = savedBrand;
@@ -372,21 +517,147 @@ const onDraftVendorChange = async (
 };
 
 const filterBrands = (val: string, update: (callback: () => void) => void) => {
-  update(() => {
-    const needle = val.toLowerCase().trim();
-    brandOptions.value = needle
-      ? allBrands.value.filter((v) => v.toLowerCase().includes(needle))
-      : allBrands.value;
-  });
+  const vendorId = draftVendorId.value;
+  const tenantId = authStore.tenantId;
+  const code = getVendorCode(vendorId);
+  if (!vendorId || typeof tenantId !== 'number') {
+    update(() => {
+      brandOptions.value = [];
+    });
+    return;
+  }
+
+  const search = val.trim() || null;
+  brandCurrentSearch.value = search;
+
+  void (async () => {
+    brandLookupLoading.value = true;
+    try {
+      const res = await fetchBrandPage({
+        vendorCode: code,
+        vendorId,
+        tenantId,
+        search,
+      });
+      update(() => {
+        if (res.success && res.data) {
+          applyBrandPage(res.data);
+        } else {
+          brandOptions.value = [];
+          brandHasMore.value = false;
+        }
+      });
+    } finally {
+      brandLookupLoading.value = false;
+    }
+  })();
 };
 
 const filterCategories = (val: string, update: (callback: () => void) => void) => {
-  update(() => {
-    const needle = val.toLowerCase().trim();
-    categoryOptions.value = needle
-      ? allCategories.value.filter((v) => v.toLowerCase().includes(needle))
-      : allCategories.value;
-  });
+  const vendorId = draftVendorId.value;
+  const tenantId = authStore.tenantId;
+  const code = getVendorCode(vendorId);
+  if (!vendorId || typeof tenantId !== 'number') {
+    update(() => {
+      categoryOptions.value = [];
+    });
+    return;
+  }
+
+  const search = val.trim() || null;
+  categoryCurrentSearch.value = search;
+
+  void (async () => {
+    categoryLookupLoading.value = true;
+    try {
+      const res = await fetchCategoryPage({
+        vendorCode: code,
+        vendorId,
+        tenantId,
+        search,
+      });
+      update(() => {
+        if (res.success && res.data) {
+          applyCategoryPage(res.data);
+        } else {
+          categoryOptions.value = [];
+          categoryHasMore.value = false;
+        }
+      });
+    } finally {
+      categoryLookupLoading.value = false;
+    }
+  })();
+};
+
+const loadMoreBrands = async () => {
+  const vendorId = draftVendorId.value;
+  const tenantId = authStore.tenantId;
+  const code = getVendorCode(vendorId);
+  if (
+    !vendorId ||
+    typeof tenantId !== 'number' ||
+    !brandHasMore.value ||
+    brandLoadingMore.value ||
+    brandNextCursorId.value == null
+  ) {
+    return;
+  }
+
+  brandLoadingMore.value = true;
+  try {
+    const res = await fetchBrandPage({
+      vendorCode: code,
+      vendorId,
+      tenantId,
+      search: brandCurrentSearch.value,
+      cursorName: brandNextCursorName.value,
+      cursorId: brandNextCursorId.value,
+    });
+    if (res.success && res.data) {
+      brandOptions.value = [...brandOptions.value, ...res.data.items];
+      brandHasMore.value = res.data.hasMore;
+      brandNextCursorName.value = res.data.nextCursorName;
+      brandNextCursorId.value = res.data.nextCursorId;
+    }
+  } finally {
+    brandLoadingMore.value = false;
+  }
+};
+
+const loadMoreCategories = async () => {
+  const vendorId = draftVendorId.value;
+  const tenantId = authStore.tenantId;
+  const code = getVendorCode(vendorId);
+  if (
+    !vendorId ||
+    typeof tenantId !== 'number' ||
+    !categoryHasMore.value ||
+    categoryLoadingMore.value ||
+    categoryNextCursorId.value == null
+  ) {
+    return;
+  }
+
+  categoryLoadingMore.value = true;
+  try {
+    const res = await fetchCategoryPage({
+      vendorCode: code,
+      vendorId,
+      tenantId,
+      search: categoryCurrentSearch.value,
+      cursorName: categoryNextCursorName.value,
+      cursorId: categoryNextCursorId.value,
+    });
+    if (res.success && res.data) {
+      categoryOptions.value = [...categoryOptions.value, ...res.data.items];
+      categoryHasMore.value = res.data.hasMore;
+      categoryNextCursorName.value = res.data.nextCursorName;
+      categoryNextCursorId.value = res.data.nextCursorId;
+    }
+  } finally {
+    categoryLoadingMore.value = false;
+  }
 };
 
 const onApplyFilters = () => {
@@ -404,6 +675,8 @@ const onResetFilters = () => {
   filterVendorId.value = null;
   filterBrand.value = '';
   filterCategory.value = '';
+  resetBrandLookupState();
+  resetCategoryLookupState();
   filterDrawerOpen.value = false;
   resetScrollPosition();
 };

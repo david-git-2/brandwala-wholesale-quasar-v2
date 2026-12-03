@@ -39,9 +39,20 @@
       <q-spinner color="primary" size="32px" />
     </div>
 
-    <div v-else-if="bill" class="preview-sheet q-pa-lg">
+    <div v-else-if="bill" class="preview-sheet q-pa-md">
+      <table class="print-doc">
+        <thead v-if="selectedBrand?.name" class="print-only-thead">
+          <tr>
+            <td class="print-doc-head-cell text-center text-weight-medium">
+              {{ selectedBrand.name }}
+            </td>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="print-doc-body-cell">
       <template v-if="useFullPrintLayout">
-        <div class="print-header-block q-mb-lg">
+        <div class="print-header-block q-mb-md">
           <div class="print-invoice-title text-weight-bold">INVOICE</div>
           <div v-if="documentTitle" class="text-subtitle1 text-weight-medium q-mt-xs">
             {{ documentTitle }}
@@ -57,7 +68,7 @@
           </div>
         </div>
 
-        <div class="q-mb-lg">
+        <div class="q-mb-md issued-to-block">
           <div class="text-overline text-grey-7">Issued to</div>
           <div class="text-subtitle1 text-weight-bold">{{ issuedToName }}</div>
           <div v-if="issuedToPhone" class="text-body2 text-grey-8">{{ issuedToPhone }}</div>
@@ -136,7 +147,7 @@
 
       <BillKernelSourceChips
         v-if="showArKernelSource && bill"
-        class="q-mb-md"
+        class="q-mb-md no-print"
         :source-type="bill.source_type"
         :source-id="bill.source_id != null ? String(bill.source_id) : null"
         :source-key="bill.source_key"
@@ -299,18 +310,32 @@
         </div>
       </div>
 
-      <div v-if="printFooterLines.length" class="q-mt-lg q-pt-md print-footer text-center text-body2 text-grey-8">
-        <div v-for="(line, idx) in printFooterLines" :key="idx">{{ line }}</div>
-      </div>
-
       <div v-if="hasBillComment" class="q-mt-md bill-preview-note">
         <div class="text-overline text-grey-7">Note</div>
         <div class="rich-text-body text-caption text-grey-9" v-html="billCommentHtml" />
       </div>
 
-      <div class="q-mt-lg flex flex-center column no-print">
-        <BarcodeRenderer :value="bill.invoice_no" :height="48" :display-value="true" />
-      </div>
+            </td>
+          </tr>
+        </tbody>
+        <tfoot v-if="hasPrintFooter">
+          <tr>
+            <td class="print-doc-foot-cell">
+              <div class="bill-print-footer">
+                <div v-if="printFooterContact" class="bill-print-footer__contact">
+                  {{ printFooterContact }}
+                </div>
+                <div
+                  v-if="printFooterAddress"
+                  class="bill-print-footer__address whitespace-pre-line"
+                >
+                  {{ printFooterAddress }}
+                </div>
+              </div>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
   </q-page>
 </template>
@@ -334,7 +359,6 @@ import { formatBillQuantityTotal, sumBillLineQuantities } from '../utils/billLin
 import { isDeliveryPaperOutcomeBillSource } from '../utils/billRoutes';
 import type { GlobalInvoiceDetail, GlobalInvoiceItemRow } from 'src/modules/finance/submodules/bills_pays/types/invoice';
 import { billsRepository, type InvoiceBrand } from '../repositories/billsRepository';
-import BarcodeRenderer from 'src/modules/thrift/barcode/components/BarcodeRenderer.vue';
 import BillLineItemDisplay from '../components/BillLineItemDisplay.vue';
 import ApBillPaper from '../components/ApBillPaper.vue';
 import BillAdjustmentLinesTable from '../components/BillAdjustmentLinesTable.vue';
@@ -364,6 +388,8 @@ const billId = computed(() => {
 });
 
 const { detailQuery, itemsQuery, billLinesQuery } = useBillDetailQuery(billId);
+
+const bill = computed(() => detailQuery.data.value as GlobalInvoiceDetail | undefined);
 
 const tenantId = computed(() => {
   const t = authStore.selectedTenant;
@@ -464,8 +490,6 @@ const schedulePrintPersist = () => {
 
 watch([selectedBrandId, selectedTermIds], () => schedulePrintPersist(), { deep: true });
 
-const bill = computed(() => detailQuery.data.value as GlobalInvoiceDetail | undefined);
-
 const billCommentHtml = computed(() => billNoteHtml(bill.value?.note));
 const hasBillComment = computed(() => billNoteHasVisibleContent(bill.value?.note));
 const billShipmentId = computed(() => shipmentIdFromBill(bill.value) ?? null);
@@ -506,16 +530,21 @@ const printTotalLabel = computed(() => {
   return formatSettlementCurrencyAmount(bill.value.total_amount, code);
 });
 
-const printFooterLines = computed(() => {
+const printFooterContact = computed(() => {
   const brand = selectedBrand.value;
-  if (!brand) return [];
-  const lines: string[] = [];
-  if (brand.phone?.trim()) lines.push(brand.phone.trim());
-  if (brand.whatsapp?.trim()) lines.push(`WhatsApp: ${brand.whatsapp.trim()}`);
-  if (brand.email?.trim()) lines.push(brand.email.trim());
-  if (brand.address?.trim()) lines.push(brand.address.trim());
-  return lines;
+  if (!brand) return '';
+  const parts: string[] = [];
+  if (brand.phone?.trim()) parts.push(brand.phone.trim());
+  if (brand.whatsapp?.trim()) parts.push(`WhatsApp: ${brand.whatsapp.trim()}`);
+  if (brand.email?.trim()) parts.push(brand.email.trim());
+  return parts.join(' · ');
 });
+
+const printFooterAddress = computed(() => selectedBrand.value?.address?.trim() || '');
+
+const hasPrintFooter = computed(
+  () => Boolean(printFooterContact.value || printFooterAddress.value),
+);
 
 const isProxyPurchaseAr = computed(() => isProxyPurchaseArBill(bill.value));
 const deskBillLines = computed(() => bundleQuery.data.value?.billLines ?? []);
@@ -680,16 +709,41 @@ const onPrint = () => {
   border: 1px solid var(--tf-neutral-border, #e7e1d8);
   border-radius: 8px;
 }
+.print-doc {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.print-doc-body-cell,
+.print-doc-foot-cell,
+.print-doc-head-cell {
+  padding: 0;
+  vertical-align: top;
+}
+.print-only-thead {
+  display: none;
+}
 .print-invoice-title {
-  font-size: 2.25rem;
+  font-size: 2rem;
   line-height: 1.1;
   letter-spacing: 0.04em;
 }
 .print-hero-total {
   white-space: nowrap;
 }
-.print-footer {
+.bill-print-footer {
+  padding: 10px 4px 4px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #64748b;
   border-top: 1px solid var(--tf-neutral-border, #e7e1d8);
+}
+.bill-print-footer__contact {
+  margin-bottom: 2px;
+}
+.bill-print-footer__address {
+  font-size: 10px;
 }
 .totals-panel {
   min-width: 200px;
@@ -707,6 +761,9 @@ const onPrint = () => {
   padding-top: 0.65rem;
   border-top: 1px solid var(--tf-neutral-border, #e2e8f0);
 }
+.preview-lines {
+  width: 100%;
+}
 .preview-lines th {
   font-size: 11px;
   color: #64748b;
@@ -719,9 +776,67 @@ const onPrint = () => {
   .no-print {
     display: none !important;
   }
+  .print-only-thead {
+    display: table-header-group;
+  }
+  .print-doc {
+    width: 100%;
+  }
+  .print-doc thead {
+    display: table-header-group;
+  }
+  .print-doc tfoot {
+    display: table-footer-group;
+  }
+  .print-doc tbody {
+    display: table-row-group;
+  }
+  .print-doc-head-cell {
+    font-size: 9px;
+    padding-bottom: 4px;
+    color: #475569;
+  }
   .preview-sheet {
     border: none;
     box-shadow: none;
+    border-radius: 0;
+    max-width: none;
+    padding: 0 !important;
+    margin: 0;
+  }
+  .print-invoice-title {
+    font-size: 1.75rem;
+  }
+  .print-hero-total {
+    font-size: 1.35rem !important;
+  }
+  .print-header-block {
+    margin-bottom: 0.5rem !important;
+  }
+  .issued-to-block {
+    margin-bottom: 0.5rem !important;
+  }
+  .print-terms-block {
+    margin-top: 0.75rem !important;
+  }
+  .print-term-group {
+    margin-top: 0.35rem !important;
+  }
+  .bill-print-footer {
+    padding: 5px 0 0;
+    font-size: 9px;
+    border-top: 1px solid #cbd5e1;
+  }
+  .bill-print-footer__address {
+    font-size: 8px;
+  }
+  .preview-lines th,
+  .preview-lines td {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  .preview-line-item-cell {
+    max-width: none;
   }
   .preview-line-item-cell img {
     print-color-adjust: exact;
@@ -760,6 +875,9 @@ const onPrint = () => {
 
 <style lang="scss">
 @media print {
+  @page {
+    margin: 8mm 8mm 10mm;
+  }
   .q-header,
   .q-drawer,
   .q-footer,
@@ -768,6 +886,9 @@ const onPrint = () => {
   }
   .q-page-container {
     padding-top: 0 !important;
+  }
+  .bill-preview-page {
+    padding: 0 !important;
   }
 }
 </style>
