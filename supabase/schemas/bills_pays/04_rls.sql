@@ -24,6 +24,8 @@ CREATE OR REPLACE TRIGGER "trg_global_return_items_set_updated_at" BEFORE UPDATE
 
 CREATE OR REPLACE TRIGGER "trg_invoice_brands_set_updated_at" BEFORE UPDATE ON "public"."invoice_brands" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
+CREATE OR REPLACE TRIGGER "trg_bill_brand_terms_set_updated_at" BEFORE UPDATE ON "public"."bill_brand_terms" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
 CREATE OR REPLACE TRIGGER "trg_profiles_set_updated_at" BEFORE UPDATE ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 CREATE OR REPLACE TRIGGER "trg_recipient_profiles_set_books_tenant_id" BEFORE INSERT OR UPDATE OF "tenant_id" ON "public"."recipient_profiles" FOR EACH ROW EXECUTE FUNCTION "public"."set_books_tenant_id_from_tenant"();
@@ -117,6 +119,12 @@ ALTER TABLE ONLY "public"."sales_return_items"
 
 ALTER TABLE ONLY "public"."invoice_brands"
     ADD CONSTRAINT "invoice_brands_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."bill_brand_terms"
+    ADD CONSTRAINT "bill_brand_terms_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE;
+
+ALTER TABLE ONLY "public"."bill_brand_terms"
+    ADD CONSTRAINT "bill_brand_terms_invoice_brand_id_fkey" FOREIGN KEY ("invoice_brand_id") REFERENCES "public"."invoice_brands"("id") ON DELETE CASCADE;
 
 ALTER TABLE ONLY "public"."invoice_write_offs"
     ADD CONSTRAINT "invoice_write_offs_approved_by_fkey" FOREIGN KEY ("approved_by") REFERENCES "auth"."users"("id");
@@ -265,6 +273,16 @@ CREATE POLICY "invoice_brands_insert" ON "public"."invoice_brands" FOR INSERT TO
 CREATE POLICY "invoice_brands_select" ON "public"."invoice_brands" FOR SELECT TO "authenticated" USING (("public"."has_active_tenant_membership"("tenant_id") OR "public"."user_can_manage_books_tenant"("tenant_id")));
 
 CREATE POLICY "invoice_brands_update" ON "public"."invoice_brands" FOR UPDATE TO "authenticated" USING (("public"."membership_has_module_action"("tenant_id", 'invoice_brand'::"text", 'edit'::"text") OR "public"."user_can_manage_books_tenant"("tenant_id"))) WITH CHECK (("public"."membership_has_module_action"("tenant_id", 'invoice_brand'::"text", 'edit'::"text") OR "public"."user_can_manage_books_tenant"("tenant_id")));
+
+ALTER TABLE "public"."bill_brand_terms" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "bill_brand_terms_delete" ON "public"."bill_brand_terms" FOR DELETE TO "authenticated" USING (("public"."membership_has_module_action"("tenant_id", 'invoice_brand'::"text", 'edit'::"text") OR "public"."user_can_manage_books_tenant"("tenant_id")));
+
+CREATE POLICY "bill_brand_terms_insert" ON "public"."bill_brand_terms" FOR INSERT TO "authenticated" WITH CHECK (("public"."membership_has_module_action"("tenant_id", 'invoice_brand'::"text", 'edit'::"text") OR "public"."user_can_manage_books_tenant"("tenant_id")));
+
+CREATE POLICY "bill_brand_terms_select" ON "public"."bill_brand_terms" FOR SELECT TO "authenticated" USING (("public"."has_active_tenant_membership"("tenant_id") OR "public"."user_can_manage_books_tenant"("tenant_id")));
+
+CREATE POLICY "bill_brand_terms_update" ON "public"."bill_brand_terms" FOR UPDATE TO "authenticated" USING (("public"."membership_has_module_action"("tenant_id", 'invoice_brand'::"text", 'edit'::"text") OR "public"."user_can_manage_books_tenant"("tenant_id"))) WITH CHECK (("public"."membership_has_module_action"("tenant_id", 'invoice_brand'::"text", 'edit'::"text") OR "public"."user_can_manage_books_tenant"("tenant_id")));
 
 ALTER TABLE "public"."invoice_write_offs" ENABLE ROW LEVEL SECURITY;
 
@@ -761,6 +779,18 @@ GRANT UPDATE ON SEQUENCE "public"."invoice_brands_id_seq" TO "anon";
 GRANT ALL ON SEQUENCE "public"."invoice_brands_id_seq" TO "authenticated";
 
 GRANT UPDATE ON SEQUENCE "public"."invoice_brands_id_seq" TO "service_role";
+
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."bill_brand_terms" TO "anon";
+
+GRANT ALL ON TABLE "public"."bill_brand_terms" TO "authenticated";
+
+GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."bill_brand_terms" TO "service_role";
+
+GRANT UPDATE ON SEQUENCE "public"."bill_brand_terms_id_seq" TO "anon";
+
+GRANT ALL ON SEQUENCE "public"."bill_brand_terms_id_seq" TO "authenticated";
+
+GRANT UPDATE ON SEQUENCE "public"."bill_brand_terms_id_seq" TO "service_role";
 
 GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."invoice_write_offs" TO "anon";
 

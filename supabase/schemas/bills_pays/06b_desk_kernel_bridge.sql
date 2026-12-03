@@ -202,9 +202,12 @@ AS $$
     'email', p.email,
     'phone', p.phone,
     'address', p.address,
-    'color', p.accent_color
+    'color', p.accent_color,
+    'customer_group_id', p.customer_group_id,
+    'customer_group_name', cg.name
   )
   FROM public.profiles p
+  LEFT JOIN public.customer_groups cg ON cg.id = p.customer_group_id
   WHERE p.id = p_profile_id;
 $$;
 

@@ -89,3 +89,14 @@ CREATE TYPE "public"."retail_billing_mode" AS ENUM (
 );
 
 ALTER TYPE "public"."retail_billing_mode" OWNER TO "postgres";
+
+CREATE TYPE "public"."bill_brand_term_kind" AS ENUM (
+    'warranty',
+    'returns',
+    'repair',
+    'payment',
+    'delivery',
+    'other'
+);
+
+ALTER TYPE "public"."bill_brand_term_kind" OWNER TO "postgres";

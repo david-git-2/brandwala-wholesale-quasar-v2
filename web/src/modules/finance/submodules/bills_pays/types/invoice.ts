@@ -132,6 +132,8 @@ export type GlobalInvoiceDetail = GlobalInvoiceCreated & {
     phone: string | null;
     address: string | null;
     color: string | null;
+    customer_group_id?: number | null;
+    customer_group_name?: string | null;
   } | null;
   from_profile?: {
     id: number;
@@ -139,6 +141,8 @@ export type GlobalInvoiceDetail = GlobalInvoiceCreated & {
     email: string | null;
     phone: string | null;
     address: string | null;
+    customer_group_id?: number | null;
+    customer_group_name?: string | null;
   } | null;
   to_profile?: {
     id: number;
@@ -146,6 +150,8 @@ export type GlobalInvoiceDetail = GlobalInvoiceCreated & {
     email: string | null;
     phone: string | null;
     address: string | null;
+    customer_group_id?: number | null;
+    customer_group_name?: string | null;
   } | null;
 };
 

@@ -254,4 +254,90 @@ $$;
 GRANT EXECUTE ON FUNCTION public.patch_bill_dates_from_desk(bigint, bigint, date, date, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.patch_bill_dates_from_desk(bigint, bigint, date, date, boolean) TO service_role;
 
+CREATE OR REPLACE FUNCTION public.patch_bill_print_from_desk(
+  p_tenant_id bigint,
+  p_bill_id bigint,
+  p_invoice_brand_id bigint DEFAULT NULL,
+  p_term_ids bigint[] DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO money_kernel, public, pg_temp
+AS $$
+DECLARE
+  v_kernel money_kernel.bills;
+  v_books_id bigint;
+  v_brand public.invoice_brands;
+  v_bad_count int;
+  v_term_ids bigint[];
+  v_meta_patch jsonb;
+BEGIN
+  IF p_tenant_id IS NULL OR p_bill_id IS NULL THEN
+    RAISE EXCEPTION 'tenant_id and bill_id are required';
+  END IF;
+
+  v_books_id := public.resolve_books_tenant_id(p_tenant_id);
+
+  SELECT * INTO v_kernel FROM money_kernel.bills WHERE id = p_bill_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'bill not found';
+  END IF;
+
+  IF v_kernel.tenant_id IS DISTINCT FROM v_books_id AND v_kernel.tenant_id IS DISTINCT FROM p_tenant_id THEN
+    RAISE EXCEPTION 'Invoice not found for this tenant.';
+  END IF;
+
+  IF NOT public.user_can_manage_books_tenant(v_kernel.tenant_id) THEN
+    RAISE EXCEPTION 'Permission denied';
+  END IF;
+
+  IF p_invoice_brand_id IS NOT NULL THEN
+    SELECT * INTO v_brand
+    FROM public.invoice_brands ib
+    WHERE ib.id = p_invoice_brand_id
+      AND ib.tenant_id = v_books_id;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Brand not found for this tenant';
+    END IF;
+  END IF;
+
+  v_term_ids := COALESCE(p_term_ids, ARRAY[]::bigint[]);
+
+  IF array_length(v_term_ids, 1) IS NOT NULL THEN
+    IF p_invoice_brand_id IS NULL THEN
+      RAISE EXCEPTION 'Select a brand before terms';
+    END IF;
+
+    SELECT count(*) INTO v_bad_count
+    FROM unnest(v_term_ids) AS tid(term_id)
+    WHERE NOT EXISTS (
+      SELECT 1
+      FROM public.bill_brand_terms t
+      WHERE t.id = tid.term_id
+        AND t.tenant_id = v_books_id
+        AND t.invoice_brand_id = p_invoice_brand_id
+    );
+
+    IF v_bad_count > 0 THEN
+      RAISE EXCEPTION 'One or more terms do not belong to the selected brand';
+    END IF;
+  END IF;
+
+  v_meta_patch := jsonb_build_object(
+    'print',
+    jsonb_build_object(
+      'invoice_brand_id', p_invoice_brand_id,
+      'term_ids', to_jsonb(v_term_ids)
+    )
+  );
+
+  PERFORM public._kernel_patch_bill_header(p_bill_id, NULL, v_meta_patch, NULL);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.patch_bill_print_from_desk(bigint, bigint, bigint, bigint[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.patch_bill_print_from_desk(bigint, bigint, bigint, bigint[]) TO service_role;
+
 -- list_bills_desk_page + get_bill_detail_bundle: see 06b_desk_kernel_bridge.sql

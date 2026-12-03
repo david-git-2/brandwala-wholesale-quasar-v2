@@ -29,6 +29,9 @@
             <td class="text-grey-8">{{ brand.whatsapp || '—' }}</td>
             <td class="text-grey-8 contact-cell">{{ brand.email || '—' }}</td>
             <td class="text-right">
+              <q-btn flat dense round icon="ph ph-list-bullets" @click="openTerms(brand)">
+                <q-tooltip>Terms &amp; conditions</q-tooltip>
+              </q-btn>
               <q-btn flat dense round icon="ph ph-pencil-simple" @click="openEdit(brand)" />
               <q-btn flat dense round icon="ph ph-trash" color="negative" @click="confirmDelete(brand)" />
             </td>
@@ -68,6 +71,86 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <q-dialog v-model="termsDialogOpen" persistent maximized>
+      <q-card class="column no-wrap" style="min-width: 520px; max-width: 960px; width: 100%">
+        <q-card-section class="row items-center justify-between shrink-0">
+          <div>
+            <div class="text-h6">Terms &amp; conditions</div>
+            <div v-if="termsBrand" class="text-caption text-grey-7">{{ termsBrand.name }}</div>
+          </div>
+          <q-btn flat dense round icon="ph ph-x" v-close-popup />
+        </q-card-section>
+        <q-separator />
+        <q-card-section v-if="brandTermsQuery.isPending.value" class="col flex flex-center">
+          <q-spinner color="primary" size="32px" />
+        </q-card-section>
+        <q-card-section v-else class="col scroll">
+          <div class="row justify-end q-mb-sm">
+            <q-btn unelevated dense no-caps color="primary" icon="ph ph-plus" label="Add group" @click="openTermCreate" />
+          </div>
+          <q-list bordered separator>
+            <q-item v-for="term in brandTerms" :key="term.id">
+              <q-item-section>
+                <q-item-label>{{ term.title }}</q-item-label>
+                <q-item-label caption>{{ billBrandTermKindLabel(term.kind) }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-btn flat dense round icon="ph ph-pencil-simple" @click="openTermEdit(term)" />
+                <q-btn flat dense round icon="ph ph-trash" color="negative" @click="confirmDeleteTerm(term)" />
+              </q-item-section>
+            </q-item>
+            <q-item v-if="!brandTerms.length">
+              <q-item-section class="text-grey-6">No term groups yet.</q-item-section>
+            </q-item>
+          </q-list>
+        </q-card-section>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="termEditOpen" persistent>
+      <q-card style="min-width: 480px; max-width: 96vw">
+        <q-card-section>
+          <div class="text-h6">{{ termEditingId ? 'Edit term group' : 'New term group' }}</div>
+        </q-card-section>
+        <q-card-section class="q-gutter-y-md">
+          <q-select
+            v-model="termFormKind"
+            :options="BILL_BRAND_TERM_KIND_OPTIONS"
+            option-value="value"
+            option-label="label"
+            emit-value
+            map-options
+            outlined
+            dense
+            label="Type"
+          />
+          <q-input v-model="termFormTitle" outlined dense label="Title *" />
+          <div>
+            <div class="text-caption text-grey-7 q-mb-xs">Body</div>
+            <q-editor
+              v-model="termFormBody"
+              min-height="8rem"
+              flat
+              bordered
+              :toolbar="[['bold', 'italic', 'underline'], ['unordered', 'ordered']]"
+            />
+          </div>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps label="Cancel" v-close-popup />
+          <q-btn
+            unelevated
+            color="primary"
+            no-caps
+            label="Save"
+            :loading="termSaving"
+            :disable="!termFormTitle.trim().length"
+            @click="saveTerm"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -78,9 +161,15 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import {
   billsRepository,
+  type BillBrandTerm,
   type InvoiceBrand,
 } from '../repositories/billsRepository';
 import { billsQueryKeys } from '../services/billsQueryKeys';
+import {
+  BILL_BRAND_TERM_KIND_OPTIONS,
+  billBrandTermKindLabel,
+  type BillBrandTermKind,
+} from '../utils/billBrandTermKinds';
 import { requestConfirmation, showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 
 const authStore = useAuthStore();
@@ -114,6 +203,25 @@ const formPhone = ref('');
 const formWhatsapp = ref('');
 const formEmail = ref('');
 const saving = ref(false);
+
+const termsDialogOpen = ref(false);
+const termsBrand = ref<InvoiceBrand | null>(null);
+const termEditOpen = ref(false);
+const termEditingId = ref<number | null>(null);
+const termFormKind = ref<BillBrandTermKind>('other');
+const termFormTitle = ref('');
+const termFormBody = ref('');
+const termSaving = ref(false);
+
+const brandTermsQuery = useQuery({
+  queryKey: computed(() => billsQueryKeys.brandTerms(termsBrand.value?.id ?? null)),
+  queryFn: () =>
+    billsRepository.listBillBrandTerms({ invoice_brand_id: termsBrand.value!.id }),
+  enabled: computed(() => termsBrand.value != null && termsDialogOpen.value),
+  staleTime: 30_000,
+});
+
+const brandTerms = computed(() => brandTermsQuery.data.value ?? []);
 
 const nullIfEmpty = (value: string): string | null => {
   const trimmed = value.trim();
@@ -189,6 +297,78 @@ const saveBrand = async () => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not save brand.');
   } finally {
     saving.value = false;
+  }
+};
+
+const openTerms = (brand: InvoiceBrand) => {
+  termsBrand.value = brand;
+  termsDialogOpen.value = true;
+};
+
+const resetTermForm = () => {
+  termFormKind.value = 'other';
+  termFormTitle.value = '';
+  termFormBody.value = '';
+};
+
+const openTermCreate = () => {
+  termEditingId.value = null;
+  resetTermForm();
+  termEditOpen.value = true;
+};
+
+const openTermEdit = (term: BillBrandTerm) => {
+  termEditingId.value = term.id;
+  termFormKind.value = term.kind;
+  termFormTitle.value = term.title;
+  termFormBody.value = term.body_html ?? '';
+  termEditOpen.value = true;
+};
+
+const saveTerm = async () => {
+  if (!tenantId.value || !termsBrand.value || !termFormTitle.value.trim()) return;
+  termSaving.value = true;
+  try {
+    const body = termFormBody.value.trim();
+    if (termEditingId.value) {
+      await billsRepository.updateBillBrandTerm({
+        id: termEditingId.value,
+        patch: {
+          kind: termFormKind.value,
+          title: termFormTitle.value.trim(),
+          body_html: body,
+        },
+      });
+      showSuccessNotification('Term group updated.');
+    } else {
+      await billsRepository.createBillBrandTerm({
+        tenant_id: tenantId.value,
+        invoice_brand_id: termsBrand.value.id,
+        kind: termFormKind.value,
+        title: termFormTitle.value.trim(),
+        body_html: body,
+        sort_order: brandTerms.value.length,
+      });
+      showSuccessNotification('Term group created.');
+    }
+    termEditOpen.value = false;
+    void queryClient.invalidateQueries({ queryKey: billsQueryKeys.brandTerms(termsBrand.value.id) });
+  } catch (err) {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not save term group.');
+  } finally {
+    termSaving.value = false;
+  }
+};
+
+const confirmDeleteTerm = async (term: BillBrandTerm) => {
+  const ok = await requestConfirmation(`Delete “${term.title}”?`, 'Delete term group');
+  if (!ok || !termsBrand.value) return;
+  try {
+    await billsRepository.deleteBillBrandTerm({ id: term.id });
+    showSuccessNotification('Term group deleted.');
+    void queryClient.invalidateQueries({ queryKey: billsQueryKeys.brandTerms(termsBrand.value.id) });
+  } catch (err) {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not delete term group.');
   }
 };
 

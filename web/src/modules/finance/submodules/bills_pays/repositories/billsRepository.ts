@@ -1,4 +1,5 @@
 import { supabase } from 'src/boot/supabase';
+import type { Database } from 'src/types/database.types';
 import type { GlobalStockCostingInput } from 'src/modules/procurement_stock/submodules/global_stock/types';
 import type {
   GlobalInvoiceDetail,
@@ -145,6 +146,20 @@ export type BillBrand = {
 };
 
 export type CreateBillBrandInput = Omit<BillBrand, 'id' | 'created_at' | 'updated_at'>;
+
+export type BillBrandTerm = {
+  id: number;
+  tenant_id: number;
+  invoice_brand_id: number;
+  kind: Database['public']['Enums']['bill_brand_term_kind'];
+  title: string;
+  body_html: string;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type CreateBillBrandTermInput = Omit<BillBrandTerm, 'id' | 'created_at' | 'updated_at'>;
 
 export type BillDetailBundleLine = {
   id: number;
@@ -809,6 +824,63 @@ const deleteBillBrand = async (payload: { id: number }): Promise<void> => {
   if (error) throw error;
 };
 
+const listBillBrandTerms = async (payload: {
+  invoice_brand_id: number;
+}): Promise<BillBrandTerm[]> => {
+  const { data, error } = await supabase
+    .from('bill_brand_terms')
+    .select('*')
+    .eq('invoice_brand_id', payload.invoice_brand_id)
+    .order('sort_order', { ascending: true })
+    .order('id', { ascending: true });
+  if (error) throw error;
+  return (data || []) as BillBrandTerm[];
+};
+
+const createBillBrandTerm = async (payload: CreateBillBrandTermInput): Promise<BillBrandTerm> => {
+  const { data, error } = await supabase
+    .from('bill_brand_terms')
+    .insert([payload])
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as BillBrandTerm;
+};
+
+const updateBillBrandTerm = async (payload: {
+  id: number;
+  patch: Partial<Omit<BillBrandTerm, 'id' | 'tenant_id' | 'invoice_brand_id' | 'created_at' | 'updated_at'>>;
+}): Promise<BillBrandTerm> => {
+  const { data, error } = await supabase
+    .from('bill_brand_terms')
+    .update(payload.patch)
+    .eq('id', payload.id)
+    .select('*')
+    .single();
+  if (error) throw error;
+  return data as BillBrandTerm;
+};
+
+const deleteBillBrandTerm = async (payload: { id: number }): Promise<void> => {
+  const { error } = await supabase.from('bill_brand_terms').delete().eq('id', payload.id);
+  if (error) throw error;
+};
+
+const patchBillPrintFromDesk = async (params: {
+  tenantId: number;
+  billId: number;
+  invoiceBrandId: number | null;
+  termIds: number[];
+}): Promise<void> => {
+  const { error } = await supabase.rpc('patch_bill_print_from_desk', {
+    p_tenant_id: params.tenantId,
+    p_bill_id: params.billId,
+    p_invoice_brand_id: params.invoiceBrandId,
+    p_term_ids: params.termIds,
+  });
+  if (error) throw error;
+};
+
 const listBillsForSource = async (params: {
   tenantId: number;
   sourceType: string;
@@ -884,4 +956,9 @@ export const billsRepository = {
   createBillBrand,
   updateBillBrand,
   deleteBillBrand,
+  listBillBrandTerms,
+  createBillBrandTerm,
+  updateBillBrandTerm,
+  deleteBillBrandTerm,
+  patchBillPrintFromDesk,
 };

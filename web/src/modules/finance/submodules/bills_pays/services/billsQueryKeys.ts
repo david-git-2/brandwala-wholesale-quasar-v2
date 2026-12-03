@@ -12,4 +12,6 @@ export const billsQueryKeys = {
     [...billsQueryKeys.root, 'adjustments', billId ?? 0] as const,
   brands: (tenantId: number | null) =>
     [...billsQueryKeys.root, 'brands', tenantId ?? 0] as const,
+  brandTerms: (brandId: number | null) =>
+    [...billsQueryKeys.root, 'brandTerms', brandId ?? 0] as const,
 };

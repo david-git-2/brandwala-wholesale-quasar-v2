@@ -98,6 +98,7 @@ export const SCHEMA_MODULES: { id: string; label: string; match: (name: string) 
       name === 'profiles' ||
       name.startsWith('billing_profile') ||
       name.startsWith('invoice_brands') ||
+      name.startsWith('bill_brand_terms') ||
       name.startsWith('courier_remittance_'),
   },
   {

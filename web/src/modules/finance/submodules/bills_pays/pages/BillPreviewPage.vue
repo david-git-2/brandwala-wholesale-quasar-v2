@@ -15,6 +15,21 @@
           label="Letterhead brand"
           style="min-width: 200px"
         />
+        <q-select
+          v-model="selectedTermIds"
+          :options="termOptions"
+          option-value="id"
+          option-label="title"
+          emit-value
+          map-options
+          outlined
+          dense
+          multiple
+          use-chips
+          label="Terms on print"
+          style="min-width: 240px"
+          :disable="!selectedBrandId"
+        />
         <q-btn unelevated dense no-caps color="primary" icon="ph ph-printer" label="Print" @click="onPrint" />
         <q-btn flat dense no-caps label="Manage brands" @click="goBrands" />
       </div>
@@ -25,7 +40,31 @@
     </div>
 
     <div v-else-if="bill" class="preview-sheet q-pa-lg">
-      <div class="row justify-between q-mb-lg">
+      <template v-if="useFullPrintLayout">
+        <div class="print-header-block q-mb-lg">
+          <div class="print-invoice-title text-weight-bold">INVOICE</div>
+          <div v-if="documentTitle" class="text-subtitle1 text-weight-medium q-mt-xs">
+            {{ documentTitle }}
+          </div>
+          <div class="text-h6 text-weight-bold q-mt-sm">{{ bill.invoice_no }}</div>
+          <div v-if="parentInvoiceNo" class="text-caption text-grey-8">
+            Against {{ parentInvoiceNo }}
+          </div>
+          <div class="row items-end justify-between q-mt-md gap-md">
+            <div class="text-body1">{{ bill.invoice_date }}</div>
+            <div v-if="bill.due_date" class="text-caption text-grey-7">Due {{ bill.due_date }}</div>
+            <div class="text-h4 text-weight-bold print-hero-total">{{ printTotalLabel }}</div>
+          </div>
+        </div>
+
+        <div class="q-mb-lg">
+          <div class="text-overline text-grey-7">Issued to</div>
+          <div class="text-subtitle1 text-weight-bold">{{ issuedToName }}</div>
+          <div v-if="issuedToPhone" class="text-body2 text-grey-8">{{ issuedToPhone }}</div>
+        </div>
+      </template>
+
+      <div v-else-if="showLegacyPartyHeader" class="row justify-between q-mb-lg">
         <template v-if="isApBill">
           <div class="col-grow column q-gutter-y-sm">
             <ApBillPartiesBlock :bill="bill" />
@@ -76,6 +115,23 @@
             <div v-if="bill.due_date" class="text-caption">Due {{ bill.due_date }}</div>
           </div>
         </template>
+      </div>
+
+      <div
+        v-if="!useFullPrintLayout && selectedBrand && showPrintLetterhead"
+        class="row justify-between q-mb-lg print-brand-strip"
+      >
+        <div class="col-grow">
+          <div class="text-h6 text-weight-bold">{{ selectedBrand.name }}</div>
+          <div v-if="selectedBrand.address" class="text-body2 text-grey-8 whitespace-pre-line">
+            {{ selectedBrand.address }}
+          </div>
+        </div>
+        <div class="col-auto text-right">
+          <div v-if="documentTitle" class="text-subtitle1 text-weight-bold">{{ documentTitle }}</div>
+          <div class="text-h6 text-weight-bold">{{ bill.invoice_no }}</div>
+          <div class="text-caption text-grey-7">{{ bill.invoice_date }}</div>
+        </div>
       </div>
 
       <BillKernelSourceChips
@@ -231,12 +287,28 @@
         </div>
       </template>
 
+      <div v-if="printTermGroups.length" class="q-mt-lg print-terms-block">
+        <div class="text-overline text-grey-7">Terms and conditions</div>
+        <div v-for="group in printTermGroups" :key="group.id" class="q-mt-md print-term-group">
+          <div class="text-subtitle2 text-weight-bold">{{ group.title }}</div>
+          <div
+            v-if="group.body_html?.trim()"
+            class="rich-text-body text-body2 text-grey-9 q-mt-xs"
+            v-html="group.body_html"
+          />
+        </div>
+      </div>
+
+      <div v-if="printFooterLines.length" class="q-mt-lg q-pt-md print-footer text-center text-body2 text-grey-8">
+        <div v-for="(line, idx) in printFooterLines" :key="idx">{{ line }}</div>
+      </div>
+
       <div v-if="hasBillComment" class="q-mt-md bill-preview-note">
         <div class="text-overline text-grey-7">Note</div>
         <div class="rich-text-body text-caption text-grey-9" v-html="billCommentHtml" />
       </div>
 
-      <div class="q-mt-lg flex flex-center column">
+      <div class="q-mt-lg flex flex-center column no-print">
         <BarcodeRenderer :value="bill.invoice_no" :height="48" :display-value="true" />
       </div>
     </div>
@@ -246,9 +318,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useQuery } from '@tanstack/vue-query';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
-import { formatAmountBdt, formatSettlementCurrencyAmount, settlementCurrencyDisplayLabel } from 'src/utils/currency';
+import {
+  formatAmountBdt,
+  formatSettlementCurrencyAmount,
+  settlementCurrencyDisplayLabel,
+} from 'src/utils/currency';
+import { parseBillPrintMeta } from '../utils/billPrintMeta';
 import { useBillDetailBundleQuery } from '../composables/useBillDetailBundleQuery';
 import { kernelBillLinesToStockRows } from '../utils/kernelBillLinesToStockRows';
 import { isProxyPurchaseArBill } from '../utils/billLineMeta';
@@ -278,6 +355,7 @@ const BRAND_STORAGE_KEY = 'bills_pays_last_invoice_brand_id';
 const authStore = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+const queryClient = useQueryClient();
 
 const billId = computed(() => {
   const raw = route.params.billId;
@@ -305,31 +383,86 @@ const brandsQuery = useQuery({
 
 const brandOptions = computed(() => brandsQuery.data.value ?? []);
 const selectedBrandId = ref<number | null>(null);
+const selectedTermIds = ref<number[]>([]);
+const printSelectionBootstrapped = ref(false);
+let printPersistTimer: ReturnType<typeof setTimeout> | null = null;
 
 const selectedBrand = computed(() =>
   brandOptions.value.find((b) => b.id === selectedBrandId.value) ?? brandOptions.value[0],
 );
 
-watch(
-  brandOptions,
-  (brands) => {
-    if (!brands.length) return;
-    const storageKey = `${BRAND_STORAGE_KEY}_${tenantId.value ?? 0}`;
-    const stored = localStorage.getItem(storageKey);
-    const storedId = stored ? Number(stored) : NaN;
-    if (Number.isFinite(storedId) && brands.some((b) => b.id === storedId)) {
-      selectedBrandId.value = storedId;
-    } else {
-      selectedBrandId.value = brands[0].id;
-    }
-  },
-  { immediate: true },
-);
+const brandTermsQuery = useQuery({
+  queryKey: computed(() => billsQueryKeys.brandTerms(selectedBrandId.value)),
+  queryFn: () =>
+    billsRepository.listBillBrandTerms({ invoice_brand_id: selectedBrandId.value! }),
+  enabled: computed(() => selectedBrandId.value != null),
+  staleTime: 60_000,
+});
 
-watch(selectedBrandId, (id) => {
+const termOptions = computed(() => brandTermsQuery.data.value ?? []);
+
+const printTermGroups = computed(() => {
+  const ids = new Set(selectedTermIds.value);
+  return termOptions.value.filter((t) => ids.has(t.id));
+});
+
+const bootstrapPrintSelection = () => {
+  if (printSelectionBootstrapped.value) return;
+  const brands = brandOptions.value;
+  if (!brands.length) return;
+  const meta = parseBillPrintMeta(bill.value?.channel_meta as Record<string, unknown> | null);
+  if (meta.invoice_brand_id && brands.some((b) => b.id === meta.invoice_brand_id)) {
+    selectedBrandId.value = meta.invoice_brand_id;
+    selectedTermIds.value = meta.term_ids ?? [];
+    printSelectionBootstrapped.value = true;
+    return;
+  }
+  const storageKey = `${BRAND_STORAGE_KEY}_${tenantId.value ?? 0}`;
+  const stored = localStorage.getItem(storageKey);
+  const storedId = stored ? Number(stored) : NaN;
+  if (Number.isFinite(storedId) && brands.some((b) => b.id === storedId)) {
+    selectedBrandId.value = storedId;
+  } else {
+    selectedBrandId.value = brands[0].id;
+  }
+  printSelectionBootstrapped.value = true;
+};
+
+watch([brandOptions, bill], () => bootstrapPrintSelection(), { immediate: true });
+
+watch(selectedBrandId, (id, prev) => {
   if (id == null || tenantId.value == null) return;
   localStorage.setItem(`${BRAND_STORAGE_KEY}_${tenantId.value}`, String(id));
+  if (prev != null && prev !== id) {
+    const allowed = new Set((brandTermsQuery.data.value ?? []).map((t) => t.id));
+    selectedTermIds.value = selectedTermIds.value.filter((tid) => allowed.has(tid));
+  }
 });
+
+const persistPrintSelection = async () => {
+  if (!tenantId.value || billId.value == null) return;
+  try {
+    await billsRepository.patchBillPrintFromDesk({
+      tenantId: tenantId.value,
+      billId: billId.value,
+      invoiceBrandId: selectedBrandId.value,
+      termIds: selectedTermIds.value,
+    });
+    await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detail(billId.value) });
+  } catch {
+    // preview still works from local picks
+  }
+};
+
+const schedulePrintPersist = () => {
+  if (!printSelectionBootstrapped.value) return;
+  if (printPersistTimer) clearTimeout(printPersistTimer);
+  printPersistTimer = setTimeout(() => {
+    void persistPrintSelection();
+  }, 450);
+};
+
+watch([selectedBrandId, selectedTermIds], () => schedulePrintPersist(), { deep: true });
 
 const bill = computed(() => detailQuery.data.value as GlobalInvoiceDetail | undefined);
 
@@ -346,6 +479,44 @@ const billDocumentKind = computed(() => {
   return b?.document_kind ?? 'standard';
 });
 const isAdjustmentBill = computed(() => billDocumentKind.value !== 'standard');
+
+const useFullPrintLayout = computed(
+  () => Boolean(bill.value) && !isApBill.value && !isAdjustmentBill.value,
+);
+const showLegacyPartyHeader = computed(() => !useFullPrintLayout.value);
+const showPrintLetterhead = computed(() => selectedBrandId.value != null);
+
+const issuedToName = computed(() => {
+  const p = bill.value?.profiles;
+  const groupName = p?.customer_group_name?.trim();
+  if (groupName) return groupName;
+  return p?.name || bill.value?.recipient_name || '—';
+});
+
+const issuedToPhone = computed(
+  () =>
+    bill.value?.profiles?.phone?.trim()
+    || bill.value?.recipient_phone?.trim()
+    || null,
+);
+
+const printTotalLabel = computed(() => {
+  if (!bill.value) return '—';
+  const code = String(bill.value.currency_code ?? 'BDT').trim().toUpperCase();
+  return formatSettlementCurrencyAmount(bill.value.total_amount, code);
+});
+
+const printFooterLines = computed(() => {
+  const brand = selectedBrand.value;
+  if (!brand) return [];
+  const lines: string[] = [];
+  if (brand.phone?.trim()) lines.push(brand.phone.trim());
+  if (brand.whatsapp?.trim()) lines.push(`WhatsApp: ${brand.whatsapp.trim()}`);
+  if (brand.email?.trim()) lines.push(brand.email.trim());
+  if (brand.address?.trim()) lines.push(brand.address.trim());
+  return lines;
+});
+
 const isProxyPurchaseAr = computed(() => isProxyPurchaseArBill(bill.value));
 const deskBillLines = computed(() => bundleQuery.data.value?.billLines ?? []);
 const documentTitle = computed(() => {
@@ -509,6 +680,17 @@ const onPrint = () => {
   border: 1px solid var(--tf-neutral-border, #e7e1d8);
   border-radius: 8px;
 }
+.print-invoice-title {
+  font-size: 2.25rem;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+}
+.print-hero-total {
+  white-space: nowrap;
+}
+.print-footer {
+  border-top: 1px solid var(--tf-neutral-border, #e7e1d8);
+}
 .totals-panel {
   min-width: 200px;
   font-size: 13px;
@@ -557,6 +739,19 @@ const onPrint = () => {
 
 .bill-preview-note .rich-text-body :deep(ul),
 .bill-preview-note .rich-text-body :deep(ol) {
+  padding-left: 18px;
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+
+.print-term-group .rich-text-body :deep(p) {
+  margin-top: 0;
+  margin-bottom: 6px;
+  line-height: 1.45;
+}
+
+.print-term-group .rich-text-body :deep(ul),
+.print-term-group .rich-text-body :deep(ol) {
   padding-left: 18px;
   margin-top: 0;
   margin-bottom: 6px;
