@@ -38,7 +38,7 @@ import {
   findCatalogBillLineForProductStock,
   findCatalogBillLineForSourceStock,
   removeCatalogKernelLineForProductStock,
-  setCatalogKernelLineQtyAbsoluteByProductStock,
+  setCatalogKernelLineQtyAbsolute,
 } from '../utils/catalogBillKernelLines';
 import type {
   DropshipCourierBankTransferPayload,
@@ -1975,6 +1975,8 @@ const loadCatalogDraftBillLineRows = async (billId: number): Promise<CatalogBill
     line_total_amount: Number(row.line_total_amount ?? 0),
     shipment_item_id: row.shipment_item_id == null ? null : Number(row.shipment_item_id),
     product_id: row.product_id == null ? null : Number(row.product_id),
+    source_entity: (row.source_entity as string | null | undefined) ?? null,
+    source_id: (row.source_id as string | null | undefined) ?? null,
     line_meta: parseCatalogBillLineMeta(row.line_meta),
   }));
 };
@@ -2131,12 +2133,17 @@ const syncCatalogBillKernelLineQty = async (params: {
 }): Promise<void> => {
   const existingRows = params.existingRows ?? (await loadCatalogDraftBillLineRows(params.billId));
   const kernelLines = existingRows.map(catalogBillLineRowToKernelLine);
-  const match = findCatalogBillLineForProductStock(existingRows, params.productId, params.stockId);
+  const match = findCatalogBillLineForProductStock(
+    existingRows,
+    params.productId,
+    params.stockId,
+    params.orderItem.id,
+  );
 
   if (match && params.targetQty > 0) {
-    const updated = setCatalogKernelLineQtyAbsoluteByProductStock(
+    const updated = setCatalogKernelLineQtyAbsolute(
       kernelLines,
-      params.productId,
+      params.orderItem.id,
       params.stockId,
       params.targetQty,
       {
@@ -2154,6 +2161,7 @@ const syncCatalogBillKernelLineQty = async (params: {
       kernelLines,
       params.productId,
       params.stockId,
+      params.orderItem.id,
     );
     await syncCatalogDraftBillKernelLines(params.booksTenantId, params.billId, without);
     return;
@@ -2236,7 +2244,12 @@ const setCatalogDraftBillLineQtyFromStock = async (params: {
   const existingRows = await loadCatalogDraftBillLineRows(params.billId);
   const productId = Number(params.orderItem.product_id ?? 0);
   const stockId = Number(params.stockRow.global_stock_id);
-  const match = findCatalogBillLineForProductStock(existingRows, productId, stockId);
+  const match = findCatalogBillLineForProductStock(
+    existingRows,
+    productId,
+    stockId,
+    params.orderItem.id,
+  );
   const currentQty = match ? Number(match.quantity ?? 0) : 0;
   const pickId = match ? Number(match.line_meta?.shop_order_item_stock_pick_id ?? 0) : 0;
 
@@ -2277,6 +2290,56 @@ const setCatalogDraftBillLineQtyFromStock = async (params: {
   });
 
   return pickRes ?? { success: true, pick_id: nextPickId };
+};
+
+export type BulkFifoPickCatalogDraftBillResult = {
+  success?: boolean;
+  error?: string;
+  bill_id?: number;
+  shortfalls?: Array<{ order_item_id: number; remaining: number }>;
+};
+
+export type BulkClearCatalogDraftBillPicksResult = {
+  success?: boolean;
+  error?: string;
+  bill_id?: number;
+  released_pick_ids?: number[];
+};
+
+const bulkFifoPickCatalogDraftBill = async (params: {
+  deskTenantId: number;
+  billId: number;
+  orderItemIds: number[];
+}): Promise<BulkFifoPickCatalogDraftBillResult> => {
+  const { data, error } = await supabase.rpc('bulk_fifo_pick_catalog_draft_bill', {
+    p_tenant_id: params.deskTenantId,
+    p_bill_id: params.billId,
+    p_order_item_ids: params.orderItemIds,
+  });
+  if (error) throw error;
+  const payload = (data ?? {}) as BulkFifoPickCatalogDraftBillResult;
+  if (!payload.success) {
+    throw new Error(payload.error ?? 'bulk_fifo_pick_catalog_draft_bill failed');
+  }
+  return payload;
+};
+
+const bulkClearCatalogDraftBillPicks = async (params: {
+  deskTenantId: number;
+  billId: number;
+  orderItemIds: number[];
+}): Promise<BulkClearCatalogDraftBillPicksResult> => {
+  const { data, error } = await supabase.rpc('bulk_clear_catalog_draft_bill_picks', {
+    p_tenant_id: params.deskTenantId,
+    p_bill_id: params.billId,
+    p_order_item_ids: params.orderItemIds,
+  });
+  if (error) throw error;
+  const payload = (data ?? {}) as BulkClearCatalogDraftBillPicksResult;
+  if (!payload.success) {
+    throw new Error(payload.error ?? 'bulk_clear_catalog_draft_bill_picks failed');
+  }
+  return payload;
 };
 
 /** Release picks on draft bill lines (held → sellable), then delete the kernel draft. */
@@ -2361,6 +2424,8 @@ export const shopOrderRepository = {
   appendCatalogDraftBillLineFromPick,
   removeCatalogDraftBillLineFromPick,
   setCatalogDraftBillLineQtyFromStock,
+  bulkFifoPickCatalogDraftBill,
+  bulkClearCatalogDraftBillPicks,
   deleteCatalogShopOrderDraftBill,
   markShopOrderItemUnavailable,
   clearShopOrderItemUnavailable,

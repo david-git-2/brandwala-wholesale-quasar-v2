@@ -4559,6 +4559,8 @@ isOneToOne: false
                            },
 "_attribute_bill_stock_line_to_order_item":
 { Args: { "p_global_stock_id": number,"p_line_meta": Json,"p_order_id": number,"p_product_id": number }; Returns: number
+                           } |
+{ Args: { "p_global_stock_id": number,"p_line_meta": Json,"p_order_id": number,"p_product_id": number,"p_source_entity"?: string,"p_source_id"?: string }; Returns: number
                            },
 "_bill_line_global_stock_id":
 { Args: { "p_line": Omit<Database["public"]['Views']["bill_lines"]['Row'], Database["public"]['Views']["bill_lines"]['ComputedFields']> }; Returns: number
@@ -4574,6 +4576,21 @@ isOneToOne: false
                            },
 "_can_view_stock_locations":
 { Args: { "p_tenant_id": number }; Returns: boolean
+                           },
+"_catalog_bill_qty_on_kernel_lines":
+{ Args: { "p_lines": Json,"p_order_item_id": number,"p_source_stock_id": number }; Returns: number
+                           },
+"_catalog_kernel_line_source_stock_id":
+{ Args: { "p_global_stock_id": number,"p_meta": Json }; Returns: number
+                           },
+"_catalog_kernel_lines_drop_order_items":
+{ Args: { "p_lines": Json,"p_order_item_ids": (number)[] }; Returns: Json
+                           },
+"_catalog_kernel_lines_from_bill":
+{ Args: { "p_bill_id": number,"p_books_tenant_id": number }; Returns: Json
+                           },
+"_catalog_merge_stock_kernel_line":
+{ Args: { "p_barcode"?: string,"p_bill_stock_id": number,"p_description": string,"p_lines": Json,"p_order_item_id": number,"p_pick_id": number,"p_product_code"?: string,"p_product_id": number,"p_quantity": number,"p_shipment_item_id": number,"p_source_stock_id": number,"p_unit_price": number }; Returns: Json
                            },
 "_compose_legacy_items_to_kernel_lines":
 { Args: { "p_items": Json }; Returns: Json
@@ -5794,11 +5811,17 @@ isOneToOne: false
                            } |
 { Args: { "p_listing_ids"?: (number)[],"p_markup_percentage"?: number,"p_shop_id": number }; Returns: number
                            },
+"bulk_clear_catalog_draft_bill_picks":
+{ Args: { "p_bill_id": number,"p_order_item_ids": (number)[],"p_tenant_id": number }; Returns: Json
+                           },
 "bulk_delete_global_shipment_items":
 { Args: { "p_item_ids": (number)[],"p_shipment_id": number }; Returns: number
                            },
 "bulk_delete_shipment_items_by_product_id":
 { Args: { "p_items": Json,"p_shipment_id": number }; Returns: number
+                           },
+"bulk_fifo_pick_catalog_draft_bill":
+{ Args: { "p_bill_id": number,"p_order_item_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
 "bulk_place_pp_order_lines_supplier":
 { Args: { "p_line_ids": (number)[],"p_origin_order_number": string,"p_payment_ref": string,"p_people_group_member_id": number,"p_placed_qty"?: number,"p_tenant_id": number }; Returns: Json

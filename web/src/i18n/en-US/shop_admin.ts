@@ -880,6 +880,7 @@ export default {
   catalog_create_bill_pick_first: 'Pick stock on at least one line.',
   catalog_create_bill_partial_banner: 'Partial billing — remaining qty per line below.',
   catalog_create_bill_success: 'Draft bill {no} created.',
+  catalog_bill_page_title: 'Bill {id}',
   catalog_bill_settlement: 'Settlement',
   catalog_bill_take: 'Take',
   catalog_bill_condition: 'Condition',

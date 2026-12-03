@@ -868,6 +868,7 @@ export default {
   catalog_create_bill_pick_first: 'অন্তত একটি লাইনে স্টক পিক করুন।',
   catalog_create_bill_partial_banner: 'আংশিক বিলিং — প্রতি লাইনে বাকি পরিমাণ নিচে দেখানো হয়েছে।',
   catalog_create_bill_success: 'ড্রাফট বিল {no} তৈরি হয়েছে।',
+  catalog_bill_page_title: 'বিল {id}',
   catalog_bill_settlement: 'সেটলমেন্ট',
   catalog_bill_take: 'টেক',
   catalog_bill_condition: 'কন্ডিশন',

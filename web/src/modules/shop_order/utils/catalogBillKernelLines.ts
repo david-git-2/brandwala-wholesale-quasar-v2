@@ -2,6 +2,8 @@ import type { Json } from 'src/types/database.types';
 import type { OrderItemPickStockRow } from '../repositories/shopOrderRepository';
 import type { ShopOrderItem } from '../types';
 
+export const CATALOG_BILL_LINE_SOURCE_ENTITY = 'public.shop_order_items' as const;
+
 export type CatalogBillLineSourceRow = {
   global_stock_id: number | null;
   name_snapshot: string | null;
@@ -10,6 +12,8 @@ export type CatalogBillLineSourceRow = {
   line_total_amount: number;
   shipment_item_id: number | null;
   product_id: number | null;
+  source_entity: string | null;
+  source_id: string | null;
   line_meta: Record<string, unknown> | null;
 };
 
@@ -24,17 +28,23 @@ export function catalogBillLineRowToKernelLine(row: CatalogBillLineSourceRow): R
   const unit = Number(row.sell_price_amount);
   const lineTotal = Number(row.line_total_amount ?? qty * unit);
   const meta = { ...(row.line_meta ?? {}), currency_code: 'BDT' };
-  return {
+  const base: Record<string, unknown> = {
     item_kind: 'stock',
     description: row.name_snapshot?.trim() || 'Line',
     quantity: qty,
     unit_price: unit,
     line_total: lineTotal,
-    product_id: row.product_id ?? undefined,
     global_stock_id: row.global_stock_id ?? undefined,
     shipment_item_id: row.shipment_item_id ?? undefined,
     meta,
   };
+  if (row.source_entity && row.source_id) {
+    base.source_entity = row.source_entity;
+    base.source_id = row.source_id;
+  } else if (row.product_id != null) {
+    base.product_id = row.product_id;
+  }
+  return base;
 }
 
 export function buildCatalogBillKernelLineFromPick(input: {
@@ -53,7 +63,8 @@ export function buildCatalogBillKernelLineFromPick(input: {
     quantity: qty,
     unit_price: sell,
     line_total: sell * qty,
-    product_id: input.orderItem.product_id ?? undefined,
+    source_entity: CATALOG_BILL_LINE_SOURCE_ENTITY,
+    source_id: String(input.orderItem.id),
     global_stock_id: stockId,
     shipment_item_id: input.stockRow.shipment_item_id,
     meta: {
@@ -73,20 +84,34 @@ const kernelLineSourceStockId = (line: Record<string, unknown>): number => {
   return source > 0 ? source : Number(line.global_stock_id ?? 0);
 };
 
+const kernelLineOrderItemId = (line: Record<string, unknown>): number => {
+  if (line.source_entity === CATALOG_BILL_LINE_SOURCE_ENTITY && line.source_id != null) {
+    const fromSource = Number(line.source_id);
+    if (fromSource > 0) return fromSource;
+  }
+  const meta = (line.meta ?? {}) as Record<string, unknown>;
+  return Number(meta.shop_order_item_id ?? 0);
+};
+
+export const catalogBillLineOrderItemId = (row: CatalogBillLineSourceRow): number => {
+  if (row.source_entity === CATALOG_BILL_LINE_SOURCE_ENTITY && row.source_id) {
+    const fromSource = Number(row.source_id);
+    if (fromSource > 0) return fromSource;
+  }
+  const meta = row.line_meta ?? {};
+  return Number(meta.shop_order_item_id ?? 0);
+};
+
 export function mergeCatalogPickIntoKernelLines(
   existing: Record<string, unknown>[],
   orderItemId: number,
   sourceStockId: number,
   newLine: Record<string, unknown>,
 ): Record<string, unknown>[] {
-  const lineOrderItemId = (line: Record<string, unknown>) => {
-    const meta = (line.meta ?? {}) as Record<string, unknown>;
-    return Number(meta.shop_order_item_id ?? 0);
-  };
-
   const idx = existing.findIndex(
     (line) =>
-      lineOrderItemId(line) === orderItemId && kernelLineSourceStockId(line) === sourceStockId,
+      kernelLineOrderItemId(line) === orderItemId &&
+      kernelLineSourceStockId(line) === sourceStockId,
   );
   if (idx < 0) {
     return [...existing, newLine];
@@ -107,11 +132,30 @@ export function mergeCatalogPickIntoKernelLines(
   return existing.map((line, i) => (i === idx ? merged : line));
 }
 
+const kernelLineMatchesOrderItemStock = (
+  line: Record<string, unknown>,
+  orderItemId: number,
+  sourceStockId: number,
+): boolean => {
+  const oi = Number(orderItemId ?? 0);
+  const sid = Number(sourceStockId ?? 0);
+  if (oi <= 0 || sid <= 0) return false;
+  if (kernelLineOrderItemId(line) !== oi) return false;
+  if (kernelLineSourceStockId(line) === sid) return true;
+  const lineStockId = Number(line.global_stock_id ?? 0);
+  return lineStockId > 0 && lineStockId === sid;
+};
+
 const kernelLineMatchesProductStock = (
   line: Record<string, unknown>,
   productId: number,
   sourceStockId: number,
+  orderItemId?: number,
 ): boolean => {
+  const oi = Number(orderItemId ?? 0);
+  if (oi > 0 && kernelLineMatchesOrderItemStock(line, oi, sourceStockId)) {
+    return true;
+  }
   const pid = Number(productId ?? 0);
   const sid = Number(sourceStockId ?? 0);
   if (sid <= 0) return false;
@@ -154,9 +198,9 @@ export function setCatalogKernelLineQtyAbsolute(
   metaPatch?: Record<string, unknown>,
 ): Record<string, unknown>[] {
   return lines.map((line) => {
-    const meta = (line.meta ?? {}) as Record<string, unknown>;
-    if (Number(meta.shop_order_item_id ?? 0) !== orderItemId) return line;
+    if (kernelLineOrderItemId(line) !== orderItemId) return line;
     if (kernelLineSourceStockId(line) !== sourceStockId) return line;
+    const meta = (line.meta ?? {}) as Record<string, unknown>;
     const unit = Number(line.unit_price ?? 0);
     const nextMeta = metaPatch ? { ...meta, ...metaPatch } : meta;
     return {
@@ -183,8 +227,11 @@ export function removeCatalogKernelLineForProductStock(
   lines: Record<string, unknown>[],
   productId: number,
   sourceStockId: number,
+  orderItemId?: number,
 ): Record<string, unknown>[] {
-  return lines.filter((line) => !kernelLineMatchesProductStock(line, productId, sourceStockId));
+  return lines.filter(
+    (line) => !kernelLineMatchesProductStock(line, productId, sourceStockId, orderItemId),
+  );
 }
 
 export function kernelLinesToJson(lines: Record<string, unknown>[]): Json {
@@ -196,9 +243,7 @@ export function qtyOnBillForOrderItem(
   orderItemId: number,
 ): number {
   return lines.reduce((sum, row) => {
-    const meta = row.line_meta ?? {};
-    const oi = Number(meta.shop_order_item_id ?? 0);
-    if (oi !== orderItemId) return sum;
+    if (catalogBillLineOrderItemId(row) !== orderItemId) return sum;
     return sum + Number(row.quantity ?? 0);
   }, 0);
 }
@@ -214,7 +259,14 @@ export function catalogBillLineMatchesProductStock(
   row: CatalogBillLineSourceRow,
   productId: number,
   sourceGlobalStockId: number,
+  orderItemId?: number,
 ): boolean {
+  const oi = Number(orderItemId ?? 0);
+  if (oi > 0 && catalogBillLineOrderItemId(row) === oi) {
+    if (catalogBillLineSourceStockId(row) === sourceGlobalStockId) return true;
+    const lineStockId = Number(row.global_stock_id ?? 0);
+    if (lineStockId > 0 && lineStockId === sourceGlobalStockId) return true;
+  }
   const pid = Number(productId ?? 0);
   const sid = Number(sourceGlobalStockId ?? 0);
   if (sid <= 0) return false;
@@ -230,9 +282,10 @@ export function findCatalogBillLineForProductStock(
   lines: CatalogBillLineSourceRow[],
   productId: number,
   sourceGlobalStockId: number,
+  orderItemId?: number,
 ): CatalogBillLineSourceRow | undefined {
   return lines.find((row) =>
-    catalogBillLineMatchesProductStock(row, productId, sourceGlobalStockId),
+    catalogBillLineMatchesProductStock(row, productId, sourceGlobalStockId, orderItemId),
   );
 }
 
@@ -243,8 +296,7 @@ export function findCatalogBillLineForSourceStock(
   sourceGlobalStockId: number,
 ): CatalogBillLineSourceRow | undefined {
   return lines.find((row) => {
-    const meta = row.line_meta ?? {};
-    if (Number(meta.shop_order_item_id ?? 0) !== orderItemId) return false;
+    if (catalogBillLineOrderItemId(row) !== orderItemId) return false;
     if (catalogBillLineSourceStockId(row) === sourceGlobalStockId) return true;
     const lineStockId = Number(row.global_stock_id ?? 0);
     return lineStockId > 0 && lineStockId === sourceGlobalStockId;

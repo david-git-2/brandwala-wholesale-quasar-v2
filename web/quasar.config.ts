@@ -119,7 +119,10 @@ export default defineConfig((ctx) => {
       /** Set PERF_ANALYZE=1 (see `npm run build:analyze`) to emit rollup visualizer report. */
       analyze: process.env.PERF_ANALYZE === '1',
       // env: {},
-      // rawDefine: {}
+      // Pinia devtools logs `"<id>" store installed 🆕` to the console when the Vue DevTools toast API is missing.
+      rawDefine: {
+        __VUE_DEVTOOLS_TOAST__: 'function () {}',
+      },
       // ignorePublicFolder: true,
       // minify: false,
       // polyfillModulePreload: true,

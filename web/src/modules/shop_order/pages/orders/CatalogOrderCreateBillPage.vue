@@ -3,10 +3,12 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
+import SmartImage from 'src/components/SmartImage.vue';
 import CatalogOrderBillStockDialog from '../../components/CatalogOrderBillStockDialog.vue';
 import { shopOrderRepository } from '../../repositories/shopOrderRepository';
 import { qtyOnBillForOrderItem } from '../../utils/catalogBillKernelLines';
 import { useShopOrderBillItemCoverage } from '../../composables/useShopOrderBillItemCoverage';
+import { useShopOrderBills } from '../../composables/useShopOrderBills';
 import { shopOrderQueryKeys } from '../../shared/queryKeys/shopOrderQueryKeys';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
@@ -106,8 +108,31 @@ const coverageQuery = useShopOrderBillItemCoverage({
   ),
 });
 
+const orderBillsQuery = useShopOrderBills({
+  tenantId: booksTenantId,
+  orderId,
+  enabled: computed(() => booksTenantId.value != null && orderId.value > 0),
+});
+
+const billInvoiceNo = computed(() => {
+  const row = orderBillsQuery.bills.value.find((b) => b.id === billId.value);
+  const no = row?.invoice_no?.trim();
+  return no || null;
+});
+
 const pickDialogOpen = ref(false);
 const pickTargetItem = ref<ShopOrderItem | null>(null);
+const selectedItemIds = ref<number[]>([]);
+const bulkBusy = ref(false);
+
+type CreateBillTableRow = {
+  item: ShopOrderItem;
+  sl: number;
+  customerQty: number;
+  onBills: number;
+  remaining: number;
+  picked: number;
+};
 
 const pickDialogQuantities = computed(() => {
   const item = pickTargetItem.value;
@@ -153,10 +178,44 @@ const pickHint = computed(() => {
   );
 });
 
+const selectColumn = {
+  name: 'select',
+  label: '',
+  field: 'select',
+  align: 'center' as const,
+  headerClasses: 'catalog-create-bill-select-col',
+  classes: 'catalog-create-bill-select-col',
+};
+
 const baseColumns = [
-  { name: 'sl', label: 'SL', field: 'sl', align: 'center' as const },
-  { name: 'image', label: '', field: 'image', align: 'center' as const },
-  { name: 'name', label: 'Product', field: 'name', align: 'left' as const },
+  {
+    name: 'sl',
+    label: 'SL',
+    field: 'sl',
+    align: 'center' as const,
+    classes: 'catalog-create-bill-sl-col',
+    headerClasses: 'catalog-create-bill-sl-col',
+    style: 'width: 36px; min-width: 36px; max-width: 36px',
+    headerStyle: 'width: 36px; min-width: 36px; max-width: 36px',
+  },
+  {
+    name: 'image',
+    label: '',
+    field: 'image',
+    align: 'center' as const,
+    headerClasses: 'catalog-create-bill-image-col',
+    classes: 'catalog-create-bill-image-col',
+    headerStyle: 'width: 1in; min-width: 1in',
+    style: 'width: 1in; min-width: 1in',
+  },
+  {
+    name: 'name',
+    label: 'Product',
+    field: 'name',
+    align: 'left' as const,
+    classes: 'catalog-create-bill-name-col',
+    headerClasses: 'catalog-create-bill-name-col',
+  },
   {
     name: 'customerQty',
     label: t('shop_admin.catalog_bill_customer_qty', 'Customer qty'),
@@ -174,15 +233,68 @@ const baseColumns = [
   { name: 'actions', label: '', field: 'actions', align: 'right' as const },
 ];
 
-const columns = computed(() =>
-  isDraftBill.value ? baseColumns : baseColumns.filter((col) => col.name !== 'actions'),
+const columns = computed(() => {
+  if (!isDraftBill.value) {
+    return baseColumns.filter((col) => col.name !== 'actions');
+  }
+  return [selectColumn, ...baseColumns];
+});
+
+const selectableRows = computed(() =>
+  tableRows.value.filter((row) => row.remaining > 0 || row.picked > 0),
 );
 
-const pageTitle = computed(() =>
-  billId.value > 0
-    ? t('shop_admin.catalog_bill_page_title', 'Bill #{id}', { id: billId.value })
-    : t('shop_admin.catalog_create_bill', 'Create bill'),
+const pickableRows = computed(() => tableRows.value.filter((row) => row.remaining > 0));
+
+const allSelectableSelected = computed(() => {
+  const selectable = selectableRows.value;
+  if (selectable.length === 0) return false;
+  return selectable.every((row) => selectedItemIds.value.includes(row.item.id));
+});
+
+const selectedHasRemaining = computed(() =>
+  tableRows.value.some(
+    (row) => selectedItemIds.value.includes(row.item.id) && row.remaining > 0,
+  ),
 );
+
+const selectedHasPickedOnBill = computed(() =>
+  tableRows.value.some((row) => selectedItemIds.value.includes(row.item.id) && row.picked > 0),
+);
+
+const isRowSelected = (itemId: number) => selectedItemIds.value.includes(itemId);
+
+const toggleRowSelected = (itemId: number, checked: boolean) => {
+  if (checked) {
+    if (!selectedItemIds.value.includes(itemId)) {
+      selectedItemIds.value = [...selectedItemIds.value, itemId];
+    }
+    return;
+  }
+  selectedItemIds.value = selectedItemIds.value.filter((id) => id !== itemId);
+};
+
+const toggleSelectAllSelectable = (checked: boolean) => {
+  if (!checked) {
+    selectedItemIds.value = [];
+    return;
+  }
+  selectedItemIds.value = selectableRows.value.map((row) => row.item.id);
+};
+
+const clearSelection = () => {
+  selectedItemIds.value = [];
+};
+
+const pageTitle = computed(() => {
+  if (billId.value <= 0) {
+    return t('shop_admin.catalog_create_bill', 'Create bill');
+  }
+  if (billInvoiceNo.value) {
+    return billInvoiceNo.value;
+  }
+  return orderBillsQuery.isLoading.value ? '…' : t('shop_admin.catalog_bill_draft', 'Draft bill');
+});
 
 const breadcrumbItems = computed(() => [
   { label: t('shop_admin.orders', 'Orders'), to: { name: 'app-shop-orders-page' } },
@@ -218,10 +330,115 @@ const refreshPickMeta = async () => {
   await billLinesQuery.refetch();
 };
 
-const openPick = (row: (typeof tableRows.value)[number]) => {
+const openPick = (row: CreateBillTableRow) => {
   if (!isDraftBill.value || row.remaining <= 0) return;
   pickTargetItem.value = row.item;
   pickDialogOpen.value = true;
+};
+
+const onBulkPickStock = async () => {
+  const deskId = deskTenantId.value;
+  const draftBillId = billId.value;
+  if (!isDraftBill.value || deskId == null || draftBillId <= 0) return;
+
+  const orderItemIds = tableRows.value
+    .filter((row) => selectedItemIds.value.includes(row.item.id) && row.remaining > 0)
+    .map((row) => row.item.id);
+
+  if (orderItemIds.length === 0) {
+    showErrorNotification(
+      t('shop_admin.catalog_bulk_pick_none', 'Select lines with remaining quantity to pick.'),
+    );
+    return;
+  }
+
+  bulkBusy.value = true;
+  try {
+    const res = await shopOrderRepository.bulkFifoPickCatalogDraftBill({
+      deskTenantId: deskId,
+      billId: draftBillId,
+      orderItemIds,
+    });
+    await refreshPickMeta();
+    clearSelection();
+
+    const shortfalls = res.shortfalls ?? [];
+    if (shortfalls.length > 0) {
+      const shortNames = shortfalls
+        .map((sf) => {
+          const row = tableRows.value.find((r) => r.item.id === sf.order_item_id);
+          return row?.item.name?.trim() || `#${sf.order_item_id}`;
+        })
+        .slice(0, 5)
+        .join(', ');
+      showErrorNotification(
+        t(
+          'shop_admin.catalog_bulk_pick_short',
+          'Bulk pick finished, but stock was short for: {names}',
+          { names: shortNames },
+        ),
+      );
+    } else {
+      showSuccessNotification(
+        t('shop_admin.catalog_bulk_pick_done', 'Bulk pick applied (oldest stock first).'),
+      );
+    }
+  } catch (err) {
+    showErrorNotification(parseSupabaseError(err, 'Bulk pick failed'));
+    await refreshPickMeta();
+  } finally {
+    bulkBusy.value = false;
+  }
+};
+
+const onBulkRemovePicked = async () => {
+  const deskId = deskTenantId.value;
+  const draftBillId = billId.value;
+  if (!isDraftBill.value || deskId == null || draftBillId <= 0) return;
+
+  const orderItemIds = tableRows.value
+    .filter((row) => selectedItemIds.value.includes(row.item.id) && row.picked > 0)
+    .map((row) => row.item.id);
+
+  if (orderItemIds.length === 0) {
+    showErrorNotification(
+      t(
+        'shop_admin.catalog_bulk_remove_none',
+        'Select lines with quantity on this bill to remove.',
+      ),
+    );
+    return;
+  }
+
+  const confirmed = await requestConfirmation(
+    t(
+      'shop_admin.catalog_bulk_remove_confirm',
+      'Remove picked stock for {count} line(s) from this draft bill? Holds will be released.',
+      { count: orderItemIds.length },
+    ),
+    t('shop_admin.catalog_bulk_remove_picked', 'Remove picked stock'),
+    t('common.remove', 'Remove'),
+  );
+  if (!confirmed) return;
+
+  bulkBusy.value = true;
+  try {
+    await shopOrderRepository.bulkClearCatalogDraftBillPicks({
+      deskTenantId: deskId,
+      billId: draftBillId,
+      orderItemIds,
+    });
+    await refreshPickMeta();
+    clearSelection();
+    showSuccessNotification(
+      t('shop_admin.catalog_bulk_remove_done', 'Removed picked stock from this bill.'),
+    );
+  } catch (err) {
+    showErrorNotification(parseSupabaseError(err, 'Remove picked stock failed'));
+    await refreshPickMeta();
+  } finally {
+    bulkBusy.value = false;
+  }
 };
 
 const onBillStockUpdated = async () => {
@@ -311,10 +528,18 @@ watch(order, (o) => {
     void router.replace({ name: 'app-shop-order-detail-page', params: { id: String(orderId.value) } });
   }
 });
+
+watch(
+  () => tableRows.value.map((r) => `${r.item.id}:${r.remaining}:${r.picked}`).join('|'),
+  () => {
+    const selectableIds = new Set(selectableRows.value.map((r) => r.item.id));
+    selectedItemIds.value = selectedItemIds.value.filter((id) => selectableIds.has(id));
+  },
+);
 </script>
 
 <template>
-  <q-page class="q-pa-md column q-gutter-y-md">
+  <q-page class="catalog-create-bill-page q-px-md q-pb-md q-pt-xs column no-wrap">
     <div v-if="orderQuery.isLoading.value" class="row justify-center q-pa-xl">
       <q-spinner color="primary" size="32px" />
     </div>
@@ -339,10 +564,10 @@ watch(order, (o) => {
       <q-spinner color="primary" size="32px" />
     </div>
 
-    <template v-else-if="order">
-      <div class="row items-center justify-between wrap q-gutter-sm">
+    <div v-else-if="order" class="catalog-create-bill-body column col no-wrap q-gutter-y-xs">
+      <div class="catalog-create-bill-chrome shrink-0 row items-center justify-between wrap q-gutter-sm">
         <div>
-          <div class="text-h6 text-weight-bold">{{ pageTitle }}</div>
+          <div class="text-h6 text-weight-bold font-mono">{{ pageTitle }}</div>
           <div class="text-caption text-grey-7">
             {{ order.order_no }} · {{ order.name }}
           </div>
@@ -368,13 +593,6 @@ watch(order, (o) => {
             :disable="deleteBillLoading"
             @click="onDeleteDraftBill"
           />
-          <q-btn
-            flat
-            no-caps
-            icon="ph ph-arrow-left"
-            :label="$t('common.back', 'Back')"
-            @click="router.push({ name: 'app-shop-order-detail-page', params: { id: String(orderId) } })"
-          />
         </div>
       </div>
 
@@ -382,7 +600,7 @@ watch(order, (o) => {
         v-if="isBillIssued"
         dense
         rounded
-        class="bg-grey-2 text-grey-9"
+        class="catalog-create-bill-chrome shrink-0 bg-grey-2 text-grey-9"
       >
         {{
           $t(
@@ -392,16 +610,7 @@ watch(order, (o) => {
         }}
       </q-banner>
 
-      <q-banner
-        v-else-if="isDraftBill && (coverageQuery.data.value?.bills_count ?? 0) > 0"
-        dense
-        rounded
-        class="bg-blue-1 text-blue-10"
-      >
-        {{ $t('shop_admin.catalog_create_bill_partial_banner', 'Partial billing — remaining qty per line below.') }}
-      </q-banner>
-
-      <div v-if="isBillIssued" class="column q-gutter-y-xs">
+      <div v-if="isBillIssued" class="catalog-create-bill-chrome shrink-0 column q-gutter-y-xs">
         <div class="text-caption text-weight-bold text-grey-8">
           {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}
         </div>
@@ -410,7 +619,7 @@ watch(order, (o) => {
 
       <div
         v-else-if="isDraftBill"
-        class="compose-kind-group row items-center no-wrap q-gutter-x-sm"
+        class="catalog-create-bill-chrome shrink-0 compose-kind-group row items-center no-wrap q-gutter-x-sm"
       >
         <div class="column">
           <div class="text-caption text-weight-bold text-grey-8 q-mb-xs">
@@ -441,31 +650,99 @@ watch(order, (o) => {
         <q-spinner v-if="settlementSaving" size="16px" color="primary" class="q-mt-lg" />
       </div>
 
-      <q-table
-        flat
-        bordered
-        :rows="tableRows"
-        :row-key="(row) => row.item.id"
-        :columns="columns"
-        :loading="coverageQuery.isLoading.value"
-        hide-pagination
-        :pagination="{ rowsPerPage: 0 }"
+      <div
+        v-if="isDraftBill && selectedItemIds.length > 0"
+        class="catalog-create-bill-chrome shrink-0 catalog-create-bill-bulk-bar row items-center justify-between"
       >
-        <template #body-cell-image="props">
-          <q-td :props="props">
-            <q-img
-              v-if="props.row.item.image_url || props.row.item.product_image_url"
-              :src="(props.row.item.image_url || props.row.item.product_image_url)!"
-              ratio="1"
-              width="40px"
-              class="rounded-borders"
+        <div class="text-body2 text-weight-medium">
+          {{
+            t('shop_admin.catalog_bulk_pick_selected', '{count} line(s) selected', {
+              count: selectedItemIds.length,
+            })
+          }}
+        </div>
+        <div class="row items-center q-gutter-sm">
+          <q-btn
+            flat
+            no-caps
+            color="grey-8"
+            :label="t('shop_admin.clear_selection', 'Clear selection')"
+            :disable="bulkBusy"
+            @click="clearSelection"
+          />
+          <q-btn
+            flat
+            no-caps
+            color="negative"
+            icon="ph ph-package"
+            :label="t('shop_admin.catalog_bulk_remove_picked', 'Remove picked stock')"
+            :disable="!selectedHasPickedOnBill || bulkBusy"
+            @click="onBulkRemovePicked"
+          />
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            icon="ph ph-package"
+            :label="t('shop_admin.catalog_bulk_pick_stock', 'Bulk pick stock')"
+            :disable="!selectedHasRemaining || bulkBusy"
+            :loading="bulkBusy"
+            @click="onBulkPickStock"
+          />
+        </div>
+      </div>
+
+      <div class="catalog-create-bill-table-wrap col column no-wrap min-height-0">
+        <q-table
+          flat
+          bordered
+          class="catalog-create-bill-table col"
+          :rows="tableRows"
+          :row-key="(row) => row.item.id"
+          :columns="columns"
+          :loading="coverageQuery.isLoading.value || bulkBusy"
+          hide-pagination
+          :pagination="{ rowsPerPage: 0 }"
+        >
+        <template v-if="isDraftBill" #header-cell-select="props">
+          <q-th :props="props" class="catalog-create-bill-select-col text-center">
+            <q-checkbox
+              dense
+              size="xs"
+              :model-value="allSelectableSelected"
+              :disable="selectableRows.length === 0 || bulkBusy"
+              color="primary"
+              @update:model-value="toggleSelectAllSelectable"
             />
-            <q-icon v-else name="ph ph-image" size="28px" color="grey-5" />
+          </q-th>
+        </template>
+        <template v-if="isDraftBill" #body-cell-select="props">
+          <q-td :props="props" class="catalog-create-bill-select-col text-center" @click.stop>
+            <q-checkbox
+              dense
+              size="xs"
+              :model-value="isRowSelected(props.row.item.id)"
+              :disable="(props.row.remaining <= 0 && props.row.picked <= 0) || bulkBusy"
+              color="primary"
+              @update:model-value="(v: boolean) => toggleRowSelected(props.row.item.id, v)"
+            />
+          </q-td>
+        </template>
+        <template #body-cell-image="props">
+          <q-td :props="props" class="catalog-create-bill-image-col text-center">
+            <SmartImage
+              :src="props.row.item.image_url || props.row.item.product_image_url || null"
+              :alt="props.row.item.name || 'Product image'"
+              img-class="catalog-create-bill-row-img"
+              fallback-class="catalog-create-bill-row-img-placeholder"
+            />
           </q-td>
         </template>
         <template #body-cell-name="props">
           <q-td :props="props">
-            <div class="text-body2 text-weight-medium">{{ props.row.item.name }}</div>
+            <div class="catalog-create-bill-name-text text-body2 text-weight-medium">
+              {{ props.row.item.name }}
+            </div>
           </q-td>
         </template>
         <template #body-cell-actions="props">
@@ -481,10 +758,13 @@ watch(order, (o) => {
             />
           </q-td>
         </template>
-      </q-table>
+        </q-table>
+      </div>
 
-      <div v-if="isDraftBill" class="text-caption text-grey-7 q-pt-sm">{{ pickHint }}</div>
-    </template>
+      <div v-if="isDraftBill" class="catalog-create-bill-chrome shrink-0 text-caption text-grey-7">
+        {{ pickHint }}
+      </div>
+    </div>
 
     <CatalogOrderBillStockDialog
       v-if="isDraftBill"
@@ -501,3 +781,164 @@ watch(order, (o) => {
     />
   </q-page>
 </template>
+
+<style scoped>
+.catalog-create-bill-page {
+  min-height: inherit;
+  height: 100%;
+}
+
+.catalog-create-bill-body {
+  min-height: 0;
+}
+
+.catalog-create-bill-bulk-bar {
+  padding: 10px 12px;
+  border: 1px solid var(--tf-primary-border, rgba(25, 118, 210, 0.35));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tf-primary, #1976d2) 8%, var(--tf-neutral-surface, #fff));
+}
+
+.catalog-create-bill-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+}
+
+.catalog-create-bill-table {
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+  background: var(--tf-theme-base, var(--tf-neutral-canvas, #eef2f5));
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table .q-table__container) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table .q-table__middle) {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100% !important;
+  overflow: auto !important;
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table table) {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 100%;
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table thead tr th) {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--tf-theme-surface, var(--tf-neutral-surface));
+  white-space: normal !important;
+  vertical-align: middle;
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table td.catalog-create-bill-name-col),
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table th.catalog-create-bill-name-col) {
+  min-width: 180px;
+  width: auto;
+  white-space: normal !important;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.catalog-create-bill-name-text {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.catalog-create-bill-image-col {
+  padding: 2px !important;
+  vertical-align: middle;
+}
+
+.catalog-create-bill-row-img {
+  width: 1in;
+  height: 1in;
+  display: block;
+  margin: 0 auto;
+  border-radius: 6px;
+  border: 1px solid var(--tf-neutral-border);
+  background: #fff;
+  overflow: hidden;
+}
+
+.catalog-create-bill-row-img :deep(.smart-image__img) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+.catalog-create-bill-row-img-placeholder {
+  width: 1in;
+  height: 1in;
+  display: block;
+  margin: 0 auto;
+  border-radius: 6px;
+  border: 1px dashed var(--tf-neutral-border-strong);
+  background-color: var(--tf-neutral-canvas);
+  overflow: hidden;
+}
+
+.catalog-create-bill-select-col {
+  width: 30px;
+  min-width: 30px;
+  max-width: 30px;
+  padding: 0 2px !important;
+  text-align: center;
+  vertical-align: middle !important;
+}
+
+.catalog-create-bill-table-wrap :deep(td.catalog-create-bill-select-col),
+.catalog-create-bill-table-wrap :deep(th.catalog-create-bill-select-col) {
+  vertical-align: middle !important;
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-select-col .q-checkbox) {
+  margin: 0 auto;
+  display: inline-flex;
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-select-col .q-checkbox__inner) {
+  margin: 0;
+}
+
+.catalog-create-bill-sl-col {
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+  font-size: 12px;
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table td:first-child),
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table th:first-child) {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--tf-theme-surface, var(--tf-neutral-surface));
+}
+
+.catalog-create-bill-table-wrap :deep(.catalog-create-bill-table thead tr th:first-child) {
+  z-index: 11;
+}
+</style>

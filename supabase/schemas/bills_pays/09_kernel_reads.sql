@@ -863,6 +863,8 @@ BEGIN
         'line_total_amount', bl.line_total,
         'shipment_item_id', bl.shipment_item_id,
         'product_id', bl.product_id,
+        'source_entity', bl.source_entity,
+        'source_id', bl.source_id,
         'line_meta', coalesce(bl.meta, '{}'::jsonb)
       )
       ORDER BY bl.line_no, bl.id
