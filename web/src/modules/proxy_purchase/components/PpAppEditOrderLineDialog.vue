@@ -286,7 +286,7 @@
       :supplier-group-id="supplierGroupId"
       :store-host="storeLabel"
       :existing-order-numbers="batches.map((b) => b.origin_order_number)"
-      :default-web-price="editLine?.web_purchase_price ?? null"
+      :default-web-price="editLine?.unit_price ?? null"
       can-receive
       :saving="batchSaving"
       @save-batch="onSaveBatch"

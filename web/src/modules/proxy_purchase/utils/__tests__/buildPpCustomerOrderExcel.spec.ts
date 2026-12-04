@@ -77,7 +77,18 @@ describe('buildPpCustomerOrderExcel', () => {
         placed_qty: 2,
         origin_order_number: 'HM-500',
         web_purchase_price: 30,
-        purchase_batches: [],
+        purchase_batches: [
+          {
+            id: 20,
+            origin_order_number: 'HM-500',
+            placed_qty: 2,
+            web_purchase_price: 30,
+            currency_code: 'GBP',
+            payment_ref: null,
+            uk_good_received: 0,
+            created_at: '2026-12-01T00:00:00Z',
+          },
+        ],
       }),
       makeOrderLine({
         id: 3,

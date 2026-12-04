@@ -441,6 +441,7 @@ import {
   ppOrderLineHostLabel,
 } from '../../utils/ppOrderLineUrl';
 import { buildPpStaffOrderLineUpdate } from '../../utils/ppStaffOrderLineUpdate';
+import { ppOrderLineCheckoutWebPrice } from '../../utils/ppOrderLineWebPrice';
 import { ppPlacementCellClass } from '../../utils/ppOrderLineSelectTones';
 import {
   PP_ORDER_LINE_CURRENCY_OPTIONS,
@@ -572,9 +573,7 @@ const receivedQtyDraft = ref<number | null>(props.line.received_qty ?? 0);
 const ukRefundQtyDraft = ref<number | null>(props.line.uk_refund_qty ?? 0);
 const ukLostQtyDraft = ref<number | null>(props.line.uk_lost_qty ?? 0);
 const resolvedWebPrice = computed(() =>
-  parseLineUnitPrice(
-    props.line.web_purchase_price ?? props.line.purchase_batches?.[0]?.web_purchase_price,
-  ),
+  parseLineUnitPrice(ppOrderLineCheckoutWebPrice(props.line)),
 );
 const unitPriceDraft = ref<number | null>(parseLineUnitPrice(props.line.unit_price));
 const webPriceDraft = ref<number | null>(resolvedWebPrice.value);

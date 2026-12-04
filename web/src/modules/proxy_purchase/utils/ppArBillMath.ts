@@ -1,4 +1,5 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import { ppOrderLineCheckoutWebPrice } from './ppOrderLineWebPrice';
 import { ppOrderLineLocalLostSum, ppOrderLineLocalReceivedSum } from './ppShipmentAllocations';
 
 /** AR bills: remaining packed qty (or local received) after prior AR bills. */
@@ -31,7 +32,7 @@ export function ppArLineTotalBdt(
   qtyOverride?: number,
 ): number {
   const qty = qtyOverride ?? ppArBillableQty(line);
-  const source = Number(line.web_purchase_price ?? 0);
+  const source = Number(ppOrderLineCheckoutWebPrice(line) ?? 0);
   const billedSrc = ppArBilledUnitSource(source, profitPct);
   const unitBdt = billedSrc * booksExchangeRate;
   return Math.round(unitBdt * qty);
@@ -41,7 +42,7 @@ export function ppArSourceSubtotal(
   lines: PpOrderLine[],
   qtyOf: (l: PpOrderLine) => number = ppArBillableQty,
 ): number {
-  return lines.reduce((sum, l) => sum + qtyOf(l) * Number(l.web_purchase_price ?? 0), 0);
+  return lines.reduce((sum, l) => sum + qtyOf(l) * Number(ppOrderLineCheckoutWebPrice(l) ?? 0), 0);
 }
 
 export function ppArProfitAmount(sourceSubtotal: number, profitPct: number): number {

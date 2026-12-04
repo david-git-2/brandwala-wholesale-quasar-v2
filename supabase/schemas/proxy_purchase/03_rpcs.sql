@@ -3935,8 +3935,10 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_ap_bill_from_lines"(
     AS $$
 DECLARE
   v_line          public.pp_order_lines%ROWTYPE;
+  v_batch         public.pp_purchase_batches%ROWTYPE;
   v_supplier_id   bigint;
   v_url_host      text;
+  v_origin_order  text;
   v_from_profile  bigint;
   v_to_profile    bigint;
   v_currency      text;
@@ -4016,6 +4018,16 @@ BEGIN
       RAISE EXCEPTION 'invalid_arguments: all lines must share the same store URL host';
     END IF;
 
+    v_origin_order := NULLIF(btrim(COALESCE(v_line.origin_order_number, '')), '');
+    SELECT * INTO v_batch
+    FROM public.pp_purchase_batches b
+    WHERE b.tenant_id = p_tenant_id
+      AND b.order_line_id = v_line.id
+      AND b.deleted_at IS NULL
+      AND (v_origin_order IS NULL OR b.origin_order_number = v_origin_order)
+    ORDER BY b.id DESC
+    LIMIT 1;
+
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
       public._pp_order_line_ap_billable_qty(p_tenant_id, v_line.id)
@@ -4029,9 +4041,9 @@ BEGIN
       RAISE EXCEPTION 'invalid_arguments: web_purchase_price cannot be negative for line %', v_line.id;
     END IF;
 
-    v_price := COALESCE(v_web_price, v_line.web_purchase_price, v_line.unit_price, 0);
-    IF v_price <= 0 THEN
-      RAISE EXCEPTION 'invalid_state: line % has no unit price', v_line.id;
+    v_price := COALESCE(v_web_price, v_batch.web_purchase_price);
+    IF v_price IS NULL OR v_price <= 0 THEN
+      RAISE EXCEPTION 'invalid_state: line % has no checkout web_purchase_price on a purchase batch', v_line.id;
     END IF;
 
     v_line_total := round(v_qty * v_price, 2);
@@ -4049,10 +4061,12 @@ BEGIN
         'quantity', v_qty,
         'unit_price', v_price,
         'line_total', v_line_total,
-        'source_entity', 'public.pp_order_lines',
-        'source_id', v_line.id::text,
+        'source_entity', CASE WHEN v_batch.id IS NOT NULL THEN 'public.pp_purchase_batches' ELSE 'public.pp_order_lines' END,
+        'source_id', COALESCE(v_batch.id, v_line.id)::text,
         'meta', jsonb_build_object(
           'pp_order_line_id', v_line.id,
+          'pp_purchase_batch_id', v_batch.id,
+          'origin_order_number', v_origin_order,
           'url', v_line.url
         )
       )
@@ -4122,10 +4136,6 @@ BEGIN
   SET placed_qty = COALESCE(
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.placed_qty, l.needed_qty)
-      ),
-      web_purchase_price = COALESCE(
-        NULLIF((p_web_purchase_prices->>l.id::text)::numeric, NULL),
-        l.web_purchase_price
       ),
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
@@ -5243,8 +5253,10 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_ap_bill_draft"(
 DECLARE
   v_bill          money_kernel.bills;
   v_line          public.pp_order_lines%ROWTYPE;
+  v_batch         public.pp_purchase_batches%ROWTYPE;
   v_supplier_id   bigint;
   v_url_host      text;
+  v_origin_order  text;
   v_currency      text;
   v_lines_json    jsonb := '[]'::jsonb;
   v_qty           numeric;
@@ -5339,6 +5351,16 @@ BEGIN
       RAISE EXCEPTION 'invalid_arguments: all lines must share the same store URL host';
     END IF;
 
+    v_origin_order := NULLIF(btrim(COALESCE(v_line.origin_order_number, '')), '');
+    SELECT * INTO v_batch
+    FROM public.pp_purchase_batches b
+    WHERE b.tenant_id = p_tenant_id
+      AND b.order_line_id = v_line.id
+      AND b.deleted_at IS NULL
+      AND (v_origin_order IS NULL OR b.origin_order_number = v_origin_order)
+    ORDER BY b.id DESC
+    LIMIT 1;
+
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
       public._pp_order_line_ap_billable_qty(p_tenant_id, v_line.id)
@@ -5352,9 +5374,9 @@ BEGIN
       RAISE EXCEPTION 'invalid_arguments: web_purchase_price cannot be negative for line %', v_line.id;
     END IF;
 
-    v_price := COALESCE(v_web_price, v_line.web_purchase_price, v_line.unit_price, 0);
-    IF v_price <= 0 THEN
-      RAISE EXCEPTION 'invalid_state: line % has no unit price', v_line.id;
+    v_price := COALESCE(v_web_price, v_batch.web_purchase_price);
+    IF v_price IS NULL OR v_price <= 0 THEN
+      RAISE EXCEPTION 'invalid_state: line % has no checkout web_purchase_price on a purchase batch', v_line.id;
     END IF;
 
     v_line_total := round(v_qty * v_price, 2);
@@ -5372,10 +5394,12 @@ BEGIN
         'quantity', v_qty,
         'unit_price', v_price,
         'line_total', v_line_total,
-        'source_entity', 'public.pp_order_lines',
-        'source_id', v_line.id::text,
+        'source_entity', CASE WHEN v_batch.id IS NOT NULL THEN 'public.pp_purchase_batches' ELSE 'public.pp_order_lines' END,
+        'source_id', COALESCE(v_batch.id, v_line.id)::text,
         'meta', jsonb_build_object(
           'pp_order_line_id', v_line.id,
+          'pp_purchase_batch_id', v_batch.id,
+          'origin_order_number', v_origin_order,
           'url', v_line.url
         )
       )
@@ -5397,10 +5421,6 @@ BEGIN
   SET placed_qty = COALESCE(
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.placed_qty, l.needed_qty)
-      ),
-      web_purchase_price = COALESCE(
-        NULLIF((p_web_purchase_prices->>l.id::text)::numeric, NULL),
-        l.web_purchase_price
       ),
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id

@@ -15,6 +15,7 @@ import type {
   PpSupplierOrderLineUpdatePayload,
 } from '../types/ppPurchaseRequest';
 import { parsePpBucketInstructions } from '../utils/ppBucketInstructions';
+import { ppOrderLineCheckoutWebPrice } from '../utils/ppOrderLineWebPrice';
 import type {
   PpAppOrderLineListFilters,
   PpAppOrderLineStaffFilterOptions,
@@ -141,6 +142,7 @@ function parsePpShipmentAllocations(raw: unknown): PpOrderLineShipmentAllocation
 export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
   const id = typeof row.id === 'number' ? row.id : Number(row.id);
   if (!Number.isFinite(id) || typeof row.url !== 'string') return null;
+  const purchase_batches = parsePurchaseBatches(row.purchase_batches);
   return {
     id,
     purchase_request_id: Number(row.purchase_request_id),
@@ -164,7 +166,7 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     product_name: typeof row.product_name === 'string' ? row.product_name : null,
     image_url: typeof row.image_url === 'string' ? row.image_url : null,
     unit_price: row.unit_price == null ? null : Number(row.unit_price),
-    web_purchase_price: row.web_purchase_price == null ? null : Number(row.web_purchase_price),
+    web_purchase_price: ppOrderLineCheckoutWebPrice({ purchase_batches }),
     currency_code: typeof row.currency_code === 'string' ? row.currency_code : null,
     pp_supplier_group_id: row.pp_supplier_group_id == null ? null : Number(row.pp_supplier_group_id),
     shipment_id: row.shipment_id == null ? null : Number(row.shipment_id),
@@ -202,7 +204,7 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
       typeof row.supplier_group_name === 'string' ? row.supplier_group_name : null,
     request_number: typeof row.request_number === 'string' ? row.request_number : null,
     request_bucket_instructions: parsePpBucketInstructions(row.request_bucket_instructions),
-    purchase_batches: parsePurchaseBatches(row.purchase_batches),
+    purchase_batches,
   };
 }
 

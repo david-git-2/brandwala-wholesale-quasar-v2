@@ -9,6 +9,7 @@ import {
 import { sanitizeExcelCellText } from 'src/utils/excelCellText';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppOrderLineHostLabel } from './ppOrderLineUrl';
+import { ppOrderLineCheckoutWebPrice } from './ppOrderLineWebPrice';
 
 export type PpOrderExcelStatus = 'ordered';
 
@@ -174,9 +175,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
         const qty = Number(batch.placed_qty ?? 0);
         if (!orderNo || !Number.isFinite(qty) || qty <= 0) continue;
 
-        const webPrice = Number(
-          batch.web_purchase_price ?? line.web_purchase_price ?? line.unit_price ?? 0,
-        );
+        const webPrice = Number(batch.web_purchase_price ?? 0);
         const ccy = batch.currency_code || line.currency_code || 'GBP';
         addItem(
           storeHost,
@@ -196,7 +195,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
     const fallbackOrderNo = line.origin_order_number?.trim();
     const fallbackQty = Number(line.placed_qty ?? 0);
     if (fallbackOrderNo && Number.isFinite(fallbackQty) && fallbackQty > 0) {
-      const webPrice = Number(line.web_purchase_price ?? line.unit_price ?? 0);
+      const webPrice = Number(ppOrderLineCheckoutWebPrice(line) ?? 0);
       const ccy = line.currency_code || 'GBP';
       addItem(
         storeHost,

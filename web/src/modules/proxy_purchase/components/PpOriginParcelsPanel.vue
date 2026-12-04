@@ -352,7 +352,8 @@
 
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -372,20 +373,94 @@ const props = withDefaults(
   defineProps<{
     supplierScoped?: boolean;
     enabled?: boolean;
+    persistQuery?: boolean;
   }>(),
   {
     supplierScoped: false,
     enabled: true,
+    persistQuery: false,
   },
 );
+
+const PARCEL_QUERY_KEYS = ['pview', 'psupplier', 'pstatus', 'pq'] as const;
+const route = useRoute();
+const router = useRouter();
+
+const parseParcelQuery = () => {
+  const q = route.query;
+  const viewRaw = typeof q.pview === 'string' ? q.pview : '';
+  const statusRaw = typeof q.pstatus === 'string' ? q.pstatus : '';
+  const supplierRaw = typeof q.psupplier === 'string' ? q.psupplier : '';
+  const searchRaw = typeof q.pq === 'string' ? q.pq : '';
+  const supplierId = Number(supplierRaw);
+  return {
+    panelView: viewRaw === 'complaints' ? ('complaints' as const) : ('parcels' as const),
+    statusFilter:
+      statusRaw === 'received' || statusRaw === 'all'
+        ? statusRaw
+        : ('pending' as const),
+    selectedSupplierGroupId:
+      Number.isInteger(supplierId) && supplierId > 0 ? supplierId : null,
+    searchText: searchRaw,
+  };
+};
+
+const initialParcelQuery = props.persistQuery ? parseParcelQuery() : null;
 
 const authStore = useAuthStore();
 const queryClient = useQueryClient();
 
-const panelView = ref<'parcels' | 'complaints'>('parcels');
-const selectedSupplierGroupId = ref<number | null>(null);
-const statusFilter = ref<'pending' | 'received' | 'all'>('pending');
-const searchText = ref('');
+const panelView = ref<'parcels' | 'complaints'>(initialParcelQuery?.panelView ?? 'parcels');
+const selectedSupplierGroupId = ref<number | null>(
+  initialParcelQuery?.selectedSupplierGroupId ?? null,
+);
+const statusFilter = ref<'pending' | 'received' | 'all'>(
+  initialParcelQuery?.statusFilter ?? 'pending',
+);
+const searchText = ref(initialParcelQuery?.searchText ?? '');
+
+if (props.persistQuery) {
+  watch(
+    [panelView, selectedSupplierGroupId, statusFilter, searchText],
+    () => {
+      const nextQuery: Record<string, string | string[] | null | undefined> = { ...route.query };
+      for (const key of PARCEL_QUERY_KEYS) {
+        delete nextQuery[key];
+      }
+      if (panelView.value === 'complaints') nextQuery.pview = 'complaints';
+      if (selectedSupplierGroupId.value != null) {
+        nextQuery.psupplier = String(selectedSupplierGroupId.value);
+      }
+      if (statusFilter.value !== 'pending') nextQuery.pstatus = statusFilter.value;
+      const q = searchText.value.trim();
+      if (q) nextQuery.pq = q;
+
+      const same = PARCEL_QUERY_KEYS.every((key) => {
+        const a = route.query[key];
+        const b = nextQuery[key];
+        const av = Array.isArray(a) ? a[0] : a;
+        const bv = Array.isArray(b) ? b[0] : b;
+        return (av ?? undefined) === (bv ?? undefined);
+      });
+      if (!same) {
+        void router.replace({ query: nextQuery });
+      }
+    },
+  );
+
+  watch(
+    () => route.query,
+    () => {
+      const parsed = parseParcelQuery();
+      if (panelView.value !== parsed.panelView) panelView.value = parsed.panelView;
+      if (statusFilter.value !== parsed.statusFilter) statusFilter.value = parsed.statusFilter;
+      if (selectedSupplierGroupId.value !== parsed.selectedSupplierGroupId) {
+        selectedSupplierGroupId.value = parsed.selectedSupplierGroupId;
+      }
+      if (searchText.value !== parsed.searchText) searchText.value = parsed.searchText;
+    },
+  );
+}
 const receivingParcelId = ref<number | null>(null);
 const savingReturnId = ref<number | null>(null);
 

@@ -1,4 +1,5 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import { ppOrderLineCheckoutWebPrice } from './ppOrderLineWebPrice';
 
 /** AP bills: placed minus UK refund, minus already billed. */
 export function ppApBillableQty(line: PpOrderLine): number {
@@ -11,6 +12,6 @@ export function ppApBillableQty(line: PpOrderLine): number {
 }
 
 export function ppApLineTotal(line: PpOrderLine): number {
-  const unitPrice = line.web_purchase_price ?? line.unit_price ?? 0;
+  const unitPrice = ppOrderLineCheckoutWebPrice(line) ?? 0;
   return Math.round(ppApBillableQty(line) * Number(unitPrice) * 100) / 100;
 }

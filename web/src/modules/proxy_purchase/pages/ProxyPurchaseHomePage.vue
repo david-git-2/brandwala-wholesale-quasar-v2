@@ -1,7 +1,7 @@
 <template>
   <q-page class="q-pa-sm tf-page-fill page-fixed-layout column no-wrap overflow-hidden">
-    <header class="row items-center justify-between q-pb-sm flex-shrink-0 q-gutter-sm">
-      <div class="row items-center no-wrap col min-width-0 q-gutter-x-xs">
+    <header class="column q-pb-sm flex-shrink-0 q-gutter-y-xs">
+      <div class="row items-center no-wrap q-gutter-x-xs">
         <TfDrawerSectionTabs
           v-model="activeTab"
           class="col min-width-0"
@@ -42,23 +42,6 @@
           :loading="importLines.isPending.value"
           @click="openImportExcelForFilteredRequest"
         />
-        <TfBtn
-          variant="secondary"
-          size="sm"
-          label="UK Complaints"
-          icon="ph ph-warning-circle"
-          class="flex-shrink-0"
-          @click="complaintsDrawerOpen = true"
-        />
-        <TfBtn
-          variant="secondary"
-          size="sm"
-          label="Manual"
-          icon="ph ph-book-open"
-          class="flex-shrink-0"
-          aria-label="Open operating manual in new tab"
-          @click="openManualInNewTab"
-        />
         <q-btn
           v-if="activeTab === 'lines'"
           flat
@@ -80,6 +63,17 @@
           />
           <q-tooltip>Filter &amp; group</q-tooltip>
         </q-btn>
+        <q-btn
+          flat
+          round
+          dense
+          color="primary"
+          icon="ph ph-gear"
+          class="flex-shrink-0"
+          :ripple="false"
+          aria-label="Settings"
+          :to="{ name: 'proxy-purchase-config-page' }"
+        />
       </div>
       <div v-if="activeTab === 'requests'" class="row items-center q-gutter-xs">
         <TfBtn
@@ -90,7 +84,22 @@
           @click="openCreateRequestDialog"
         />
       </div>
-      <div v-else-if="activeTab === 'lines'" class="row items-center q-gutter-xs">
+      <div v-else-if="activeTab === 'lines'" class="row items-center wrap q-gutter-xs">
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          label="UK Complaints"
+          icon="ph ph-warning-circle"
+          @click="complaintsDrawerOpen = true"
+        />
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          label="Manual"
+          icon="ph ph-book-open"
+          aria-label="Open operating manual in new tab"
+          @click="openManualInNewTab"
+        />
         <TfBtn
           variant="secondary"
           size="md"
@@ -130,16 +139,6 @@
           :to="{ name: 'proxy-purchase-ar-bills-page' }"
         />
       </div>
-      <q-btn
-        flat
-        round
-        dense
-        color="primary"
-        icon="ph ph-gear"
-        :ripple="false"
-        aria-label="Settings"
-        :to="{ name: 'proxy-purchase-config-page' }"
-      />
     </header>
 
     <div
@@ -195,7 +194,7 @@
       </template>
 
       <template v-else-if="activeTab === 'parcels'">
-        <PpOriginParcelsPanel :enabled="activeTab === 'parcels'" />
+        <PpOriginParcelsPanel persist-query :enabled="activeTab === 'parcels'" />
       </template>
 
       <template v-else>
@@ -321,7 +320,7 @@
 
 <script setup lang="ts">
 import { date } from 'quasar';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -353,7 +352,11 @@ import {
   countActivePpAppOrderLineFilters,
   emptyPpAppOrderLineListFilters,
   filterPpOrderLines,
+  PP_APP_ORDER_LINE_FILTER_QUERY_KEYS,
+  ppAppOrderLineFiltersFromQuery,
+  ppAppOrderLineFiltersToQuery,
   ppAppOrderLineRequestFilterLabel,
+  serializePpAppOrderLineListFilters,
   type PpAppOrderLineGroupBy,
   type PpAppOrderLineListFilters,
 } from '../types/ppAppOrderLineFilters';
@@ -376,39 +379,18 @@ const isDashboardTab = (value: string): value is DashboardTab =>
 const route = useRoute();
 const router = useRouter();
 
-const activeTab = ref<DashboardTab>('lines');
+const tabFromQuery = (): DashboardTab => {
+  const raw = route.query.tab;
+  return typeof raw === 'string' && isDashboardTab(raw) ? raw : 'lines';
+};
+
+const filtersFromQuery = () => ppAppOrderLineFiltersFromQuery(route.query);
+
+const activeTab = ref<DashboardTab>(tabFromQuery());
+const initialLineFilters = filtersFromQuery();
 
 const tabQueryValue = (tab: DashboardTab): string | undefined =>
   tab === 'lines' ? undefined : tab;
-
-const syncTabFromQuery = () => {
-  const raw = route.query.tab;
-  const next = typeof raw === 'string' && isDashboardTab(raw) ? raw : 'lines';
-  if (activeTab.value !== next) {
-    activeTab.value = next;
-  }
-};
-
-watch(() => route.query.tab, () => syncTabFromQuery());
-
-watch(activeTab, (tab) => {
-  const desired = tabQueryValue(tab);
-  const current = typeof route.query.tab === 'string' ? route.query.tab : undefined;
-  if (current === desired || (desired === undefined && !current)) {
-    return;
-  }
-  void router.replace({
-    name: route.name ?? 'proxy-purchase-home-page',
-    query: {
-      ...route.query,
-      tab: desired,
-    },
-  });
-});
-
-onMounted(() => {
-  syncTabFromQuery();
-});
 
 const tabOptions = [
   { name: 'lines', label: 'Order lines' },
@@ -422,16 +404,73 @@ const staffOrderLinesQueryEnabled = computed(() => activeTab.value === 'lines');
 const requestsQuery = usePpStaffRequestsQuery(staffRequestsQueryEnabled);
 const requests = computed(() => requestsQuery.data.value ?? []);
 
-const appliedLineFilters = ref<PpAppOrderLineListFilters>(emptyPpAppOrderLineListFilters());
-const draftLineFilters = ref<PpAppOrderLineListFilters>(emptyPpAppOrderLineListFilters());
-const draftLineGroupBy = ref<PpAppOrderLineGroupBy>('none');
+const appliedLineFilters = ref<PpAppOrderLineListFilters>({ ...initialLineFilters.filters });
+const draftLineFilters = ref<PpAppOrderLineListFilters>({ ...initialLineFilters.filters });
+const draftLineGroupBy = ref<PpAppOrderLineGroupBy>(initialLineFilters.groupBy);
 const lineFilterDrawerOpen = ref(false);
 const openManualInNewTab = () => {
   const href = router.resolve({ name: 'proxy-purchase-manual-page' }).href;
   window.open(href, '_blank', 'noopener,noreferrer');
 };
-const lineGroupBy = ref<PpAppOrderLineGroupBy>('none');
-const activeRequestFilterLabel = ref<string | null>(null);
+const lineGroupBy = ref<PpAppOrderLineGroupBy>(initialLineFilters.groupBy);
+const activeRequestFilterLabel = ref<string | null>(
+  initialLineFilters.filters.purchase_request_id != null
+    ? `Request #${initialLineFilters.filters.purchase_request_id}`
+    : null,
+);
+
+const syncStateFromQuery = () => {
+  const nextTab = tabFromQuery();
+  if (activeTab.value !== nextTab) {
+    activeTab.value = nextTab;
+  }
+  const parsed = filtersFromQuery();
+  if (
+    serializePpAppOrderLineListFilters(appliedLineFilters.value) !==
+      serializePpAppOrderLineListFilters(parsed.filters) ||
+    lineGroupBy.value !== parsed.groupBy
+  ) {
+    appliedLineFilters.value = parsed.filters;
+    draftLineFilters.value = { ...parsed.filters };
+    lineGroupBy.value = parsed.groupBy;
+    draftLineGroupBy.value = parsed.groupBy;
+  }
+};
+
+const writeFiltersToQuery = () => {
+  const nextQuery: Record<string, string | string[] | null | undefined> = { ...route.query };
+  for (const key of PP_APP_ORDER_LINE_FILTER_QUERY_KEYS) {
+    delete nextQuery[key];
+  }
+  delete nextQuery.tab;
+  const filterQuery = ppAppOrderLineFiltersToQuery(appliedLineFilters.value, lineGroupBy.value);
+  for (const [key, value] of Object.entries(filterQuery)) {
+    if (value != null && value !== '') {
+      nextQuery[key] = value;
+    }
+  }
+  const tab = tabQueryValue(activeTab.value);
+  if (tab) {
+    nextQuery.tab = tab;
+  }
+
+  const same = Object.keys({ ...route.query, ...nextQuery }).every((key) => {
+    const a = route.query[key];
+    const b = nextQuery[key];
+    const av = Array.isArray(a) ? a[0] : a;
+    const bv = Array.isArray(b) ? b[0] : b;
+    return (av ?? undefined) === (bv ?? undefined);
+  });
+  if (!same) {
+    void router.replace({
+      name: route.name ?? 'proxy-purchase-home-page',
+      query: nextQuery,
+    });
+  }
+};
+
+watch(() => route.query, syncStateFromQuery);
+watch([appliedLineFilters, lineGroupBy, activeTab], writeFiltersToQuery, { deep: true });
 
 const lineFilterOptionsQueryEnabled = computed(
   () => activeTab.value === 'lines' || lineFilterDrawerOpen.value,
@@ -463,6 +502,13 @@ const purchaseRequestFilterLabel = (id: number | null): string | null => {
   if (match) return ppAppOrderLineRequestFilterLabel(match);
   return `Request #${id}`;
 };
+
+watch(
+  [() => appliedLineFilters.value.purchase_request_id, () => lineFilterOptionsQuery.data.value],
+  ([requestId]) => {
+    activeRequestFilterLabel.value = purchaseRequestFilterLabel(requestId);
+  },
+);
 
 const applyLineFilters = () => {
   appliedLineFilters.value = { ...draftLineFilters.value };

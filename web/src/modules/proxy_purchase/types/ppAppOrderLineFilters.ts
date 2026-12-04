@@ -1,3 +1,4 @@
+import type { LocationQuery, LocationQueryValue } from 'vue-router';
 import type {
   PpOrderLine,
   PpOrderLinePlacementStatus,
@@ -216,10 +217,124 @@ export function serializePpAppOrderLineListFilters(
     sh: filters.shipment_id,
     pr: filters.purchase_request_id,
     p: [...filters.placement_statuses].sort(),
+    st: [...filters.stages].sort(),
+    ss: [...filters.statuses].sort(),
+    on: filters.order_number.trim(),
+    tn: filters.tracking_number.trim(),
     u: filters.url_hosts.map((h) => h.trim().toLowerCase()).filter(Boolean).sort(),
     ap: filters.unbilled_ap,
     ar: filters.unbilled_ar,
   });
+}
+
+export const PP_APP_ORDER_LINE_FILTER_QUERY_KEYS = [
+  'customer',
+  'supplier',
+  'shipment',
+  'request',
+  'stages',
+  'statuses',
+  'placements',
+  'order',
+  'tracking',
+  'hosts',
+  'unbilled_ap',
+  'unbilled_ar',
+  'group',
+] as const;
+
+const STAGE_VALUES = new Set(PP_APP_ORDER_LINE_STAGE_OPTIONS.map((o) => o.value));
+const STATUS_VALUES = new Set(PP_APP_ORDER_LINE_STATUS_OPTIONS.map((o) => o.value));
+const PLACEMENT_VALUES = new Set<PpOrderLinePlacementStatus>([
+  'none',
+  'draft',
+  'requested',
+  'processing',
+  'cancelled',
+  'added_to_cart',
+  'order_placed',
+  'cargo_warehouse',
+  'in_flight',
+  'local_warehouse',
+  'delivered',
+  'lost',
+]);
+
+const queryScalar = (
+  value: LocationQueryValue | LocationQueryValue[] | undefined,
+): string => {
+  if (Array.isArray(value)) return String(value[0] ?? '').trim();
+  return String(value ?? '').trim();
+};
+
+const parseId = (raw: string): number | null => {
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+const parseCsv = (raw: string): string[] =>
+  raw
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+export function ppAppOrderLineFiltersFromQuery(query: LocationQuery): {
+  filters: PpAppOrderLineListFilters;
+  groupBy: PpAppOrderLineGroupBy;
+} {
+  const stages = parseCsv(queryScalar(query.stages)).filter((v): v is PpAppOrderLineStageFilter =>
+    STAGE_VALUES.has(v as PpAppOrderLineStageFilter),
+  );
+  const statuses = parseCsv(queryScalar(query.statuses)).filter((v): v is PpOrderLineStatus =>
+    STATUS_VALUES.has(v as PpOrderLineStatus),
+  );
+  const placements = parseCsv(queryScalar(query.placements)).filter(
+    (v): v is PpOrderLinePlacementStatus => PLACEMENT_VALUES.has(v as PpOrderLinePlacementStatus),
+  );
+  const groupRaw = queryScalar(query.group);
+  return {
+    filters: {
+      pp_customer_group_id: parseId(queryScalar(query.customer)),
+      pp_supplier_group_id: parseId(queryScalar(query.supplier)),
+      shipment_id: parseId(queryScalar(query.shipment)),
+      purchase_request_id: parseId(queryScalar(query.request)),
+      placement_statuses: placements,
+      stages,
+      statuses,
+      order_number: queryScalar(query.order),
+      tracking_number: queryScalar(query.tracking),
+      url_hosts: normalizePpAppOrderLineUrlHosts(parseCsv(queryScalar(query.hosts))),
+      unbilled_ap: queryScalar(query.unbilled_ap) === '1',
+      unbilled_ar: queryScalar(query.unbilled_ar) === '1',
+    },
+    groupBy: groupRaw === 'store_url' ? 'store_url' : 'none',
+  };
+}
+
+export function ppAppOrderLineFiltersToQuery(
+  filters: PpAppOrderLineListFilters,
+  groupBy: PpAppOrderLineGroupBy,
+): Record<string, string | undefined> {
+  return {
+    customer: filters.pp_customer_group_id != null ? String(filters.pp_customer_group_id) : undefined,
+    supplier: filters.pp_supplier_group_id != null ? String(filters.pp_supplier_group_id) : undefined,
+    shipment: filters.shipment_id != null ? String(filters.shipment_id) : undefined,
+    request: filters.purchase_request_id != null ? String(filters.purchase_request_id) : undefined,
+    stages: filters.stages.length ? [...filters.stages].join(',') : undefined,
+    statuses: filters.statuses.length ? [...filters.statuses].join(',') : undefined,
+    placements: filters.placement_statuses.length
+      ? [...filters.placement_statuses].join(',')
+      : undefined,
+    order: filters.order_number.trim() || undefined,
+    tracking: filters.tracking_number.trim() || undefined,
+    hosts: filters.url_hosts.length
+      ? normalizePpAppOrderLineUrlHosts(filters.url_hosts).join(',')
+      : undefined,
+    unbilled_ap: filters.unbilled_ap ? '1' : undefined,
+    unbilled_ar: filters.unbilled_ar ? '1' : undefined,
+    group: groupBy === 'store_url' ? 'store_url' : undefined,
+  };
 }
 
 export function normalizePpAppOrderLineUrlHosts(hosts: string[]): string[] {

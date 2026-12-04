@@ -4460,6 +4460,7 @@ export type Database = {
           id: number
           name: string
           profile_id: number
+          profit_rate: number
           tenant_id: number
           type: string
           updated_at: string
@@ -4471,6 +4472,7 @@ export type Database = {
           id?: number
           name: string
           profile_id: number
+          profit_rate?: number
           tenant_id: number
           type: string
           updated_at?: string
@@ -4481,6 +4483,7 @@ export type Database = {
           id?: number
           name?: string
           profile_id?: number
+          profit_rate?: number
           tenant_id?: number
           type?: string
           updated_at?: string
@@ -12142,6 +12145,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      _pp_sync_web_price_to_line_and_draft_ap_bill: {
+        Args: {
+          p_batch_id: number
+          p_order_line_id: number
+          p_tenant_id: number
+          p_web_purchase_price: number
+        }
+        Returns: undefined
+      }
       _pp_upsert_purchase_batch: {
         Args: {
           p_currency_code: string
@@ -14058,7 +14070,12 @@ export type Database = {
         Returns: Json
       }
       create_pp_people_group: {
-        Args: { p_name: string; p_tenant_id: number; p_type: string }
+        Args: {
+          p_name: string
+          p_profit_rate?: number
+          p_tenant_id: number
+          p_type: string
+        }
         Returns: Json
       }
       create_pp_people_group_member: {
@@ -21010,6 +21027,14 @@ export type Database = {
           p_people_group_member_id: number
           p_placed_qty?: number
           p_placement_status?: string
+          p_tenant_id: number
+        }
+        Returns: Json
+      }
+      update_pp_people_group_profit_rate: {
+        Args: {
+          p_people_group_id: number
+          p_profit_rate: number
           p_tenant_id: number
         }
         Returns: Json

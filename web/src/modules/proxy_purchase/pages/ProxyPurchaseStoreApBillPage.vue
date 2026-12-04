@@ -290,6 +290,30 @@
                 Total: {{ selectedGroupCurrency ? `${selectedGroupCurrency} ` : '' }}{{ selectedGroupTotal.toFixed(2) }}
               </span>
             </div>
+            <div v-if="selectedGroup.orderNo" class="row items-center q-gutter-xs q-mt-xs wrap">
+              <q-input
+                v-model="billUrlDraft"
+                class="col pp-store-ap-bill__bill-url-input"
+                dense
+                outlined
+                hide-bottom-space
+                label="Bill URL"
+                :loading="saveOrderUrlMutation.isPending.value"
+                @blur="saveGroupOrderUrl"
+                @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+              >
+                <template v-if="billUrlDraft.trim()" #append>
+                  <q-btn
+                    flat
+                    dense
+                    round
+                    icon="ph ph-arrow-square-out"
+                    aria-label="Open bill URL"
+                    @click="openPpOrderLineUrl(billUrlDraft.trim())"
+                  />
+                </template>
+              </q-input>
+            </div>
             <div
               v-if="selectedGroup.bill?.status === 'draft'"
               class="row items-center q-gutter-xs q-mt-xs wrap"
@@ -387,7 +411,7 @@
                 </td>
                 <td class="text-right font-mono">
                   {{ line.currency_code || '' }}
-                  {{ (line.web_purchase_price ?? line.unit_price ?? 0).toFixed(2) }}
+                  {{ (ppOrderLineCheckoutWebPrice(line) ?? 0).toFixed(2) }}
                 </td>
                 <td class="text-center">
                   <div class="row items-center justify-center no-wrap q-gutter-xs">
@@ -609,6 +633,7 @@ import {
 } from '../utils/ppOrderLineQuantityStatus';
 import { openPpOrderLineUrl, ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
 import { buildPpStaffOrderLineUpdate } from '../utils/ppStaffOrderLineUpdate';
+import { ppOrderLineCheckoutWebPrice } from '../utils/ppOrderLineWebPrice';
 import { ppPlacementCellClass } from '../utils/ppOrderLineSelectTones';
 import '../styles/ppOrderLinePlacementTones.css';
 
@@ -651,9 +676,46 @@ const initialStore =
     ? route.query.store.trim()
     : null;
 
+const initialOrderKey = (() => {
+  if (typeof route.query.order !== 'string') return null;
+  const trimmed = route.query.order.trim();
+  return trimmed.length > 0 ? trimmed : null;
+})();
+
 const selectedStore = ref<string | null>(initialStore);
 const storeSearch = ref('');
-const selectedOrderKey = ref<string | null>(null);
+const selectedOrderKey = ref<string | null>(initialOrderKey);
+
+watch(selectedStore, (store) => {
+  if (!store) selectedOrderKey.value = null;
+});
+
+watch(
+  [selectedStore, selectedOrderKey],
+  ([store, orderKey]) => {
+    const nextQuery: Record<string, string | string[] | null | undefined> = { ...route.query };
+
+    if (store?.trim()) {
+      nextQuery.store = store.trim();
+    } else {
+      delete nextQuery.store;
+    }
+
+    if (store?.trim() && orderKey) {
+      nextQuery.order = orderKey;
+    } else {
+      delete nextQuery.order;
+    }
+
+    const same =
+      (route.query.store ?? undefined) === (nextQuery.store ?? undefined) &&
+      (route.query.order ?? undefined) === (nextQuery.order ?? undefined);
+
+    if (!same) {
+      void router.replace({ query: nextQuery });
+    }
+  },
+);
 
 const filterOptionsQuery = useQuery({
   queryKey: computed(() => ['pp-store-ap-bill-filter-options', tenantId.value] as const),
@@ -765,9 +827,11 @@ watch(
       selectedOrderKey.value = null;
       return;
     }
-    if (!selectedOrderKey.value || !groups.some((g) => g.key === selectedOrderKey.value)) {
-      selectedOrderKey.value = groups[0]!.key;
+    const current = selectedOrderKey.value;
+    if (current && groups.some((g) => g.key === current)) {
+      return;
     }
+    selectedOrderKey.value = groups[0]!.key;
   },
   { immediate: true },
 );
@@ -775,6 +839,106 @@ watch(
 const selectedGroup = computed(
   () => orderGroups.value.find((g) => g.key === selectedOrderKey.value) ?? null,
 );
+
+type BillUrlUpsertTarget = {
+  line: PpOrderLine;
+  batchId: number | null;
+  originOrderNumber: string;
+  placedQty: number;
+};
+
+const readGroupOrderUrl = (group: OrderGroup): string => {
+  if (!group.orderNo) return '';
+  const orderLower = group.orderNo.trim().toLowerCase();
+  for (const line of group.lines) {
+    for (const batch of line.purchase_batches ?? []) {
+      if (
+        batch.origin_order_number.trim().toLowerCase() === orderLower &&
+        batch.order_url?.trim()
+      ) {
+        return batch.order_url.trim();
+      }
+    }
+  }
+  return '';
+};
+
+const findBillUrlUpsertTarget = (group: OrderGroup): BillUrlUpsertTarget | null => {
+  if (!group.orderNo) return null;
+  const orderLower = group.orderNo.trim().toLowerCase();
+  for (const line of group.lines) {
+    const match = (line.purchase_batches ?? []).find(
+      (b) => b.origin_order_number.trim().toLowerCase() === orderLower,
+    );
+    if (match) {
+      return {
+        line,
+        batchId: match.id,
+        originOrderNumber: match.origin_order_number,
+        placedQty: match.placed_qty,
+      };
+    }
+  }
+  const line =
+    group.lines.find((l) => l.pp_supplier_group_id != null) ?? group.lines[0] ?? null;
+  if (!line) return null;
+  const placed = Number(line.placed_qty ?? 0);
+  const qty = placed > 0 ? placed : Number(line.needed_qty ?? 0);
+  if (qty <= 0) return null;
+  return {
+    line,
+    batchId: null,
+    originOrderNumber: group.orderNo,
+    placedQty: qty,
+  };
+};
+
+const billUrlDraft = ref('');
+
+watch(
+  selectedGroup,
+  (group) => {
+    billUrlDraft.value = group ? readGroupOrderUrl(group) : '';
+  },
+  { immediate: true },
+);
+
+const saveOrderUrlMutation = useMutation({
+  mutationFn: async (args: { group: OrderGroup; orderUrl: string | null }) => {
+    const id = tenantId.value;
+    if (id == null) throw new Error('Missing tenant');
+    const target = findBillUrlUpsertTarget(args.group);
+    if (!target) throw new Error('No purchase batch for this order');
+    await ppPurchaseRequestRepository.upsertOrderLinePurchaseBatch(id, {
+      orderLineId: target.line.id,
+      originOrderNumber: target.originOrderNumber,
+      placedQty: target.placedQty,
+      batchId: target.batchId,
+      orderUrl: args.orderUrl,
+    });
+  },
+  onSuccess: async (_data, variables) => {
+    billUrlDraft.value = variables.orderUrl?.trim() ?? '';
+    await queryClient.invalidateQueries({
+      queryKey: ['pp-store-ap-bill-store-lines', tenantId.value, selectedStore.value],
+    });
+    Notify.create({ type: 'positive', message: 'Bill URL saved' });
+  },
+  onError: (err: unknown) => {
+    Notify.create({
+      type: 'negative',
+      message: err instanceof Error ? err.message : 'Failed to save bill URL',
+    });
+  },
+});
+
+const saveGroupOrderUrl = () => {
+  const group = selectedGroup.value;
+  if (!group?.orderNo || saveOrderUrlMutation.isPending.value) return;
+  const trimmed = billUrlDraft.value.trim();
+  if (trimmed === readGroupOrderUrl(group)) return;
+  saveOrderUrlMutation.mutate({ group, orderUrl: trimmed || null });
+};
 
 const isLoadingStoreData = computed(
   () =>
@@ -922,7 +1086,7 @@ const generateBillMutation = useMutation({
       throw new Error('Missing order or supplier');
     }
     const missingPrice = group.lines.some(
-      (l) => (l.web_purchase_price ?? l.unit_price ?? 0) <= 0,
+      (l) => (ppOrderLineCheckoutWebPrice(l) ?? 0) <= 0,
     );
     if (missingPrice) {
       throw new Error('MISSING_PRICE');
@@ -954,7 +1118,10 @@ const generateBillMutation = useMutation({
       generateDialogOpen.value = false;
       void router.push({
         name: 'proxy-purchase-store-ap-bill-create-page',
-        query: { store: selectedStore.value },
+        query: {
+          store: selectedStore.value,
+          ...(generateTarget.value?.key ? { order: generateTarget.value.key } : {}),
+        },
       });
       Notify.create({
         type: 'warning',
@@ -1012,7 +1179,7 @@ const selectedGroupSubtotal = computed(() => {
   for (const l of group.lines) {
     const rawPlaced = Number(qtyDrafts[l.id]?.placed_qty ?? l.placed_qty ?? 0);
     const qty = rawPlaced > 0 ? rawPlaced : l.needed_qty;
-    const unitPrice = Number(l.web_purchase_price ?? l.unit_price ?? 0);
+    const unitPrice = Number(ppOrderLineCheckoutWebPrice(l) ?? 0);
     if (Number.isFinite(qty) && Number.isFinite(unitPrice)) {
       sum += qty * unitPrice;
     }
@@ -1188,6 +1355,12 @@ const onConfirmDeleteBill = () => {
 
 .pp-store-ap-bill__fee-input {
   width: 115px;
+}
+
+.pp-store-ap-bill__bill-url-input {
+  min-width: 200px;
+  flex: 1 1 280px;
+  max-width: 560px;
 }
 
 .pp-store-ap-bill__left-pane {
