@@ -21,6 +21,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import SmartImage from 'src/components/SmartImage.vue';
+import { billLineRefsCaption } from '../utils/billLineMeta';
 
 const props = withDefaults(
   defineProps<{
@@ -35,22 +36,13 @@ const props = withDefaults(
   { showThumbnail: false },
 );
 
-const refsCaption = computed(() => {
-  const parts: string[] = [];
-  const stock = props.globalStockId;
-  if (stock != null && Number(stock) > 0) {
-    parts.push(`Stock #${stock}`);
-  }
-  const si = props.shipmentItemId;
-  if (si != null && Number(si) > 0) {
-    parts.push(`SI #${si}`);
-  }
-  const ship = props.shipmentId;
-  if (ship != null && Number(ship) > 0 && parts.every((p) => !p.startsWith('Shipment'))) {
-    parts.push(`Shipment #${ship}`);
-  }
-  return parts.length ? parts.join(' · ') : null;
-});
+const refsCaption = computed(() =>
+  billLineRefsCaption({
+    globalStockId: props.globalStockId,
+    shipmentItemId: props.shipmentItemId,
+    shipmentId: props.shipmentId,
+  }),
+);
 </script>
 
 <style scoped lang="scss">

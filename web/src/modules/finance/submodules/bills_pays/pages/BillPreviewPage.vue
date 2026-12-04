@@ -30,6 +30,17 @@
           style="min-width: 240px"
           :disable="!selectedBrandId"
         />
+        <q-btn
+          unelevated
+          dense
+          no-caps
+          color="primary"
+          icon="ph ph-file-arrow-down"
+          label="Download PDF"
+          :loading="pdfDownloading"
+          :disable="!bill"
+          @click="onDownloadPdf"
+        />
         <q-btn unelevated dense no-caps color="primary" icon="ph ph-printer" label="Print" @click="onPrint" />
         <q-btn flat dense no-caps label="Manage brands" @click="goBrands" />
       </div>
@@ -353,7 +364,7 @@ import {
 import { parseBillPrintMeta } from '../utils/billPrintMeta';
 import { useBillDetailBundleQuery } from '../composables/useBillDetailBundleQuery';
 import { kernelBillLinesToStockRows } from '../utils/kernelBillLinesToStockRows';
-import { isProxyPurchaseArBill } from '../utils/billLineMeta';
+import { billLineRefsCaption, isProxyPurchaseArBill } from '../utils/billLineMeta';
 import PpArBillLinesTable from '../components/PpArBillLinesTable.vue';
 import { formatBillQuantityTotal, sumBillLineQuantities } from '../utils/billLineQuantityTotal';
 import { isDeliveryPaperOutcomeBillSource } from '../utils/billRoutes';
@@ -373,6 +384,11 @@ import {
   billNoteHasVisibleContent,
   billNoteHtml,
 } from '../utils/billNoteDisplay';
+import {
+  downloadBillInvoicePdf,
+  type BillInvoicePdfInput,
+  type BillPdfLine,
+} from '../utils/buildBillInvoicePdf';
 
 const BRAND_STORAGE_KEY = 'bills_pays_last_invoice_brand_id';
 
@@ -410,6 +426,7 @@ const brandsQuery = useQuery({
 const brandOptions = computed(() => brandsQuery.data.value ?? []);
 const selectedBrandId = ref<number | null>(null);
 const selectedTermIds = ref<number[]>([]);
+const pdfDownloading = ref(false);
 const printSelectionBootstrapped = ref(false);
 let printPersistTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -698,6 +715,96 @@ const goBrands = () => {
 
 const onPrint = () => {
   window.print();
+};
+
+function formatPdfAmount(value: number | string | null | undefined): string {
+  return formatDeskAmount(value).replace(/^৳/, 'Tk ');
+}
+
+function formatAdjustmentLineAmount(line: BillLineDisplayRow): string {
+  const code = (line.currency_code || 'BDT').toUpperCase();
+  const amt = Number(line.line_total_amount ?? 0);
+  if (code === 'BDT') return `Tk ${formatAmountBdt(amt)}`;
+  const formatted = amt.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${code} ${formatted}`;
+}
+
+const buildBillPdfInput = (): BillInvoicePdfInput => {
+  const b = bill.value!;
+  let pdfLines: BillPdfLine[] = [];
+  if (isAdjustmentBill.value) {
+    pdfLines = adjustmentLineRows.value.map((line) => ({
+      kind: 'adjustment' as const,
+      name: line.name_snapshot ?? 'Line',
+      amount: formatAdjustmentLineAmount(line),
+      booksBdt: `Tk ${formatAmountBdt(line.books_amount)}`,
+    }));
+  } else if (lines.value.length) {
+    pdfLines = lines.value.map((line) => ({
+      kind: 'standard' as const,
+      name: line.name_snapshot ?? 'Line',
+      refs: billLineRefsCaption({
+        globalStockId: line.global_stock_id > 0 ? line.global_stock_id : null,
+        shipmentItemId: line.shipment_item_id ?? null,
+        shipmentId: line.shipment_id ?? null,
+      }),
+      quantity: String(line.quantity ?? ''),
+      sell: formatPdfAmount(line.sell_price_amount),
+      discount: formatPdfAmount(line.line_discount_amount),
+      total: formatPdfAmount(line.line_total_amount),
+    }));
+  }
+
+  return {
+    brandName: selectedBrand.value?.name,
+    documentTitle: documentTitle.value,
+    invoiceNo: b.invoice_no,
+    invoiceDate: b.invoice_date,
+    dueDate: b.due_date ?? null,
+    parentInvoiceNo: parentInvoiceNo.value,
+    heroTotal: formatPdfAmount(b.total_amount),
+    issuedToName: issuedToName.value,
+    issuedToPhone: issuedToPhone.value,
+    adjustmentReason: isAdjustmentBill.value ? adjustmentReason.value : null,
+    lines: pdfLines,
+    totalQty:
+      !isAdjustmentBill.value && billLinesQuantityTotal.value > 0
+        ? formatBillQuantityTotal(billLinesQuantityTotal.value)
+        : null,
+    discountAmount: b.discount_amount ? formatPdfAmount(b.discount_amount) : null,
+    shippingCharge: b.shipping_charge ? formatPdfAmount(b.shipping_charge) : null,
+    wrappingCharge: b.wrapping_charge ? formatPdfAmount(b.wrapping_charge) : null,
+    printCharge: b.print_charge ? formatPdfAmount(b.print_charge) : null,
+    billTotal: formatPdfAmount(b.total_amount),
+    paidAmount:
+      isAdjustmentBill.value && b.paid_amount != null
+        ? `Tk ${formatAmountBdt(b.paid_amount)}`
+        : null,
+    dueAmount:
+      isAdjustmentBill.value && b.due_amount != null
+        ? `Tk ${formatAmountBdt(b.due_amount)}`
+        : null,
+    showBooksTotals: isAdjustmentBill.value,
+    terms: printTermGroups.value.map((t) => ({
+      title: t.title,
+      bodyHtml: t.body_html ?? '',
+    })),
+    footerContact: printFooterContact.value,
+    footerAddress: printFooterAddress.value,
+  };
+};
+
+const onDownloadPdf = async () => {
+  if (!bill.value || pdfDownloading.value) return;
+  pdfDownloading.value = true;
+  try {
+    await downloadBillInvoicePdf(buildBillPdfInput());
+  } finally {
+    pdfDownloading.value = false;
+  }
 };
 </script>
 

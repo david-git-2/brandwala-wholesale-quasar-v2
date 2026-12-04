@@ -12,6 +12,27 @@ export function metaNumber(
   return Number.isFinite(n) ? n : null;
 }
 
+export function billLineRefsCaption(input: {
+  globalStockId?: number | null;
+  shipmentItemId?: number | null;
+  shipmentId?: number | null;
+}): string | null {
+  const parts: string[] = [];
+  const stock = input.globalStockId;
+  if (stock != null && Number(stock) > 0) {
+    parts.push(`Stock #${stock}`);
+  }
+  const si = input.shipmentItemId;
+  if (si != null && Number(si) > 0) {
+    parts.push(`SI #${si}`);
+  }
+  const ship = input.shipmentId;
+  if (ship != null && Number(ship) > 0) {
+    parts.push(`Shipment #${ship}`);
+  }
+  return parts.length ? parts.join(' · ') : null;
+}
+
 export function metaString(
   meta: Record<string, unknown> | null | undefined,
   key: string,
