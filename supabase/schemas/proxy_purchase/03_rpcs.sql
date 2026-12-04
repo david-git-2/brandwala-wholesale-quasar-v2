@@ -4027,6 +4027,10 @@ BEGIN
       AND (v_origin_order IS NULL OR b.origin_order_number = v_origin_order)
     ORDER BY b.id DESC
     LIMIT 1;
+    v_origin_order := COALESCE(
+      v_origin_order,
+      NULLIF(btrim(COALESCE(v_batch.origin_order_number, '')), '')
+    );
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
@@ -4120,7 +4124,8 @@ BEGIN
     'idempotency_key', v_idem,
     'meta', jsonb_build_object(
       'pp_supplier_group_id', v_supplier_id,
-      'pp_store_host', v_url_host
+      'pp_store_host', v_url_host,
+      'pp_origin_order_number', v_origin_order
     ),
     'lines', v_lines_json
   );
@@ -4137,6 +4142,7 @@ BEGIN
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.placed_qty, l.needed_qty)
       ),
+      bill_id = v_bill_id,
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
     AND l.deleted_at IS NULL
@@ -4145,7 +4151,8 @@ BEGIN
   RETURN v_result || jsonb_build_object(
     'line_ids', to_jsonb(p_line_ids),
     'pp_supplier_group_id', v_supplier_id,
-    'store_host', v_url_host
+    'store_host', v_url_host,
+    'origin_order_number', v_origin_order
   );
 END;
 $$;
@@ -5360,6 +5367,10 @@ BEGIN
       AND (v_origin_order IS NULL OR b.origin_order_number = v_origin_order)
     ORDER BY b.id DESC
     LIMIT 1;
+    v_origin_order := COALESCE(
+      v_origin_order,
+      NULLIF(btrim(COALESCE(v_batch.origin_order_number, '')), '')
+    );
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
@@ -5422,6 +5433,7 @@ BEGIN
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
         COALESCE(l.placed_qty, l.needed_qty)
       ),
+      bill_id = p_bill_id,
       updated_at = now()
   WHERE l.tenant_id = p_tenant_id
     AND l.deleted_at IS NULL
@@ -5439,7 +5451,8 @@ BEGIN
     'invoice_date', COALESCE(p_invoice_date, v_bill.invoice_date),
     'meta', COALESCE(v_bill.meta, '{}'::jsonb) || jsonb_build_object(
       'pp_supplier_group_id', v_supplier_id,
-      'pp_store_host', v_url_host
+      'pp_store_host', v_url_host,
+      'pp_origin_order_number', v_origin_order
     ),
     'lines', v_lines_json
   );
@@ -5449,7 +5462,8 @@ BEGIN
   RETURN v_result || jsonb_build_object(
     'line_ids', to_jsonb(p_line_ids),
     'pp_supplier_group_id', v_supplier_id,
-    'store_host', v_url_host
+    'store_host', v_url_host,
+    'origin_order_number', v_origin_order
   );
 END;
 $$;
