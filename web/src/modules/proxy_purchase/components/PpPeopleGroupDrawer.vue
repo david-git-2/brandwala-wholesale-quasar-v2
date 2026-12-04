@@ -19,6 +19,30 @@
         <q-btn flat round dense icon="ph ph-x" :ripple="false" @click="$emit('update:modelValue', false)" />
       </div>
 
+      <div v-if="group.type === 'customer'" class="q-px-md q-py-sm border-bottom row items-center q-gutter-sm">
+        <q-input
+          v-model.number="profitRateDraft"
+          type="number"
+          min="0"
+          step="0.5"
+          outlined
+          dense
+          hide-bottom-space
+          label="Profit rate (%)"
+          suffix="%"
+          class="col"
+          :disable="savingProfitRate"
+        />
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          label="Save"
+          :loading="savingProfitRate"
+          :disable="!canSaveProfitRate"
+          @click="saveProfitRate"
+        />
+      </div>
+
       <template v-if="group.type !== 'cargo'">
         <div class="row items-center justify-between q-px-md q-py-sm">
           <span class="text-body2 text-weight-medium">Members</span>
@@ -51,7 +75,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import type { PpPeopleGroup } from '../types/ppPeople';
@@ -60,12 +84,39 @@ import { usePpPeopleGroupMembersQuery } from '../composables/usePpPeopleGroupMem
 const props = defineProps<{
   modelValue: boolean;
   group: PpPeopleGroup | null;
+  savingProfitRate?: boolean;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   'add-member': [];
+  'update-profit-rate': [payload: { peopleGroupId: number; profitRate: number }];
 }>();
+
+const profitRateDraft = ref<number>(8);
+
+watch(
+  () => props.group,
+  (g) => {
+    profitRateDraft.value = Number(g?.profit_rate ?? 8);
+  },
+  { immediate: true },
+);
+
+const canSaveProfitRate = computed(() => {
+  const g = props.group;
+  if (!g || g.type !== 'customer') return false;
+  const val = Number(profitRateDraft.value);
+  return Number.isFinite(val) && val >= 0 && val !== Number(g.profit_rate ?? 8);
+});
+
+const saveProfitRate = () => {
+  if (!props.group || !canSaveProfitRate.value) return;
+  emit('update-profit-rate', {
+    peopleGroupId: props.group.id,
+    profitRate: Number(profitRateDraft.value),
+  });
+};
 
 const groupId = computed(() => props.group?.id ?? null);
 const membersQuery = usePpPeopleGroupMembersQuery(groupId);

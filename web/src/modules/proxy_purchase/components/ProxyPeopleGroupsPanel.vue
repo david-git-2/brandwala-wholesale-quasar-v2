@@ -58,6 +58,9 @@
             <template v-if="group.type === 'cargo'">Bill party</template>
             <template v-else>
               {{ group.member_count }} {{ group.member_count === 1 ? 'member' : 'members' }}
+              <template v-if="group.type === 'customer'">
+                · Profit {{ group.profit_rate ?? 8 }}%
+              </template>
             </template>
           </span>
         </template>
@@ -74,7 +77,9 @@
     <PpPeopleGroupDrawer
       v-model="drawerOpen"
       :group="selectedGroup"
+      :saving-profit-rate="updateGroupProfitRate.isPending.value"
       @add-member="addMemberDialogOpen = true"
+      @update-profit-rate="onUpdateProfitRate"
     />
 
     <PpAddMemberDialog
@@ -137,7 +142,7 @@ const selectedGroupId = computed(() => selectedGroup.value?.id ?? null);
 const groupsQuery = usePpPeopleGroupsQuery(peopleTab);
 const groups = computed(() => groupsQuery.data.value ?? []);
 
-const { createGroup, createMember } = usePpPeopleMutations(peopleTab, selectedGroupId);
+const { createGroup, updateGroupProfitRate, createMember } = usePpPeopleMutations(peopleTab, selectedGroupId);
 
 watch(peopleTab, () => {
   drawerOpen.value = false;
@@ -149,7 +154,7 @@ const openGroup = (group: PpPeopleGroup) => {
   drawerOpen.value = true;
 };
 
-const onCreateGroup = async (payload: { name: string; type: PpPeopleGroupType }) => {
+const onCreateGroup = async (payload: { name: string; type: PpPeopleGroupType; profitRate?: number }) => {
   try {
     const created = await createGroup.mutateAsync(payload);
     createDialogOpen.value = false;
@@ -158,7 +163,18 @@ const onCreateGroup = async (payload: { name: string; type: PpPeopleGroupType })
       drawerOpen.value = true;
     }
   } catch {
-    /* notified */
+    // Error notification is handled in usePpPeopleMutations
+  }
+};
+
+const onUpdateProfitRate = async (payload: { peopleGroupId: number; profitRate: number }) => {
+  try {
+    const updated = await updateGroupProfitRate.mutateAsync(payload);
+    if (selectedGroup.value?.id === updated.id) {
+      selectedGroup.value = updated;
+    }
+  } catch {
+    // Error notification is handled in usePpPeopleMutations
   }
 };
 

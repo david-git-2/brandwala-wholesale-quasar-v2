@@ -29,6 +29,7 @@ BEGIN
           'name', g.name,
           'type', g.type,
           'profile_id', g.profile_id,
+          'profit_rate', g.profit_rate,
           'member_count', (
             SELECT count(*)::bigint
             FROM public.pp_people_group_member m
@@ -54,7 +55,8 @@ ALTER FUNCTION "public"."list_pp_people_groups"("p_tenant_id" bigint, "p_type" "
 CREATE OR REPLACE FUNCTION "public"."create_pp_people_group"(
     "p_tenant_id" bigint,
     "p_name" "text",
-    "p_type" "text"
+    "p_type" "text",
+    "p_profit_rate" numeric DEFAULT 8
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -63,6 +65,7 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_people_group"(
 DECLARE
   v_name text := trim(coalesce(p_name, ''));
   v_type text := lower(trim(coalesce(p_type, '')));
+  v_profit_rate numeric := COALESCE(p_profit_rate, 8);
   v_row public.pp_people_group%ROWTYPE;
   v_ptype public.profile_party_type;
   v_profile_id bigint;
@@ -78,6 +81,10 @@ BEGIN
 
   IF v_type NOT IN ('customer', 'supplier', 'cargo') THEN
     RAISE EXCEPTION 'Invalid people group type: %', p_type USING ERRCODE = '22023';
+  END IF;
+
+  IF v_profit_rate < 0 THEN
+    RAISE EXCEPTION 'Profit rate must be zero or greater' USING ERRCODE = '22023';
   END IF;
 
   v_ptype := CASE v_type
@@ -98,8 +105,8 @@ BEGIN
     RAISE EXCEPTION 'profile creation failed for people group %', v_group_id USING ERRCODE = 'P0001';
   END IF;
 
-  INSERT INTO public.pp_people_group (id, tenant_id, name, type, profile_id)
-  VALUES (v_group_id, p_tenant_id, v_name, v_type, v_profile_id)
+  INSERT INTO public.pp_people_group (id, tenant_id, name, type, profile_id, profit_rate)
+  VALUES (v_group_id, p_tenant_id, v_name, v_type, v_profile_id, v_profit_rate)
   RETURNING * INTO v_row;
 
   RETURN jsonb_build_object(
@@ -108,13 +115,66 @@ BEGIN
     'name', v_row.name,
     'type', v_row.type,
     'profile_id', v_row.profile_id,
+    'profit_rate', v_row.profit_rate,
     'member_count', 0::bigint,
     'created_at', v_row.created_at
   );
 END;
 $$;
 
-ALTER FUNCTION "public"."create_pp_people_group"("p_tenant_id" bigint, "p_name" "text", "p_type" "text") OWNER TO "postgres";
+ALTER FUNCTION "public"."create_pp_people_group"("p_tenant_id" bigint, "p_name" "text", "p_type" "text", "p_profit_rate" numeric) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."update_pp_people_group_profit_rate"(
+    "p_tenant_id" bigint,
+    "p_people_group_id" bigint,
+    "p_profit_rate" numeric
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_row public.pp_people_group%ROWTYPE;
+BEGIN
+  IF NOT "public"."has_active_tenant_membership"("p_tenant_id") THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
+  END IF;
+
+  IF p_profit_rate IS NULL OR p_profit_rate < 0 THEN
+    RAISE EXCEPTION 'Profit rate must be zero or greater' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE public.pp_people_group
+  SET profit_rate = p_profit_rate,
+      updated_at = now()
+  WHERE id = p_people_group_id
+    AND tenant_id = p_tenant_id
+    AND deleted_at IS NULL
+  RETURNING * INTO v_row;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'People group % not found', p_people_group_id USING ERRCODE = 'P0002';
+  END IF;
+
+  RETURN jsonb_build_object(
+    'id', v_row.id,
+    'tenant_id', v_row.tenant_id,
+    'name', v_row.name,
+    'type', v_row.type,
+    'profile_id', v_row.profile_id,
+    'profit_rate', v_row.profit_rate,
+    'member_count', (
+      SELECT count(*)::bigint
+      FROM public.pp_people_group_member m
+      WHERE m.people_group_id = v_row.id
+        AND m.deleted_at IS NULL
+    ),
+    'created_at', v_row.created_at
+  );
+END;
+$$;
+
+ALTER FUNCTION "public"."update_pp_people_group_profit_rate"("p_tenant_id" bigint, "p_people_group_id" bigint, "p_profit_rate" numeric) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."list_pp_people_group_members"(
     "p_tenant_id" bigint,

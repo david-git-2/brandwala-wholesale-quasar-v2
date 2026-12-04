@@ -46,9 +46,13 @@ GRANT ALL ON FUNCTION "public"."list_pp_people_groups"("p_tenant_id" bigint, "p_
 GRANT ALL ON FUNCTION "public"."list_pp_people_groups"("p_tenant_id" bigint, "p_type" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."list_pp_people_groups"("p_tenant_id" bigint, "p_type" "text") TO "service_role";
 
-GRANT ALL ON FUNCTION "public"."create_pp_people_group"("p_tenant_id" bigint, "p_name" "text", "p_type" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."create_pp_people_group"("p_tenant_id" bigint, "p_name" "text", "p_type" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."create_pp_people_group"("p_tenant_id" bigint, "p_name" "text", "p_type" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."create_pp_people_group"("p_tenant_id" bigint, "p_name" "text", "p_type" "text", "p_profit_rate" numeric) TO "anon";
+GRANT ALL ON FUNCTION "public"."create_pp_people_group"("p_tenant_id" bigint, "p_name" "text", "p_type" "text", "p_profit_rate" numeric) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."create_pp_people_group"("p_tenant_id" bigint, "p_name" "text", "p_type" "text", "p_profit_rate" numeric) TO "service_role";
+
+GRANT ALL ON FUNCTION "public"."update_pp_people_group_profit_rate"("p_tenant_id" bigint, "p_people_group_id" bigint, "p_profit_rate" numeric) TO "anon";
+GRANT ALL ON FUNCTION "public"."update_pp_people_group_profit_rate"("p_tenant_id" bigint, "p_people_group_id" bigint, "p_profit_rate" numeric) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."update_pp_people_group_profit_rate"("p_tenant_id" bigint, "p_people_group_id" bigint, "p_profit_rate" numeric) TO "service_role";
 
 GRANT ALL ON FUNCTION "public"."list_pp_people_group_members"("p_tenant_id" bigint, "p_people_group_id" bigint) TO "anon";
 GRANT ALL ON FUNCTION "public"."list_pp_people_group_members"("p_tenant_id" bigint, "p_people_group_id" bigint) TO "authenticated";

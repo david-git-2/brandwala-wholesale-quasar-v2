@@ -7,6 +7,7 @@ export interface PpPeopleGroup {
   name: string;
   type: PpPeopleGroupType;
   profile_id?: number | null;
+  profit_rate?: number;
   member_count: number;
   created_at: string;
 }

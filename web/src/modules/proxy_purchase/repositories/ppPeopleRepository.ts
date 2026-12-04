@@ -76,11 +76,27 @@ const createGroup = async (
   tenantId: number,
   name: string,
   type: PpPeopleGroupType,
+  profitRate = 8,
 ): Promise<PpPeopleGroup> => {
   const { data, error } = await supabase.rpc('create_pp_people_group', {
     p_tenant_id: tenantId,
     p_name: name,
     p_type: type,
+    p_profit_rate: profitRate,
+  });
+  if (error) throw error;
+  return parseGroup(data);
+};
+
+const updateGroupProfitRate = async (
+  tenantId: number,
+  peopleGroupId: number,
+  profitRate: number,
+): Promise<PpPeopleGroup> => {
+  const { data, error } = await supabase.rpc('update_pp_people_group_profit_rate', {
+    p_tenant_id: tenantId,
+    p_people_group_id: peopleGroupId,
+    p_profit_rate: profitRate,
   });
   if (error) throw error;
   return parseGroup(data);
@@ -119,6 +135,7 @@ const createMember = async (params: {
 export const ppPeopleRepository = {
   listGroups,
   createGroup,
+  updateGroupProfitRate,
   listMembers,
   createMember,
 };

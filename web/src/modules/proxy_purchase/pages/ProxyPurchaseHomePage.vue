@@ -94,6 +94,14 @@
         <TfBtn
           variant="secondary"
           size="md"
+          icon="ph ph-file-xls"
+          label="Excel"
+          aria-label="Export orders to Excel"
+          :to="{ name: 'proxy-purchase-order-excel-export-page' }"
+        />
+        <TfBtn
+          variant="secondary"
+          size="md"
           icon="ph ph-package"
           label="Shipments"
           aria-label="Shipments"

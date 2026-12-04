@@ -6,10 +6,12 @@ CREATE TABLE IF NOT EXISTS "public"."pp_people_group" (
     "name" "text" NOT NULL,
     "type" "text" NOT NULL,
     "profile_id" bigint,
+    "profit_rate" numeric DEFAULT 8 NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
     CONSTRAINT "pp_people_group_name_not_blank" CHECK (("length"(TRIM(BOTH FROM "name")) > 0)),
+    CONSTRAINT "pp_people_group_profit_rate_nonneg" CHECK (("profit_rate" >= (0)::numeric)),
     CONSTRAINT "pp_people_group_type_check" CHECK (("type" = ANY (ARRAY['customer'::"text", 'supplier'::"text", 'cargo'::"text"])))
 );
 

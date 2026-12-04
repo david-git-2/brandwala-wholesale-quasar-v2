@@ -27,6 +27,18 @@
           label="Type *"
           :options="typeOptions"
         />
+        <q-input
+          v-if="type === 'customer'"
+          v-model.number="profitRate"
+          type="number"
+          min="0"
+          step="0.5"
+          outlined
+          dense
+          hide-bottom-space
+          label="Profit rate (%)"
+          suffix="%"
+        />
       </q-card-section>
 
       <q-card-actions align="right" class="q-pt-none q-pa-md">
@@ -57,11 +69,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
-  submit: [payload: { name: string; type: PpPeopleGroupType }];
+  submit: [payload: { name: string; type: PpPeopleGroupType; profitRate?: number }];
 }>();
 
 const name = ref('');
 const type = ref<PpPeopleGroupType>('customer');
+const profitRate = ref<number>(8);
 
 const typeOptions = [
   { label: 'Customer', value: 'customer' as const },
@@ -75,14 +88,26 @@ watch(
     if (open) {
       name.value = '';
       type.value = props.defaultType;
+      profitRate.value = 8;
     }
   },
 );
 
-const canSubmit = computed(() => name.value.trim().length > 0);
+const canSubmit = computed(() => {
+  if (!name.value.trim().length) return false;
+  if (type.value === 'customer') {
+    const rate = Number(profitRate.value);
+    return Number.isFinite(rate) && rate >= 0;
+  }
+  return true;
+});
 
 const submit = () => {
   if (!canSubmit.value) return;
-  emit('submit', { name: name.value.trim(), type: type.value });
+  emit('submit', {
+    name: name.value.trim(),
+    type: type.value,
+    ...(type.value === 'customer' ? { profitRate: Number(profitRate.value) } : {}),
+  });
 };
 </script>

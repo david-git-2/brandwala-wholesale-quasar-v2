@@ -134,6 +134,15 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
           headerTitle: 'Order Details',
         },
       },
+      {
+        path: 'order-excel-export',
+        name: 'proxy-purchase-order-excel-export-page',
+        component: () => import('../pages/ProxyPurchaseOrderExcelExportPage.vue'),
+        meta: {
+          title: 'Export Orders (Excel)',
+          headerTitle: 'Export Orders (Excel)',
+        },
+      },
     ],
   },
   {

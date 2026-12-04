@@ -28,10 +28,10 @@ export function usePpPeopleMutations(
   };
 
   const createGroup = useMutation({
-    mutationFn: async (payload: { name: string; type: PpPeopleGroupType }) => {
+    mutationFn: async (payload: { name: string; type: PpPeopleGroupType; profitRate?: number }) => {
       const tid = tenantId.value;
       if (!tid) throw new Error('Tenant not ready.');
-      return ppPeopleRepository.createGroup(tid, payload.name, payload.type);
+      return ppPeopleRepository.createGroup(tid, payload.name, payload.type, payload.profitRate ?? 8);
     },
     onSuccess: () => {
       showSuccessNotification('Group created.');
@@ -39,6 +39,22 @@ export function usePpPeopleMutations(
     },
     onError: (error: unknown) => {
       const message = error instanceof Error ? error.message : 'Could not create group.';
+      showErrorNotification(message);
+    },
+  });
+
+  const updateGroupProfitRate = useMutation({
+    mutationFn: async (payload: { peopleGroupId: number; profitRate: number }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      return ppPeopleRepository.updateGroupProfitRate(tid, payload.peopleGroupId, payload.profitRate);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Profit rate updated.');
+      invalidateGroups();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not update profit rate.';
       showErrorNotification(message);
     },
   });
@@ -70,5 +86,5 @@ export function usePpPeopleMutations(
     },
   });
 
-  return { createGroup, createMember };
+  return { createGroup, updateGroupProfitRate, createMember };
 }
