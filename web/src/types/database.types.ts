@@ -20858,40 +20858,23 @@ export type Database = {
         }
         Returns: Json
       }
-      update_pp_ap_bill_draft:
-        | {
-            Args: {
-              p_bill_id: number
-              p_currency_code: string
-              p_invoice_date?: string
-              p_line_ids: number[]
-              p_note?: string
-              p_other_fee?: number
-              p_quantities?: Json
-              p_shipping_fee?: number
-              p_tax_fee?: number
-              p_tenant_id: number
-              p_web_purchase_prices?: Json
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_bill_id: number
-              p_currency_code: string
-              p_invoice_date?: string
-              p_line_ids: number[]
-              p_note?: string
-              p_other_fee?: number
-              p_quantities?: Json
-              p_request_nonce?: string
-              p_shipping_fee?: number
-              p_tax_fee?: number
-              p_tenant_id: number
-              p_web_purchase_prices?: Json
-            }
-            Returns: Json
-          }
+      update_pp_ap_bill_draft: {
+        Args: {
+          p_bill_id: number
+          p_currency_code: string
+          p_invoice_date?: string
+          p_line_ids: number[]
+          p_note?: string
+          p_other_fee?: number
+          p_quantities?: Json
+          p_request_nonce?: string
+          p_shipping_fee?: number
+          p_tax_fee?: number
+          p_tenant_id: number
+          p_web_purchase_prices?: Json
+        }
+        Returns: Json
+      }
       update_pp_ar_bill_draft:
         | {
             Args: {

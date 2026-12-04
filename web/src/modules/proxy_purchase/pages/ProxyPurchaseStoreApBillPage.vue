@@ -368,8 +368,19 @@
                       <div class="text-weight-medium pp-store-ap-bill__item-name ellipsis-2-lines">
                         {{ line.product_name || ppOrderLineHostLabel(line.url) }}
                       </div>
-                      <div class="text-caption text-grey-7 font-mono">
-                        #{{ line.id }}
+                      <div class="row items-center q-gutter-x-xs text-caption text-grey-7 no-wrap">
+                        <span class="font-mono">#{{ line.id }}</span>
+                        <a
+                          v-if="line.url"
+                          :href="line.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="text-primary ellipsis pp-store-ap-bill__item-url"
+                          @click.prevent="openPpOrderLineUrl(line.url)"
+                        >
+                          {{ line.url }}
+                          <q-tooltip>{{ line.url }}</q-tooltip>
+                        </a>
                       </div>
                     </div>
                   </div>
@@ -596,7 +607,7 @@ import {
   derivePpOrderQuantitySummary,
   type PpLineQuantityStatus,
 } from '../utils/ppOrderLineQuantityStatus';
-import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
+import { openPpOrderLineUrl, ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
 import { buildPpStaffOrderLineUpdate } from '../utils/ppStaffOrderLineUpdate';
 import { ppPlacementCellClass } from '../utils/ppOrderLineSelectTones';
 import '../styles/ppOrderLinePlacementTones.css';
@@ -1196,6 +1207,15 @@ const onConfirmDeleteBill = () => {
 
 .pp-store-ap-bill__item-name {
   max-width: 260px;
+}
+
+.pp-store-ap-bill__item-url {
+  max-width: 220px;
+  text-decoration: none;
+}
+
+.pp-store-ap-bill__item-url:hover {
+  text-decoration: underline;
 }
 
 .pp-store-ap-bill__thumb {
