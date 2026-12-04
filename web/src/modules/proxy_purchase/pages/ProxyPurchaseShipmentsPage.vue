@@ -1220,6 +1220,13 @@ const cargoDebitBalanceQuery = useQuery({
 
 const cargoCompanyDebitBalance = computed(() => cargoDebitBalanceQuery.data.value ?? 0);
 
+const createDialogOpen = ref(false);
+const isEditingBill = ref(false);
+const billCargoGroupId = ref<number | null>(null);
+const billTotalAmount = ref<number | null>(null);
+const billCurrencyCode = ref<string>('');
+const billNote = ref<string>('');
+
 const dialogCargoDebitBalanceQuery = useQuery({
   queryKey: computed(() => [
     'pp-cargo-debit-balance-dialog',
@@ -1335,13 +1342,6 @@ const openBillInNewTab = (billId: number) => {
   const resolved = router.resolve(billDetailRoute(billId));
   window.open(resolved.href, '_blank', 'noopener,noreferrer');
 };
-
-const createDialogOpen = ref(false);
-const isEditingBill = ref(false);
-const billCargoGroupId = ref<number | null>(null);
-const billTotalAmount = ref<number | null>(null);
-const billCurrencyCode = ref<string>('');
-const billNote = ref<string>('');
 
 const openCreateBillDialog = () => {
   const s = selectedShipment.value;

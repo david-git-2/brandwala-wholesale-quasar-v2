@@ -92,6 +92,14 @@
       </div>
       <div v-else-if="activeTab === 'lines'" class="row items-center q-gutter-xs">
         <TfBtn
+          variant="secondary"
+          size="md"
+          icon="ph ph-package"
+          label="Shipments"
+          aria-label="Shipments"
+          :to="{ name: 'proxy-purchase-shipments-page' }"
+        />
+        <TfBtn
           variant="primary"
           size="md"
           color="primary"

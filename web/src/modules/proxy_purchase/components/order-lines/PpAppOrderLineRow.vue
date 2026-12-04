@@ -212,6 +212,65 @@
       </div>
 
       <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center"
+        @click.stop
+      >
+        <div class="row items-center justify-center no-wrap q-gutter-xs full-width">
+          <q-input
+            :model-value="receivedQtyDraft ?? 0"
+            type="number"
+            min="0"
+            step="1"
+            dense
+            outlined
+            hide-bottom-space
+            label="Recv"
+            input-class="font-mono text-center"
+            class="pp-app-order-line-row__uk-qty-input"
+            :disable="updating"
+            aria-label="UK received quantity"
+            @update:model-value="(v) => (receivedQtyDraft = parseOptionalQty(v))"
+            @blur="saveUkQty('received_qty')"
+            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+          />
+          <q-input
+            :model-value="ukRefundQtyDraft ?? 0"
+            type="number"
+            min="0"
+            step="1"
+            dense
+            outlined
+            hide-bottom-space
+            label="Ref"
+            input-class="font-mono text-center"
+            class="pp-app-order-line-row__uk-qty-input"
+            :disable="updating"
+            aria-label="UK refund quantity"
+            @update:model-value="(v) => (ukRefundQtyDraft = parseOptionalQty(v))"
+            @blur="saveUkQty('uk_refund_qty')"
+            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+          />
+          <q-input
+            :model-value="ukLostQtyDraft ?? 0"
+            type="number"
+            min="0"
+            step="1"
+            dense
+            outlined
+            hide-bottom-space
+            label="Lost"
+            input-class="font-mono text-center"
+            class="pp-app-order-line-row__uk-qty-input"
+            :disable="updating"
+            aria-label="UK lost quantity"
+            @update:model-value="(v) => (ukLostQtyDraft = parseOptionalQty(v))"
+            @blur="saveUkQty('uk_lost_qty')"
+            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+          />
+        </div>
+      </div>
+
+      <div
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--price tf-num"
         @click.stop
       >
@@ -509,6 +568,9 @@ const stageBreakdownProps = computed(() => {
 });
 const neededQtyDraft = ref<number | null>(props.line.needed_qty);
 const cartQtyDraft = ref<number | null>(props.line.cart_qty ?? 0);
+const receivedQtyDraft = ref<number | null>(props.line.received_qty ?? 0);
+const ukRefundQtyDraft = ref<number | null>(props.line.uk_refund_qty ?? 0);
+const ukLostQtyDraft = ref<number | null>(props.line.uk_lost_qty ?? 0);
 const resolvedWebPrice = computed(() =>
   parseLineUnitPrice(
     props.line.web_purchase_price ?? props.line.purchase_batches?.[0]?.web_purchase_price,
@@ -585,6 +647,24 @@ watch(
   },
 );
 watch(
+  () => props.line.received_qty,
+  (value) => {
+    receivedQtyDraft.value = value ?? 0;
+  },
+);
+watch(
+  () => props.line.uk_refund_qty,
+  (value) => {
+    ukRefundQtyDraft.value = value ?? 0;
+  },
+);
+watch(
+  () => props.line.uk_lost_qty,
+  (value) => {
+    ukLostQtyDraft.value = value ?? 0;
+  },
+);
+watch(
   () => props.line.unit_price,
   (value) => {
     unitPriceDraft.value = parseLineUnitPrice(value);
@@ -642,6 +722,23 @@ const saveCartQty = () => {
   }
   if (next === (props.line.cart_qty ?? 0)) return;
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { cart_qty: next }));
+};
+
+const saveUkQty = (field: 'received_qty' | 'uk_refund_qty' | 'uk_lost_qty') => {
+  const draftRef =
+    field === 'received_qty'
+      ? receivedQtyDraft
+      : field === 'uk_refund_qty'
+        ? ukRefundQtyDraft
+        : ukLostQtyDraft;
+  const prev = Number(props.line[field] ?? 0);
+  const next = draftRef.value ?? 0;
+  if (!Number.isFinite(next) || next < 0) {
+    draftRef.value = prev;
+    return;
+  }
+  if (next === prev) return;
+  emit('patch', buildPpStaffOrderLineUpdate(props.line, { [field]: next }));
 };
 
 const saveUnitPrice = () => {
@@ -732,6 +829,7 @@ const onCurrencyChange = (value: string | null) => {
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
+    minmax(13.5rem, 1.25fr)
     5.25rem
     5.25rem
     minmax(3.5rem, 0.5fr)
@@ -746,6 +844,11 @@ const onCurrencyChange = (value: string | null) => {
   padding: 2px 4px;
   border-radius: 4px;
   background: var(--tf-disabled-bg);
+}
+
+.pp-app-order-line-row__uk-qty-input {
+  flex: 1 1 0;
+  min-width: 3.5rem;
 }
 
 .pp-app-order-line-row__order-tracking-divider {

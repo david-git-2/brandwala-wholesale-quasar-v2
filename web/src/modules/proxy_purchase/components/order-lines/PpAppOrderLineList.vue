@@ -101,6 +101,7 @@
             <span class="text-center">Need</span>
             <span class="text-center">Cart</span>
             <span class="text-center">Orders &amp; Parcels</span>
+            <span class="text-center">UK Qty</span>
             <span class="text-center">Cust Price</span>
             <span class="text-center">Web Price</span>
             <span class="text-center">Cur</span>
@@ -433,6 +434,7 @@ defineExpose({
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
+    minmax(13.5rem, 1.25fr)
     5.25rem
     5.25rem
     minmax(3.5rem, 0.5fr)
