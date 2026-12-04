@@ -70,6 +70,7 @@ export function usePpSupplierOrderLineMutations() {
       placedQty: number;
       batchId?: number | null;
       paymentRef?: string | null;
+      orderUrl?: string | null;
     }) => {
       const tid = tenantId.value;
       const memberId = peopleGroupMemberId.value;

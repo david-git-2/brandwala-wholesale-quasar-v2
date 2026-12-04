@@ -6,8 +6,18 @@
     <q-card style="width: 720px; max-width: 96vw">
       <q-card-section class="row items-center q-pb-xs">
         <div>
-          <div class="text-subtitle1 text-weight-bold">
-            Order #{{ originOrderNumber }}
+          <div class="row items-center q-gutter-x-xs">
+            <span class="text-subtitle1 text-weight-bold">
+              Order #{{ originOrderNumber }}
+            </span>
+            <TfBtn
+              v-if="overview?.order_url"
+              variant="icon"
+              size="sm"
+              icon="ph ph-arrow-square-out"
+              aria-label="Open supplier order page"
+              @click="openPpOrderLineUrl(overview.order_url)"
+            />
           </div>
           <div class="text-caption text-grey-7">
             All items &amp; parcels under this store order

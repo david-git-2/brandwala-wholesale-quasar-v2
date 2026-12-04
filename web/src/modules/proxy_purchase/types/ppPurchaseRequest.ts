@@ -84,6 +84,7 @@ export interface PpBatchParcel {
 export interface PpPurchaseBatch {
   id: number;
   origin_order_number: string;
+  order_url?: string | null;
   placed_qty: number;
   web_purchase_price: number | null;
   currency_code: string | null;
@@ -196,7 +197,7 @@ export type PpStaffOrderLineWritePayload = {
   status: PpOrderLineStatus;
 };
 
-export type PpStaffOrderLineUpdatePayload = PpStaffOrderLineWritePayload & {
+export type PpStaffOrderLineUpdatePayload = Partial<PpStaffOrderLineWritePayload> & {
   lineId: number;
 };
 

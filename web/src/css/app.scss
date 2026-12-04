@@ -523,7 +523,7 @@ html[lang='bn'] body {
 
 .q-page {
   width: 100%;
-  max-width: 1200px;
+  max-width: var(--tf-page-max-width, 1200px);
   margin: 0 auto;
   background: var(--tf-theme-base, var(--tf-brand-base));
 }
@@ -534,8 +534,14 @@ html[lang='bn'] body {
   max-width: 100%;
 }
 
-/* Ops/list pages that use Quasar q-pa-* instead of .tf-page padding */
-.tf-page-fill {
+/* Ops/list pages or route-meta `fullWidth: true` modules that use full available width */
+.tf-page-fill,
+.tf-page-full-width {
+  --tf-page-max-width: 100%;
+}
+
+.tf-page-fill,
+.q-page.tf-page-full-width {
   max-width: 100%;
 }
 

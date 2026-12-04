@@ -27,47 +27,47 @@
           Store AP Bill {{ batch?.ap_bill_invoice_no || '' }} is issued — Order # and Ordered Qty are locked. Void or revert to draft to edit.
         </q-banner>
 
+        <div
+          v-if="!isLockedByIssuedBill && (loadingSuggestions || availableOrderOptions.length > 0)"
+          class="column q-gutter-y-xs"
+        >
+          <div class="row items-center q-gutter-x-xs text-caption text-grey-7">
+            <span>Open orders{{ storeHost ? ` for ${storeHost}` : '' }}</span>
+            <q-spinner v-if="loadingSuggestions" size="12px" color="primary" />
+          </div>
+          <div v-if="availableOrderOptions.length > 0" class="row wrap q-gutter-xs">
+            <q-chip
+              v-for="opt in availableOrderOptions"
+              :key="opt.value"
+              clickable
+              dense
+              size="sm"
+              :outline="originOrderNumber.trim() !== opt.value"
+              :color="originOrderNumber.trim() === opt.value ? 'primary' : 'grey-8'"
+              :text-color="originOrderNumber.trim() === opt.value ? 'white' : undefined"
+              @click="selectOrderSuggestion(opt)"
+            >
+              <span class="font-mono text-weight-medium">#{{ opt.value }}</span>
+              <span class="q-ml-xs text-caption">
+                ({{ opt.lineCount }} {{ opt.lineCount === 1 ? 'item' : 'items' }} · {{ opt.totalQty }} pcs)
+              </span>
+            </q-chip>
+          </div>
+        </div>
+
         <div class="row q-col-gutter-sm">
           <div class="col-12 col-sm-7">
             <q-input
-              v-if="isLockedByIssuedBill"
-              :model-value="originOrderNumber"
-              outlined
-              dense
-              hide-bottom-space
-              readonly
-              label="Order ID *"
-            />
-            <q-select
-              v-else
               v-model="originOrderNumber"
-              :options="filteredOrderOptions"
               outlined
               dense
               hide-bottom-space
-              use-input
-              fill-input
-              hide-selected
-              emit-value
-              map-options
-              options-dense
-              input-debounce="0"
-              new-value-mode="add-unique"
-              autofocus
+              :readonly="isLockedByIssuedBill"
+              :autofocus="!isLockedByIssuedBill"
               label="Order ID *"
-              :loading="loadingSuggestions"
               :disable="saving"
-              @filter="onFilterOptions"
-              @input-value="onOrderIdInput"
-            >
-              <template #no-option>
-                <q-item dense>
-                  <q-item-section class="text-caption text-grey-6">
-                    Type a new Order ID
-                  </q-item-section>
-                </q-item>
-              </template>
-            </q-select>
+              @keyup.enter="submitOrder"
+            />
           </div>
           <div class="col-12 col-sm-5">
             <q-input
@@ -84,6 +84,26 @@
               :disable="saving"
               @keyup.enter="submitOrder"
             />
+          </div>
+          <div class="col-12">
+            <q-input
+              v-model="orderUrl"
+              outlined
+              dense
+              clearable
+              hide-bottom-space
+              type="url"
+              label="Supplier Order URL (optional)"
+              :disable="saving"
+            >
+              <template v-if="orderUrl.trim()" #append>
+                <q-icon
+                  name="ph ph-arrow-square-out"
+                  class="cursor-pointer"
+                  @click.stop="openPpOrderLineUrl(orderUrl)"
+                />
+              </template>
+            </q-input>
           </div>
           <div class="col-12">
             <q-input
@@ -136,6 +156,7 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { ppPurchaseRequestRepository } from '../../repositories/ppPurchaseRequestRepository';
 import type { PpPurchaseBatch } from '../../types/ppPurchaseRequest';
+import { openPpOrderLineUrl } from '../../utils/ppOrderLineUrl';
 
 const props = withDefaults(
   defineProps<{
@@ -145,6 +166,7 @@ const props = withDefaults(
     totalPlacedOther: number;
     supplierGroupId?: number | null;
     storeHost?: string;
+    existingOrderNumbers?: string[];
     defaultWebPrice?: number | null;
     canReceive?: boolean;
     saving?: boolean;
@@ -152,6 +174,7 @@ const props = withDefaults(
   {
     supplierGroupId: null,
     storeHost: '',
+    existingOrderNumbers: () => [],
     defaultWebPrice: null,
     canReceive: false,
     saving: false,
@@ -166,6 +189,7 @@ const emit = defineEmits<{
       originOrderNumber: string;
       placedQty: number;
       webPurchasePrice?: number | null;
+      orderUrl?: string | null;
     },
   ];
   'delete-batch': [batchId: number];
@@ -178,13 +202,23 @@ const isLockedByIssuedBill = computed(() => Boolean(props.batch?.has_issued_ap_b
 const maxAllowedQty = computed(() => Math.max(0, props.neededQty - props.totalPlacedOther));
 
 const originOrderNumber = ref('');
+const orderUrl = ref('');
 const placedQty = ref<number | null>(null);
 const webPurchasePrice = ref<number | null>(null);
 
-type OrderOption = { label: string; value: string };
+type OrderOption = { value: string; orderUrl: string | null; lineCount: number; totalQty: number };
 const allOrderOptions = ref<OrderOption[]>([]);
-const filteredOrderOptions = ref<OrderOption[]>([]);
 const loadingSuggestions = ref(false);
+
+const availableOrderOptions = computed(() => {
+  const currentOrder = props.batch?.origin_order_number?.trim() ?? '';
+  const usedOnLine = new Set(
+    (props.existingOrderNumbers ?? [])
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && s !== currentOrder),
+  );
+  return allOrderOptions.value.filter((opt) => !usedOnLine.has(opt.value));
+});
 
 const loadSuggestions = async () => {
   const tid = authStore.tenantId;
@@ -192,7 +226,6 @@ const loadSuggestions = async () => {
   const host = (props.storeHost ?? '').trim();
   if (!tid || !sgId || !host) {
     allOrderOptions.value = [];
-    filteredOrderOptions.value = [];
     return;
   }
   loadingSuggestions.value = true;
@@ -203,37 +236,24 @@ const loadSuggestions = async () => {
       host,
       props.canReceive ? null : authStore.customerGroupMemberId,
     );
-    const mapped = rows.map((r) => ({
+    allOrderOptions.value = rows.map((r) => ({
       value: r.origin_order_number,
-      label: `#${r.origin_order_number} (${r.line_count} item${r.line_count === 1 ? '' : 's'} · ${r.total_qty} pcs)`,
+      orderUrl: r.order_url,
+      lineCount: r.line_count,
+      totalQty: r.total_qty,
     }));
-    allOrderOptions.value = mapped;
-    filteredOrderOptions.value = mapped;
   } catch {
     allOrderOptions.value = [];
-    filteredOrderOptions.value = [];
   } finally {
     loadingSuggestions.value = false;
   }
 };
 
-const onFilterOptions = (val: string, update: (fn: () => void) => void) => {
-  update(() => {
-    const needle = val.trim().toLowerCase();
-    if (!needle) {
-      filteredOrderOptions.value = allOrderOptions.value;
-    } else {
-      filteredOrderOptions.value = allOrderOptions.value.filter(
-        (opt) =>
-          opt.value.toLowerCase().includes(needle) ||
-          opt.label.toLowerCase().includes(needle),
-      );
-    }
-  });
-};
-
-const onOrderIdInput = (val: string) => {
-  originOrderNumber.value = val;
+const selectOrderSuggestion = (opt: OrderOption) => {
+  originOrderNumber.value = opt.value;
+  if (opt.orderUrl && !orderUrl.value.trim()) {
+    orderUrl.value = opt.orderUrl;
+  }
 };
 
 const canDeleteBatch = computed(
@@ -259,10 +279,12 @@ watch(
     if (!open) return;
     if (b) {
       originOrderNumber.value = b.origin_order_number;
+      orderUrl.value = b.order_url ?? '';
       placedQty.value = b.placed_qty;
       webPurchasePrice.value = b.web_purchase_price ?? props.defaultWebPrice ?? null;
     } else {
       originOrderNumber.value = '';
+      orderUrl.value = '';
       placedQty.value = maxAllowedQty.value > 0 ? maxAllowedQty.value : 1;
       webPurchasePrice.value = props.defaultWebPrice ?? null;
     }
@@ -280,6 +302,7 @@ const submitOrder = () => {
     originOrderNumber: originOrderNumber.value.trim(),
     placedQty: placedQty.value,
     webPurchasePrice: webPurchasePrice.value,
+    orderUrl: orderUrl.value.trim() || null,
   });
 };
 </script>

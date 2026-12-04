@@ -1,5 +1,5 @@
 <template>
-  <q-page class="q-pa-sm page-fixed-layout column no-wrap overflow-hidden">
+  <q-page class="q-pa-sm tf-page-fill page-fixed-layout column no-wrap overflow-hidden">
     <header class="row items-center justify-between q-pb-sm flex-shrink-0 q-gutter-sm">
       <div class="row items-center no-wrap col min-width-0 q-gutter-x-xs">
         <TfDrawerSectionTabs
@@ -207,6 +207,7 @@
             @patch="onPatchLine"
             @delete-selected="confirmDeleteSelected"
             @bulk-update="onBulkUpdate"
+            @bulk-order-parcel="onBulkOrderParcel"
             @create-bill="onCreateBillFromSelection"
             @create-ar-bill="onCreateArBillFromSelection"
             @open-complaints="complaintsDrawerOpen = true"
@@ -329,11 +330,13 @@ import PpAppOrderLineList from '../components/order-lines/PpAppOrderLineList.vue
 import PpOriginParcelsPanel from '../components/PpOriginParcelsPanel.vue';
 import { usePpStaffOrderLineFilterOptionsQuery } from '../composables/usePpStaffOrderLineFilterOptionsQuery';
 import { usePpStaffOrderLineMutations } from '../composables/usePpStaffOrderLineMutations';
+import type { PpOrderLineExcelImportItem } from '../utils/ppOrderLineExcel';
 import { usePpStaffOrderLinesQuery } from '../composables/usePpStaffOrderLinesQuery';
 import { usePpStaffRequestsQuery } from '../composables/usePpStaffRequestsQuery';
 import {
   countActivePpAppOrderLineFilters,
   emptyPpAppOrderLineListFilters,
+  filterPpOrderLines,
   ppAppOrderLineRequestFilterLabel,
   type PpAppOrderLineGroupBy,
   type PpAppOrderLineListFilters,
@@ -420,7 +423,9 @@ const lineFilterOptionsQueryEnabled = computed(
 const lineFilterOptionsQuery = usePpStaffOrderLineFilterOptionsQuery(lineFilterOptionsQueryEnabled);
 
 const orderLinesQuery = usePpStaffOrderLinesQuery(staffOrderLinesQueryEnabled, appliedLineFilters);
-const orderLines = computed(() => orderLinesQuery.data.value ?? []);
+const orderLines = computed(() =>
+  filterPpOrderLines(orderLinesQuery.data.value ?? [], appliedLineFilters.value),
+);
 
 const activeLineFilterCount = computed(() => countActivePpAppOrderLineFilters(appliedLineFilters.value));
 
@@ -486,10 +491,20 @@ const viewLinesForRequest = (row: PpPurchaseRequestStaffListItem) => {
   activeTab.value = 'lines';
 };
 
-const { addLine, importLines, updateLine, updateLines, deleteLines } = usePpStaffOrderLineMutations();
+const {
+  addLine,
+  importLines,
+  updateLine,
+  updateLines,
+  deleteLines,
+  bulkAddOrderAndParcel,
+} = usePpStaffOrderLineMutations();
 
 const bulkLinePending = computed(
-  () => updateLines.isPending.value || deleteLines.isPending.value,
+  () =>
+    updateLines.isPending.value ||
+    deleteLines.isPending.value ||
+    bulkAddOrderAndParcel.isPending.value,
 );
 
 const showAddItemDialog = ref(false);
@@ -524,10 +539,10 @@ const onAddItemDialogSubmit = async (payload: PpStaffOrderLineWritePayload) => {
   addItemRequestId.value = null;
 };
 
-const onImportExcelSubmit = async (lines: PpStaffOrderLineWritePayload[]) => {
+const onImportExcelSubmit = async (items: PpOrderLineExcelImportItem[]) => {
   const requestId = importExcelRequestId.value;
-  if (requestId == null || lines.length === 0) return;
-  await importLines.mutateAsync({ requestId, lines });
+  if (requestId == null || items.length === 0) return;
+  await importLines.mutateAsync({ requestId, items });
   showImportExcelDialog.value = false;
   importExcelRequestId.value = null;
 };
@@ -589,6 +604,20 @@ const onConfirmDeleteSelected = async () => {
 const onBulkUpdate = async (payload: { ids: number[]; patch: PpStaffOrderLineBulkPatch }) => {
   if (payload.ids.length === 0) return;
   await updateLines.mutateAsync({ lineIds: payload.ids, patch: payload.patch });
+  orderLineListRef.value?.clearSelection();
+};
+
+const onBulkOrderParcel = async (payload: {
+  lines: PpOrderLine[];
+  originOrderNumber: string | null;
+  orderUrl: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  dispatchedAt: string | null;
+  estimatedArrivalAt: string | null;
+}) => {
+  if (payload.lines.length === 0) return;
+  await bulkAddOrderAndParcel.mutateAsync(payload);
   orderLineListRef.value?.clearSelection();
 };
 
@@ -688,3 +717,21 @@ const onCreateRequestSubmit = () => {
   createRequestMutation.mutate();
 };
 </script>
+
+<style scoped>
+.page-fixed-layout {
+  height: calc(100vh - 55px);
+  max-height: calc(100vh - 55px);
+  min-height: 0 !important;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.min-h-0 {
+  min-height: 0;
+}
+
+.flex-shrink-0 {
+  flex-shrink: 0;
+}
+</style>

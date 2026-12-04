@@ -390,7 +390,10 @@
       </nav>
     </q-footer>
 
-    <q-page-container class="workspace-shell__page-container">
+    <q-page-container
+      class="workspace-shell__page-container"
+      :class="{ 'tf-page-full-width': isFullWidthRoute }"
+    >
       <slot />
     </q-page-container>
 
@@ -592,6 +595,9 @@ const drawerOpen = ref(false);
 const showLogoutDialog = ref(false);
 const router = useRouter();
 const route = useRoute();
+const isFullWidthRoute = computed(() =>
+  route.matched.some((record) => Boolean(record.meta?.fullWidth)),
+);
 const authStore = useAuthStore();
 
 const $q = useQuasar();

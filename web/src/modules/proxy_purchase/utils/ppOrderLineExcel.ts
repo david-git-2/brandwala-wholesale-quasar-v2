@@ -1,7 +1,17 @@
-import type { PpOrderLinePlacementStatus } from '../types/ppPurchaseRequest';
 import { buildPpStaffOrderLineWrite, type PpStaffOrderLineFormInput } from './ppStaffOrderLineUpdate';
 import { normalizePpTrackingUrls } from './ppOrderLineUrl';
 import { sanitizeExcelCellText } from 'src/utils/excelCellText';
+
+export interface PpOrderLineExcelBatchImport {
+  originOrderNumber: string;
+  placedQty: number;
+  parcels: Array<{ trackingNumber: string; trackingUrl: string | null }>;
+}
+
+export interface PpOrderLineExcelImportItem {
+  payload: ReturnType<typeof buildPpStaffOrderLineWrite>;
+  batchImport: PpOrderLineExcelBatchImport | null;
+}
 
 export interface PpOrderLineExcelColumnDef {
   key: string;
@@ -51,6 +61,12 @@ export const PP_ORDER_LINE_EXCEL_COLUMNS: PpOrderLineExcelColumnDef[] = [
     aliases: ['image url', 'image_url', 'image', 'img', 'image link'],
   },
   {
+    key: 'supplier_id',
+    header: 'Supplier ID',
+    width: 14,
+    aliases: ['supplier id', 'supplier_id', 'pp_supplier_group_id', 'supplier group id'],
+  },
+  {
     key: 'origin_order_number',
     header: 'Order Number',
     width: 18,
@@ -84,13 +100,13 @@ export interface PpParsedOrderLineExcelRow {
   description: string | null;
   unitPrice: number | null;
   imageUrl: string | null;
+  supplierGroupId: number | null;
   originOrderNumber: string | null;
   trackingUrls: string[];
   trackingIds: string[];
   placedQty: number | null;
-  placementStatus: PpOrderLinePlacementStatus;
   errors: string[];
-  payload: ReturnType<typeof buildPpStaffOrderLineWrite> | null;
+  importItem: PpOrderLineExcelImportItem | null;
 }
 
 export interface PpParsedOrderLineExcelResult {
@@ -157,23 +173,6 @@ function parseTrackingList(raw: string): string[] {
   );
 }
 
-function resolveAutoPlacementStatus(input: {
-  originOrderNumber: string | null;
-  trackingUrls: string[];
-  trackingIds: string[];
-  placedQty: number | null;
-}): PpOrderLinePlacementStatus {
-  if (
-    input.originOrderNumber
-    || input.trackingUrls.length > 0
-    || input.trackingIds.length > 0
-    || (input.placedQty != null && input.placedQty > 0)
-  ) {
-    return 'order_placed';
-  }
-  return 'requested';
-}
-
 export async function downloadDemoOrderLinesExcel(): Promise<void> {
   const ExcelJS = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
@@ -203,6 +202,7 @@ export async function downloadDemoOrderLinesExcel(): Promise<void> {
     description: 'Black, USB-C',
     unit_price: 24.99,
     image_url: 'https://example.com/mouse.jpg',
+    supplier_id: '',
     origin_order_number: '',
     tracking_url: '',
     tracking_id: '',
@@ -216,6 +216,7 @@ export async function downloadDemoOrderLinesExcel(): Promise<void> {
     description: 'Size M, Navy',
     unit_price: 39.5,
     image_url: '',
+    supplier_id: 1,
     origin_order_number: 'ORD-1001',
     tracking_url: 'https://track.example.com/123',
     tracking_id: 'TRK-1001',
@@ -298,6 +299,7 @@ export async function parseOrderLinesExcelFile(
     const rawDesc = cellText('description');
     const rawPrice = cellText('unit_price');
     const rawImage = cellText('image_url');
+    const rawSupplierId = cellText('supplier_id');
     const rawOrderNo = cellText('origin_order_number');
     const rawTracking = cellText('tracking_url');
     const rawTrackingId = cellText('tracking_id');
@@ -310,6 +312,7 @@ export async function parseOrderLinesExcelFile(
       rawDesc,
       rawPrice,
       rawImage,
+      rawSupplierId,
       rawOrderNo,
       rawTracking,
       rawTrackingId,
@@ -343,17 +346,26 @@ export async function parseOrderLinesExcelFile(
       errors.push('Placed Qty must be a non-negative whole number.');
     }
 
+    const parsedSupplierId = parseOptionalNumber(rawSupplierId);
+    const supplierGroupId = parsedSupplierId.valid ? parsedSupplierId.value : null;
+    if (
+      !parsedSupplierId.valid
+      || (supplierGroupId != null && (supplierGroupId <= 0 || !Number.isInteger(supplierGroupId)))
+    ) {
+      errors.push('Supplier ID must be a positive whole number.');
+    }
+
     const trackingUrls = parseTrackingList(rawTracking);
     const trackingIds = parseTrackingList(rawTrackingId);
 
-    const placementStatus = resolveAutoPlacementStatus({
-      originOrderNumber: rawOrderNo || null,
-      trackingUrls,
-      trackingIds,
-      placedQty: parsedPlacedQty.value,
-    });
+    if (rawOrderNo && supplierGroupId == null) {
+      errors.push('Supplier ID is required when Order Number is provided.');
+    }
+    if ((trackingIds.length > 0 || trackingUrls.length > 0) && !rawOrderNo) {
+      errors.push('Order Number is required when Tracking ID is provided.');
+    }
 
-    let payload: ReturnType<typeof buildPpStaffOrderLineWrite> | null = null;
+    let importItem: PpOrderLineExcelImportItem | null = null;
     if (errors.length === 0 && neededQty != null) {
       const formInput: PpStaffOrderLineFormInput = {
         url: rawUrl,
@@ -362,15 +374,26 @@ export async function parseOrderLinesExcelFile(
         description: rawDesc || null,
         unit_price: parsedPrice.value,
         image_url: rawImage || null,
-        origin_order_number: rawOrderNo || null,
-        tracking_url: trackingUrls[0] ?? null,
-        tracking_urls: trackingUrls,
-        tracking_id: trackingIds[0] ?? null,
-        tracking_ids: trackingIds,
-        placed_qty: parsedPlacedQty.value,
-        placement_status: placementStatus,
+        pp_supplier_group_id: supplierGroupId,
+        placement_status: 'requested',
       };
-      payload = buildPpStaffOrderLineWrite(formInput);
+      const batchImport: PpOrderLineExcelBatchImport | null = rawOrderNo
+        ? {
+            originOrderNumber: rawOrderNo,
+            placedQty:
+              parsedPlacedQty.value != null && parsedPlacedQty.value > 0
+                ? parsedPlacedQty.value
+                : neededQty,
+            parcels: trackingIds.map((tn, idx) => ({
+              trackingNumber: tn,
+              trackingUrl: trackingUrls[idx] ?? null,
+            })),
+          }
+        : null;
+      importItem = {
+        payload: buildPpStaffOrderLineWrite(formInput),
+        batchImport,
+      };
     }
 
     rows.push({
@@ -381,13 +404,13 @@ export async function parseOrderLinesExcelFile(
       description: rawDesc || null,
       unitPrice: parsedPrice.value,
       imageUrl: rawImage || null,
+      supplierGroupId,
       originOrderNumber: rawOrderNo || null,
       trackingUrls,
       trackingIds,
       placedQty: parsedPlacedQty.value,
-      placementStatus,
       errors,
-      payload,
+      importItem,
     });
   }
 

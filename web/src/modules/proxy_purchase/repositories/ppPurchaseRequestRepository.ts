@@ -217,6 +217,7 @@ function parsePurchaseBatches(raw: unknown): PpPurchaseBatch[] {
       return {
         id,
         origin_order_number: typeof b.origin_order_number === 'string' ? b.origin_order_number : '',
+        order_url: typeof b.order_url === 'string' ? b.order_url : null,
         placed_qty: Number(b.placed_qty ?? 0),
         web_purchase_price: b.web_purchase_price == null ? null : Number(b.web_purchase_price),
         currency_code: typeof b.currency_code === 'string' ? b.currency_code : null,
@@ -512,38 +513,64 @@ export const ppPurchaseRequestRepository = {
     tenantId: number,
     payload: PpStaffOrderLineUpdatePayload,
   ): Promise<PpOrderLine> {
-    const { data, error } = await supabase.rpc('update_pp_order_line_staff', {
+    const patchFields: string[] = [];
+    const args: Record<string, unknown> = {
       p_tenant_id: tenantId,
       p_line_id: payload.lineId,
-      p_url: payload.url,
-      p_tracking_url: payload.tracking_url ?? undefined,
-      p_tracking_urls: payload.tracking_urls ?? undefined,
-      p_tracking_id: payload.tracking_id ?? undefined,
-      p_tracking_ids: payload.tracking_ids ?? undefined,
-      p_origin_order_number:
-        payload.origin_order_number !== undefined
-          ? payload.origin_order_number ?? ''
-          : undefined,
-      p_needed_qty: payload.needed_qty,
-      p_description: payload.description ?? undefined,
-      p_product_name: payload.product_name ?? undefined,
-      p_image_url: payload.image_url ?? undefined,
-      p_unit_price: payload.unit_price ?? undefined,
-      p_pp_supplier_group_id: payload.pp_supplier_group_id ?? undefined,
-      p_is_added_to_cart: payload.is_added_to_cart,
-      p_placement_status: payload.placement_status,
-      p_placed_qty: payload.placed_qty ?? undefined,
-      p_received_qty: payload.received_qty ?? undefined,
-      p_cart_qty: payload.cart_qty ?? undefined,
-      p_currency_code: payload.currency_code ?? undefined,
-      p_uk_refund_qty: payload.uk_refund_qty ?? undefined,
-      p_uk_lost_qty: payload.uk_lost_qty ?? undefined,
-      p_in_flight_qty: payload.in_flight_qty ?? undefined,
-      p_local_warehouse_qty: payload.local_warehouse_qty ?? undefined,
-      p_delivered_qty: payload.delivered_qty ?? undefined,
-      p_local_lost_qty: payload.local_lost_qty ?? undefined,
-      p_local_damaged_qty: payload.local_damaged_qty ?? undefined,
-    });
+    };
+
+    const addField = (field: string, argName: string, value: unknown) => {
+      patchFields.push(field);
+      args[argName] = value;
+    };
+
+    if ('url' in payload && payload.url !== undefined) addField('url', 'p_url', payload.url);
+    if ('needed_qty' in payload && payload.needed_qty !== undefined) {
+      addField('needed_qty', 'p_needed_qty', payload.needed_qty);
+    }
+    if ('tracking_url' in payload) addField('tracking_url', 'p_tracking_url', payload.tracking_url ?? null);
+    if ('tracking_urls' in payload) addField('tracking_urls', 'p_tracking_urls', payload.tracking_urls ?? []);
+    if ('tracking_id' in payload) addField('tracking_id', 'p_tracking_id', payload.tracking_id ?? null);
+    if ('tracking_ids' in payload) addField('tracking_ids', 'p_tracking_ids', payload.tracking_ids ?? []);
+    if ('origin_order_number' in payload) {
+      addField('origin_order_number', 'p_origin_order_number', payload.origin_order_number ?? '');
+    }
+    if ('description' in payload) addField('description', 'p_description', payload.description ?? null);
+    if ('product_name' in payload) addField('product_name', 'p_product_name', payload.product_name ?? null);
+    if ('image_url' in payload) addField('image_url', 'p_image_url', payload.image_url ?? null);
+    if ('unit_price' in payload) addField('unit_price', 'p_unit_price', payload.unit_price ?? null);
+    if ('pp_supplier_group_id' in payload) {
+      addField('pp_supplier_group_id', 'p_pp_supplier_group_id', payload.pp_supplier_group_id ?? null);
+    }
+    if ('is_added_to_cart' in payload && payload.is_added_to_cart !== undefined) {
+      addField('is_added_to_cart', 'p_is_added_to_cart', payload.is_added_to_cart);
+    }
+    if ('placement_status' in payload && payload.placement_status !== undefined) {
+      addField('placement_status', 'p_placement_status', payload.placement_status);
+    }
+    if ('placed_qty' in payload) addField('placed_qty', 'p_placed_qty', payload.placed_qty ?? null);
+    if ('received_qty' in payload) addField('received_qty', 'p_received_qty', payload.received_qty ?? null);
+    if ('cart_qty' in payload) addField('cart_qty', 'p_cart_qty', payload.cart_qty ?? null);
+    if ('currency_code' in payload) addField('currency_code', 'p_currency_code', payload.currency_code ?? null);
+    if ('uk_refund_qty' in payload) addField('uk_refund_qty', 'p_uk_refund_qty', payload.uk_refund_qty ?? null);
+    if ('uk_lost_qty' in payload) addField('uk_lost_qty', 'p_uk_lost_qty', payload.uk_lost_qty ?? null);
+    if ('in_flight_qty' in payload) addField('in_flight_qty', 'p_in_flight_qty', payload.in_flight_qty ?? null);
+    if ('local_warehouse_qty' in payload) {
+      addField('local_warehouse_qty', 'p_local_warehouse_qty', payload.local_warehouse_qty ?? null);
+    }
+    if ('delivered_qty' in payload) addField('delivered_qty', 'p_delivered_qty', payload.delivered_qty ?? null);
+    if ('local_lost_qty' in payload) addField('local_lost_qty', 'p_local_lost_qty', payload.local_lost_qty ?? null);
+    if ('local_damaged_qty' in payload) {
+      addField('local_damaged_qty', 'p_local_damaged_qty', payload.local_damaged_qty ?? null);
+    }
+
+    args.p_patch_fields = patchFields;
+
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      params: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { data, error } = await rpc('update_pp_order_line_staff', args);
     if (error) throw error;
     const parsed = parseLineRow(data as Record<string, unknown>);
     if (!parsed) throw new Error('Invalid order line response.');
@@ -735,6 +762,7 @@ export const ppPurchaseRequestRepository = {
       paymentRef?: string | null;
       webPurchasePrice?: number | null;
       peopleGroupMemberId?: number | null;
+      orderUrl?: string | null;
     },
   ): Promise<PpPurchaseBatch[]> {
     const rpc = supabase.rpc.bind(supabase) as unknown as (
@@ -750,6 +778,7 @@ export const ppPurchaseRequestRepository = {
       p_payment_ref: input.paymentRef ?? null,
       p_web_purchase_price: input.webPurchasePrice ?? null,
       p_people_group_member_id: input.peopleGroupMemberId ?? null,
+      p_order_url: input.orderUrl ?? null,
     });
     if (error) throw error;
     return parsePurchaseBatches(data);
@@ -895,6 +924,7 @@ export const ppPurchaseRequestRepository = {
     peopleGroupMemberId?: number | null,
   ): Promise<{
     origin_order_number: string;
+    order_url: string | null;
     has_issued_ap_bill: boolean;
     ap_bill_invoice_no: string | null;
     items: Array<{
@@ -938,6 +968,7 @@ export const ppPurchaseRequestRepository = {
     return {
       origin_order_number:
         typeof raw.origin_order_number === 'string' ? raw.origin_order_number : originOrderNumber,
+      order_url: typeof raw.order_url === 'string' ? raw.order_url : null,
       has_issued_ap_bill: Boolean(raw.has_issued_ap_bill),
       ap_bill_invoice_no:
         typeof raw.ap_bill_invoice_no === 'string' ? raw.ap_bill_invoice_no : null,
@@ -954,6 +985,7 @@ export const ppPurchaseRequestRepository = {
   ): Promise<
     Array<{
       origin_order_number: string;
+      order_url: string | null;
       line_count: number;
       total_qty: number;
     }>
@@ -978,6 +1010,7 @@ export const ppPurchaseRequestRepository = {
         if (!orderNo) return null;
         return {
           origin_order_number: orderNo,
+          order_url: typeof r.order_url === 'string' ? r.order_url : null,
           line_count: Number(r.line_count ?? 0),
           total_qty: Number(r.total_qty ?? 0),
         };

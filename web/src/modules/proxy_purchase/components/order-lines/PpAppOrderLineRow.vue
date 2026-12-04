@@ -228,7 +228,7 @@
           class="excel-cell-input excel-cell-input--price-tint pp-app-order-line-row__price-input"
           :disable="updating"
           data-pp-price-input
-          aria-label="Unit price"
+          aria-label="Customer unit price"
           @update:model-value="onUnitPriceInput"
           @blur="saveUnitPrice"
           @keydown.enter.prevent="onPriceStep($event, 1)"
@@ -236,6 +236,39 @@
           @keydown.up.prevent="onPriceStep($event, -1)"
           @keydown.esc.prevent="cancelUnitPriceEdit"
         />
+      </div>
+
+      <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--price tf-num"
+        @click.stop
+      >
+        <q-input
+          v-if="(line.purchase_batches?.length ?? 0) > 0"
+          :model-value="webPriceDisplay"
+          type="number"
+          min="0"
+          step="0.01"
+          dense
+          borderless
+          hide-bottom-space
+          placeholder="—"
+          input-class="font-mono text-center excel-cell-input-native"
+          class="excel-cell-input excel-cell-input--price-tint pp-app-order-line-row__price-input"
+          :disable="updating || batchSaving"
+          data-pp-web-price-input
+          aria-label="Web purchase price"
+          @update:model-value="onWebPriceInput"
+          @blur="saveWebPrice"
+          @keydown.enter.prevent="($event.target as HTMLInputElement | null)?.blur()"
+          @keydown.esc.prevent="cancelWebPriceEdit"
+        />
+        <span
+          v-else
+          class="font-mono text-caption text-grey-6"
+        >
+          —
+          <q-tooltip>Add an order first to set Web price</q-tooltip>
+        </span>
       </div>
 
       <div
@@ -476,7 +509,13 @@ const stageBreakdownProps = computed(() => {
 });
 const neededQtyDraft = ref<number | null>(props.line.needed_qty);
 const cartQtyDraft = ref<number | null>(props.line.cart_qty ?? 0);
+const resolvedWebPrice = computed(() =>
+  parseLineUnitPrice(
+    props.line.web_purchase_price ?? props.line.purchase_batches?.[0]?.web_purchase_price,
+  ),
+);
 const unitPriceDraft = ref<number | null>(parseLineUnitPrice(props.line.unit_price));
+const webPriceDraft = ref<number | null>(resolvedWebPrice.value);
 
 const { upsertBatch, deleteBatch, upsertParcel, deleteParcel, receiveParcel } =
   usePpStaffOrderLineMutations();
@@ -495,6 +534,7 @@ const onSaveBatch = (payload: {
   placedQty: number;
   paymentRef?: string | null;
   webPurchasePrice?: number | null;
+  orderUrl?: string | null;
 }) => {
   upsertBatch.mutate({
     orderLineId: props.line.id,
@@ -503,6 +543,7 @@ const onSaveBatch = (payload: {
     batchId: payload.batchId ?? null,
     paymentRef: payload.paymentRef ?? null,
     webPurchasePrice: payload.webPurchasePrice ?? null,
+    orderUrl: payload.orderUrl ?? null,
   });
 };
 const onDeleteBatch = (batchId: number) => {
@@ -549,6 +590,9 @@ watch(
     unitPriceDraft.value = parseLineUnitPrice(value);
   },
 );
+watch(resolvedWebPrice, (value) => {
+  webPriceDraft.value = value;
+});
 
 const neededQtyDisplay = computed(() => (neededQtyDraft.value == null ? '' : neededQtyDraft.value));
 const cartQtyDisplay = computed(() => (cartQtyDraft.value == null ? '' : cartQtyDraft.value));
@@ -559,6 +603,7 @@ const placedQtyDisplay = computed(() => {
   return props.line.placed_qty == null ? '' : props.line.placed_qty;
 });
 const unitPriceDisplay = computed(() => (unitPriceDraft.value == null ? '' : unitPriceDraft.value));
+const webPriceDisplay = computed(() => (webPriceDraft.value == null ? '' : webPriceDraft.value));
 
 const parseOptionalQty = (value: string | number | null | undefined): number | null => {
   if (value === '' || value == null) return null;
@@ -574,6 +619,9 @@ const onCartQtyInput = (value: string | number | null) => {
 };
 const onUnitPriceInput = (value: string | number | null) => {
   unitPriceDraft.value = parseOptionalQty(value);
+};
+const onWebPriceInput = (value: string | number | null) => {
+  webPriceDraft.value = parseOptionalQty(value);
 };
 
 const saveNeededQty = () => {
@@ -609,6 +657,32 @@ const saveUnitPrice = () => {
 
 const cancelUnitPriceEdit = (event: KeyboardEvent) => {
   unitPriceDraft.value = parseLineUnitPrice(props.line.unit_price);
+  (event.target as HTMLInputElement | null)?.blur();
+};
+
+const saveWebPrice = async () => {
+  const next = webPriceDraft.value;
+  const prev = resolvedWebPrice.value;
+  if (next != null && (!Number.isFinite(next) || next < 0)) {
+    webPriceDraft.value = prev;
+    return;
+  }
+  if (next === prev) return;
+  const batches = props.line.purchase_batches ?? [];
+  if (batches.length === 0) return;
+  for (const b of batches) {
+    await upsertBatch.mutateAsync({
+      orderLineId: props.line.id,
+      batchId: b.id,
+      originOrderNumber: b.origin_order_number,
+      placedQty: b.placed_qty,
+      webPurchasePrice: next,
+    });
+  }
+};
+
+const cancelWebPriceEdit = (event: KeyboardEvent) => {
+  webPriceDraft.value = resolvedWebPrice.value;
   (event.target as HTMLInputElement | null)?.blur();
 };
 
@@ -658,7 +732,8 @@ const onCurrencyChange = (value: string | null) => {
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
-    5rem
+    5.25rem
+    5.25rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
     minmax(11.5rem, 1.15fr)

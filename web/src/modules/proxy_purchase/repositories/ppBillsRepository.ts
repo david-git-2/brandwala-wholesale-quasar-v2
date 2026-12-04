@@ -640,8 +640,6 @@ export const ppBillsRepository = {
     shippingFee?: number | null,
     taxFee?: number | null,
     otherFee?: number | null,
-    originOrderNumber?: string | null,
-    supplierGroupId?: number | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_ap_bill_from_lines', {
       p_tenant_id: tenantId,
@@ -653,8 +651,6 @@ export const ppBillsRepository = {
       p_shipping_fee: shippingFee ?? undefined,
       p_tax_fee: taxFee ?? undefined,
       p_other_fee: otherFee ?? undefined,
-      p_origin_order_number: originOrderNumber?.trim() || undefined,
-      p_supplier_group_id: supplierGroupId ?? undefined,
       p_request_nonce: crypto.randomUUID(),
     });
     if (error) throw error;

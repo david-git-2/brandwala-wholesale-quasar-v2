@@ -38,7 +38,7 @@
           icon="ph ph-file-arrow-down"
           label="Download PDF"
           :loading="pdfDownloading"
-          :disable="!bill"
+          :disable="pdfDownloading || detailQuery.isPending.value || !detailQuery.data.value"
           @click="onDownloadPdf"
         />
         <q-btn unelevated dense no-caps color="primary" icon="ph ph-printer" label="Print" @click="onPrint" />
@@ -453,7 +453,8 @@ const bootstrapPrintSelection = () => {
   if (printSelectionBootstrapped.value) return;
   const brands = brandOptions.value;
   if (!brands.length) return;
-  const meta = parseBillPrintMeta(bill.value?.channel_meta as Record<string, unknown> | null);
+  const inv = detailQuery.data.value;
+  const meta = parseBillPrintMeta(inv?.channel_meta as Record<string, unknown> | null);
   if (meta.invoice_brand_id && brands.some((b) => b.id === meta.invoice_brand_id)) {
     selectedBrandId.value = meta.invoice_brand_id;
     selectedTermIds.value = meta.term_ids ?? [];
@@ -471,7 +472,11 @@ const bootstrapPrintSelection = () => {
   printSelectionBootstrapped.value = true;
 };
 
-watch([brandOptions, bill], () => bootstrapPrintSelection(), { immediate: true });
+watch(
+  [brandOptions, () => detailQuery.data.value],
+  () => bootstrapPrintSelection(),
+  { immediate: true },
+);
 
 watch(selectedBrandId, (id, prev) => {
   if (id == null || tenantId.value == null) return;

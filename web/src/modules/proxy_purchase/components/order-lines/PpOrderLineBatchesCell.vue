@@ -25,10 +25,25 @@
           <span class="font-mono text-weight-medium ellipsis pp-order-line-batches-cell__order-trigger">
             #{{ batch.origin_order_number }}
           </span>
+          <TfBtn
+            v-if="batch.order_url"
+            variant="icon"
+            size="sm"
+            icon="ph ph-arrow-square-out"
+            class="shrink-0"
+            aria-label="Open supplier order page"
+            @click.stop="openPpOrderLineUrl(batch.order_url)"
+          />
           <q-badge color="grey-7" outline :label="`${batch.placed_qty}`" class="font-mono shrink-0" />
 
           <q-menu auto-close>
-            <q-list dense style="min-width: 170px">
+            <q-list dense style="min-width: 185px">
+              <q-item clickable @click="openOrderDetailsPage(batch)">
+                <q-item-section avatar style="min-width: 28px">
+                  <q-icon name="ph ph-eye" size="16px" />
+                </q-item-section>
+                <q-item-section>View order details</q-item-section>
+              </q-item>
               <q-item clickable @click="openEditOrderDialog(batch)">
                 <q-item-section avatar style="min-width: 28px">
                   <q-icon name="ph ph-pencil-simple" size="16px" />
@@ -100,6 +115,7 @@
       :total-placed-other="totalPlacedOther"
       :supplier-group-id="supplierGroupId"
       :store-host="storeHost"
+      :existing-order-numbers="batches.map((b) => b.origin_order_number)"
       :default-web-price="defaultWebPrice"
       :can-receive="canReceive"
       :saving="saving"
@@ -128,8 +144,10 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import type { PpPurchaseBatch } from '../../types/ppPurchaseRequest';
+import { openPpOrderLineUrl } from '../../utils/ppOrderLineUrl';
 import PpBatchParcelsDialog from './PpBatchParcelsDialog.vue';
 import PpOrderBatchDialog from './PpOrderBatchDialog.vue';
 import PpOrderOverviewDialog from './PpOrderOverviewDialog.vue';
@@ -158,6 +176,17 @@ const props = withDefaults(
   },
 );
 
+const router = useRouter();
+
+const openOrderDetailsPage = (batch: PpPurchaseBatch) => {
+  const orderNumber = batch.origin_order_number?.trim();
+  if (!orderNumber) return;
+  void router.push({
+    name: 'proxy-purchase-order-details-page',
+    params: { orderNumber },
+  });
+};
+
 const emit = defineEmits<{
   'save-batch': [
     payload: {
@@ -166,6 +195,7 @@ const emit = defineEmits<{
       placedQty: number;
       paymentRef?: string | null;
       webPurchasePrice?: number | null;
+      orderUrl?: string | null;
     },
   ];
   'delete-batch': [batchId: number];

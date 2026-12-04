@@ -69,70 +69,6 @@
         step="0.01"
         label="Customer order unit price"
       />
-      <q-input
-        v-model="originOrderNumber"
-        outlined
-        dense
-        hide-bottom-space
-        clearable
-        label="Order number"
-      />
-      <div class="column q-gutter-xs">
-        <div class="row items-center justify-between">
-          <span class="text-caption text-weight-medium">Tracking</span>
-          <TfBtn
-            variant="tertiary"
-            size="sm"
-            icon="ph ph-plus"
-            label="Add tracker"
-            @click="addTracker"
-          />
-        </div>
-        <div
-          v-for="idx in trackerIndices"
-          :key="`dlg-track-${idx}`"
-          class="row items-center q-gutter-xs no-wrap"
-        >
-          <q-input
-            :model-value="trackingUrls[idx] ?? ''"
-            outlined
-            dense
-            hide-bottom-space
-            clearable
-            class="col"
-            :label="`Tracking URL ${trackerIndices.length > 1 ? idx + 1 : ''}`.trim()"
-            type="url"
-            @update:model-value="(v) => updateTrackingUrl(idx, v)"
-          >
-            <template #append>
-              <q-icon
-                v-if="(trackingUrls[idx] ?? '').trim()"
-                name="ph ph-arrow-square-out"
-                class="cursor-pointer"
-                @click.stop="openPpOrderLineUrl(trackingUrls[idx] ?? '')"
-              />
-            </template>
-          </q-input>
-          <q-input
-            :model-value="trackingIds[idx] ?? ''"
-            outlined
-            dense
-            hide-bottom-space
-            clearable
-            class="col-5"
-            :label="`Tracking ID ${trackerIndices.length > 1 ? idx + 1 : ''}`.trim()"
-            @update:model-value="(v) => updateTrackingId(idx, v)"
-          />
-          <TfBtn
-            v-if="trackerIndices.length > 1 || (trackingUrls[idx] ?? '').trim().length > 0 || (trackingIds[idx] ?? '').trim().length > 0"
-            variant="icon"
-            size="sm"
-            icon="ph ph-x"
-            :aria-label="`Remove tracker ${idx + 1}`"
-            @click="removeTracker(idx)"
-          />
-        </div>
-      </div>
       <q-select
         v-model="supplierGroupId"
         outlined
@@ -144,15 +80,6 @@
         :options="supplierOptions"
         :loading="supplierGroupsQuery.isPending.value"
       />
-      <q-select
-        v-model="placementStatus"
-        outlined
-        dense
-        emit-value
-        map-options
-        label="Fulfillment"
-        :options="placementOptions"
-      />
       <q-input
         v-model.number="cartQty"
         outlined
@@ -163,17 +90,6 @@
         step="1"
         clearable
         label="Cart quantity"
-      />
-      <q-input
-        v-model.number="placedQty"
-        outlined
-        dense
-        hide-bottom-space
-        type="number"
-        min="0"
-        step="1"
-        clearable
-        label="Ordered quantity"
       />
     </div>
 
@@ -219,21 +135,44 @@
       </div>
 
       <div>
-        <div class="text-caption text-grey-7 q-mb-xs">
-          Split placements (batches)
+        <div class="row items-center justify-between q-mb-xs">
+          <span class="text-caption text-grey-7 text-weight-medium">Orders &amp; Packages</span>
+          <TfBtn
+            v-if="canAddMoreBatches"
+            variant="tertiary"
+            size="sm"
+            icon="ph ph-plus"
+            :label="batches.length === 0 ? 'Add order' : 'Add split order'"
+            :disable="supplierGroupId == null || batchSaving"
+            @click="openCreateOrderDialog"
+          />
         </div>
-        <div v-if="batchesQuery.isPending.value" class="text-caption text-grey-6">
-          Loading batches…
+        <div v-if="supplierGroupId == null" class="text-caption text-grey-6 q-mb-xs">
+          Assign a supplier group to add order batches and packages.
         </div>
-        <div v-else-if="!batches.length" class="text-caption text-grey-6">
-          No split batches recorded yet.
+        <div v-if="!batches.length" class="text-caption text-grey-6">
+          No orders recorded yet.
         </div>
         <q-list v-else dense bordered separator class="rounded-borders">
-          <q-item v-for="b in batches" :key="b.id" class="column items-stretch">
+          <q-item v-for="b in batches" :key="b.id" class="column items-stretch q-py-sm">
             <div class="row items-center justify-between no-wrap q-gutter-xs">
               <q-item-section>
-                <q-item-label class="text-weight-medium">
-                  Order #{{ b.origin_order_number || '—' }}
+                <q-item-label class="row items-center no-wrap q-gutter-x-xs text-weight-medium">
+                  <q-icon
+                    v-if="b.has_issued_ap_bill"
+                    name="ph ph-lock"
+                    size="13px"
+                    color="warning"
+                  />
+                  <span class="font-mono">#{{ b.origin_order_number || '—' }}</span>
+                  <TfBtn
+                    v-if="b.order_url"
+                    variant="icon"
+                    size="sm"
+                    icon="ph ph-arrow-square-out"
+                    aria-label="Open supplier order page"
+                    @click.stop="openPpOrderLineUrl(b.order_url)"
+                  />
                 </q-item-label>
                 <q-item-label caption>
                   Placed: {{ b.placed_qty }} · UK Good: {{ b.uk_good_received }}
@@ -242,15 +181,62 @@
                   </span>
                 </q-item-label>
               </q-item-section>
-              <TfBtn
-                v-if="b.placed_qty - b.uk_good_received > 0"
-                variant="tertiary"
-                size="sm"
-                color="negative"
-                label="Store cancel"
-                @click="toggleStoreCancelBatch(b.id, b.placed_qty - b.uk_good_received)"
-              />
+              <div class="row items-center no-wrap q-gutter-xs shrink-0">
+                <TfBtn
+                  variant="tertiary"
+                  size="sm"
+                  icon="ph ph-pencil-simple"
+                  label="Order"
+                  :disable="batchSaving"
+                  @click="openEditOrderDialog(b)"
+                />
+                <TfBtn
+                  variant="tertiary"
+                  size="sm"
+                  icon="ph ph-package"
+                  :label="`Packages (${(b.parcels ?? []).length})`"
+                  :disable="batchSaving"
+                  @click="openParcelsDialog(b)"
+                />
+                <TfBtn
+                  v-if="b.placed_qty - b.uk_good_received > 0"
+                  variant="tertiary"
+                  size="sm"
+                  color="negative"
+                  label="Store cancel"
+                  @click="toggleStoreCancelBatch(b.id, b.placed_qty - b.uk_good_received)"
+                />
+              </div>
             </div>
+
+            <div
+              v-if="b.parcels && b.parcels.length > 0"
+              class="column q-gutter-y-xs q-mt-xs q-pl-sm"
+            >
+              <div
+                v-for="parcel in b.parcels"
+                :key="parcel.id"
+                class="row items-center no-wrap q-gutter-x-xs text-caption cursor-pointer"
+                @click="openParcelsDialog(b)"
+              >
+                <q-icon
+                  :name="parcel.status === 'received' ? 'ph ph-check-circle' : 'ph ph-package'"
+                  :color="parcel.status === 'received' ? 'positive' : 'amber-8'"
+                  size="13px"
+                  class="shrink-0"
+                />
+                <span class="font-mono text-weight-medium">{{ parcel.tracking_number }}</span>
+                <q-badge
+                  dense
+                  :color="parcel.status === 'received' ? 'positive' : 'amber-8'"
+                  :label="parcel.status === 'received' ? `Arrived (${parcel.received_qty})` : 'Pending'"
+                />
+              </div>
+            </div>
+            <div v-else class="text-caption text-grey-6 q-mt-xs q-pl-sm">
+              No packages
+            </div>
+
             <div
               v-if="storeCancelBatchId === b.id"
               class="row items-center wrap q-gutter-xs q-pt-xs"
@@ -292,6 +278,31 @@
       </div>
     </div>
 
+    <PpOrderBatchDialog
+      v-model="orderBatchDialogOpen"
+      :batch="activeOrderBatch"
+      :needed-qty="Number(neededQty ?? editLine?.needed_qty ?? 0)"
+      :total-placed-other="totalPlacedOther"
+      :supplier-group-id="supplierGroupId"
+      :store-host="storeLabel"
+      :existing-order-numbers="batches.map((b) => b.origin_order_number)"
+      :default-web-price="editLine?.web_purchase_price ?? null"
+      can-receive
+      :saving="batchSaving"
+      @save-batch="onSaveBatch"
+      @delete-batch="onDeleteBatch"
+    />
+
+    <PpBatchParcelsDialog
+      v-model="parcelsDialogOpen"
+      :batch="activeParcelsBatch"
+      can-receive
+      :saving="batchSaving"
+      @save-parcel="onSaveParcel"
+      @delete-parcel="onDeleteParcel"
+      @receive-parcel="onReceiveParcel"
+    />
+
     <template #footer>
       <div class="row items-center justify-between q-gutter-sm">
         <TfBtn
@@ -323,30 +334,31 @@
 </template>
 
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { usePpPeopleGroupsQuery } from '../composables/usePpPeopleGroupsQuery';
+import { usePpStaffOrderLineMutations } from '../composables/usePpStaffOrderLineMutations';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import type {
   PpOrderLine,
-  PpOrderLinePlacementStatus,
+  PpPurchaseBatch,
   PpStaffOrderLineUpdatePayload,
   PpStaffOrderLineWritePayload,
 } from '../types/ppPurchaseRequest';
-import { PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS } from '../utils/ppOrderLinePlacement';
 import {
   buildPpStaffOrderLineUpdate,
   buildPpStaffOrderLineWrite,
 } from '../utils/ppStaffOrderLineUpdate';
 import {
-  normalizePpTrackingUrls,
   openPpOrderLineUrl,
   ppOrderLineHostLabel,
 } from '../utils/ppOrderLineUrl';
+import PpBatchParcelsDialog from './order-lines/PpBatchParcelsDialog.vue';
+import PpOrderBatchDialog from './order-lines/PpOrderBatchDialog.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -461,37 +473,146 @@ const onConfirmStoreCancel = (batchId: number) => {
   storeCancelMutation.mutate(batchId);
 };
 
-const batchesQuery = useQuery({
-  queryKey: computed(() => ['pp-line-batches', authStore.tenantId, props.editLine?.id]),
-  queryFn: async () => {
-    const tid = authStore.tenantId;
-    const lid = props.editLine?.id;
-    if (tid == null || lid == null) return [];
-    return ppPurchaseRequestRepository.listPurchaseBatchesForLine(tid, lid);
+const localBatches = ref<PpPurchaseBatch[]>([]);
+const batches = computed(() => localBatches.value);
+
+watch(
+  () => [props.modelValue, props.editLine] as const,
+  ([open, line]) => {
+    if (!open || !line) {
+      localBatches.value = [];
+      return;
+    }
+    localBatches.value = line.purchase_batches ?? [];
   },
-  enabled: computed(
-    () => props.modelValue && !isAddMode.value && props.editLine?.id != null && authStore.tenantId != null,
-  ),
+  { immediate: true },
+);
+
+const {
+  upsertBatch,
+  deleteBatch,
+  upsertParcel,
+  deleteParcel,
+  receiveParcel,
+} = usePpStaffOrderLineMutations();
+
+const batchSaving = computed(
+  () =>
+    upsertBatch.isPending.value ||
+    deleteBatch.isPending.value ||
+    upsertParcel.isPending.value ||
+    deleteParcel.isPending.value ||
+    receiveParcel.isPending.value,
+);
+
+const totalPlaced = computed(() =>
+  batches.value.reduce((sum, b) => sum + Number(b.placed_qty || 0), 0),
+);
+const canAddMoreBatches = computed(
+  () => totalPlaced.value < Number(neededQty.value ?? props.editLine?.needed_qty ?? 0),
+);
+
+const orderBatchDialogOpen = ref(false);
+const activeOrderBatch = ref<PpPurchaseBatch | null>(null);
+const parcelsDialogOpen = ref(false);
+const activeParcelsBatchId = ref<number | null>(null);
+
+const activeParcelsBatch = computed(
+  () => batches.value.find((b) => b.id === activeParcelsBatchId.value) ?? null,
+);
+
+const totalPlacedOther = computed(() => {
+  const activeId = activeOrderBatch.value?.id;
+  return batches.value.reduce(
+    (sum, b) => (b.id === activeId ? sum : sum + Number(b.placed_qty || 0)),
+    0,
+  );
 });
-const batches = computed(() => batchesQuery.data.value ?? []);
+
+const openCreateOrderDialog = () => {
+  activeOrderBatch.value = null;
+  orderBatchDialogOpen.value = true;
+};
+
+const openEditOrderDialog = (batch: PpPurchaseBatch) => {
+  activeOrderBatch.value = batch;
+  orderBatchDialogOpen.value = true;
+};
+
+const openParcelsDialog = (batch: PpPurchaseBatch) => {
+  activeParcelsBatchId.value = batch.id;
+  parcelsDialogOpen.value = true;
+};
+
+const onSaveBatch = async (payload: {
+  batchId?: number | null;
+  originOrderNumber: string;
+  placedQty: number;
+  webPurchasePrice?: number | null;
+  orderUrl?: string | null;
+}) => {
+  const lid = props.editLine?.id;
+  if (lid == null) return;
+  localBatches.value = await upsertBatch.mutateAsync({ orderLineId: lid, ...payload });
+  orderBatchDialogOpen.value = false;
+};
+
+const onDeleteBatch = async (batchId: number) => {
+  localBatches.value = await deleteBatch.mutateAsync(batchId);
+  orderBatchDialogOpen.value = false;
+};
+
+const onSaveParcel = async (payload: {
+  batchId: number;
+  parcelId?: number | null;
+  trackingNumber: string;
+  trackingUrl?: string | null;
+  dispatchedAt?: string | null;
+  estimatedArrivalAt?: string | null;
+}) => {
+  localBatches.value = await upsertParcel.mutateAsync(payload);
+};
+
+const onDeleteParcel = async (parcelId: number) => {
+  localBatches.value = await deleteParcel.mutateAsync(parcelId);
+};
+
+const onReceiveParcel = async (payload: {
+  parcelId: number;
+  batchId: number;
+  receivedQty: number;
+  itemCondition: 'good' | 'damaged' | 'wrong_item';
+  comment?: string;
+}) => {
+  await receiveParcel.mutateAsync(payload);
+  localBatches.value = localBatches.value.map((b) => {
+    if (b.id !== payload.batchId) return b;
+    const nextGood =
+      payload.itemCondition === 'good'
+        ? b.uk_good_received + payload.receivedQty
+        : b.uk_good_received;
+    return {
+      ...b,
+      uk_good_received: nextGood,
+      parcels: (b.parcels ?? []).map((p) =>
+        p.id === payload.parcelId
+          ? { ...p, status: 'received' as const, received_qty: payload.receivedQty }
+          : p,
+      ),
+    };
+  });
+};
 
 const supplierType = ref<'supplier'>('supplier');
 const supplierGroupsQuery = usePpPeopleGroupsQuery(supplierType);
 const url = ref('');
-const originOrderNumber = ref('');
-const trackingUrls = ref<string[]>(['']);
-const trackingIds = ref<string[]>(['']);
 const neededQty = ref<number | null>(null);
 const description = ref('');
 const productName = ref('');
 const imageUrl = ref('');
 const unitPrice = ref<number | null>(null);
 const supplierGroupId = ref<number | null>(null);
-const placementStatus = ref<PpOrderLinePlacementStatus>('requested');
 const cartQty = ref<number | null>(null);
-const placedQty = ref<number | null>(null);
-
-const placementOptions = PP_ORDER_LINE_STAFF_PLACEMENT_OPTIONS;
 
 const supplierOptions = computed(() =>
   (supplierGroupsQuery.data.value ?? []).map((g) => ({
@@ -504,39 +625,26 @@ const storeLabel = computed(() => ppOrderLineHostLabel(url.value));
 
 const resetForm = () => {
   url.value = '';
-  originOrderNumber.value = '';
-  trackingUrls.value = [''];
-  trackingIds.value = [''];
   neededQty.value = null;
   description.value = '';
   productName.value = '';
   imageUrl.value = '';
   unitPrice.value = null;
   supplierGroupId.value = null;
-  placementStatus.value = 'requested';
   cartQty.value = null;
-  placedQty.value = null;
 };
 
 const populateFromEdit = () => {
   const line = props.editLine;
   if (!line) return;
   url.value = line.url;
-  originOrderNumber.value = line.origin_order_number?.trim() ?? '';
-  const existingTrackers = normalizePpTrackingUrls(line.tracking_urls, line.tracking_url);
-  const existingIds = normalizePpTrackingUrls(line.tracking_ids, line.tracking_id);
-  const rowCount = Math.max(existingTrackers.length, existingIds.length, 1);
-  trackingUrls.value = Array.from({ length: rowCount }, (_, i) => existingTrackers[i] ?? '');
-  trackingIds.value = Array.from({ length: rowCount }, (_, i) => existingIds[i] ?? '');
   neededQty.value = Number(line.needed_qty);
   description.value = line.description?.trim() ?? '';
   productName.value = line.product_name?.trim() ?? '';
   imageUrl.value = line.image_url?.trim() ?? '';
   unitPrice.value = line.unit_price == null ? null : Number(line.unit_price);
   supplierGroupId.value = line.pp_supplier_group_id;
-  placementStatus.value = line.placement_status === 'none' ? 'requested' : line.placement_status;
   cartQty.value = line.cart_qty == null ? null : Number(line.cart_qty);
-  placedQty.value = line.placed_qty == null ? null : Number(line.placed_qty);
 };
 
 watch(
@@ -560,69 +668,40 @@ const openUrl = () => {
   openPpOrderLineUrl(url.value);
 };
 
-const trackerIndices = computed(() => {
-  const count = Math.max(trackingUrls.value.length, trackingIds.value.length, 1);
-  return Array.from({ length: count }, (_, i) => i);
-});
-
-const addTracker = () => {
-  trackingUrls.value = [...trackingUrls.value, ''];
-  trackingIds.value = [...trackingIds.value, ''];
-};
-
-const updateTrackingUrl = (idx: number, val: string | number | null) => {
-  const next = [...trackingUrls.value];
-  next[idx] = val == null ? '' : String(val);
-  trackingUrls.value = next;
-};
-
-const updateTrackingId = (idx: number, val: string | number | null) => {
-  const next = [...trackingIds.value];
-  next[idx] = val == null ? '' : String(val);
-  trackingIds.value = next;
-};
-
-const removeTracker = (idx: number) => {
-  if (trackerIndices.value.length <= 1) {
-    trackingUrls.value = [''];
-    trackingIds.value = [''];
-    return;
-  }
-  trackingUrls.value = trackingUrls.value.filter((_, i) => i !== idx);
-  trackingIds.value = trackingIds.value.filter((_, i) => i !== idx);
-};
-
-const formInput = () => {
-  const normalizedTrackers = normalizePpTrackingUrls(trackingUrls.value);
-  const normalizedTrackingIds = normalizePpTrackingUrls(trackingIds.value);
-  return {
-    url: url.value.trim(),
-    origin_order_number: originOrderNumber.value.trim() || null,
-    tracking_url: normalizedTrackers[0] ?? null,
-    tracking_urls: normalizedTrackers,
-    tracking_id: normalizedTrackingIds[0] ?? null,
-    tracking_ids: normalizedTrackingIds,
-    needed_qty: neededQty.value as number,
-    description: description.value.trim() || null,
-    product_name: productName.value.trim() || null,
-    image_url: imageUrl.value.trim() || null,
-    unit_price: unitPrice.value,
-    pp_supplier_group_id: supplierGroupId.value,
-    placement_status: placementStatus.value,
-    cart_qty: cartQty.value ?? 0,
-    placed_qty: placedQty.value,
-  };
-};
-
 const submit = () => {
   if (!canSubmit.value || neededQty.value == null) return;
   if (isAddMode.value) {
-    emit('create', buildPpStaffOrderLineWrite(formInput()));
+    emit(
+      'create',
+      buildPpStaffOrderLineWrite({
+        url: url.value.trim(),
+        needed_qty: neededQty.value,
+        description: description.value.trim() || null,
+        product_name: productName.value.trim() || null,
+        image_url: imageUrl.value.trim() || null,
+        unit_price: unitPrice.value,
+        pp_supplier_group_id: supplierGroupId.value,
+        placement_status: 'requested',
+        cart_qty: cartQty.value ?? 0,
+      }),
+    );
     return;
   }
   const line = props.editLine;
   if (!line) return;
-  emit('submit', buildPpStaffOrderLineUpdate(line, formInput()));
+  emit(
+    'submit',
+    buildPpStaffOrderLineUpdate(line, {
+      url: url.value.trim(),
+      needed_qty: neededQty.value,
+      description: description.value.trim() || null,
+      product_name: productName.value.trim() || null,
+      image_url: imageUrl.value.trim() || null,
+      unit_price: unitPrice.value,
+      pp_supplier_group_id: supplierGroupId.value,
+      cart_qty: cartQty.value ?? 0,
+    }),
+  );
 };
 </script>
 

@@ -90,12 +90,17 @@ watch(
 
 <style scoped>
 .pp-supplier-order-line-table {
+  flex: 1 1 0%;
   min-width: 0;
+  min-height: 0;
 }
 
 .pp-supplier-order-line-table__scroll {
+  flex: 1 1 0%;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow-x: auto;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -113,6 +118,8 @@ watch(
 }
 
 .pp-supplier-order-line-table__card {
+  flex: 1 1 0%;
+  min-height: 0;
   border: 1px solid var(--tf-neutral-border);
   border-radius: 10px;
   background: var(--tf-neutral-surface);
@@ -123,6 +130,7 @@ watch(
 }
 
 .pp-supplier-order-line-table__scroll-footer {
+  flex-shrink: 0;
   border-top: 1px solid var(--tf-neutral-border);
   border-radius: 0 0 10px 10px;
 }

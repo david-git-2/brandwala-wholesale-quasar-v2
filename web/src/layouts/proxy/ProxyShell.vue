@@ -29,7 +29,10 @@
 
     <q-page-container
       class="shop-shell__page-container"
-      :class="$q.screen.xs ? 'q-pa-xs' : 'q-pa-md'"
+      :class="[
+        $q.screen.xs ? 'q-pa-xs' : 'q-pa-md',
+        { 'tf-page-full-width': isFullWidthRoute },
+      ]"
     >
       <slot />
     </q-page-container>
@@ -95,6 +98,9 @@ const props = defineProps<{
 const $q = useQuasar();
 const route = useRoute();
 const router = useRouter();
+const isFullWidthRoute = computed(() =>
+  route.matched.some((record) => Boolean(record.meta?.fullWidth)),
+);
 const authStore = useAuthStore();
 
 const showLogoutDialog = ref(false);

@@ -17,19 +17,6 @@
       </div>
       <div class="row items-center wrap q-gutter-sm">
         <q-select
-          v-model="bulkPlacementDraft"
-          class="pp-app-order-line-table__bulk-select"
-          dense
-          outlined
-          options-dense
-          emit-value
-          map-options
-          clearable
-          label="Fulfillment"
-          :options="placementOptions"
-          :disable="bulkPending"
-        />
-        <q-select
           v-model="bulkSupplierDraft"
           class="pp-app-order-line-table__bulk-select"
           dense
@@ -73,8 +60,23 @@
           :loading="bulkPending"
           @click="applyBulkUpdate"
         />
+        <TfBtn
+          variant="secondary"
+          size="sm"
+          icon="ph ph-package"
+          label="Add Order &amp; Package"
+          :disable="bulkPending"
+          @click="bulkOrderParcelOpen = true"
+        />
       </div>
     </div>
+
+    <PpBulkOrderParcelDialog
+      v-model="bulkOrderParcelOpen"
+      :lines="selectedLines"
+      :saving="bulkPending"
+      @submit="onBulkOrderParcelSubmit"
+    />
 
     <div class="pp-app-order-line-table__card column col min-h-0 no-wrap overflow-hidden">
       <div
@@ -99,7 +101,8 @@
             <span class="text-center">Need</span>
             <span class="text-center">Cart</span>
             <span class="text-center">Orders &amp; Parcels</span>
-            <span class="text-center">Price</span>
+            <span class="text-center">Cust Price</span>
+            <span class="text-center">Web Price</span>
             <span class="text-center">Cur</span>
             <span class="text-center">Customer</span>
             <span class="text-center">Status</span>
@@ -155,14 +158,13 @@ import { buildPpShipmentSelectOptions } from '../../types/ppShipment';
 import type { PpAppOrderLineGroupBy } from '../../types/ppAppOrderLineFilters';
 import type {
   PpOrderLine,
-  PpOrderLinePlacementStatus,
   PpStaffOrderLineUpdatePayload,
 } from '../../types/ppPurchaseRequest';
-import { PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS } from '../../utils/ppOrderLinePlacement';
 import { ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
 import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencies';
 import type { PpStaffOrderLineBulkPatch } from '../../types/ppPurchaseRequest';
 import PpAppOrderLineRow from './PpAppOrderLineRow.vue';
+import PpBulkOrderParcelDialog from './PpBulkOrderParcelDialog.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -207,13 +209,21 @@ const emit = defineEmits<{
   patch: [payload: PpStaffOrderLineUpdatePayload];
   'delete-selected': [lineIds: number[]];
   'bulk-update': [payload: { ids: number[]; patch: PpStaffOrderLineBulkPatch }];
+  'bulk-order-parcel': [
+    payload: {
+      lines: PpOrderLine[];
+      originOrderNumber: string | null;
+      orderUrl: string | null;
+      trackingNumber: string | null;
+      trackingUrl: string | null;
+      dispatchedAt: string | null;
+      estimatedArrivalAt: string | null;
+    },
+  ];
   'open-complaints': [];
 }>();
 
-const placementOptions = PP_ORDER_LINE_STAFF_MANUAL_PLACEMENT_OPTIONS;
-
 const selectedIds = ref<number[]>([]);
-const bulkPlacementDraft = ref<PpOrderLinePlacementStatus | null>(null);
 const bulkSupplierDraft = ref<number | null>(null);
 const bulkSupplierTouched = ref(false);
 const bulkSetPlacedFromNeeded = ref(false);
@@ -221,6 +231,10 @@ const bulkCurrencyDraft = ref<string | null>(null);
 const bulkCurrencyTouched = ref(false);
 const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
 const selectedSet = computed(() => new Set(selectedIds.value));
+const selectedLines = computed(() =>
+  props.lines.filter((line) => selectedSet.value.has(line.id)),
+);
+const bulkOrderParcelOpen = ref(false);
 const tableScrollRef = ref<HTMLElement | null>(null);
 const scrollFooterRef = ref<InstanceType<typeof ExcelTableScrollFooter> | null>(null);
 
@@ -276,7 +290,6 @@ const toggleAll = (value: boolean | null) => {
 };
 
 const resetBulkDrafts = () => {
-  bulkPlacementDraft.value = null;
   bulkSupplierDraft.value = null;
   bulkSupplierTouched.value = false;
   bulkSetPlacedFromNeeded.value = false;
@@ -286,9 +299,6 @@ const resetBulkDrafts = () => {
 
 const bulkPatchDraft = computed((): PpStaffOrderLineBulkPatch => {
   const patch: PpStaffOrderLineBulkPatch = {};
-  if (bulkPlacementDraft.value != null) {
-    patch.placement_status = bulkPlacementDraft.value;
-  }
   if (bulkSupplierTouched.value) {
     patch.pp_supplier_group_id = bulkSupplierDraft.value;
   }
@@ -320,6 +330,30 @@ const applyBulkUpdate = () => {
   });
 };
 
+const onBulkOrderParcelSubmit = (payload: {
+  originOrderNumber: string | null;
+  orderUrl: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  dispatchedAt: string | null;
+  estimatedArrivalAt: string | null;
+}) => {
+  if (selectedLines.value.length === 0) return;
+  emit('bulk-order-parcel', {
+    lines: selectedLines.value,
+    ...payload,
+  });
+};
+
+watch(
+  () => props.bulkPending,
+  (pending, prev) => {
+    if (prev && !pending) {
+      bulkOrderParcelOpen.value = false;
+    }
+  },
+);
+
 defineExpose({
   clearSelection: () => {
     selectedIds.value = [];
@@ -330,12 +364,17 @@ defineExpose({
 
 <style scoped>
 .pp-app-order-line-table {
+  flex: 1 1 0%;
   min-width: 0;
+  min-height: 0;
 }
 
 .pp-app-order-line-table__scroll {
+  flex: 1 1 0%;
   width: 100%;
   max-width: 100%;
+  min-width: 0;
+  min-height: 0;
   overflow-x: auto;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -353,6 +392,7 @@ defineExpose({
 }
 
 .pp-app-order-line-table__bulk {
+  flex-shrink: 0;
   padding: 0.5rem 0.65rem;
   border: 1px solid var(--tf-neutral-border);
   border-radius: 8px;
@@ -365,6 +405,8 @@ defineExpose({
 }
 
 .pp-app-order-line-table__card {
+  flex: 1 1 0%;
+  min-height: 0;
   border: 1px solid var(--tf-neutral-border);
   border-radius: 10px;
   background: var(--tf-neutral-surface);
@@ -375,6 +417,7 @@ defineExpose({
 }
 
 .pp-app-order-line-table__scroll-footer {
+  flex-shrink: 0;
   border-top: 1px solid var(--tf-neutral-border);
   border-radius: 0 0 10px 10px;
 }
@@ -390,7 +433,8 @@ defineExpose({
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
-    5rem
+    5.25rem
+    5.25rem
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
     minmax(11.5rem, 1.15fr)

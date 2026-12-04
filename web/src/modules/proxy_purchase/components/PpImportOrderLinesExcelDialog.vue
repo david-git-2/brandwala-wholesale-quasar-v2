@@ -42,6 +42,28 @@
           />
         </div>
 
+        <div
+          v-if="supplierGroups.length > 0"
+          class="column q-gutter-y-xs"
+        >
+          <div class="text-caption text-grey-7">
+            Supplier IDs (required in Excel if Order Number is filled):
+          </div>
+          <div class="row wrap q-gutter-xs">
+            <q-chip
+              v-for="sg in supplierGroups"
+              :key="sg.id"
+              dense
+              size="sm"
+              outline
+              color="grey-8"
+            >
+              <span class="font-mono text-weight-bold q-mr-xs">{{ sg.id }}</span>
+              <span>{{ sg.name }}</span>
+            </q-chip>
+          </div>
+        </div>
+
         <q-file
           v-model="selectedFile"
           outlined
@@ -102,8 +124,9 @@
                 <th class="text-right">Qty</th>
                 <th class="text-left">Product Name</th>
                 <th class="text-right">Price</th>
-                <th class="text-left">Tracking ID</th>
-                <th class="text-left">Status (auto)</th>
+                <th class="text-right">Supplier ID</th>
+                <th class="text-left">Order #</th>
+                <th class="text-left">Packages</th>
                 <th class="text-left">Check</th>
               </tr>
             </thead>
@@ -114,8 +137,9 @@
                 <td class="text-right">{{ row.neededQty ?? '—' }}</td>
                 <td class="text-left ellipsis">{{ row.productName || '—' }}</td>
                 <td class="text-right">{{ row.unitPrice != null ? row.unitPrice : '—' }}</td>
+                <td class="text-right font-mono">{{ row.supplierGroupId ?? '—' }}</td>
+                <td class="text-left font-mono">{{ row.originOrderNumber || '—' }}</td>
                 <td class="text-left ellipsis">{{ row.trackingIds.join(', ') || '—' }}</td>
-                <td class="text-left">{{ PP_ORDER_LINE_PLACEMENT_LABELS[row.placementStatus] }}</td>
                 <td class="text-left">
                   <span v-if="row.errors.length === 0" class="text-positive text-weight-medium">
                     Ready
@@ -160,11 +184,11 @@
 import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import { showErrorNotification } from 'src/utils/appFeedback';
-import type { PpStaffOrderLineWritePayload } from '../types/ppPurchaseRequest';
-import { PP_ORDER_LINE_PLACEMENT_LABELS } from '../utils/ppOrderLinePlacement';
+import { usePpPeopleGroupsQuery } from '../composables/usePpPeopleGroupsQuery';
 import {
   downloadDemoOrderLinesExcel,
   parseOrderLinesExcelFile,
+  type PpOrderLineExcelImportItem,
   type PpParsedOrderLineExcelResult,
 } from '../utils/ppOrderLineExcel';
 
@@ -176,8 +200,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
-  import: [lines: PpStaffOrderLineWritePayload[]];
+  import: [items: PpOrderLineExcelImportItem[]];
 }>();
+
+const supplierType = ref<'supplier'>('supplier');
+const supplierGroupsQuery = usePpPeopleGroupsQuery(supplierType);
+const supplierGroups = computed(() => supplierGroupsQuery.data.value ?? []);
 
 const selectedFile = ref<File | null>(null);
 const parsing = ref(false);
@@ -201,8 +229,8 @@ watch(
 
 const validPayloads = computed(() =>
   (parsedResult.value?.rows ?? [])
-    .map((r) => r.payload)
-    .filter((p): p is PpStaffOrderLineWritePayload => p != null),
+    .map((r) => r.importItem)
+    .filter((item): item is PpOrderLineExcelImportItem => item != null),
 );
 
 const canImport = computed(

@@ -1,7 +1,7 @@
 <template>
   <q-page
     class="theme-shop proxy-dashboard-page"
-    :class="isCustomerRole ? 'tf-page-fill' : isSupplierRole ? 'q-pa-sm page-fixed-layout column no-wrap overflow-hidden' : 'tf-page-fill'"
+    :class="isCustomerRole ? 'tf-page-fill' : isSupplierRole ? 'q-pa-sm tf-page-fill page-fixed-layout column no-wrap overflow-hidden' : 'tf-page-fill'"
   >
     <div
       class="proxy-dashboard-page__inner"
@@ -521,6 +521,22 @@ const onConfirmDeleteRequest = async () => {
 </script>
 
 <style scoped>
+.page-fixed-layout {
+  height: calc(100vh - 55px);
+  max-height: calc(100vh - 55px);
+  min-height: 0 !important;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.min-h-0 {
+  min-height: 0;
+}
+
+.flex-shrink-0 {
+  flex-shrink: 0;
+}
+
 .proxy-dashboard-page__inner {
   width: 100%;
   max-width: 1200px;
@@ -530,9 +546,12 @@ const onConfirmDeleteRequest = async () => {
 
 .proxy-dashboard-page__head {
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .proxy-dashboard-page__inner--supplier {
+  flex: 1 1 0%;
+  min-height: 0;
   width: 100%;
   max-width: none;
   margin-inline: 0;
@@ -541,6 +560,6 @@ const onConfirmDeleteRequest = async () => {
 
 .proxy-dashboard-page__supplier-table {
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0%;
 }
 </style>

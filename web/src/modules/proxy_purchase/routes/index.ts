@@ -14,6 +14,9 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
     path: '/app/proxy-purchase',
     component: () => import('layouts/AppLayout.vue'),
     beforeEnter: proxyPurchaseGuard,
+    meta: {
+      fullWidth: true,
+    },
     children: [
       {
         path: '',
@@ -120,6 +123,15 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         meta: {
           title: 'Billing & Profit Report',
           headerTitle: 'Billing & Profit Report',
+        },
+      },
+      {
+        path: 'orders/:orderNumber',
+        name: 'proxy-purchase-order-details-page',
+        component: () => import('../pages/ProxyPurchaseOrderDetailsPage.vue'),
+        meta: {
+          title: 'Order Details',
+          headerTitle: 'Order Details',
         },
       },
     ],

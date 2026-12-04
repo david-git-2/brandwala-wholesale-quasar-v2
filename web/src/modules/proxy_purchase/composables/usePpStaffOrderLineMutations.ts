@@ -4,7 +4,9 @@ import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authS
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
+import type { PpOrderLineExcelImportItem } from '../utils/ppOrderLineExcel';
 import type {
+  PpOrderLine,
   PpStaffOrderLineBulkPatch,
   PpStaffOrderLineUpdatePayload,
   PpStaffOrderLineWritePayload,
@@ -122,18 +124,44 @@ export function usePpStaffOrderLineMutations() {
   const importLines = useMutation({
     mutationFn: async (payload: {
       requestId: number;
-      lines: PpStaffOrderLineWritePayload[];
+      items: PpOrderLineExcelImportItem[];
     }) => {
       const tid = tenantId.value;
       if (!tid) throw new Error('Tenant not ready.');
-      for (const line of payload.lines) {
-        await ppPurchaseRequestRepository.addLineForStaff(tid, payload.requestId, line);
+      for (const item of payload.items) {
+        const created = await ppPurchaseRequestRepository.addLineForStaff(
+          tid,
+          payload.requestId,
+          item.payload,
+        );
+        if (item.batchImport && created.pp_supplier_group_id != null) {
+          const batches = await ppPurchaseRequestRepository.upsertOrderLinePurchaseBatch(tid, {
+            orderLineId: created.id,
+            originOrderNumber: item.batchImport.originOrderNumber,
+            placedQty: item.batchImport.placedQty,
+          });
+          const targetBatch = batches.find(
+            (b) =>
+              b.origin_order_number.trim().toLowerCase() ===
+              item.batchImport!.originOrderNumber.trim().toLowerCase(),
+          );
+          if (targetBatch) {
+            for (const parcel of item.batchImport.parcels) {
+              await ppPurchaseRequestRepository.upsertBatchParcel(tid, {
+                batchId: targetBatch.id,
+                trackingNumber: parcel.trackingNumber,
+                trackingUrl: parcel.trackingUrl,
+              });
+            }
+          }
+        }
       }
-      return payload.lines.length;
+      return payload.items.length;
     },
     onSuccess: (count) => {
       showSuccessNotification(count === 1 ? '1 item imported.' : `${count} items imported.`);
       invalidateStaffLines();
+      void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
     },
     onError: (error: unknown) => {
       const message = error instanceof Error ? error.message : 'Could not import items.';
@@ -150,6 +178,7 @@ export function usePpStaffOrderLineMutations() {
       batchId?: number | null;
       paymentRef?: string | null;
       webPurchasePrice?: number | null;
+      orderUrl?: string | null;
     }) => {
       const tid = tenantId.value;
       if (!tid) throw new Error('Tenant not ready.');
@@ -272,6 +301,112 @@ export function usePpStaffOrderLineMutations() {
     },
   });
 
+  const bulkAddOrderAndParcel = useMutation({
+    mutationFn: async (input: {
+      lines: PpOrderLine[];
+      originOrderNumber: string | null;
+      orderUrl?: string | null;
+      trackingNumber: string | null;
+      trackingUrl: string | null;
+      dispatchedAt: string | null;
+      estimatedArrivalAt: string | null;
+    }) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      const orderNum = input.originOrderNumber?.trim() || null;
+      const orderUrl = input.orderUrl?.trim() || null;
+      const trackingNum = input.trackingNumber?.trim() || null;
+      if (!orderNum && !trackingNum) {
+        throw new Error('Enter an Order ID or Package / Tracking ID.');
+      }
+
+      let updatedCount = 0;
+      let skippedCount = 0;
+
+      for (const line of input.lines) {
+        if (line.pp_supplier_group_id == null) {
+          skippedCount += 1;
+          continue;
+        }
+
+        const batches = line.purchase_batches ?? [];
+        let targetBatchId: number | null = null;
+
+        if (orderNum) {
+          const existing = batches.find(
+            (b) => b.origin_order_number.trim().toLowerCase() === orderNum.toLowerCase(),
+          );
+          if (existing) {
+            targetBatchId = existing.id;
+            if (orderUrl && (existing.order_url ?? null) !== orderUrl) {
+              await ppPurchaseRequestRepository.upsertOrderLinePurchaseBatch(tid, {
+                orderLineId: line.id,
+                batchId: existing.id,
+                originOrderNumber: existing.origin_order_number,
+                placedQty: existing.placed_qty,
+                orderUrl,
+              });
+            }
+          } else {
+            const placedTotal = batches.reduce((s, b) => s + Number(b.placed_qty || 0), 0);
+            const remaining = Math.max(0, Number(line.needed_qty || 0) - placedTotal);
+            const qtyToPlace = remaining > 0 ? remaining : Number(line.needed_qty || 0);
+            if (qtyToPlace <= 0) {
+              skippedCount += 1;
+              continue;
+            }
+            const nextBatches = await ppPurchaseRequestRepository.upsertOrderLinePurchaseBatch(
+              tid,
+              {
+                orderLineId: line.id,
+                originOrderNumber: orderNum,
+                placedQty: qtyToPlace,
+                orderUrl,
+              },
+            );
+            const created = nextBatches.find(
+              (b) => b.origin_order_number.trim().toLowerCase() === orderNum.toLowerCase(),
+            );
+            targetBatchId = created?.id ?? null;
+          }
+        } else {
+          if (batches.length === 0) {
+            skippedCount += 1;
+            continue;
+          }
+          targetBatchId = batches[batches.length - 1]!.id;
+        }
+
+        if (trackingNum && targetBatchId != null) {
+          await ppPurchaseRequestRepository.upsertBatchParcel(tid, {
+            batchId: targetBatchId,
+            trackingNumber: trackingNum,
+            trackingUrl: input.trackingUrl,
+            dispatchedAt: input.dispatchedAt,
+            estimatedArrivalAt: input.estimatedArrivalAt,
+          });
+        }
+
+        updatedCount += 1;
+      }
+
+      return { updatedCount, skippedCount };
+    },
+    onSuccess: ({ updatedCount, skippedCount }) => {
+      const base =
+        updatedCount === 1 ? '1 item updated.' : `${updatedCount} items updated.`;
+      const note = skippedCount > 0 ? ` (${skippedCount} skipped)` : '';
+      showSuccessNotification(`${base}${note}`);
+      invalidateStaffLines();
+      void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not apply bulk order/parcel.';
+      showErrorNotification(message);
+      invalidateStaffLines();
+    },
+  });
+
   return {
     addLine,
     importLines,
@@ -285,5 +420,6 @@ export function usePpStaffOrderLineMutations() {
     upsertParcel,
     deleteParcel,
     receiveParcel,
+    bulkAddOrderAndParcel,
   };
 }

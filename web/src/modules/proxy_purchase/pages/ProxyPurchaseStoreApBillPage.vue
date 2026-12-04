@@ -119,15 +119,6 @@
                     @click="openGenerateDialog(group)"
                   />
                   <TfBtn
-                    v-else-if="group.bill && group.bill.status === 'draft' && group.unbilledCount > 0"
-                    variant="secondary"
-                    size="sm"
-                    icon="ph ph-arrows-clockwise"
-                    label="Update"
-                    :loading="syncBillMutation.isPending.value && syncingBillId === group.bill.bill_id"
-                    @click="syncBill(group.bill.bill_id)"
-                  />
-                  <TfBtn
                     v-else-if="group.bill"
                     variant="ghost"
                     size="sm"
@@ -262,23 +253,13 @@
                     ({{ selectedGroup.bill.status }})
                   </span>
                   <TfBtn
-                    v-if="selectedGroup.bill.status === 'draft' && selectedGroup.unbilledCount > 0"
-                    variant="secondary"
-                    size="sm"
-                    icon="ph ph-arrows-clockwise"
-                    label="Update draft"
-                    :loading="
-                      syncBillMutation.isPending.value && syncingBillId === selectedGroup.bill.bill_id
-                    "
-                    @click="syncBill(selectedGroup.bill.bill_id)"
-                  />
-                  <TfBtn
                     v-if="selectedGroup.bill.status === 'draft'"
-                    variant="ghost"
+                    variant="primary"
                     size="sm"
-                    icon="ph ph-pencil-simple"
-                    label="Edit bill"
-                    @click="editApBill(selectedGroup.bill.bill_id)"
+                    icon="ph ph-floppy-disk"
+                    label="Save"
+                    :loading="saveDraftBillMutation.isPending.value"
+                    @click="saveDraftBill"
                   />
                   <TfBtn
                     variant="ghost"
@@ -324,7 +305,7 @@
                 step="any"
                 input-class="text-right font-mono"
                 label="Shipping fee"
-                :disable="saveFeesMutation.isPending.value"
+                :disable="saveDraftBillMutation.isPending.value"
                 @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
               />
               <q-input
@@ -338,7 +319,7 @@
                 step="any"
                 input-class="text-right font-mono"
                 label="Tax / VAT"
-                :disable="saveFeesMutation.isPending.value"
+                :disable="saveDraftBillMutation.isPending.value"
                 @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
               />
               <q-input
@@ -352,17 +333,8 @@
                 step="any"
                 input-class="text-right font-mono"
                 label="Other fee"
-                :disable="saveFeesMutation.isPending.value"
+                :disable="saveDraftBillMutation.isPending.value"
                 @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-              />
-              <TfBtn
-                variant="secondary"
-                size="sm"
-                icon="ph ph-floppy-disk"
-                label="Save fees"
-                :disable="!draftFeesDirty"
-                :loading="saveFeesMutation.isPending.value"
-                @click="saveDraftFees"
               />
             </div>
           </div>
@@ -959,8 +931,6 @@ const generateBillMutation = useMutation({
       normalizeFee(generateShippingFee.value),
       normalizeFee(generateTaxFee.value),
       normalizeFee(generateOtherFee.value),
-      group.orderNo,
-      supplierId,
     );
   },
   onSuccess: async () => {
@@ -1073,30 +1043,49 @@ watch(
   { immediate: true },
 );
 
-const draftFeesDirty = computed(() => {
-  const bill = selectedDraftBillQuery.data.value?.bill;
-  if (!bill) return false;
-  return (
-    normalizeFee(draftShippingFee.value) !== Number(bill.shipping_fee ?? 0) ||
-    normalizeFee(draftTaxFee.value) !== Number(bill.tax_fee ?? 0) ||
-    normalizeFee(draftOtherFee.value) !== Number(bill.other_fee ?? 0)
-  );
-});
-
-const saveFeesMutation = useMutation({
+const saveDraftBillMutation = useMutation({
   mutationFn: async () => {
     const id = tenantId.value;
+    const group = selectedGroup.value;
     const detail = selectedDraftBillQuery.data.value;
-    if (id == null || !detail) throw new Error('Missing draft bill');
-    const lineIds = detail.lines.map((l) => l.id);
+    if (id == null || !group?.bill || group.bill.status !== 'draft') {
+      throw new Error('Missing draft bill');
+    }
+
+    // 1. Flush any dirty inline quantity edits to order lines first.
+    const qtyFields: QtyFieldKey[] = ['placed_qty', 'received_qty', 'uk_refund_qty', 'uk_lost_qty'];
+    for (const line of group.lines) {
+      const draft = qtyDrafts[line.id];
+      if (!draft) continue;
+      const patch: Partial<Record<QtyFieldKey, number>> = {};
+      for (const field of qtyFields) {
+        if (draft[field] !== undefined && draft[field] !== Number(line[field] ?? 0)) {
+          patch[field] = draft[field];
+        }
+      }
+      if (Object.keys(patch).length > 0) {
+        const payload = buildPpStaffOrderLineUpdate(line, patch);
+        await ppPurchaseRequestRepository.updateLineForStaff(id, payload);
+      }
+    }
+
+    // 2. Update the draft bill with all current order lines, quantities, and fees.
+    const quantities: Record<string, number> = {};
+    for (const l of group.lines) {
+      const rawPlaced = Number(qtyDrafts[l.id]?.placed_qty ?? l.placed_qty ?? 0);
+      quantities[String(l.id)] = rawPlaced > 0 ? rawPlaced : l.needed_qty;
+    }
+
+    const lineIds = group.lines.map((l) => l.id);
+    const currency = detail?.bill.currency_code || group.bill.currency_code;
     return ppBillsRepository.updateApBillDraft(
       id,
-      detail.bill.bill_id,
+      group.bill.bill_id,
       lineIds,
-      detail.bill.currency_code,
-      detail.bill.note,
-      detail.bill.invoice_date,
-      null,
+      currency,
+      detail?.bill.note ?? null,
+      detail?.bill.invoice_date ?? null,
+      quantities,
       null,
       normalizeFee(draftShippingFee.value),
       normalizeFee(draftTaxFee.value),
@@ -1110,61 +1099,25 @@ const saveFeesMutation = useMutation({
         queryKey: ppPurchaseQueryKeys.editApBill(tenantId.value, selectedDraftBillId.value),
       }),
     ]);
-    Notify.create({ type: 'positive', message: 'Draft bill fees saved' });
+    Notify.create({ type: 'positive', message: 'Draft bill saved' });
   },
   onError: (err: unknown) => {
     Notify.create({
       type: 'negative',
-      message: err instanceof Error ? err.message : 'Failed to save draft bill fees',
+      message: err instanceof Error ? err.message : 'Failed to save draft bill',
     });
   },
 });
 
-const saveDraftFees = () => {
-  if (!draftFeesDirty.value) return;
-  saveFeesMutation.mutate();
+const saveDraftBill = () => {
+  saveDraftBillMutation.mutate();
 };
 
-// Sync draft bill with newly added order lines
-const syncingBillId = ref<number | null>(null);
-const syncBillMutation = useMutation({
-  mutationFn: async (billId: number) => {
-    const id = tenantId.value;
-    if (id == null) throw new Error('Missing tenant');
-    syncingBillId.value = billId;
-    await ppBillsRepository.syncApBillDraftFromOrder(id, billId);
-  },
-  onSuccess: async () => {
-    syncingBillId.value = null;
-    await invalidateStoreQueries();
-    Notify.create({ type: 'positive', message: 'Draft bill updated with latest order items' });
-  },
-  onError: (err: unknown) => {
-    syncingBillId.value = null;
-    Notify.create({
-      type: 'negative',
-      message: err instanceof Error ? err.message : 'Failed to update draft bill',
-    });
-  },
-});
-
-const syncBill = (billId: number) => {
-  syncBillMutation.mutate(billId);
-};
-
-// Open / Edit / Delete bill
+// Open / Delete bill
 const openBill = (billId: number) => {
   const slug = typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
   const resolved = router.resolve(billDetailRoute(billId, slug));
   window.open(resolved.href, '_blank', 'noopener,noreferrer');
-};
-
-const editApBill = (billId: number) => {
-  void router.push({
-    name: 'proxy-purchase-store-ap-bill-edit-page',
-    params: { billId: String(billId) },
-    query: selectedStore.value ? { store: selectedStore.value } : undefined,
-  });
 };
 
 const deleteConfirmOpen = ref(false);

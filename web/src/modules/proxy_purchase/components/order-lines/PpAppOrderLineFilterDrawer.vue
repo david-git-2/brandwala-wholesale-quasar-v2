@@ -13,22 +13,57 @@
       />
 
       <div>
-        <div class="text-caption text-grey-7 q-mb-xs">Fulfillment</div>
+        <div class="text-caption text-grey-7 q-mb-xs">Stage</div>
         <div class="row q-gutter-xs pp-app-line-filter-drawer__chip-row">
           <q-chip
-            v-for="opt in fulfillmentChipOptions"
+            v-for="opt in PP_APP_ORDER_LINE_STAGE_OPTIONS"
             :key="opt.value"
             clickable
             dense
-            :color="isPlacementSelected(opt.value) ? 'primary' : undefined"
-            :text-color="isPlacementSelected(opt.value) ? 'white' : undefined"
-            :outline="!isPlacementSelected(opt.value)"
-            @click="togglePlacement(opt.value)"
+            :color="isStageSelected(opt.value) ? 'primary' : undefined"
+            :text-color="isStageSelected(opt.value) ? 'white' : undefined"
+            :outline="!isStageSelected(opt.value)"
+            @click="toggleStage(opt.value)"
           >
             {{ opt.label }}
           </q-chip>
         </div>
       </div>
+
+      <div>
+        <div class="text-caption text-grey-7 q-mb-xs">Status</div>
+        <div class="row q-gutter-xs pp-app-line-filter-drawer__chip-row">
+          <q-chip
+            v-for="opt in PP_APP_ORDER_LINE_STATUS_OPTIONS"
+            :key="opt.value"
+            clickable
+            dense
+            :color="isStatusSelected(opt.value) ? 'primary' : undefined"
+            :text-color="isStatusSelected(opt.value) ? 'white' : undefined"
+            :outline="!isStatusSelected(opt.value)"
+            @click="toggleStatus(opt.value)"
+          >
+            {{ opt.label }}
+          </q-chip>
+        </div>
+      </div>
+
+      <q-input
+        :model-value="draft.order_number"
+        outlined
+        dense
+        clearable
+        label="Order ID"
+        @update:model-value="patchDraft({ order_number: String($event ?? '') })"
+      />
+      <q-input
+        :model-value="draft.tracking_number"
+        outlined
+        dense
+        clearable
+        label="Package / Tracking ID"
+        @update:model-value="patchDraft({ tracking_number: String($event ?? '') })"
+      />
 
       <q-select
         :model-value="draft.pp_customer_group_id"
@@ -145,15 +180,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
-import {
-  PP_ORDER_LINE_PLACEMENT_LABELS,
-  PP_ORDER_LINE_STAFF_PLACEMENT_STATUSES,
-} from '../../utils/ppOrderLinePlacement';
-import type { PpOrderLinePlacementStatus } from '../../types/ppPurchaseRequest';
+import type { PpOrderLineStatus } from '../../types/ppPurchaseRequest';
 import {
   normalizePpAppOrderLineUrlHosts,
+  PP_APP_ORDER_LINE_STAGE_OPTIONS,
+  PP_APP_ORDER_LINE_STATUS_OPTIONS,
   type PpAppOrderLineGroupBy,
   type PpAppOrderLineListFilters,
+  type PpAppOrderLineStageFilter,
   ppAppOrderLineRequestFilterLabel,
   type PpAppOrderLineStaffFilterOptions,
 } from '../../types/ppAppOrderLineFilters';
@@ -190,26 +224,32 @@ const patchDraft = (patch: Partial<PpAppOrderLineListFilters>) => {
   emit('update:draft', { ...props.draft, ...patch });
 };
 
-const fulfillmentChipOptions = computed(() =>
-  PP_ORDER_LINE_STAFF_PLACEMENT_STATUSES.map((value) => ({
-    label: PP_ORDER_LINE_PLACEMENT_LABELS[value as PpOrderLinePlacementStatus],
-    value,
-  })),
-);
+const selectedStages = computed(() => new Set(props.draft.stages));
 
-const selectedPlacements = computed(() => new Set(props.draft.placement_statuses));
+const isStageSelected = (stage: PpAppOrderLineStageFilter) => selectedStages.value.has(stage);
 
-const isPlacementSelected = (status: PpOrderLinePlacementStatus) =>
-  selectedPlacements.value.has(status);
+const toggleStage = (stage: PpAppOrderLineStageFilter) => {
+  const next = new Set(props.draft.stages);
+  if (next.has(stage)) {
+    next.delete(stage);
+  } else {
+    next.add(stage);
+  }
+  patchDraft({ stages: [...next] });
+};
 
-const togglePlacement = (status: PpOrderLinePlacementStatus) => {
-  const next = new Set(props.draft.placement_statuses);
+const selectedStatuses = computed(() => new Set(props.draft.statuses));
+
+const isStatusSelected = (status: PpOrderLineStatus) => selectedStatuses.value.has(status);
+
+const toggleStatus = (status: PpOrderLineStatus) => {
+  const next = new Set(props.draft.statuses);
   if (next.has(status)) {
     next.delete(status);
   } else {
     next.add(status);
   }
-  patchDraft({ placement_statuses: [...next] });
+  patchDraft({ statuses: [...next] });
 };
 
 const customerGroupOptions = computed(() =>
