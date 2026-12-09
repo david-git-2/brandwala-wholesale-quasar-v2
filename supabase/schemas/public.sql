@@ -4453,14 +4453,18 @@ begin
     raise exception 'Shipment not found.';
   end if;
 
-  select coalesce(sum(e.amount), 0)
-  into v_actual_total
-  from public.global_shipment_cost_entries e
-  where e.shipment_id = p_shipment_id
-    and e.cost_bucket = 'material'::public.global_shipment_cost_bucket;
+  v_actual_total := coalesce(public._shipment_kernel_capitalizable_bucket_total(p_shipment_id, 'material'), 0);
+
+  if v_actual_total <= 0 then
+    v_actual_total := coalesce(v_shipment.purchase_invoice_total, 0);
+  end if;
 
   if v_actual_total <= 0 then
     raise exception 'Product cost entry amount must be saved before applying purchase price balance.';
+  end if;
+
+  if public.global_shipment_costs_are_locked(v_shipment) then
+    raise exception 'shipment costs are locked';
   end if;
 
   select count(*)
@@ -4478,6 +4482,8 @@ begin
     raise exception 'One or more adjustment rows do not belong to this shipment.';
   end if;
 
+  perform set_config('app.skip_item_landed_restamp', '1', true);
+
   update public.global_shipment_items gsi
   set
     purchase_price = adj.purchase_price,
@@ -4486,9 +4492,13 @@ begin
   where gsi.id = adj.item_id
     and gsi.shipment_id = p_shipment_id;
 
+  perform set_config('app.skip_item_landed_restamp', '0', true);
+
   update public.global_shipments
   set updated_at = now()
   where id = p_shipment_id;
+
+  perform public.stamp_global_shipment_landed_costs(p_shipment_id);
 
   select coalesce(
     sum(gsi.purchase_price * gsi.ordered_quantity),
