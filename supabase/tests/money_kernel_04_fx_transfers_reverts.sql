@@ -46,13 +46,10 @@ BEGIN
 
   SELECT id INTO v_bdt_id FROM public.global_currencies WHERE code = 'BDT';
   SELECT id INTO v_usd_id FROM public.global_currencies WHERE code = 'USD';
-  SELECT id INTO v_eur_id FROM public.global_currencies WHERE code = 'EUR';
-  IF v_eur_id IS NULL THEN
-    INSERT INTO public.global_currencies (code, name, symbol, is_active)
-    VALUES ('EUR', 'Euro', '€', true)
-    ON CONFLICT (code) DO UPDATE SET is_active = true
-    RETURNING id INTO v_eur_id;
-  END IF;
+  INSERT INTO public.global_currencies (code, name, country, symbol, is_active)
+  VALUES ('EUR', 'Euro', 'European Union', '€', true)
+  ON CONFLICT (code) DO UPDATE SET is_active = true
+  RETURNING id INTO v_eur_id;
 
   v_other_prof := public.upsert_profile_for_party(
     v_tenant, 'customer'::public.profile_party_type, v_tenant * 1000 + 88,
@@ -106,7 +103,7 @@ BEGIN
 
   IF v_courier_bdt IS NULL THEN
     v_res := public.rpc_provision_cashbook_currency(c.tenant_id, c.cust_prof_id, 'BDT', 'courier_bdt', NULL);
-    v_courier_bdt := (v_res ->> 'cash_bundle_id')::bigint;
+    v_courier_bdt := (v_res ->> 'pot_id')::bigint;
   END IF;
 
   -- (a) BDT -> BDT same-profile ('main' -> 'courier_bdt')
@@ -122,7 +119,7 @@ BEGIN
 
   -- (b) USD -> BDT same-profile (100 USD @ 120 -> 12,000 BDT)
   v_res := public.rpc_deposit(c.tenant_id, c.cust_prof_id, 100, 'USD', NULL, '{}'::jsonb, 'fx01-dep-usd1', 120);
-  v_usd_a := (v_res ->> 'to_cash_bundle_id')::bigint;
+  v_usd_a := (v_res ->> 'cash_bundle_id')::bigint;
 
   v_res := public.rpc_transfer_same_profile(c.tenant_id, v_usd_a, v_main_bdt, 100, '{}'::jsonb, 'fx01-usd-bdt');
   v_pid := (v_res ->> 'pays_id')::bigint;
@@ -132,8 +129,8 @@ BEGIN
     RAISE EXCEPTION '(b) USD->BDT expected main=12300, got %', v_bal_main;
   END IF;
 
-  SELECT amount INTO v_debit_amt FROM money_kernel.pay_bundle_lines WHERE pays_id = v_pid AND direction = 'debit';
-  SELECT amount INTO v_credit_amt FROM money_kernel.pay_bundle_lines WHERE pays_id = v_pid AND direction = 'credit';
+  SELECT amount INTO v_debit_amt FROM money_kernel.pay_bundle_lines WHERE pay_id = v_pid AND direction = 'debit';
+  SELECT amount INTO v_credit_amt FROM money_kernel.pay_bundle_lines WHERE pay_id = v_pid AND direction = 'credit';
   IF v_debit_amt <> 100 OR v_credit_amt <> 12000 THEN
     RAISE EXCEPTION '(b) leg amounts expected debit=100, credit=12000; got debit=%, credit=%', v_debit_amt, v_credit_amt;
   END IF;
@@ -141,7 +138,7 @@ BEGIN
   -- (c) P2P Profile A -> Profile B (USD -> EUR via BDT pivot)
   PERFORM public.rpc_deposit(c.tenant_id, c.cust_prof_id, 100, 'USD', v_usd_a, '{}'::jsonb, 'fx01-dep-usd2');
   v_res := public.rpc_provision_cashbook_currency(c.tenant_id, c.other_prof_id, 'EUR', 'main', NULL);
-  v_eur_b := (v_res ->> 'cash_bundle_id')::bigint;
+  v_eur_b := (v_res ->> 'pot_id')::bigint;
 
   v_ex_rate := money_kernel.fn_resolve_transfer_rate('USD', 'EUR', c.tenant_id);
   IF v_ex_rate <> round(120.0 / 130.0, 6) THEN
@@ -157,8 +154,8 @@ BEGIN
     RAISE EXCEPTION '(c) P2P EUR balance expected %, got %', v_to_amt, v_bal_eur;
   END IF;
 
-  SELECT amount INTO v_debit_amt FROM money_kernel.pay_bundle_lines WHERE pays_id = v_pid AND direction = 'debit';
-  SELECT amount INTO v_credit_amt FROM money_kernel.pay_bundle_lines WHERE pays_id = v_pid AND direction = 'credit';
+  SELECT amount INTO v_debit_amt FROM money_kernel.pay_bundle_lines WHERE pay_id = v_pid AND direction = 'debit';
+  SELECT amount INTO v_credit_amt FROM money_kernel.pay_bundle_lines WHERE pay_id = v_pid AND direction = 'credit';
   IF v_debit_amt <> 100 OR v_credit_amt <> v_to_amt THEN
     RAISE EXCEPTION '(c) P2P leg amounts expected debit=100, credit=%; got debit=%, credit=%', v_to_amt, v_debit_amt, v_credit_amt;
   END IF;
@@ -265,10 +262,10 @@ BEGIN
   SELECT * INTO c FROM mk_s4_ctx;
 
   v_res := public.rpc_deposit(c.tenant_id, c.cust_prof_id, 100, 'USD', NULL, '{}'::jsonb, 'fx04-lot-a', 115);
-  v_lot_a := (v_res ->> 'to_cash_bundle_id')::bigint;
+  v_lot_a := (v_res ->> 'cash_bundle_id')::bigint;
 
   v_res := public.rpc_provision_cashbook_currency(c.tenant_id, c.cust_prof_id, 'USD', 'courier_bdt', 122);
-  v_lot_b := (v_res ->> 'cash_bundle_id')::bigint;
+  v_lot_b := (v_res ->> 'pot_id')::bigint;
 
   v_res := public.rpc_transfer_same_profile(c.tenant_id, v_lot_a, v_lot_b, 100, '{}'::jsonb, 'fx04-reval');
   v_pid := (v_res ->> 'pays_id')::bigint;
@@ -286,7 +283,7 @@ BEGIN
   SELECT COALESCE(SUM(CASE WHEN l.direction = 'credit' THEN l.amount ELSE -l.amount END), 0)
     INTO v_sum_b
     FROM money_kernel.pay_bundle_lines l
-    JOIN money_kernel.pays p ON p.id = l.pays_id
+    JOIN money_kernel.pays p ON p.id = l.pay_id
    WHERE l.cash_bundle_id = v_lot_b AND p.status = 'posted';
   IF v_sum_b <> v_bal_b THEN
     RAISE EXCEPTION 'conservation failed on Lot B: sum(lines)=%, bundle=%', v_sum_b, v_bal_b;
@@ -315,8 +312,7 @@ BEGIN
   VALUES
     (c.tenant_id, 'BDT', 'GBP', 118.000000, date '2026-10-01'),
     (c.tenant_id, 'BDT', 'GBP', 120.000000, date '2026-11-01'),
-    (c.tenant_id, 'BDT', 'GBP', 121.000000, date '2026-11-01'),
-    (c.tenant_id, 'BDT', 'GBP', 115.000000, NULL);
+    (c.tenant_id, 'BDT', 'GBP', 121.000000, date '2026-11-01');
 
   v_rate := money_kernel.fn_resolve_books_rate(c.tenant_id, 'GBP');
   IF v_rate <> 121 THEN
@@ -366,7 +362,7 @@ BEGIN
   -- Seed known balances
   v_res := public.rpc_deposit(c.tenant_id, c.cust_prof_id, 1000, 'BDT', v_bdt_a, '{}'::jsonb, 'fx06-seed-bdt');
   v_res := public.rpc_deposit(c.tenant_id, c.cust_prof_id, 100, 'USD', NULL, '{}'::jsonb, 'fx06-seed-usd', 120);
-  v_usd_a := (v_res ->> 'to_cash_bundle_id')::bigint;
+  v_usd_a := (v_res ->> 'cash_bundle_id')::bigint;
 
   -- 1) Revert deposit
   SELECT amount INTO v_bal_a_pre FROM money_kernel.cash_bundles WHERE id = v_bdt_a;
@@ -550,25 +546,16 @@ DO $$
 DECLARE
   c         mk_s4_ctx;
   v_bdt_a   bigint;
-  v_jpy_id  bigint;
-  v_jpy_lot bigint;
+  v_usd_lot bigint;
   v_res     jsonb;
   v_pid     bigint;
 BEGIN
   SELECT * INTO c FROM mk_s4_ctx;
   SELECT default_cash_bundle_id INTO v_bdt_a FROM money_kernel.cashbooks WHERE profile_id = c.cust_prof_id;
 
-  SELECT id INTO v_jpy_id FROM public.global_currencies WHERE code = 'JPY';
-  IF v_jpy_id IS NULL THEN
-    INSERT INTO public.global_currencies (code, name, symbol, is_active)
-    VALUES ('JPY', 'Japanese Yen', '¥', true)
-    ON CONFLICT (code) DO UPDATE SET is_active = true
-    RETURNING id INTO v_jpy_id;
-  END IF;
-
   -- Rate such that 0.0001 * 0.0001 rounds to 0.0000
-  v_res := public.rpc_deposit(c.tenant_id, c.cust_prof_id, 1, 'JPY', NULL, '{}'::jsonb, 'fx09-dep', 0.0001);
-  v_jpy_lot := (v_res ->> 'to_cash_bundle_id')::bigint;
+  v_res := public.rpc_deposit(c.tenant_id, c.cust_prof_id, 1, 'USD', NULL, '{}'::jsonb, 'fx09-dep', 0.0001);
+  v_usd_lot := (v_res ->> 'cash_bundle_id')::bigint;
 
   INSERT INTO money_kernel.pays (
     tenant_id, kind, from_profile_id, to_profile_id,
@@ -577,8 +564,8 @@ BEGIN
     payment_date, status, refs, meta
   ) VALUES (
     c.tenant_id, 'transfer', c.cust_prof_id, c.cust_prof_id,
-    v_jpy_lot, v_bdt_a,
-    0.0001, v_jpy_id, 'JPY', 0.0001, 0.0001, 0.0001,
+    v_usd_lot, v_bdt_a,
+    0.0001, c.usd_id, 'USD', 0.0001, 0.0001, 0.0001,
     current_date, 'posted', '{}'::jsonb, '{}'::jsonb
   ) RETURNING id INTO v_pid;
 

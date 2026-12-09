@@ -57,6 +57,7 @@
     "test:pp": "pnpm run backend:test:proxy_purchase && pnpm --filter web exec vitest run src/modules/proxy_purchase",
     "check:tenant-naming": "bash scripts/check-no-parent-tenant-id.sh",
     "verify:money": "node scripts/verify-money.mjs",
+    "test:money:concurrency": "node scripts/test-money-kernel-concurrency.mjs",
     "backend:configure-dispatch": "bash scripts/supabase-local.sh configure-dispatch",
     "backend:env:print": "bash scripts/supabase-local.sh env:print",
     "backend:pull-prod-data": "bash scripts/supabase-local.sh pull-prod-data",

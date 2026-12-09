@@ -52,7 +52,7 @@
 
 ---
 
-## Suite 3: Provisioning, Cashbook & FX-Lot Conservation (`MK-LOT-*`)
+## Suite 3: Provisioning, Cashbook & FX-Lot Conservation (`MK-LOT-*`) — [x] Done
 
 | ID | Type | Target | Setup & Action | Expected Result |
 | --- | --- | --- | --- | --- |
@@ -85,7 +85,7 @@
 
 ---
 
-## Suite 5: Payments, Allocations, Precision & `rpc_update_pays` (`MK-PAY-*`)
+## Suite 5: Payments, Allocations, Precision & `rpc_update_pays` (`MK-PAY-*`) — [x] Done
 
 | ID | Type | Target | Setup & Action | Expected Result |
 | --- | --- | --- | --- | --- |
@@ -139,7 +139,7 @@
 
 ---
 
-## Suite 9: Idempotency, Timezones & Deferred Commit (`MK-IDEM-*`, `MK-DATE-*`)
+## Suite 9: Idempotency, Timezones & Deferred Commit (`MK-IDEM-*`, `MK-DATE-*`) — [x] Done
 
 | ID | Type | Target | Setup & Action | Expected Result |
 | --- | --- | --- | --- | --- |
@@ -169,11 +169,11 @@
 
 ---
 
-## Suite 11: Non-Regression Gate (`REG-*`)
+## Suite 11: Non-Regression Gate (`REG-*`) — [x] Done
 
-- [ ] **REG-01:** `pnpm run backend:test:bills_pays` passes with zero regressions.
-- [ ] **REG-02:** `pnpm run verify:money` passes with zero regressions.
-- [ ] **REG-03:** `pnpm run backend:test` passes with zero regressions.
+- [x] **REG-01:** `pnpm run backend:test:bills_pays` passes with zero regressions.
+- [x] **REG-02:** `pnpm run verify:money` passes with zero regressions.
+- [x] **REG-03:** `pnpm run backend:test` passes with zero regressions.
 
 ---
 

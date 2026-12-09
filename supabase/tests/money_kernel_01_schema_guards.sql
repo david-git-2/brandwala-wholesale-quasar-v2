@@ -586,6 +586,12 @@ BEGIN
   END;
 
   -- pay_bundle_lines allows ONLY balance_after backfill from NULL when money.bundle_writer = '1'
+  INSERT INTO money_kernel.pay_bundle_lines (
+    tenant_id, pay_id, direction, cash_bundle_id, amount, books_rate, books_amount, balance_after
+  ) VALUES (
+    c.tenant_id, c.voided_pay_id, 'credit', c.cust_bundle_id, 10, 1, 10, NULL
+  ) RETURNING id INTO v_pbl_id;
+
   PERFORM set_config('money.bundle_writer', '1', true);
   UPDATE money_kernel.pay_bundle_lines
      SET balance_after = 200.0000

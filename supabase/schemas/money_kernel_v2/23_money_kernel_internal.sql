@@ -104,6 +104,36 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION money_kernel.fn_lock_cash_bundles(
+  p_tenant_id  bigint,
+  p_bundle_ids bigint[]
+) RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = money_kernel, pg_temp
+AS $$
+DECLARE
+  v_sorted bigint[];
+BEGIN
+  IF p_bundle_ids IS NULL OR cardinality(p_bundle_ids) = 0 THEN
+    RETURN;
+  END IF;
+
+  SELECT COALESCE(array_agg(x ORDER BY x), '{}')
+    INTO v_sorted
+    FROM (SELECT DISTINCT x FROM unnest(p_bundle_ids) AS x WHERE x IS NOT NULL) s;
+
+  IF cardinality(v_sorted) > 0 THEN
+    PERFORM 1
+      FROM money_kernel.cash_bundles
+     WHERE tenant_id = p_tenant_id
+       AND id = ANY(v_sorted)
+     ORDER BY id ASC
+     FOR UPDATE;
+  END IF;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION money_kernel.fn_assert_idem_match(
   p_existing_hash text,
   p_request_hash  text

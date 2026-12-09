@@ -285,7 +285,11 @@ BEGIN
       c.tenant_id, c.cust_prof_id, v_l1, 500,
       jsonb_build_array(jsonb_build_object('bill_id', v_bill, 'amount', 500)),
       NULL,
-      jsonb_build_array(jsonb_build_object('cash_bundle_id', v_l1, 'amount', 300), jsonb_build_object('cash_bundle_id', v_l2, 'amount', 300))
+      jsonb_build_array(
+        jsonb_build_object('cash_bundle_id', v_l1, 'amount', 300),
+        jsonb_build_object('cash_bundle_id', v_l2, 'amount', 200),
+        jsonb_build_object('cash_bundle_id', v_l1, 'amount', 100)
+      )
     );
     RAISE EXCEPTION 'sum 600 != 500 allowed';
   EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT ILIKE '%invalid_amount%' THEN RAISE; END IF;
@@ -544,7 +548,7 @@ BEGIN
       tenant_id, kind, to_cash_bundle_id, amount, currency_id, currency_code,
       books_amount, books_rate, exchange_rate, status
     ) VALUES (c.tenant_id, 'deposit', v_lot, 10, c.bdt_id, 'BDT', 10, 1, 1, 'posted');
-    PERFORM money_kernel.flush_deferred_pays();
+    SET CONSTRAINTS money_kernel.trg_pays_apply IMMEDIATE;
     RAISE EXCEPTION '0 pay_bundle_lines allowed';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM NOT ILIKE '%pay_bundle_lines_required%' THEN RAISE; END IF;
@@ -558,7 +562,7 @@ BEGIN
     ) VALUES (c.tenant_id, 'deposit', v_lot, 10, c.bdt_id, 'BDT', 10, 1, 1, 'posted')
     RETURNING id INTO v_pid;
     PERFORM money_kernel.fn_insert_pay_bundle_line(c.tenant_id, v_pid, 'debit', v_lot, 10, 1, 10);
-    PERFORM money_kernel.flush_deferred_pays();
+    SET CONSTRAINTS money_kernel.trg_pays_apply IMMEDIATE;
     RAISE EXCEPTION 'deposit with debit line allowed';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM ILIKE 'deposit with debit line allowed%' THEN RAISE; END IF;

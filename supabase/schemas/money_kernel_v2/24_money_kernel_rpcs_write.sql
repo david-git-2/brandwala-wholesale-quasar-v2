@@ -26,6 +26,7 @@ v_pays money_kernel.pays;
   v_balance numeric(18,4);
   v_books   numeric(18,4);
   v_loc_code text;
+  v_req_hash text;
 BEGIN
 
   v_exchange_rate := 1;
@@ -40,6 +41,12 @@ BEGIN
 
   PERFORM public.money_kernel_assert_profile_in_tenant(p_tenant_id, p_profile_id);
 
+  v_req_hash := md5(jsonb_build_object(
+    'kind', 'deposit', 'profile_id', p_profile_id, 'amount', round(p_amount, 4),
+    'currency_code', v_ccy, 'pot_id', p_pot_id, 'books_rate', p_books_rate,
+    'location_code', v_loc_code
+  )::text);
+
   -- Idempotency (posted only)
   IF p_idempotency_key IS NOT NULL THEN
     SELECT * INTO v_pays FROM money_kernel.pays
@@ -47,16 +54,17 @@ BEGIN
         AND status = 'posted';
     IF FOUND THEN
       IF v_pays.kind <> 'deposit' OR v_pays.amount <> p_amount
-         OR v_pays.currency_code <> p_currency_code THEN
+         OR v_pays.currency_code <> v_ccy
+         OR (v_pays.request_hash IS NOT NULL AND v_pays.request_hash IS DISTINCT FROM v_req_hash) THEN
         RAISE EXCEPTION
           'idempotency_conflict: key % used for different parameters', p_idempotency_key;
       END IF;
       SELECT amount INTO v_balance FROM money_kernel.cash_bundles WHERE id = v_pays.to_cash_bundle_id;
       RETURN jsonb_build_object(
         'pays_id', v_pays.id, 'kind', 'deposit',
-        'pot_id', v_pays.to_cash_bundle_id, 'cash_bundle_id', v_pays.to_cash_bundle_id,
+        'pot_id', v_pays.to_cash_bundle_id, 'cash_bundle_id', v_pays.to_cash_bundle_id, 'to_cash_bundle_id', v_pays.to_cash_bundle_id,
         'amount', v_pays.amount, 'currency_code', v_pays.currency_code,
-        'books_amount', v_pays.books_amount, 'balance_after', v_balance,
+        'books_amount', v_pays.books_amount, 'balance_after', v_balance, 'to_balance_after', v_balance,
         'payment_date', v_pays.payment_date, 'status', v_pays.status,
         'idempotent', true
       );
@@ -121,12 +129,12 @@ BEGIN
       tenant_id, kind, from_profile_id, to_profile_id,
       from_cash_bundle_id, to_cash_bundle_id,
       amount, currency_code, books_amount, books_rate, exchange_rate,
-      payment_date, status, idempotency_key, refs, meta, created_by
+      payment_date, status, idempotency_key, request_hash, refs, meta, created_by
     ) VALUES (
       p_tenant_id, 'deposit', NULL, p_profile_id,
       NULL, v_lot_id,
-      p_amount, p_currency_code, v_books, v_books_rate, 1,
-      CURRENT_DATE, 'posted', p_idempotency_key, '{}'::jsonb, p_meta, auth.uid()
+      p_amount, v_ccy, v_books, v_books_rate, 1,
+      money_kernel.fn_tenant_payment_date(p_tenant_id), 'posted', p_idempotency_key, v_req_hash, '{}'::jsonb, p_meta, auth.uid()
     ) RETURNING * INTO v_pays;
   EXCEPTION WHEN unique_violation THEN
     SELECT * INTO v_pays FROM money_kernel.pays
@@ -134,7 +142,8 @@ BEGIN
        AND status = 'posted';
     IF NOT FOUND THEN RAISE; END IF;
     IF v_pays.kind <> 'deposit' OR v_pays.amount <> p_amount
-       OR v_pays.currency_code <> p_currency_code THEN
+       OR v_pays.currency_code <> v_ccy
+       OR (v_pays.request_hash IS NOT NULL AND v_pays.request_hash IS DISTINCT FROM v_req_hash) THEN
       RAISE EXCEPTION
         'idempotency_conflict: key % used for different parameters', p_idempotency_key;
     END IF;
@@ -149,6 +158,12 @@ BEGIN
     );
   END;
 
+  IF p_pot_id IS NULL THEN
+    UPDATE money_kernel.cash_bundles
+       SET opened_pay_id = v_pays.id
+     WHERE id = v_lot_id AND opened_pay_id IS NULL;
+  END IF;
+
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
   PERFORM money_kernel.flush_deferred_pays();
 
@@ -156,7 +171,7 @@ BEGIN
 
   RETURN jsonb_build_object(
     'pays_id', v_pays.id, 'kind', 'deposit',
-    'pot_id', v_lot_id, 'cash_bundle_id', v_lot_id,
+    'pot_id', v_lot_id, 'cash_bundle_id', v_lot_id, 'to_cash_bundle_id', v_lot_id,
     'amount', v_pays.amount, 'currency_code', v_pays.currency_code,
     'books_amount', v_pays.books_amount, 'balance_after', v_balance,
     'to_balance_after', v_balance,
@@ -187,9 +202,12 @@ v_pays money_kernel.pays;
   v_lot_id  bigint;
   v_balance numeric(18,4);
   v_books   numeric(18,4);
+  v_ccy     text;
+  v_req_hash text;
 BEGIN
 
-  v_books_rate := money_kernel.fn_resolve_books_rate(p_tenant_id, COALESCE(p_currency_code, 'BDT'));
+  v_ccy := upper(btrim(coalesce(p_currency_code, 'BDT')));
+  v_books_rate := money_kernel.fn_resolve_books_rate(p_tenant_id, v_ccy);
   v_exchange_rate := 1;
   PERFORM public.assert_kernel_money_access(p_tenant_id, 'withdraw');
 
@@ -202,13 +220,19 @@ BEGIN
 
   PERFORM public.money_kernel_assert_profile_in_tenant(p_tenant_id, p_profile_id);
 
+  v_req_hash := md5(jsonb_build_object(
+    'kind', 'withdrawal', 'profile_id', p_profile_id, 'amount', round(p_amount, 4),
+    'currency_code', v_ccy, 'pot_id', p_pot_id
+  )::text);
+
   IF p_idempotency_key IS NOT NULL THEN
     SELECT * INTO v_pays FROM money_kernel.pays
       WHERE tenant_id = p_tenant_id AND idempotency_key = p_idempotency_key
        AND status = 'posted';
     IF FOUND THEN
       IF v_pays.kind <> 'withdrawal' OR v_pays.amount <> p_amount
-         OR v_pays.currency_code <> p_currency_code THEN
+         OR v_pays.currency_code <> v_ccy
+         OR (v_pays.request_hash IS NOT NULL AND v_pays.request_hash IS DISTINCT FROM v_req_hash) THEN
         RAISE EXCEPTION
           'idempotency_conflict: key % used for different parameters', p_idempotency_key;
       END IF;
@@ -216,7 +240,7 @@ BEGIN
       RETURN jsonb_build_object(
         'pays_id', v_pays.id, 'kind', 'withdrawal', 'pot_id', v_pays.from_cash_bundle_id,
         'amount', v_pays.amount, 'currency_code', v_pays.currency_code,
-        'books_amount', v_pays.books_amount, 'balance_after', v_balance,
+        'books_amount', v_pays.books_amount, 'balance_after', v_balance, 'from_balance_after', v_balance,
         'payment_date', v_pays.payment_date, 'status', v_pays.status,
         'idempotent', true
       );
@@ -228,11 +252,11 @@ BEGIN
       FROM money_kernel.cash_bundles pp
       JOIN money_kernel.cash_locations    pt ON pt.id = pp.cash_location_id
       JOIN money_kernel.cashbooks  a  ON a.id  = pt.cashbook_id
-     WHERE pp.id = p_pot_id AND pp.currency_code = p_currency_code
+     WHERE pp.id = p_pot_id AND pp.currency_code = v_ccy
        AND a.tenant_id = p_tenant_id AND a.profile_id = p_profile_id;
     IF v_lot_id IS NULL THEN
       RAISE EXCEPTION
-        'not_found: pot % valid for profile % in %', p_pot_id, p_profile_id, p_currency_code;
+        'not_found: pot % valid for profile % in %', p_pot_id, p_profile_id, v_ccy;
     END IF;
   ELSE
     SELECT pp.id INTO v_lot_id
@@ -240,11 +264,11 @@ BEGIN
       JOIN money_kernel.cash_locations    pt ON pt.cashbook_id = a.id
       JOIN money_kernel.cash_bundles pp ON pp.cash_location_id = pt.id
      WHERE a.tenant_id = p_tenant_id AND a.profile_id = p_profile_id
-       AND pp.currency_code = p_currency_code AND pp.closed_at IS NULL
+       AND pp.currency_code = v_ccy AND pp.closed_at IS NULL
      ORDER BY (a.default_cash_bundle_id = pp.id) DESC, pp.id ASC
      LIMIT 1;
     IF v_lot_id IS NULL THEN
-      RAISE EXCEPTION 'not_found: no % pot for profile %', p_currency_code, p_profile_id;
+      RAISE EXCEPTION 'not_found: no % pot for profile %', v_ccy, p_profile_id;
     END IF;
   END IF;
 
@@ -266,12 +290,12 @@ BEGIN
       tenant_id, kind, from_profile_id, to_profile_id,
       from_cash_bundle_id, to_cash_bundle_id,
       amount, currency_code, books_amount, books_rate, exchange_rate,
-      payment_date, status, idempotency_key, refs, meta, created_by
+      payment_date, status, idempotency_key, request_hash, refs, meta, created_by
     ) VALUES (
       p_tenant_id, 'withdrawal', p_profile_id, NULL,
       v_lot_id, NULL,
-      p_amount, p_currency_code, v_books, v_books_rate, 1,
-      CURRENT_DATE, 'posted', p_idempotency_key, '{}'::jsonb, p_meta, auth.uid()
+      p_amount, v_ccy, v_books, v_books_rate, 1,
+      money_kernel.fn_tenant_payment_date(p_tenant_id), 'posted', p_idempotency_key, v_req_hash, '{}'::jsonb, p_meta, auth.uid()
     ) RETURNING * INTO v_pays;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
   PERFORM money_kernel.flush_deferred_pays();
@@ -281,7 +305,8 @@ BEGIN
        AND status = 'posted';
     IF NOT FOUND THEN RAISE; END IF;
     IF v_pays.kind <> 'withdrawal' OR v_pays.amount <> p_amount
-       OR v_pays.currency_code <> p_currency_code THEN
+       OR v_pays.currency_code <> v_ccy
+       OR (v_pays.request_hash IS NOT NULL AND v_pays.request_hash IS DISTINCT FROM v_req_hash) THEN
       RAISE EXCEPTION
         'idempotency_conflict: key % used for different parameters', p_idempotency_key;
     END IF;
@@ -333,6 +358,7 @@ v_pays money_kernel.pays;
   v_books        numeric(18,4);
   v_from_profile bigint;
   v_to_profile   bigint;
+  v_meta         jsonb;
 BEGIN
 
   v_exchange_rate := money_kernel.fn_resolve_transfer_rate(
@@ -363,6 +389,12 @@ BEGIN
       WHERE tenant_id = p_tenant_id AND idempotency_key = p_idempotency_key
        AND status = 'posted';
     IF FOUND THEN
+      IF v_pays.kind <> 'transfer' OR v_pays.amount <> p_amount
+         OR v_pays.from_cash_bundle_id IS DISTINCT FROM p_from_pot_id
+         OR v_pays.to_cash_bundle_id IS DISTINCT FROM p_to_pot_id THEN
+        RAISE EXCEPTION
+          'idempotency_conflict: key % used for different parameters', p_idempotency_key;
+      END IF;
       SELECT amount INTO v_from_bal FROM money_kernel.cash_bundles WHERE id = v_pays.from_cash_bundle_id;
       SELECT amount INTO v_to_bal   FROM money_kernel.cash_bundles WHERE id = v_pays.to_cash_bundle_id;
       RETURN jsonb_build_object(
@@ -434,7 +466,21 @@ BEGIN
   END IF;
 
   v_to_amount := round(p_amount * v_exchange_rate, 4);
-  v_books     := round(p_amount * v_books_rate, 4);
+  v_books     := round(p_amount * COALESCE(NULLIF(v_from_lot.books_rate, 0), v_books_rate), 4);
+  v_meta      := COALESCE(p_meta, '{}'::jsonb);
+
+  IF v_from_lot.currency_code = v_to_lot.currency_code
+     AND COALESCE(v_from_lot.books_rate, 0) > 0
+     AND COALESCE(v_to_lot.books_rate, 0) > 0
+     AND v_from_lot.books_rate <> v_to_lot.books_rate THEN
+    v_meta := v_meta || jsonb_build_object(
+      'fx_revaluation', jsonb_build_object(
+        'from_books_rate', v_from_lot.books_rate,
+        'to_books_rate', v_to_lot.books_rate,
+        'revaluation_bdt', round(p_amount * (v_to_lot.books_rate - v_from_lot.books_rate), 4)
+      )
+    );
+  END IF;
 
   BEGIN
     INSERT INTO money_kernel.pays (
@@ -444,7 +490,7 @@ BEGIN
     ) VALUES (
       p_tenant_id, 'transfer', p_from_pot_id, p_to_pot_id,
       p_amount, v_from_lot.currency_code, v_books, v_exchange_rate,
-      CURRENT_DATE, 'posted', p_idempotency_key, '{}'::jsonb, p_meta, auth.uid()
+      money_kernel.fn_tenant_payment_date(p_tenant_id), 'posted', p_idempotency_key, '{}'::jsonb, v_meta, auth.uid()
     ) RETURNING * INTO v_pays;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
   PERFORM money_kernel.flush_deferred_pays();
@@ -541,6 +587,12 @@ BEGIN
       WHERE tenant_id = p_tenant_id AND idempotency_key = p_idempotency_key
        AND status = 'posted';
     IF FOUND THEN
+      IF v_pays.kind <> 'transfer' OR v_pays.amount <> p_amount
+         OR v_pays.from_cash_bundle_id IS DISTINCT FROM p_from_pot_id
+         OR v_pays.to_cash_bundle_id IS DISTINCT FROM p_to_pot_id THEN
+        RAISE EXCEPTION
+          'idempotency_conflict: key % used for different parameters', p_idempotency_key;
+      END IF;
       SELECT amount INTO v_from_bal FROM money_kernel.cash_bundles WHERE id = v_pays.from_cash_bundle_id;
       SELECT amount INTO v_to_bal   FROM money_kernel.cash_bundles WHERE id = v_pays.to_cash_bundle_id;
       RETURN jsonb_build_object(
@@ -587,7 +639,21 @@ BEGIN
   END IF;
 
   v_to_amount := round(p_amount * v_exchange_rate, 4);
-  v_books     := round(p_amount * v_books_rate, 4);
+  v_books     := round(p_amount * COALESCE(NULLIF(v_from_lot.books_rate, 0), v_books_rate), 4);
+  v_meta      := COALESCE(p_meta, '{}'::jsonb);
+
+  IF v_from_lot.currency_code = v_to_lot.currency_code
+     AND COALESCE(v_from_lot.books_rate, 0) > 0
+     AND COALESCE(v_to_lot.books_rate, 0) > 0
+     AND v_from_lot.books_rate <> v_to_lot.books_rate THEN
+    v_meta := v_meta || jsonb_build_object(
+      'fx_revaluation', jsonb_build_object(
+        'from_books_rate', v_from_lot.books_rate,
+        'to_books_rate', v_to_lot.books_rate,
+        'revaluation_bdt', round(p_amount * (v_to_lot.books_rate - v_from_lot.books_rate), 4)
+      )
+    );
+  END IF;
 
   BEGIN
     INSERT INTO money_kernel.pays (
@@ -597,7 +663,7 @@ BEGIN
     ) VALUES (
       p_tenant_id, 'transfer', p_from_pot_id, p_to_pot_id,
       p_amount, v_from_lot.currency_code, v_books, v_exchange_rate,
-      CURRENT_DATE, 'posted', p_idempotency_key, '{}'::jsonb, p_meta, auth.uid()
+      money_kernel.fn_tenant_payment_date(p_tenant_id), 'posted', p_idempotency_key, '{}'::jsonb, v_meta, auth.uid()
     ) RETURNING * INTO v_pays;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
   PERFORM money_kernel.flush_deferred_pays();
@@ -687,6 +753,9 @@ v_pays money_kernel.pays;
   v_err        text;
   v_payee_profile_id bigint;
   v_payee_cashbook_enabled boolean;
+  v_to_lot_profile_id bigint;
+  v_has_debits boolean;
+  v_lock_bundle_ids bigint[];
 BEGIN
 
   v_exchange_rate := 1;
@@ -785,10 +854,24 @@ BEGIN
      WHERE b.tenant_id = p_tenant_id AND b.id = v_bill_ids[1];
   END IF;
 
+  IF v_to_lot_id IS NOT NULL AND p_from_pot_id = v_to_lot_id THEN
+    RAISE EXCEPTION 'invalid_arguments: from and to bundle must differ';
+  END IF;
+
+  v_has_debits := (p_bundle_debits IS NOT NULL AND jsonb_typeof(p_bundle_debits) = 'array' AND jsonb_array_length(p_bundle_debits) > 0);
+
+  SELECT ARRAY[p_from_pot_id, v_to_lot_id] || COALESCE(
+    (SELECT array_agg(DISTINCT (elem->>'cash_bundle_id')::bigint)
+       FROM jsonb_array_elements(COALESCE(p_bundle_debits, '[]'::jsonb)) AS elem
+      WHERE v_has_debits AND nullif(elem->>'cash_bundle_id', '') IS NOT NULL),
+    '{}'::bigint[]
+  ) INTO v_lock_bundle_ids;
+
+  PERFORM money_kernel.fn_lock_cash_bundles(p_tenant_id, v_lock_bundle_ids);
+
   SELECT * INTO v_from_lot
     FROM money_kernel.cash_bundles
-   WHERE id = p_from_pot_id AND tenant_id = p_tenant_id
-   FOR UPDATE;
+   WHERE id = p_from_pot_id AND tenant_id = p_tenant_id;
   IF v_from_lot.id IS NULL THEN
     RAISE EXCEPTION 'not_found: from bundle %', p_from_pot_id;
   END IF;
@@ -797,17 +880,7 @@ BEGIN
   END IF;
 
   IF v_to_lot_id IS NOT NULL THEN
-    IF p_from_pot_id = v_to_lot_id THEN
-      RAISE EXCEPTION 'invalid_arguments: from and to bundle must differ';
-    END IF;
-  END IF;
-
-  IF v_to_lot_id IS NOT NULL THEN
-    IF p_from_pot_id < v_to_lot_id THEN
-      SELECT * INTO v_to_lot FROM money_kernel.cash_bundles WHERE id = v_to_lot_id FOR UPDATE;
-    ELSE
-      SELECT * INTO v_to_lot FROM money_kernel.cash_bundles WHERE id = v_to_lot_id FOR UPDATE;
-    END IF;
+    SELECT * INTO v_to_lot FROM money_kernel.cash_bundles WHERE id = v_to_lot_id;
     IF v_to_lot.id IS NULL THEN
       RAISE EXCEPTION 'not_found: to bundle %', v_to_lot_id;
     END IF;
@@ -817,6 +890,10 @@ BEGIN
     IF v_to_lot.tenant_id <> p_tenant_id THEN
       RAISE EXCEPTION 'invalid_arguments: to bundle must belong to tenant %', p_tenant_id;
     END IF;
+    SELECT a.profile_id INTO v_to_lot_profile_id
+      FROM money_kernel.cash_locations pt
+      JOIN money_kernel.cashbooks a ON a.id = pt.cashbook_id
+     WHERE pt.id = v_to_lot.cash_location_id;
   END IF;
 
   v_books_rate := coalesce(nullif(v_from_lot.books_rate, 0), 1::numeric(15, 6));
@@ -842,10 +919,10 @@ BEGIN
     FROM (
       SELECT
         (a.elem->>'bill_id')::bigint AS bill_id,
-        round((a.elem->>'amount')::numeric, 2) AS alloc_amt,
+        round((a.elem->>'amount')::numeric, 4) AS alloc_amt,
         CASE
-          WHEN round((a.elem->>'amount')::numeric, 2) IS NULL
-            OR round((a.elem->>'amount')::numeric, 2) <= 0
+          WHEN round((a.elem->>'amount')::numeric, 4) IS NULL
+            OR round((a.elem->>'amount')::numeric, 4) <= 0
             THEN 'invalid_amount: each allocation amount must be > 0'
           WHEN b.id IS NULL
             THEN format('not_found: bill %s', a.elem->>'bill_id')
@@ -859,6 +936,10 @@ BEGIN
             THEN format(
               'invalid_arguments: payer_profile %s must equal bill.from_profile_id %s',
               p_payer_profile_id, b.from_profile_id)
+          WHEN v_to_lot_profile_id IS NOT NULL AND b.to_profile_id IS DISTINCT FROM v_to_lot_profile_id
+            THEN format(
+              'invalid_arguments: bill %s to_profile_id %s must match payee bundle profile %s',
+              b.id, b.to_profile_id, v_to_lot_profile_id)
           WHEN b.currency_code <> v_from_lot.currency_code
             THEN format(
               'invalid_arguments: bill %s currency %s must match payer bundle %s',
@@ -867,10 +948,10 @@ BEGIN
             THEN format(
               'invalid_arguments: bill %s currency %s must match payee bundle %s',
               b.id, b.currency_code, v_to_lot.currency_code)
-          WHEN round((a.elem->>'amount')::numeric, 2) > b.due_amount
+          WHEN round((a.elem->>'amount')::numeric, 4) > b.due_amount
             THEN format(
               'invalid_amount: allocation %s exceeds bill %s due %s',
-              round((a.elem->>'amount')::numeric, 2), b.id, b.due_amount)
+              round((a.elem->>'amount')::numeric, 4), b.id, b.due_amount)
           ELSE NULL
         END AS err
       FROM jsonb_array_elements(p_allocations) WITH ORDINALITY AS a(elem, ord)
@@ -885,16 +966,36 @@ BEGIN
     RAISE EXCEPTION '%', v_err;
   END IF;
 
-  SELECT COALESCE(SUM(round((a->>'amount')::numeric, 2)), 0) INTO v_sum_alloc
+  SELECT COALESCE(SUM(round((a->>'amount')::numeric, 4)), 0) INTO v_sum_alloc
     FROM jsonb_array_elements(p_allocations) a;
-  IF v_sum_alloc > round(p_amount, 2) THEN
+  IF v_sum_alloc > round(p_amount, 4) THEN
     RAISE EXCEPTION 'invalid_amount: sum(allocations) % exceeds pays amount %',
       v_sum_alloc, p_amount;
   END IF;
 
-  v_books := round(p_amount * v_books_rate, 4);
-  -- Books for settlements cover allocated cash only; unapplied cash leaves books on pays
-  v_settle_books := round(v_sum_alloc * v_books_rate, 4);
+  IF v_has_debits THEN
+    SELECT COALESCE(SUM(
+      round(round(nullif(elem->>'amount', '')::numeric, 4) * coalesce(nullif(cb.books_rate, 0), 1), 4)
+    ), 0)
+      INTO v_books
+      FROM jsonb_array_elements(p_bundle_debits) elem
+      LEFT JOIN money_kernel.cash_bundles cb
+        ON cb.id = nullif(elem->>'cash_bundle_id', '')::bigint AND cb.tenant_id = p_tenant_id;
+    IF v_books <= 0 THEN
+      v_books := round(p_amount * v_books_rate, 4);
+    ELSE
+      v_books_rate := round(v_books / p_amount, 6);
+    END IF;
+  ELSE
+    v_books := round(p_amount * v_books_rate, 4);
+  END IF;
+
+  -- Exact allocation books amount (zero drift when fully allocated)
+  IF v_sum_alloc = round(p_amount, 4) THEN
+    v_settle_books := v_books;
+  ELSE
+    v_settle_books := round(v_books * (v_sum_alloc / round(p_amount, 4)), 4);
+  END IF;
   v_books_left := v_settle_books;
   v_alloc_n := jsonb_array_length(p_allocations);
 
@@ -908,7 +1009,7 @@ BEGIN
       p_tenant_id, 'payment', p_payer_profile_id, v_payee_profile_id,
       p_from_pot_id, v_to_lot_id,
       p_amount, v_from_lot.currency_code, v_books, v_books_rate, 1,
-      CURRENT_DATE, 'posted', p_idempotency_key,
+      money_kernel.fn_tenant_payment_date(p_tenant_id), 'posted', p_idempotency_key,
       jsonb_build_object('allocations', p_allocations),
       COALESCE(p_meta, '{}'::jsonb), auth.uid()
     ) RETURNING * INTO v_pays;
@@ -939,7 +1040,7 @@ BEGIN
       p_tenant_id,
       v_pays.id,
       p_bundle_debits,
-      v_books_rate,
+      CASE WHEN v_has_debits THEN NULL ELSE v_books_rate END,
       p_payer_profile_id,
       v_from_lot.currency_code,
       p_amount
@@ -952,11 +1053,11 @@ BEGIN
   FOR v_alloc IN SELECT * FROM jsonb_array_elements(p_allocations) LOOP
     v_alloc_i := v_alloc_i + 1;
     v_bill_id := (v_alloc->>'bill_id')::bigint;
-    v_alloc_amt := round((v_alloc->>'amount')::numeric, 2);
+    v_alloc_amt := round((v_alloc->>'amount')::numeric, 4);
     IF v_alloc_i = v_alloc_n THEN
       v_line_books := v_books_left;  -- absorb rounding residue
     ELSE
-      v_line_books := round(v_alloc_amt * v_books_rate, 4);
+      v_line_books := round(v_settle_books * (v_alloc_amt / v_sum_alloc), 4);
       v_books_left := v_books_left - v_line_books;
     END IF;
     INSERT INTO money_kernel.bill_settlements (
@@ -1064,7 +1165,7 @@ BEGIN
       IF v_settle.settlement_kind <> 'document'
          OR v_settle.bill_id <> p_target_bill_id
          OR v_settle.source_bill_id <> p_source_bill_id
-         OR v_settle.allocated_amount <> round(p_amount, 2) THEN
+         OR v_settle.allocated_amount <> round(p_amount, 4) THEN
         RAISE EXCEPTION 'idempotency_conflict: key %', p_idempotency_key;
       END IF;
       RETURN jsonb_build_object(
@@ -1077,7 +1178,7 @@ BEGIN
     END IF;
   END IF;
 
-  v_amt := round(p_amount, 2);
+  v_amt := round(p_amount, 4);
   IF p_source_bill_id < p_target_bill_id THEN
     v_first := p_source_bill_id; v_second := p_target_bill_id;
   ELSE
@@ -1310,6 +1411,9 @@ BEGIN
                    END
    WHERE id = p_pays_id;
 
+  SET CONSTRAINTS money_kernel.trg_pays_apply IMMEDIATE;
+  SET CONSTRAINTS money_kernel.trg_pays_apply DEFERRED;
+
   SELECT COALESCE(
            jsonb_agg(
              jsonb_build_object('bill_id', id, 'due_after', due_amount)
@@ -1459,7 +1563,14 @@ BEGIN
 
     IF v_orig.exchange_rate IS NOT NULL AND v_orig.exchange_rate <> 1 THEN
       v_rev_amount := round(v_orig.amount * v_orig.exchange_rate, 4);
-      v_rev_ex_rate := round(v_orig.amount / NULLIF(v_rev_amount, 0), 6);
+      IF v_rev_amount <= 0 THEN
+        RAISE EXCEPTION 'invalid_amount: reversed transfer amount rounds to zero (orig %, rate %)',
+          v_orig.amount, v_orig.exchange_rate;
+      END IF;
+      v_rev_ex_rate := round(v_orig.amount / v_rev_amount, 6);
+      IF v_rev_ex_rate <= 0 THEN
+        RAISE EXCEPTION 'invalid_rate: reversed transfer exchange_rate rounds to zero';
+      END IF;
       v_rev_books_amt := round(v_rev_amount * v_books_rate, 4);
       v_rev_refs := v_rev_refs || jsonb_build_object('exact_to_amount', v_orig.amount);
     ELSE
@@ -1503,6 +1614,7 @@ BEGIN
     );
   END IF;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_rev.id);
+  PERFORM money_kernel.flush_deferred_pays();
 
   PERFORM set_config('money.revert_writer', '1', true);
   UPDATE money_kernel.pays
@@ -1541,273 +1653,200 @@ SECURITY DEFINER
 SET search_path = money_kernel, public, pg_temp
 AS $$
 DECLARE
-  
-  v_books_rate numeric(15,6);
-  v_exchange_rate numeric(15,6);
-v_old       pays;
-  v_new       pays;
-  v_bill money_kernel.bills;
-  v_from_lot money_kernel.cash_bundles;
-  v_to_lot money_kernel.cash_bundles;
-  v_settle    bill_settlements;
-  v_from_bal  numeric(18,4);
-  v_to_bal    numeric(18,4);
-  v_to_amt    numeric(18,4);
-  v_alloc     numeric(12,2);
-  v_books     numeric(18,4);
-  v_lot_ids   bigint[];
-  v_bill_ids  bigint[];
-  v_new_refs  jsonb;
+  v_old             money_kernel.pays;
+  v_new             money_kernel.pays;
   v_from_profile_id bigint;
+  v_to_profile_id   bigint;
+  v_req_hash        text;
+  v_settle_cnt      int;
+  v_bill_ids        bigint[];
+  v_lot_ids         bigint[];
+  v_meta            jsonb;
+  v_res             jsonb;
+  v_from_bal        numeric(18,4);
+  v_to_bal          numeric(18,4);
+  v_from_ccy        text;
+  v_to_ccy          text;
 BEGIN
   IF p_from_pot_id IS NOT NULL THEN
-    SELECT cb.profile_id INTO v_from_profile_id
+    SELECT cb.profile_id, b.currency_code
+      INTO v_from_profile_id, v_from_ccy
       FROM money_kernel.cash_bundles b
       JOIN money_kernel.cash_locations loc ON loc.id = b.cash_location_id
       JOIN money_kernel.cashbooks cb ON cb.id = loc.cashbook_id
      WHERE b.id = p_from_pot_id AND b.tenant_id = p_tenant_id;
   END IF;
+  IF p_to_pot_id IS NOT NULL THEN
+    SELECT cb.profile_id, b.currency_code
+      INTO v_to_profile_id, v_to_ccy
+      FROM money_kernel.cash_bundles b
+      JOIN money_kernel.cash_locations loc ON loc.id = b.cash_location_id
+      JOIN money_kernel.cashbooks cb ON cb.id = loc.cashbook_id
+     WHERE b.id = p_to_pot_id AND b.tenant_id = p_tenant_id;
+  END IF;
+
   PERFORM public.assert_kernel_money_access(p_tenant_id, 'void');
   PERFORM public.assert_kernel_money_access(p_tenant_id, 'pay', v_from_profile_id);
 
-  -- Idempotency before locks
-  IF p_idempotency_key IS NOT NULL THEN
-    SELECT * INTO v_new FROM money_kernel.pays
-      WHERE tenant_id = p_tenant_id AND idempotency_key = p_idempotency_key
-        AND status = 'posted';
-    IF FOUND THEN
-      IF (v_new.refs->>'replaces_pays_id')::bigint = p_pays_id THEN
-        SELECT amount INTO v_from_bal FROM money_kernel.cash_bundles WHERE id = v_new.from_cash_bundle_id;
-        SELECT amount INTO v_to_bal   FROM money_kernel.cash_bundles WHERE id = v_new.to_cash_bundle_id;
-        RETURN jsonb_build_object(
-          'voided_pays_id', p_pays_id, 'new_pays_id', v_new.id,
-          'kind', v_new.kind, 'amount', v_new.amount, 'status', v_new.status,
-          'from_balance_after', v_from_bal, 'to_balance_after', v_to_bal,
-          'idempotent', true
-        );
-      ELSE
-        RAISE EXCEPTION
-          'idempotency_conflict: key % already used by pays %', p_idempotency_key, v_new.id;
-      END IF;
-    END IF;
+  IF p_amount IS NULL OR p_amount <= 0 THEN
+    RAISE EXCEPTION 'invalid_amount: must be > 0';
   END IF;
-
-  -- Peek original pays (lock later: bills → pots → pays)
-  SELECT * INTO v_old FROM money_kernel.pays
-    WHERE id = p_pays_id AND tenant_id = p_tenant_id;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'not_found: pays %', p_pays_id;
-  END IF;
-  IF v_old.status = 'voided' THEN
-    RAISE EXCEPTION 'invalid_state: pays % already voided', p_pays_id;
-  END IF;
-
-  v_books_rate := COALESCE(
-    NULLIF(v_old.books_rate, 0),
-    money_kernel.fn_resolve_books_rate(p_tenant_id, COALESCE(v_old.currency_code, 'BDT'))
-  );
-  v_exchange_rate := COALESCE(NULLIF(v_old.exchange_rate, 0), 1);
-
-  -- Multi-bill payment: void + rpc_pay_bills (this RPC re-settles at most one bill)
-  IF (
-    SELECT count(*) FROM money_kernel.bill_settlements
-     WHERE pays_id = p_pays_id AND settlement_kind = 'pay'
-  ) > 1 THEN
-    RAISE EXCEPTION
-      'invalid_arguments: pays % has multiple bill settlements; use rpc_void_pays + rpc_pay_bills',
-      p_pays_id;
-  END IF;
-
-  -- Validation
-  IF p_kind NOT IN ('deposit','withdrawal','transfer','payment') THEN
+  IF p_kind NOT IN ('deposit', 'withdrawal', 'transfer', 'payment') THEN
     RAISE EXCEPTION 'invalid_arguments: unknown kind %', p_kind;
   END IF;
-  IF p_kind = 'deposit' AND (p_from_pot_id IS NOT NULL OR p_to_pot_id IS NULL) THEN
-    RAISE EXCEPTION 'invalid_arguments: deposit requires from=NULL, to!=NULL';
-  END IF;
-  IF p_kind = 'withdrawal' AND (p_from_pot_id IS NULL OR p_to_pot_id IS NOT NULL) THEN
-    RAISE EXCEPTION 'invalid_arguments: withdrawal requires from!=NULL, to=NULL';
-  END IF;
-  IF p_kind IN ('transfer','payment')
-     AND (p_from_pot_id IS NULL OR p_to_pot_id IS NULL OR p_from_pot_id = p_to_pot_id) THEN
-    RAISE EXCEPTION 'invalid_arguments: % requires distinct from/to pots', p_kind;
-  END IF;
-  IF p_kind = 'payment' AND p_bill_id IS NULL THEN
-    RAISE EXCEPTION 'invalid_arguments: payment requires p_bill_id';
-  END IF;
-  IF p_amount <= 0 THEN RAISE EXCEPTION 'invalid_amount'; END IF;
-  IF v_exchange_rate <= 0 OR v_books_rate <= 0 THEN RAISE EXCEPTION 'invalid_rate'; END IF;
 
-  -- Lock bills → pots → pays (set-based)
-  SELECT COALESCE(array_agg(x ORDER BY x), '{}') INTO v_bill_ids
+  v_req_hash := md5(jsonb_build_object(
+    'pays_id', p_pays_id,
+    'kind', p_kind,
+    'from_pot_id', p_from_pot_id,
+    'to_pot_id', p_to_pot_id,
+    'amount', round(p_amount, 4),
+    'bill_id', p_bill_id,
+    'meta', COALESCE(p_meta, '{}'::jsonb),
+    'refs', COALESCE(p_refs, '{}'::jsonb),
+    'reason', p_reason
+  )::text);
+
+  -- Idempotency check at very top before checking old pays state (handles timeout retries)
+  IF p_idempotency_key IS NOT NULL THEN
+    SELECT * INTO v_new
+      FROM money_kernel.pays
+     WHERE tenant_id = p_tenant_id
+       AND idempotency_key = p_idempotency_key
+       AND status = 'posted';
+    IF FOUND THEN
+      IF (v_new.meta ->> 'replaces_pays_id')::bigint IS DISTINCT FROM p_pays_id
+         OR (v_new.meta ->> 'update_request_hash') IS DISTINCT FROM v_req_hash THEN
+        RAISE EXCEPTION 'idempotency_conflict: key % used for different rpc_update_pays parameters', p_idempotency_key;
+      END IF;
+      SELECT amount INTO v_from_bal FROM money_kernel.cash_bundles WHERE id = v_new.from_cash_bundle_id;
+      SELECT amount INTO v_to_bal   FROM money_kernel.cash_bundles WHERE id = v_new.to_cash_bundle_id;
+      RETURN jsonb_build_object(
+        'voided_pays_id', p_pays_id,
+        'new_pays_id', v_new.id,
+        'pays_id', v_new.id,
+        'kind', v_new.kind,
+        'amount', v_new.amount,
+        'currency_code', v_new.currency_code,
+        'from_cash_bundle_id', v_new.from_cash_bundle_id,
+        'to_cash_bundle_id', v_new.to_cash_bundle_id,
+        'from_balance_after', v_from_bal,
+        'to_balance_after', v_to_bal,
+        'status', v_new.status,
+        'idempotent', true
+      );
+    END IF;
+  END IF;
+
+  SELECT * INTO v_old
+    FROM money_kernel.pays
+   WHERE id = p_pays_id AND tenant_id = p_tenant_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: pays % in tenant %', p_pays_id, p_tenant_id;
+  END IF;
+  IF v_old.status <> 'posted' THEN
+    RAISE EXCEPTION 'invalid_state: pays % is %, cannot update', p_pays_id, v_old.status;
+  END IF;
+
+  SELECT count(*)::int INTO v_settle_cnt
+    FROM money_kernel.bill_settlements
+   WHERE tenant_id = p_tenant_id AND pays_id = p_pays_id;
+  IF v_settle_cnt > 1 THEN
+    RAISE EXCEPTION 'invalid_state: cannot update pays % with % multiple settlements', p_pays_id, v_settle_cnt;
+  END IF;
+
+  -- Global lock order: bills -> cash_bundles -> pays
+  SELECT COALESCE(array_agg(x ORDER BY x), '{}')
+    INTO v_bill_ids
     FROM (
-      SELECT DISTINCT bill_id AS x FROM money_kernel.bill_settlements
-       WHERE pays_id = p_pays_id AND settlement_kind = 'pay'
+      SELECT bill_id AS x FROM money_kernel.bill_settlements WHERE tenant_id = p_tenant_id AND pays_id = p_pays_id
       UNION
-      SELECT p_bill_id WHERE p_kind = 'payment' AND p_bill_id IS NOT NULL
+      SELECT p_bill_id AS x WHERE p_bill_id IS NOT NULL
     ) s;
-  SELECT COALESCE(array_agg(x ORDER BY x), '{}') INTO v_lot_ids
-    FROM unnest(ARRAY[
-      v_old.from_cash_bundle_id, v_old.to_cash_bundle_id, p_from_pot_id, p_to_pot_id
-    ]) AS x
-   WHERE x IS NOT NULL;
-
   IF cardinality(v_bill_ids) > 0 THEN
-    PERFORM 1 FROM money_kernel.bills WHERE id = ANY(v_bill_ids) ORDER BY id FOR UPDATE;
-  END IF;
-  IF cardinality(v_lot_ids) > 0 THEN
-    PERFORM 1 FROM money_kernel.cash_bundles WHERE id = ANY(v_lot_ids) ORDER BY id FOR UPDATE;
-  END IF;
-  SELECT * INTO v_old FROM money_kernel.pays
-    WHERE id = p_pays_id AND tenant_id = p_tenant_id FOR UPDATE;
-  IF v_old.status = 'voided' THEN
-    RAISE EXCEPTION 'invalid_state: pays % already voided', p_pays_id;
+    PERFORM 1 FROM money_kernel.bills WHERE tenant_id = p_tenant_id AND id = ANY(v_bill_ids) ORDER BY id FOR UPDATE;
   END IF;
 
-  IF p_from_pot_id IS NOT NULL THEN
-    SELECT * INTO v_from_lot FROM money_kernel.cash_bundles WHERE id = p_from_pot_id;
-    IF v_from_lot.tenant_id <> p_tenant_id THEN
-      RAISE EXCEPTION 'invalid_arguments: from_pot % not in tenant', p_from_pot_id;
-    END IF;
-  END IF;
-  IF p_to_pot_id IS NOT NULL THEN
-    SELECT * INTO v_to_lot FROM money_kernel.cash_bundles WHERE id = p_to_pot_id;
-    IF v_to_lot.tenant_id <> p_tenant_id THEN
-      RAISE EXCEPTION 'invalid_arguments: to_pot % not in tenant', p_to_pot_id;
-    END IF;
-  END IF;
-  IF v_from_lot.id IS NOT NULL AND v_to_lot.id IS NOT NULL
-     AND v_from_lot.currency_code = v_to_lot.currency_code
-     AND v_exchange_rate <> 1 THEN
-    RAISE EXCEPTION 'invalid_rate: exchange_rate must be 1 for same-currency';
-  END IF;
+  SELECT COALESCE(array_agg(x ORDER BY x), '{}')
+    INTO v_lot_ids
+    FROM (
+      SELECT unnest(ARRAY[v_old.from_cash_bundle_id, v_old.to_cash_bundle_id, p_from_pot_id, p_to_pot_id]) AS x
+      UNION
+      SELECT pll.cash_bundle_id AS x FROM money_kernel.pay_bundle_lines pll WHERE pll.tenant_id = p_tenant_id AND pll.pay_id = p_pays_id
+    ) s
+   WHERE x IS NOT NULL;
+  PERFORM money_kernel.fn_lock_cash_bundles(p_tenant_id, v_lot_ids);
 
-  -- I20: old to-pot must still hold credit before reverse (same as rpc_void_pays)
-  IF v_old.to_cash_bundle_id IS NOT NULL THEN
-    v_to_amt := CASE
-      WHEN v_old.kind = 'transfer' THEN round(v_old.amount * v_old.exchange_rate, 4)
-      ELSE v_old.amount
-    END;
-    SELECT amount INTO v_to_bal FROM money_kernel.cash_bundles WHERE id = v_old.to_cash_bundle_id;
-    IF v_to_bal < v_to_amt THEN
-      RAISE EXCEPTION
-        'insufficient_balance: cannot update pays %; to_pot % has % but reverse needs %',
-        p_pays_id, v_old.to_cash_bundle_id, v_to_bal, v_to_amt;
-    END IF;
-  END IF;
+  PERFORM 1 FROM money_kernel.pays WHERE id = p_pays_id AND tenant_id = p_tenant_id FOR UPDATE;
 
-  -- Reverse old
-  PERFORM money_kernel.fn_kernel_settlement_delete_allowed();
-  DELETE FROM money_kernel.bill_settlements
-   WHERE pays_id = p_pays_id AND settlement_kind = 'pay';
-  UPDATE money_kernel.pays
-     SET status = 'voided', voided_at = now(), updated_at = now(),
-         meta = COALESCE(meta, '{}'::jsonb)
-                || jsonb_build_object(
-                     'void_reason', p_reason,
-                     'replaced_by_key', p_idempotency_key
-                   )
-   WHERE id = p_pays_id;
+  -- Step 1: Void old pays & flush deferred trigger so refunded funds are immediately available
+  PERFORM public.rpc_void_pays(p_tenant_id, p_pays_id, COALESCE(p_reason, 'replaced by rpc_update_pays'));
 
-  -- Validate new payment against restored due
-  IF p_kind = 'payment' THEN
-    SELECT * INTO v_bill FROM money_kernel.bills WHERE id = p_bill_id;
-    IF v_bill.id IS NULL OR v_bill.tenant_id <> p_tenant_id THEN
-      RAISE EXCEPTION 'not_found: bill %', p_bill_id;
-    END IF;
-    IF v_bill.kind = 'credit_note' THEN
-      RAISE EXCEPTION
-        'invalid_arguments: credit_note cannot be cash-paid; use rpc_apply_document_settlement';
-    END IF;
-    IF v_bill.status = 'voided' THEN
-      RAISE EXCEPTION 'invalid_state: cannot pay voided bill %', p_bill_id;
-    END IF;
-    -- from_pot must belong to bill.from_profile_id (payer)
-    IF v_bill.from_profile_id IS NULL OR NOT EXISTS (
-      SELECT 1 FROM money_kernel.cash_bundles pp
-        JOIN money_kernel.cash_locations pt ON pt.id = pp.cash_location_id
-        JOIN money_kernel.cashbooks a ON a.id = pt.cashbook_id
-       WHERE pp.id = p_from_pot_id
-         AND a.profile_id IS NOT NULL
-         AND a.entity_id = v_bill.from_profile_id
-    ) THEN
-      RAISE EXCEPTION
-        'invalid_arguments: from_pot must belong to bill.from_profile_id %',
-        v_bill.from_profile_id;
-    END IF;
-    IF v_from_lot.currency_code <> v_bill.currency_code
-       OR v_to_lot.currency_code <> v_bill.currency_code THEN
-      RAISE EXCEPTION 'invalid_arguments: both pots must match bill currency for payment';
-    END IF;
-    IF v_exchange_rate <> 1 THEN
-      RAISE EXCEPTION 'invalid_rate: exchange_rate must be 1 for kind=payment';
-    END IF;
-    v_alloc := round(p_amount, 2);
-    v_to_amt := p_amount;
-    IF v_alloc > v_bill.due_amount THEN
-      RAISE EXCEPTION
-        'invalid_amount: allocation % exceeds bill due % (post-void)',
-        v_alloc, v_bill.due_amount;
-    END IF;
-  END IF;
+  -- Step 2: Dispatch to target write RPC
+  v_meta := COALESCE(p_meta, '{}'::jsonb) || jsonb_build_object(
+    'replaces_pays_id', p_pays_id,
+    'update_request_hash', v_req_hash,
+    'update_reason', p_reason
+  );
 
-  -- After reverse, from-pot must cover the new debit
-  IF p_from_pot_id IS NOT NULL THEN
-    SELECT amount INTO v_from_bal FROM money_kernel.cash_bundles WHERE id = p_from_pot_id;
-    IF v_from_bal < p_amount THEN
-      RAISE EXCEPTION
-        'insufficient_balance: pot % has % after reverse; new pays needs %',
-        p_from_pot_id, v_from_bal, p_amount;
+  IF p_kind = 'deposit' THEN
+    IF v_to_profile_id IS NULL THEN
+      RAISE EXCEPTION 'not_found: to_pot_id %', p_to_pot_id;
     END IF;
-  END IF;
-
-  v_books := round(p_amount * v_books_rate, 4);
-
-  -- Build refs with traceability
-  v_new_refs := COALESCE(p_refs, '{}'::jsonb)
-                || jsonb_build_object('replaces_pays_id', p_pays_id);
-  IF p_kind = 'payment' AND p_bill_id IS NOT NULL THEN
-    v_new_refs := v_new_refs || jsonb_build_object('bill_id', p_bill_id);
-  END IF;
-
-  INSERT INTO money_kernel.pays (
-    tenant_id, kind, from_cash_bundle_id, to_cash_bundle_id,
-    amount, currency_code, books_amount, exchange_rate,
-    payment_date, status, idempotency_key, refs, meta, created_by
-  ) VALUES (
-    p_tenant_id, p_kind, p_from_pot_id, p_to_pot_id,
-    p_amount,
-    COALESCE(v_from_lot.currency_code, v_to_lot.currency_code),
-    v_books,
-    CASE WHEN p_kind = 'payment' THEN 1 ELSE v_exchange_rate END,
-    CURRENT_DATE, 'posted', p_idempotency_key, v_new_refs,
-    COALESCE(p_meta, '{}'::jsonb) || jsonb_build_object('update_reason', p_reason),
-    auth.uid()
-  ) RETURNING * INTO v_new;
-
-  IF p_kind = 'payment' THEN
-    INSERT INTO money_kernel.bill_settlements (
-      tenant_id, bill_id, settlement_kind, pays_id, source_bill_id,
-      allocated_amount, allocated_books_amount
-    ) VALUES (
-      p_tenant_id, p_bill_id, 'pay', v_new.id, NULL, v_alloc, v_books
-    ) RETURNING * INTO v_settle;
-  END IF;
-
-  IF p_from_pot_id IS NOT NULL THEN
-    SELECT amount INTO v_from_bal FROM money_kernel.cash_bundles WHERE id = p_from_pot_id;
-  END IF;
-  IF p_to_pot_id IS NOT NULL THEN
-    SELECT amount INTO v_to_bal FROM money_kernel.cash_bundles WHERE id = p_to_pot_id;
+    v_res := public.rpc_deposit(
+      p_tenant_id, v_to_profile_id, p_amount, COALESCE(v_to_ccy, 'BDT'),
+      p_to_pot_id, v_meta, p_idempotency_key
+    );
+  ELSIF p_kind = 'withdrawal' THEN
+    IF v_from_profile_id IS NULL THEN
+      RAISE EXCEPTION 'not_found: from_pot_id %', p_from_pot_id;
+    END IF;
+    v_res := public.rpc_withdraw(
+      p_tenant_id, v_from_profile_id, p_amount, COALESCE(v_from_ccy, 'BDT'),
+      p_from_pot_id, v_meta, p_idempotency_key
+    );
+  ELSIF p_kind = 'transfer' THEN
+    IF v_from_profile_id = v_to_profile_id THEN
+      v_res := public.rpc_transfer_same_profile(
+        p_tenant_id, p_from_pot_id, p_to_pot_id, p_amount, v_meta, p_idempotency_key
+      );
+    ELSE
+      v_res := public.rpc_transfer_p2p(
+        p_tenant_id, p_from_pot_id, p_to_pot_id, p_amount, v_meta, p_idempotency_key
+      );
+    END IF;
+  ELSE
+    IF p_bill_id IS NULL THEN
+      RAISE EXCEPTION 'invalid_arguments: bill_id required for payment';
+    END IF;
+    IF v_from_profile_id IS NULL THEN
+      RAISE EXCEPTION 'not_found: from_pot_id %', p_from_pot_id;
+    END IF;
+    v_res := public.rpc_pay_bills(
+      p_tenant_id,
+      v_from_profile_id,
+      p_from_pot_id,
+      p_amount,
+      jsonb_build_array(jsonb_build_object('bill_id', p_bill_id, 'amount', p_amount)),
+      p_to_pot_id,
+      NULL,
+      v_meta,
+      p_idempotency_key
+    );
   END IF;
 
   RETURN jsonb_build_object(
-    'voided_pays_id', p_pays_id, 'new_pays_id', v_new.id, 'kind', p_kind,
-    'amount', p_amount, 'currency_code', v_new.currency_code,
-    'to_amount', v_to_amt, 'allocated_amount', v_alloc, 'bill_id', p_bill_id,
-    'from_cash_bundle_id', p_from_pot_id, 'to_cash_bundle_id', p_to_pot_id,
-    'from_balance_after', v_from_bal, 'to_balance_after', v_to_bal,
-    'status', 'posted', 'idempotent', false
+    'voided_pays_id', p_pays_id,
+    'new_pays_id', (v_res ->> 'pays_id')::bigint,
+    'pays_id', (v_res ->> 'pays_id')::bigint,
+    'kind', p_kind,
+    'amount', p_amount,
+    'from_cash_bundle_id', p_from_pot_id,
+    'to_cash_bundle_id', p_to_pot_id,
+    'bill_id', p_bill_id,
+    'status', 'posted',
+    'idempotent', false,
+    'dispatch', v_res
   );
 END;
 $$;
@@ -1966,7 +2005,7 @@ BEGIN
     ) VALUES (
       v_tenant_id, v_kind, 'draft',  -- always draft; issue via auto_issue / rpc_issue_bill
       v_invoice_no,
-      COALESCE((p_payload->>'invoice_date')::date, CURRENT_DATE),
+      COALESCE((p_payload->>'invoice_date')::date, money_kernel.fn_tenant_payment_date(v_tenant_id)),
       (p_payload->>'due_date')::date,
       CASE WHEN v_kind = 'credit_note' AND (p_payload->>'from_profile_id') IS NULL
            THEN v_existing.to_profile_id
@@ -2023,7 +2062,7 @@ BEGIN
     v_tenant_id,
     v_bill.id,
     a.ord::int,
-    COALESCE(a.elem->>'item_kind', 'stock'),
+    COALESCE(a.elem->>'item_kind', 'charge'),
     (a.elem->>'product_id')::bigint,
     a.elem->>'description',
     COALESCE((a.elem->>'quantity')::numeric, 1),
@@ -2426,12 +2465,12 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'not_found: bill % in tenant %', p_bill_id, p_tenant_id;
   END IF;
-  IF v_bill.status = 'voided' THEN
-    RAISE EXCEPTION 'invalid_state: cannot write off voided bill %', p_bill_id;
-  END IF;
   IF v_bill.kind = 'credit_note' THEN
     RAISE EXCEPTION
       'invalid_arguments: credit_note cannot be written off; void or apply it';
+  END IF;
+  IF v_bill.status NOT IN ('issued', 'partial') THEN
+    RAISE EXCEPTION 'invalid_state: cannot write off % bill %', v_bill.status, p_bill_id;
   END IF;
   IF p_amount > v_bill.due_amount THEN
     RAISE EXCEPTION
@@ -2708,7 +2747,7 @@ BEGIN
   DO UPDATE SET next_seq = money_kernel.invoice_no_counters.next_seq + 1
   RETURNING next_seq - 1 INTO v_seq;
 
-  RETURN v_prefix || '-' || to_char(CURRENT_DATE, 'YYYYMMDD') || '-'
+  RETURN v_prefix || '-' || to_char(money_kernel.fn_tenant_payment_date(p_tenant_id), 'YYYYMMDD') || '-'
          || lpad(v_seq::text, 5, '0');
 END;
 $$;

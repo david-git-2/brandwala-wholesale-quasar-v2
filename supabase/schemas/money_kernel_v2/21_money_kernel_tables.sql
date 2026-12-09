@@ -375,8 +375,10 @@ CREATE TABLE IF NOT EXISTS money_kernel.money_outbox (
   xid        xid8 NOT NULL DEFAULT pg_current_xact_id(),
   event_type text NOT NULL,
   payload    jsonb NOT NULL,
-  bill_id    bigint,
-  created_at timestamptz NOT NULL DEFAULT now()
+  bill_id      bigint,
+  processed_at timestamptz,
+  attempts     int NOT NULL DEFAULT 0,
+  created_at   timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS ix_outbox_tenant_xid
