@@ -1,7 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { requestConfirmation } from 'src/utils/appFeedback';
+import { requestConfirmation, showErrorNotification } from 'src/utils/appFeedback';
 import { useUnsavedLeaveGuard } from 'src/composables/useUnsavedLeaveGuard';
 import { useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -233,6 +233,19 @@ export function useShopCartPageLogic(
     if (hasUnsavedEdits.value) {
       await saveAllCartEdits();
       if (hasUnsavedEdits.value) return;
+    }
+
+    if (cart.value?.shop_type === 'vendor_catalog') {
+      for (const item of items.value) {
+        const minQty = resolveShopCartItemMoq(item, cart.value?.shop_type);
+        const qty = getItemQty(item);
+        if (qty < minQty) {
+          showErrorNotification(
+            `Minimum order quantity for ${item.name} is ${minQty}. Current quantity: ${qty}.`,
+          );
+          return;
+        }
+      }
     }
 
     if (placesOrderFromCart.value) {
