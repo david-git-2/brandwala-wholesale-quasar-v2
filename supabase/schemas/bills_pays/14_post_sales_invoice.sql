@@ -123,12 +123,7 @@ begin
     perform public.commit_sales_bill_stock(p_invoice_id);
   end if;
 
-  update public.bills
-  set invoice_status = 'issued'::public.global_invoice_status
-  where id = p_invoice_id;
-
-  perform public._kernel_freeze_bill_txn_face(p_invoice_id);
-  perform public.recompute_global_invoice_payment_status(p_invoice_id);
+  perform public.rpc_issue_bill(v_invoice.tenant_id, p_invoice_id);
 
   if v_invoice.invoice_type = 'retail'::public.global_invoice_type
      and v_invoice.profile_id is not null

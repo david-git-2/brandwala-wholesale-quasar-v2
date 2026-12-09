@@ -36,6 +36,7 @@ DECLARE
   v_due_face numeric(18, 4);
   v_refund_face numeric(18, 4);
   v_books_rate numeric(15, 6);
+  v_bill_books_rate numeric(15, 6);
   v_alloc_bill numeric(18, 4);
   v_alloc_books numeric(18, 4);
   v_tenant_profile_id bigint;
@@ -141,21 +142,34 @@ BEGIN
     IF v_refund_face > v_due_face THEN
       RAISE EXCEPTION 'Refund % exceeds open credit % on the note', v_refund_face, v_due_face;
     END IF;
+    v_bill_books_rate := CASE
+      WHEN v_bill_currency = v_base_currency THEN 1.000000
+      ELSE coalesce(
+        nullif(p_exchange_rate, 0),
+        nullif((v_cn_k.meta ->> 'books_exchange_rate')::numeric, 0),
+        nullif(v_cn_v.books_exchange_rate, 0),
+        money_kernel.fn_resolve_books_rate(v_cn_k.tenant_id, v_bill_currency),
+        1.000000
+      )
+    END;
   ELSIF v_bill_currency = v_base_currency THEN
     IF v_refund > v_due_face THEN
       RAISE EXCEPTION 'Refund % exceeds open credit % on the note', v_refund, v_due_face;
     END IF;
     v_refund_face := v_refund;
+    v_bill_books_rate := 1.000000;
   ELSE
-    v_books_rate := coalesce(
-      nullif((v_cn_v.books_exchange_rate), 0),
+    v_bill_books_rate := coalesce(
       nullif(p_exchange_rate, 0),
+      nullif((v_cn_k.meta ->> 'books_exchange_rate')::numeric, 0),
+      nullif(v_cn_v.books_exchange_rate, 0),
+      money_kernel.fn_resolve_books_rate(v_cn_k.tenant_id, v_bill_currency),
       0
     );
-    IF v_books_rate <= 0 THEN
+    IF v_bill_books_rate <= 0 THEN
       RAISE EXCEPTION 'exchange_rate required for % credit note refund', v_bill_currency;
     END IF;
-    v_refund_face := round(v_refund / v_books_rate, 2);
+    v_refund_face := round(v_refund / v_bill_books_rate, 2);
     IF v_refund_face > v_due_face THEN
       RAISE EXCEPTION 'Refund % exceeds open credit % on the note', v_refund_face, v_due_face;
     END IF;
@@ -213,7 +227,7 @@ BEGIN
     RAISE EXCEPTION 'invalid_rate: books_rate must be > 0';
   END IF;
 
-  v_alloc_books := round(v_alloc_bill * v_books_rate, 4);
+  v_alloc_books := round(v_alloc_bill * v_bill_books_rate, 4);
 
   PERFORM 1 FROM money_kernel.cash_locations WHERE id = v_location_id FOR UPDATE;
 

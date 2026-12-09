@@ -756,6 +756,7 @@ v_pays money_kernel.pays;
   v_to_lot_profile_id bigint;
   v_has_debits boolean;
   v_lock_bundle_ids bigint[];
+  v_expected_books numeric(18,4);
 BEGIN
 
   v_exchange_rate := 1;
@@ -791,7 +792,23 @@ BEGIN
   END IF;
 
   -- Idempotency before locks
-  -- [CORRECTED: was kind+amount only → also pots, books_rate, allocations]
+  -- [CORRECTED: was kind+amount only → also pots, books_rate/bundle_debits, allocations]
+  v_has_debits := (p_bundle_debits IS NOT NULL AND jsonb_typeof(p_bundle_debits) = 'array' AND jsonb_array_length(p_bundle_debits) > 0);
+  IF v_has_debits THEN
+    SELECT COALESCE(SUM(
+      round(round(nullif(elem->>'amount', '')::numeric, 4) * coalesce(nullif(cb.books_rate, 0), 1), 4)
+    ), 0)
+      INTO v_expected_books
+      FROM jsonb_array_elements(p_bundle_debits) elem
+      LEFT JOIN money_kernel.cash_bundles cb
+        ON cb.id = nullif(elem->>'cash_bundle_id', '')::bigint AND cb.tenant_id = p_tenant_id;
+    IF v_expected_books <= 0 THEN
+      v_expected_books := round(p_amount * v_books_rate, 4);
+    END IF;
+  ELSE
+    v_expected_books := round(p_amount * v_books_rate, 4);
+  END IF;
+
   IF p_idempotency_key IS NOT NULL THEN
     SELECT * INTO v_pays FROM money_kernel.pays
      WHERE tenant_id = p_tenant_id AND idempotency_key = p_idempotency_key
@@ -800,8 +817,8 @@ BEGIN
       IF v_pays.kind <> 'payment'
          OR v_pays.amount <> p_amount
          OR v_pays.from_cash_bundle_id IS DISTINCT FROM p_from_pot_id
-         OR v_pays.to_cash_bundle_id IS DISTINCT FROM v_to_lot_id
-         OR v_pays.books_amount <> round(p_amount * v_books_rate, 4)
+         OR (p_to_pot_id IS NOT NULL AND v_pays.to_cash_bundle_id IS DISTINCT FROM p_to_pot_id)
+         OR v_pays.books_amount <> v_expected_books
          OR COALESCE(v_pays.refs->'allocations', 'null'::jsonb)
             IS DISTINCT FROM COALESCE(p_allocations, 'null'::jsonb)
       THEN
@@ -1146,8 +1163,10 @@ DECLARE
   v_target bills;
   v_settle bill_settlements;
   v_amt    numeric(18,4);
-  v_first  bigint;
-  v_second bigint;
+  v_first       bigint;
+  v_second      bigint;
+  v_alloc_books numeric(18,4);
+  v_base_ccy    text;
 BEGIN
   PERFORM public.assert_kernel_money_access(p_tenant_id);
 
@@ -1219,13 +1238,26 @@ BEGIN
     RAISE EXCEPTION 'invalid_amount: % exceeds credit remaining %', v_amt, v_source.due_amount;
   END IF;
 
+  v_base_ccy := upper(coalesce(nullif(btrim(public.resolve_tenant_base_currency_code(p_tenant_id)), ''), 'BDT'));
+  IF upper(btrim(v_target.currency_code)) = v_base_ccy THEN
+    v_books_rate := 1;
+  ELSE
+    v_books_rate := coalesce(
+      nullif((v_target.meta->>'books_exchange_rate')::numeric, 0),
+      nullif((v_source.meta->>'books_exchange_rate')::numeric, 0),
+      money_kernel.fn_resolve_books_rate(p_tenant_id, v_target.currency_code),
+      1
+    );
+  END IF;
+  v_alloc_books := round(v_amt * v_books_rate, 4);
+
   BEGIN
     INSERT INTO money_kernel.bill_settlements (
       tenant_id, bill_id, settlement_kind, pays_id, source_bill_id,
       allocated_amount, allocated_books_amount, idempotency_key
     ) VALUES (
       p_tenant_id, p_target_bill_id, 'document', NULL, p_source_bill_id,
-      v_amt, v_amt, p_idempotency_key
+      v_amt, v_alloc_books, p_idempotency_key
     ) RETURNING * INTO v_settle;
   EXCEPTION WHEN unique_violation THEN
     SELECT * INTO v_settle FROM money_kernel.bill_settlements
@@ -1982,6 +2014,9 @@ BEGIN
        AND (p_payload->>'currency_code') <> v_existing.currency_code THEN
       RAISE EXCEPTION 'invalid_arguments: credit_note currency must match parent';
     END IF;
+    IF v_total > v_existing.total_amount THEN
+      RAISE EXCEPTION 'invalid_amount: credit_note total % exceeds parent bill total %', v_total, v_existing.total_amount;
+    END IF;
   END IF;
 
   PERFORM money_kernel.validate_bill_source_plug(
@@ -2130,6 +2165,7 @@ DECLARE
   v_price         numeric(18,4);
   v_meta          jsonb;
   v_registry      bill_kind_registry;
+  v_parent        money_kernel.bills;
 BEGIN
   IF p_tenant_id IS NULL OR p_bill_id IS NULL THEN
     RAISE EXCEPTION 'invalid_arguments: tenant_id and bill_id required';
@@ -2164,6 +2200,24 @@ BEGIN
   END LOOP;
 
   v_meta := COALESCE(v_bill.meta, '{}'::jsonb) || COALESCE(p_payload->'meta', '{}'::jsonb);
+
+  IF v_bill.kind = 'credit_note' AND v_bill.parent_bill_id IS NOT NULL THEN
+    SELECT * INTO v_parent FROM money_kernel.bills
+     WHERE id = v_bill.parent_bill_id AND tenant_id = p_tenant_id;
+    IF v_parent.id IS NOT NULL THEN
+      IF NULLIF(p_payload->>'currency_code', '') IS NOT NULL
+         AND (p_payload->>'currency_code') <> v_parent.currency_code THEN
+        RAISE EXCEPTION 'invalid_arguments: credit_note currency must match parent';
+      END IF;
+      IF ((p_payload->>'from_profile_id') IS NOT NULL AND (p_payload->>'from_profile_id')::bigint IS DISTINCT FROM v_parent.to_profile_id)
+         OR ((p_payload->>'to_profile_id') IS NOT NULL AND (p_payload->>'to_profile_id')::bigint IS DISTINCT FROM v_parent.from_profile_id) THEN
+        RAISE EXCEPTION 'invalid_arguments: credit_note from/to must be swap of parent (from=parent.to, to=parent.from)';
+      END IF;
+      IF v_total > v_parent.total_amount THEN
+        RAISE EXCEPTION 'invalid_amount: credit_note total % exceeds parent bill total %', v_total, v_parent.total_amount;
+      END IF;
+    END IF;
+  END IF;
 
   UPDATE money_kernel.bills
      SET invoice_date = COALESCE((p_payload->>'invoice_date')::date, invoice_date),

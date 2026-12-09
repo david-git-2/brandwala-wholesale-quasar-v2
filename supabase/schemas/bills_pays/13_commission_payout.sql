@@ -51,12 +51,13 @@ begin
 
   if not (
     public.is_superadmin()
+    or public.user_can_manage_books_tenant(public.resolve_books_tenant_id(p_tenant_id))
     or exists (
       select 1 from public.memberships m
       where m.tenant_id = p_tenant_id
         and lower(trim(m.email)) = public.current_user_email()
         and m.is_active = true
-        and m.role in ('admin', 'staff')
+        and m.role in ('owner', 'manager', 'staff', 'admin')
     )
   ) then
     raise exception 'Permission denied for tenant %', p_tenant_id;
