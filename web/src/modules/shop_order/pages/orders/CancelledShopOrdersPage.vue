@@ -87,7 +87,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -123,6 +123,10 @@ const { profiles: customerProfiles, isLoading: isLoadingProfiles } = useCustomer
 
 const searchInput = ref('');
 const appliedSearch = ref('');
+
+watch([appliedSearch, selectedShopId, selectedProfileId, tenantId], () => {
+  selectedOrderIds.value = [];
+});
 
 const applySearch = () => {
   appliedSearch.value = searchInput.value.trim();

@@ -10,6 +10,18 @@ import type {
   ShipmentInvestmentDeleteInput,
 } from '../types';
 
+type TransactionQueryParams = {
+  tenantId: number;
+  limit: number;
+  offset: number;
+  investorId?: number | null;
+  type?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+};
+
+let lastTransactionQuery: TransactionQueryParams | null = null;
+
 export const useInvestorCapitalStore = defineStore('investorCapital', {
   state: (): InvestorCapitalState => ({
     investors: [],
@@ -125,6 +137,15 @@ export const useInvestorCapitalStore = defineStore('investorCapital', {
     ) {
       this.loadingTransactions = true;
       this.error = null;
+      lastTransactionQuery = {
+        tenantId,
+        limit,
+        offset,
+        investorId,
+        type,
+        startDate,
+        endDate,
+      };
 
       try {
         const result = await investorCapitalService.listTransactions(
@@ -163,9 +184,24 @@ export const useInvestorCapitalStore = defineStore('investorCapital', {
           return result;
         }
 
+        const txQuery =
+          lastTransactionQuery && lastTransactionQuery.tenantId === payload.tenant_id
+            ? lastTransactionQuery
+            : null;
+
         await Promise.all([
           this.fetchInvestorsByTenant(payload.tenant_id),
-          this.fetchTransactionsByTenant(payload.tenant_id),
+          txQuery
+            ? this.fetchTransactionsByTenant(
+                txQuery.tenantId,
+                txQuery.limit,
+                txQuery.offset,
+                txQuery.investorId,
+                txQuery.type,
+                txQuery.startDate,
+                txQuery.endDate,
+              )
+            : this.fetchTransactionsByTenant(payload.tenant_id),
         ]);
 
         showSuccessNotification('Investor transaction created successfully.');

@@ -225,6 +225,13 @@ const onAdd = async () => {
     return;
   }
 
+  if (selectedInvestor.value && amt > Number(selectedInvestor.value.available_balance ?? 0)) {
+    showErrorNotification(
+      `Amount exceeds investor available balance (BDT ${formatAmount(selectedInvestor.value.available_balance)}).`,
+    );
+    return;
+  }
+
   if (totalShipmentCostBdt.value <= 0) {
     showErrorNotification('Shipment cost is not available yet. Add line items and costing first.');
     return;

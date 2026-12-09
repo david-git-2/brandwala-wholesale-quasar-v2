@@ -45,6 +45,6 @@ export function createShopSelectCompanyGuard() {
         redirect: to.fullPath,
       });
     }
-    return true;
+    return validateShopTenantSlug({ authStore, to });
   };
 }

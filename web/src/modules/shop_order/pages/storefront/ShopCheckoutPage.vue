@@ -795,7 +795,8 @@ const submitOrder = async () => {
       ].filter(Boolean);
       const locationPart = parts.join(', ');
 
-      if (formattedAddress && !formattedAddress.toLowerCase().includes(district.value.toLowerCase())) {
+      const districtNeedle = district.value.trim().toLowerCase();
+      if (formattedAddress && (!districtNeedle || !formattedAddress.toLowerCase().includes(districtNeedle))) {
         formattedAddress = `${formattedAddress}\n${locationPart}`;
       } else if (!formattedAddress) {
         formattedAddress = locationPart;

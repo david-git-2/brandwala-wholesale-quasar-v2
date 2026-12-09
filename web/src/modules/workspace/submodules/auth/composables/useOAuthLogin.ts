@@ -806,8 +806,18 @@ export function useOAuthLogin(
   };
 
   const processLoginResult = async () => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const session = sessionData.session;
+    let session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'] = null;
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) {
+        await sendBackToLogin('Failed to hydrate OAuth session', sessionError);
+        return false;
+      }
+      session = sessionData.session;
+    } catch (error) {
+      await sendBackToLogin('Failed to hydrate OAuth session', error);
+      return false;
+    }
 
     if (!session?.user) {
       await sendBackToLogin('No OAuth session yet on this page', {

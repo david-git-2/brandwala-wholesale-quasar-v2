@@ -350,6 +350,7 @@ const toCandidate = (row: ShopAllocatedStockRow): CandidateAllocation => ({
 });
 
 const addToStorefront = (row: ShopAllocatedStockRow) => {
+  if (addingStockId.value !== null) return;
   addingStockId.value = row.global_stock_id;
   addListing(
     {

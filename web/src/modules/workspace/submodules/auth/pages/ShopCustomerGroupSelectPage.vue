@@ -103,8 +103,8 @@ const loadGroups = async () => {
   const email = authStore.user?.email;
   const tenantId = authStore.tenantId;
   if (!email || tenantId == null) {
-    errorMessage.value = t('shop.select_company_error');
     loading.value = false;
+    await router.replace(getShopLoginRouteLocation(route));
     return;
   }
 
@@ -169,8 +169,15 @@ const selectGroup = async (group: ShopLoginGroupRow) => {
 
     const redirectPath =
       typeof route.query.redirect === 'string' ? route.query.redirect.trim() : '';
+    const shopSlugMatch = redirectPath.match(/^\/shop\/([^/]+)/);
+    const redirectTargetsOtherTenant =
+      Boolean(shopSlugMatch?.[1]) &&
+      Boolean(snapshot.tenant?.slug) &&
+      shopSlugMatch![1] !== snapshot.tenant!.slug;
     if (
-      redirectPath &&
+      redirectPath.startsWith('/') &&
+      !redirectPath.startsWith('//') &&
+      !redirectTargetsOtherTenant &&
       !redirectPath.includes('/login') &&
       !redirectPath.includes('/select-company') &&
       !redirectPath.includes('/auth/callback')

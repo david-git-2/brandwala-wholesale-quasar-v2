@@ -159,6 +159,12 @@ const generateReport = async () => {
     return;
   }
 
+  if (startDate.value && endDate.value && startDate.value > endDate.value) {
+    error.value = 'Start date cannot be after end date.';
+    loading.value = false;
+    return;
+  }
+
   const result = await investorPortalService.getCapitalReport(
     tenantId,
     investorId,

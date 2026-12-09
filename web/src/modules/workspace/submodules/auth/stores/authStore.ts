@@ -329,6 +329,10 @@ export const useAuthStore = defineStore('auth', () => {
           permission_version?: number;
         };
         if (!bootstrap || !bootstrap.authenticated || !bootstrap.investor_account) return false;
+        if (!bootstrap.module_keys?.includes('investor_portal')) {
+          clearAccess();
+          return false;
+        }
 
         saveAccess({
           scope: 'investor',

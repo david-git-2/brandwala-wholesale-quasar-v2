@@ -84,6 +84,7 @@ const listInvestorTransactions = async (
     method: row.method,
     amount: Number(row.amount),
     note: (row.note as string | null) ?? null,
+    total_count: row.total_count != null ? Number(row.total_count) : undefined,
   }));
 };
 

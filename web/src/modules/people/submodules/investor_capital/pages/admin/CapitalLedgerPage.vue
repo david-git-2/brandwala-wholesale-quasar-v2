@@ -161,6 +161,7 @@ import InvestorTransactionDialog from '../../components/InvestorTransactionDialo
 import { useInvestorCapitalStore } from 'src/modules/people/submodules/investor_capital/stores/investorCapitalStore';
 import type { InvestorTransactionCreateInput } from 'src/modules/people/submodules/investor_capital/types';
 import { formatAmountBdt } from 'src/utils/currency';
+import { showErrorNotification } from 'src/utils/appFeedback';
 
 const authStore = useAuthStore();
 const capitalStore = useInvestorCapitalStore();
@@ -226,6 +227,11 @@ const refresh = async () => {
 };
 
 const fetchTransactions = async () => {
+  if (startDate.value && endDate.value && startDate.value > endDate.value) {
+    showErrorNotification('Start date cannot be after end date.');
+    return;
+  }
+
   await capitalStore.fetchTransactionsByTenant(
     resolvedTenantId.value,
     200,

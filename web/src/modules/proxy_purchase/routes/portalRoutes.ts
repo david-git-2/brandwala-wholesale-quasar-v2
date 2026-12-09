@@ -1,8 +1,12 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import { createProxyAccessGuard } from 'src/modules/proxy_purchase/guards/createProxyAccessGuard';
+import {
+  createProxyAccessGuard,
+  createProxySelectGroupGuard,
+} from 'src/modules/proxy_purchase/guards/createProxyAccessGuard';
 
 const proxyPortalGuard = createProxyAccessGuard();
+const proxySelectGroupGuard = createProxySelectGroupGuard();
 
 const proxyPortalRoutes: RouteRecordRaw[] = [
   {
@@ -23,6 +27,7 @@ const proxyPortalRoutes: RouteRecordRaw[] = [
   {
     path: '/:tenantSlug/proxy/select-group',
     component: () => import('src/layouts/AuthLayout.vue'),
+    beforeEnter: proxySelectGroupGuard,
     children: [
       {
         path: '',

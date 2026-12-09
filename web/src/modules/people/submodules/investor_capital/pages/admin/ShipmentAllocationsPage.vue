@@ -70,6 +70,7 @@ import type { QTableColumn } from 'quasar';
 import { supabase } from 'src/boot/supabase';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useGlobalShipmentStore } from 'src/modules/procurement_stock/stores/globalShipmentStore';
+import { showErrorNotification } from 'src/utils/appFeedback';
 
 const authStore = useAuthStore();
 const shipmentStore = useGlobalShipmentStore();
@@ -104,7 +105,12 @@ const fetchShares = async (tenantId: number) => {
     .eq('tenant_id', tenantId)
     .eq('status', 'active');
 
-  if (!error && data) {
+  if (error) {
+    showErrorNotification(error.message || 'Failed to load shipment allocations.');
+    return;
+  }
+
+  if (data) {
     const next: Record<number, number> = {};
     for (const item of data) {
       const sId = item.global_shipment_id;

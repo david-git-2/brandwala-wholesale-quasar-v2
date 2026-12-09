@@ -509,7 +509,7 @@ BEGIN
     'tenant_id', c.tenant_id, 'kind', 'sales_invoice_wholesale',
     'from_profile_id', c.cust_prof_id, 'to_profile_id', c.tenant_prof_id, 'currency_code', 'BDT',
     'auto_issue', true,
-    'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'B1', 'quantity', 1, 'unit_price', 300))
+    'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'B1', 'quantity', 1, 'unit_price', 500))
   )) ->> 'bill_id')::bigint;
 
   v_b2 := (public.rpc_create_bill(jsonb_build_object(
@@ -537,8 +537,8 @@ BEGIN
   SELECT * INTO v_b1r FROM money_kernel.bills WHERE id = v_b1;
   SELECT * INTO v_b2r FROM money_kernel.bills WHERE id = v_b2;
   SELECT * INTO v_cnr FROM money_kernel.bills WHERE id = v_cn1;
-  IF v_b1r.due_amount <> 50 OR v_b2r.due_amount <> 150 OR v_cnr.due_amount <> 0 THEN
-    RAISE EXCEPTION 'expected B1.due=50, B2.due=150, CN1.due=0; got %, %, %',
+  IF v_b1r.due_amount <> 250 OR v_b2r.due_amount <> 150 OR v_cnr.due_amount <> 0 THEN
+    RAISE EXCEPTION 'expected B1.due=250, B2.due=150, CN1.due=0; got %, %, %',
       v_b1r.due_amount, v_b2r.due_amount, v_cnr.due_amount;
   END IF;
 
@@ -577,8 +577,8 @@ BEGIN
   PERFORM public.rpc_void_bill(c.tenant_id, v_cn1, 'void CN1', true);
   SELECT * INTO v_b1r FROM money_kernel.bills WHERE id = v_b1;
   SELECT * INTO v_cnr FROM money_kernel.bills WHERE id = v_cn1;
-  IF v_b1r.due_amount <> 300 OR v_cnr.status <> 'voided' THEN
-    RAISE EXCEPTION 'expected B1.due=300 and CN1.status=voided; got %, %',
+  IF v_b1r.due_amount <> 500 OR v_cnr.status <> 'voided' THEN
+    RAISE EXCEPTION 'expected B1.due=500 and CN1.status=voided; got %, %',
       v_b1r.due_amount, v_cnr.status;
   END IF;
 

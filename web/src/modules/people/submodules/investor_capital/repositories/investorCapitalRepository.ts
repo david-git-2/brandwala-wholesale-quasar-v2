@@ -13,8 +13,19 @@ import type {
 
 const walletRowIdToNumericId = (walletId: string): number => {
   const digits = walletId.replace(/\D/g, '').slice(0, 12);
-  const parsed = Number.parseInt(digits, 10);
-  return Number.isFinite(parsed) ? parsed : 0;
+  if (digits.length > 0) {
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+
+  let hash = 2166136261;
+  for (let i = 0; i < walletId.length; i += 1) {
+    hash ^= walletId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) || 1;
 };
 
 const mapCapitalRpcToTransaction = (payload: Record<string, unknown>): InvestorTransaction => {
