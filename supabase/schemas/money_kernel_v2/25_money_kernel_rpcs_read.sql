@@ -806,9 +806,13 @@ BEGIN
       ), '[]'::jsonb),
       'by_currency', COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
-          'currency', currency_code, 'balance', SUM(current_balance)
-        ) ORDER BY currency_code)
-        FROM my_pots GROUP BY currency_code
+          'currency', c.currency_code, 'balance', c.balance
+        ) ORDER BY c.currency_code)
+        FROM (
+          SELECT currency_code, SUM(current_balance) AS balance
+          FROM my_pots
+          GROUP BY currency_code
+        ) c
       ), '[]'::jsonb)
     ),
     'transactions', COALESCE((

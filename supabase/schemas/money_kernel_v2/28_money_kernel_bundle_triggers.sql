@@ -92,7 +92,10 @@ BEGIN
           IF NEW.kind = 'transfer'
              AND NEW.to_cash_bundle_id IS NOT NULL
              AND line.cash_bundle_id = NEW.to_cash_bundle_id THEN
-            v_to_credit := round(NEW.amount * NEW.exchange_rate, 4);
+            v_to_credit := COALESCE(
+              nullif(NEW.refs ->> 'exact_to_amount', '')::numeric(18, 4),
+              round(NEW.amount * NEW.exchange_rate, 4)
+            );
           END IF;
           UPDATE money_kernel.cash_bundles
              SET amount = amount + v_to_credit,
@@ -147,7 +150,10 @@ BEGIN
         IF OLD.kind = 'transfer'
            AND OLD.to_cash_bundle_id IS NOT NULL
            AND line.cash_bundle_id = OLD.to_cash_bundle_id THEN
-          v_to_credit := round(OLD.amount * OLD.exchange_rate, 4);
+          v_to_credit := COALESCE(
+            nullif(OLD.refs ->> 'exact_to_amount', '')::numeric(18, 4),
+            round(OLD.amount * OLD.exchange_rate, 4)
+          );
         END IF;
         UPDATE money_kernel.cash_bundles
            SET amount = amount - v_to_credit,

@@ -788,7 +788,8 @@ BEGIN
     RAISE EXCEPTION 'not_found: from bundle % does not belong to profile %', p_from_pot_id, p_payer_profile_id;
   END IF;
 
-  IF v_from_lot.amount < p_amount THEN
+  IF (p_bundle_debits IS NULL OR jsonb_typeof(p_bundle_debits) <> 'array' OR jsonb_array_length(p_bundle_debits) = 0)
+     AND v_from_lot.amount < p_amount THEN
     RAISE EXCEPTION 'insufficient_balance: bundle % has %, payment is %',
       p_from_pot_id, v_from_lot.amount, p_amount;
   END IF;
@@ -891,7 +892,15 @@ BEGIN
   END;
 
   IF p_bundle_debits IS NOT NULL AND jsonb_array_length(p_bundle_debits) > 0 THEN
-    PERFORM money_kernel.fn_apply_pay_bundle_debits(p_tenant_id, v_pays.id, p_bundle_debits, v_books_rate);
+    PERFORM money_kernel.fn_apply_pay_bundle_debits(
+      p_tenant_id,
+      v_pays.id,
+      p_bundle_debits,
+      v_books_rate,
+      p_payer_profile_id,
+      v_from_lot.currency_code,
+      p_amount
+    );
   END IF;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
 
@@ -1187,9 +1196,16 @@ BEGIN
     INTO v_bill_ids
     FROM (SELECT DISTINCT bill_id FROM money_kernel.bill_settlements WHERE pays_id = p_pays_id) s;
 
-  SELECT COALESCE(array_agg(x ORDER BY x), '{}')
+  SELECT COALESCE(array_agg(DISTINCT x ORDER BY x), '{}')
     INTO v_lot_ids
-    FROM unnest(ARRAY[v_pays.from_cash_bundle_id, v_pays.to_cash_bundle_id]) AS x
+    FROM (
+      SELECT unnest(ARRAY[v_pays.from_cash_bundle_id, v_pays.to_cash_bundle_id]) AS x
+      UNION ALL
+      SELECT pll.cash_bundle_id AS x
+        FROM money_kernel.pay_bundle_lines pll
+       WHERE pll.tenant_id = p_tenant_id
+         AND pll.pay_id = p_pays_id
+    ) s
    WHERE x IS NOT NULL;
 
   IF cardinality(v_bill_ids) > 0 THEN
@@ -1286,6 +1302,11 @@ DECLARE
   v_from_bal        numeric(18,4);
   v_lot_ids         bigint[];
   v_books_rate      numeric(15,6);
+  v_rev_amount      numeric(18,4);
+  v_rev_currency    text;
+  v_rev_ex_rate     numeric(15,6);
+  v_rev_books_amt   numeric(18,4);
+  v_rev_refs        jsonb;
 BEGIN
   v_reason := nullif(trim(coalesce(p_reason, '')), '');
   IF v_reason IS NULL THEN
@@ -1360,32 +1381,46 @@ BEGIN
   END IF;
 
   v_lot_ids := ARRAY(
-    SELECT x FROM unnest(ARRAY[v_from_bundle, v_to_bundle]) AS x WHERE x IS NOT NULL
+    SELECT x FROM unnest(ARRAY[v_from_bundle, v_to_bundle]) AS x WHERE x IS NOT NULL ORDER BY x
   );
   IF cardinality(v_lot_ids) > 0 THEN
     PERFORM 1 FROM money_kernel.cash_bundles
      WHERE id = ANY(v_lot_ids) ORDER BY id FOR UPDATE;
   END IF;
 
+  v_rev_amount := v_orig.amount;
+  v_rev_currency := v_orig.currency_code;
+  v_books_rate := v_orig.books_rate;
+  v_rev_ex_rate := v_orig.exchange_rate;
+  v_rev_books_amt := v_orig.books_amount;
+  v_rev_refs := jsonb_build_object('reverses_pays_id', v_orig.id);
+
+  IF v_rev_kind = 'transfer' THEN
+    SELECT cb.currency_code, coalesce(nullif(cb.books_rate, 0), 1::numeric(15,6))
+      INTO v_rev_currency, v_books_rate
+      FROM money_kernel.cash_bundles cb
+     WHERE cb.id = v_from_bundle;
+
+    IF v_orig.exchange_rate IS NOT NULL AND v_orig.exchange_rate <> 1 THEN
+      v_rev_amount := round(v_orig.amount * v_orig.exchange_rate, 4);
+      v_rev_ex_rate := round(v_orig.amount / NULLIF(v_rev_amount, 0), 6);
+      v_rev_books_amt := round(v_rev_amount * v_books_rate, 4);
+      v_rev_refs := v_rev_refs || jsonb_build_object('exact_to_amount', v_orig.amount);
+    ELSE
+      v_rev_ex_rate := 1;
+      v_rev_books_amt := v_orig.books_amount;
+      v_books_rate := v_orig.books_rate;
+    END IF;
+  END IF;
+
   IF v_rev_kind IN ('withdrawal', 'transfer') AND v_from_bundle IS NOT NULL THEN
     SELECT amount INTO v_from_bal FROM money_kernel.cash_bundles WHERE id = v_from_bundle;
-    IF v_from_bal < v_orig.amount THEN
+    IF v_from_bal < v_rev_amount THEN
       RAISE EXCEPTION
         'insufficient_balance: bundle % has % but reversal needs %',
-        v_from_bundle, v_from_bal, v_orig.amount;
+        v_from_bundle, v_from_bal, v_rev_amount;
     END IF;
   END IF;
-
-  IF v_rev_kind = 'transfer' AND v_from_bundle IS NOT NULL THEN
-    SELECT amount INTO v_from_bal FROM money_kernel.cash_bundles WHERE id = v_from_bundle;
-    IF v_from_bal < v_orig.amount THEN
-      RAISE EXCEPTION
-        'insufficient_balance: cannot revert transfer %; bundle % has % needs %',
-        p_pays_id, v_from_bundle, v_from_bal, v_orig.amount;
-    END IF;
-  END IF;
-
-  v_books_rate := v_orig.books_rate;
 
   INSERT INTO money_kernel.pays (
     tenant_id, kind,
@@ -1397,14 +1432,20 @@ BEGIN
     p_tenant_id, v_rev_kind,
     v_orig.to_profile_id, v_orig.from_profile_id,
     v_from_bundle, v_to_bundle,
-    v_orig.amount, v_orig.currency_code, v_orig.books_amount, v_books_rate,
-    v_orig.exchange_rate,
+    v_rev_amount, v_rev_currency, v_rev_books_amt, v_books_rate,
+    v_rev_ex_rate,
     CURRENT_DATE, 'posted', p_idempotency_key,
-    jsonb_build_object('reverses_pays_id', v_orig.id),
+    v_rev_refs,
     jsonb_build_object('reversal', true, 'revert_reason', v_reason),
     auth.uid()
   ) RETURNING * INTO v_rev;
 
+  IF v_rev_kind = 'transfer' AND v_orig.exchange_rate IS NOT NULL AND v_orig.exchange_rate <> 1 THEN
+    PERFORM money_kernel.fn_insert_pay_bundle_line(
+      p_tenant_id, v_rev.id, 'credit', v_to_bundle,
+      v_orig.amount, v_orig.books_rate, v_orig.books_amount
+    );
+  END IF;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_rev.id);
 
   PERFORM set_config('money.revert_writer', '1', true);

@@ -22,6 +22,8 @@ DROP POLICY IF EXISTS mk_bills_select ON money_kernel.bills;
 DROP POLICY IF EXISTS mk_bill_lines_select ON money_kernel.bill_lines;
 DROP POLICY IF EXISTS mk_bill_events_select ON money_kernel.bill_events;
 DROP POLICY IF EXISTS mk_bill_kind_registry_select ON money_kernel.bill_kind_registry;
+DROP POLICY IF EXISTS mk_pays_select ON money_kernel.pays;
+DROP POLICY IF EXISTS mk_bill_settlements_select ON money_kernel.bill_settlements;
 CREATE POLICY mk_cashbooks_select ON money_kernel.cashbooks
   FOR SELECT TO authenticated
   USING (tenant_id = (SELECT public.auth_tenant_id()));
@@ -53,6 +55,14 @@ CREATE POLICY mk_bill_events_select ON money_kernel.bill_events
 CREATE POLICY mk_bill_kind_registry_select ON money_kernel.bill_kind_registry
   FOR SELECT TO authenticated
   USING (true);
+
+CREATE POLICY mk_pays_select ON money_kernel.pays
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.auth_tenant_id()));
+
+CREATE POLICY mk_bill_settlements_select ON money_kernel.bill_settlements
+  FOR SELECT TO authenticated
+  USING (tenant_id = (SELECT public.auth_tenant_id()));
 
 DROP POLICY IF EXISTS mk_bill_bundles_select ON money_kernel.bill_bundles;
 CREATE POLICY mk_bill_bundles_select ON money_kernel.bill_bundles
