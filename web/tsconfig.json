@@ -1,4 +1,4 @@
 {
   "extends": "./.quasar/tsconfig.json",
-  "exclude": ["node_modules", "dist", "vitest.config.ts", "**/*.test.ts"]
+  "exclude": ["node_modules", "dist", "vitest.config.ts", "playwright.config.ts", "e2e", "**/*.test.ts"]
 }

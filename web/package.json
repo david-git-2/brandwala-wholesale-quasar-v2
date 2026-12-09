@@ -10,6 +10,8 @@
     "lint": "eslint -c ./eslint.config.js \"./src*/**/*.{ts,js,cjs,mjs,vue}\"",
     "format": "prettier --write \"**/*.{js,ts,vue,scss,html,md,json}\" --ignore-path .gitignore",
     "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "dev": "quasar dev",
     "build": "node ../scripts/check-contrast.mjs && quasar build",
     "build:analyze": "PERF_ANALYZE=1 node ../scripts/check-contrast.mjs && quasar build",
@@ -44,6 +46,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",
+    "@playwright/test": "^1.65.2",
     "@quasar/app-vite": "^3.10.3",
     "@quasar/vite-plugin": "^2.0.2",
     "@types/node": "^22.19.11",

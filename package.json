@@ -10,6 +10,8 @@
     "type-check": "pnpm --filter web type-check",
     "frontend:check": "pnpm --filter web exec quasar prepare && NODE_OPTIONS=--max-old-space-size=6144 pnpm --filter web type-check && pnpm --filter web lint",
     "frontend:test": "pnpm --filter web test",
+    "e2e:test": "pnpm --filter web test:e2e",
+    "e2e:test:ui": "pnpm --filter web test:e2e:ui",
     "perf-budget": "pnpm --filter web run perf-budget",
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:ui-colors": "node scripts/check-ui-colors.mjs",
