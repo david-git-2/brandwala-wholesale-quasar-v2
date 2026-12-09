@@ -39,7 +39,12 @@ const isLocalHostname = (hostname: string | null) =>
 export const getTenantSlugFromPath = (path: string): string | null => {
   const normalizedPath = path.split('?')[0]?.split('#')[0] ?? path;
 
-  const shopReserved = new Set(['login', 'select-company', ...SHOP_TYPE_PATH_SEGMENTS]);
+  const shopReserved = new Set([
+    'login',
+    'select-company',
+    'dashboard',
+    ...SHOP_TYPE_PATH_SEGMENTS,
+  ]);
   const shopTenantMatch = normalizedPath.match(/^\/shop\/([^/]+)(\/|$)/);
   if (shopTenantMatch?.[1]) {
     const shopCandidate = normalizeRouteToken(shopTenantMatch[1]);

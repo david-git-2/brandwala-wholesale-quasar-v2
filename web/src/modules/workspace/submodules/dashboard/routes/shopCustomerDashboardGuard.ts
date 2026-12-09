@@ -28,11 +28,6 @@ export const shopCustomerDashboardGuard = createAccessGuard({
       });
     }
 
-    const slugCheck = validateShopTenantSlug({ authStore, to });
-    if (slugCheck !== true) {
-      return slugCheck;
-    }
-
     const routeTenantSlug =
       typeof to.params?.tenantSlug === 'string' ? to.params.tenantSlug : null;
     const routeShopType = getShopTypePathFromRoute(to);
@@ -43,6 +38,11 @@ export const shopCustomerDashboardGuard = createAccessGuard({
         authStore.tenantSlug,
         getLastShopTypePath(authStore.tenantId),
       );
+    }
+
+    const slugCheck = validateShopTenantSlug({ authStore, to });
+    if (slugCheck !== true) {
+      return slugCheck;
     }
 
     if (routeTenantSlug && !routeShopType) {

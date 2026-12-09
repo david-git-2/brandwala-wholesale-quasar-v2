@@ -166,7 +166,7 @@ export const createAccessGuard = ({
   return async (to: GuardRoute) => {
     const authStore = useAuthStore();
 
-    if (authStore.isAuthenticated && authStore.tenantId) {
+    if (authStore.isAuthenticated) {
       await authStore.checkFreshness();
     }
 

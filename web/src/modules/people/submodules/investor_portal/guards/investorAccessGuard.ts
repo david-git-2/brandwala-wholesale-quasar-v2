@@ -13,6 +13,7 @@ export const createInvestorAccessGuard = ({ loginRoute }: { loginRoute: string }
     const hasInvestorPortal =
       authStore.scope === 'investor' &&
       authStore.isAuthenticated &&
+      authStore.hasAccess &&
       authStore.activeModuleKeys.includes('investor_portal') &&
       authStore.matchedRole === 'investor_portal';
 
