@@ -18,7 +18,7 @@ export function ppArLocalWarehouseCap(line: PpOrderLine): number {
       : received;
     return sum + Math.max(0, gross - lost - dmg);
   }, 0);
-  return Math.max(fromAlloc, line.local_warehouse_qty ?? 0);
+  return fromAlloc;
 }
 
 /** AR bills: remaining local warehouse qty after prior AR bills. Packed qty is not a gate. */

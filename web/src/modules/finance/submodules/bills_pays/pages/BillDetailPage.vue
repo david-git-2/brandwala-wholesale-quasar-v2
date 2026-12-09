@@ -12,13 +12,17 @@
       <div class="bill-detail-card q-pa-md">
         <div class="bill-page-actions row items-center justify-end q-gutter-sm no-print q-mb-md">
           <q-btn
-            v-if="canIssueArStockDraft || canIssueApDraft"
+            v-if="canIssueArStockDraft || canIssueApDraft || canIssuePpArDraft"
             unelevated
             no-caps
             color="primary"
             icon="ph ph-check-circle"
             label="Issue"
-            :loading="issueDeliveryCloseMutation.isPending.value || issueApDraftMutation.isPending.value"
+            :loading="
+              issueDeliveryCloseMutation.isPending.value ||
+              issueApDraftMutation.isPending.value ||
+              issuePpArDraftMutation.isPending.value
+            "
             @click="onIssueDraftBill"
           />
           <q-btn
@@ -74,6 +78,16 @@
             icon="ph ph-wallet"
             label="Add payment"
             @click="goToBillPay()"
+          />
+          <q-btn
+            v-if="canMarkPpArBillDelivered"
+            unelevated
+            no-caps
+            color="primary"
+            icon="ph ph-package"
+            label="Mark as delivered"
+            :loading="markPpArDeliveredMutation.isPending.value"
+            @click="onMarkPpArBillDelivered"
           />
           <q-btn
             v-if="canRecordVendorRefund"
@@ -572,7 +586,8 @@ import type { BillAdjustmentRow } from '../types/billAdjustments';
 import { shipmentIdFromBill } from '../utils/shipmentApBillSource';
 import { isDropshipCourierApBill, isDropshipManagerBill } from '../utils/dropshipManagedBill';
 import { kernelBillLinesToStockRows } from '../utils/kernelBillLinesToStockRows';
-import { isProxyPurchaseArBill } from '../utils/billLineMeta';
+import { isProxyPurchaseArBill, metaString } from '../utils/billLineMeta';
+import { ppBillsRepository } from 'src/modules/proxy_purchase/repositories/ppBillsRepository';
 import PpArBillLinesTable from '../components/PpArBillLinesTable.vue';
 import {
   billNoteHasVisibleContent,
@@ -1052,6 +1067,81 @@ const canIssueApDraft = computed(() => {
   return apDraftBooksTotal(b) > 0;
 });
 
+const PP_AR_ISSUE_KERNEL_KINDS = new Set(['proxy_purchase_ar', 'proxy_purchase_ar_cargo']);
+
+const ppArBillKernelKind = computed(() => {
+  const b = bill.value as { kernel_kind?: string | null } | undefined;
+  const kind = b?.kernel_kind ?? metaString(b?.channel_meta as Record<string, unknown> | null, 'kernel_kind');
+  return kind?.trim().toLowerCase() ?? null;
+});
+
+const canIssuePpArDraft = computed(() => {
+  const b = bill.value;
+  if (!b || !isProxyPurchaseAr.value || !isStandardBill.value) return false;
+  const kind = ppArBillKernelKind.value;
+  if (!kind || !PP_AR_ISSUE_KERNEL_KINDS.has(kind)) return false;
+  if (b.invoice_status !== 'draft' && b.invoice_status !== 'proforma_generated') return false;
+  return Number(b.total_amount ?? 0) > 0;
+});
+
+const canMarkPpArBillDelivered = computed(() => {
+  const b = bill.value;
+  if (!b || !isProxyPurchaseAr.value || !isStandardBill.value) return false;
+  if (ppArBillKernelKind.value !== 'proxy_purchase_ar') return false;
+  if (b.invoice_status === 'voided' || b.invoice_status === 'draft') return false;
+  if (b.invoice_status !== 'issued') return false;
+  const fulfillment = metaString(b.channel_meta as Record<string, unknown> | null, 'fulfillment_status');
+  return fulfillment?.toLowerCase() !== 'delivered';
+});
+
+const markPpArDeliveredMutation = useMutation({
+  mutationFn: async () => {
+    const id = billId.value;
+    const tenantId = operatingTenantId.value;
+    if (id == null || tenantId <= 0) throw new Error('Bill not loaded');
+    return ppBillsRepository.markArBillDelivered(tenantId, id);
+  },
+  onSuccess: async (res) => {
+    showSuccessNotification(
+      res?.idempotent ? 'Bill was already marked delivered.' : 'Bill marked as delivered.',
+    );
+    const id = billId.value;
+    const tenantId = operatingTenantId.value;
+    if (id != null) {
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detailBundle(id) });
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detail(id) });
+    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+      queryClient.invalidateQueries({ queryKey: ['pp-purchase-customer-order-lines'] }),
+      queryClient.invalidateQueries({ queryKey: ['pp', 'ar-customer-order-lines'] }),
+      tenantId > 0
+        ? queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId] })
+        : Promise.resolve(),
+      tenantId > 0
+        ? queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId] })
+        : Promise.resolve(),
+      tenantId > 0
+        ? queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId] })
+        : Promise.resolve(),
+    ]);
+    await bundleQuery.refetch();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not mark bill as delivered.');
+  },
+});
+
+const onMarkPpArBillDelivered = async () => {
+  const ok = await requestConfirmation(
+    'Linked order lines will move to delivered for the quantities on this bill.',
+    'Mark this bill as delivered?',
+    'Mark delivered',
+  );
+  if (!ok) return;
+  await markPpArDeliveredMutation.mutateAsync();
+};
+
 const issueDeliveryCloseMutation = useMutation({
   mutationFn: async () => {
     const id = billId.value;
@@ -1108,6 +1198,39 @@ const issueApDraftMutation = useMutation({
   },
 });
 
+const issuePpArDraftMutation = useMutation({
+  mutationFn: async () => {
+    const id = billId.value;
+    const tenantId = operatingTenantId.value;
+    if (id == null || tenantId <= 0) throw new Error('Bill not loaded');
+    await billsRepository.issueApBillFromDesk(id, { tenantId });
+  },
+  onSuccess: async () => {
+    showSuccessNotification('Bill issued.');
+    const id = billId.value;
+    if (id != null) {
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detailBundle(id) });
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detail(id) });
+    }
+    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] });
+    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-customer-order-lines'] });
+    await bundleQuery.refetch();
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not issue bill.');
+  },
+});
+
+const onIssuePpArDraft = async () => {
+  const ok = await requestConfirmation(
+    'The customer AR bill will be issued and can be collected on Payments.',
+    'Issue this proxy purchase AR bill?',
+    'Issue',
+  );
+  if (!ok) return;
+  await issuePpArDraftMutation.mutateAsync();
+};
+
 const onIssueApDraft = async () => {
   const ok = await requestConfirmation(
     'No sales on this paper. Pay out later on Payments.',
@@ -1125,6 +1248,10 @@ const onIssueDraftBill = async () => {
   }
   if (canIssueApDraft.value) {
     await onIssueApDraft();
+    return;
+  }
+  if (canIssuePpArDraft.value) {
+    await onIssuePpArDraft();
   }
 };
 

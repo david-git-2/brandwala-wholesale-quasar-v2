@@ -145,6 +145,58 @@ describe('buildPpCustomerOrderExcel', () => {
     expect(zara101?.billId).toBe(77);
   });
 
+  it('keeps BD warehouse lines out of Ordered export and in Local warehouse', () => {
+    const warehouseLine = makeOrderLine({
+      id: 5,
+      url: 'https://www.marksandspencer.com/embellished-cardigan',
+      product_name: 'Embellished Cardigan',
+      needed_qty: 1,
+      placed_qty: 1,
+      local_warehouse_qty: 0,
+      origin_order_number: '301-0068097-7192732',
+      placement_status: 'delivered',
+      delivered_qty: 1,
+      ar_billed_qty: 1,
+      purchase_batches: [
+        {
+          id: 4,
+          origin_order_number: '301-0068097-7192732',
+          placed_qty: 1,
+          web_purchase_price: 19.2,
+          currency_code: 'GBP',
+          payment_ref: null,
+          uk_good_received: 0,
+          created_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      shipment_allocations: [
+        {
+          shipment_line_id: 1,
+          shipment_id: 1,
+          shipment_code: 'PPS-261209-0001',
+          name: 'Shipment 1',
+          status: 'local_warehouse',
+          qty: 1,
+          cargo_received_qty: 1,
+          local_received_qty: 1,
+          local_lost_qty: 0,
+          local_damaged_qty: 0,
+        },
+      ],
+    });
+
+    const ordered = groupPpCustomerLinesByStoreAndOrder([warehouseLine], 'ordered', new Map());
+    expect(ordered).toHaveLength(0);
+
+    const local = groupPpCustomerLinesByStoreAndOrder(
+      [warehouseLine],
+      'local_warehouse',
+      new Map(),
+    );
+    expect(local).toHaveLength(1);
+    expect(local[0]?.orders[0]?.orderNumber).toBe('301-0068097-7192732');
+  });
+
   it('creates one workbook per store with a separate worksheet per Order ID and required columns', async () => {
     const lines: PpOrderLine[] = [
       makeOrderLine({

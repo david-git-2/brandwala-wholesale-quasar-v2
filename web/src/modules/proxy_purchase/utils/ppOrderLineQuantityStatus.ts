@@ -4,8 +4,11 @@ import {
   ppFurthestShipmentAllocationStatus,
   ppLineLabelFromShipmentStatus,
 } from '../types/ppShipment';
-import { ppArBillableQty } from './ppArBillMath';
-import { computePpOrderLineStageQuantities } from './ppOrderLineStageQuantities';
+import { ppArBillableQty, ppArLocalWarehouseCap } from './ppArBillMath';
+import {
+  computePpOrderLineStageQuantities,
+  ppOrderLineBdPipelineAccounted,
+} from './ppOrderLineStageQuantities';
 
 export type PpQuantityStatusTone = 'neutral' | 'info' | 'warning' | 'success' | 'error';
 
@@ -67,7 +70,7 @@ function ppLineLocalWarehouseCaptionQty(line: PpOrderLine): number {
       : received;
     return sum + Math.max(0, gross - lost - dmg);
   }, 0);
-  return Math.max(n(line.local_warehouse_qty), fromAlloc);
+  return fromAlloc;
 }
 
 type PpLineForBilledStatus = PpOrderLine & { ar_bill_qty?: number };
@@ -118,7 +121,7 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
 
   const effectiveTarget = placed > 0 ? placed : needed;
   const ukAccounted = ukRecv + ukRefund + ukLost;
-  const localTerminal = delivered + localLost + localDmg;
+  const bdPipeline = ppOrderLineBdPipelineAccounted(line, inFlight, localWh);
 
   const warnings: string[] = [];
   if (placed > 0 && ukAccounted > placed) {
@@ -126,17 +129,19 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
       `UK warehouse + refund + lost (${ukAccounted}) exceeds ordered (${placed})`,
     );
   }
-  if (ukRecv > 0 && inFlight + localWh + localTerminal > ukRecv) {
+  if (ukRecv > 0 && bdPipeline.bdAccounted > ukRecv) {
     warnings.push(
-      `Transit + local + delivered (${inFlight + localWh + localTerminal}) exceeds UK warehouse (${ukRecv})`,
+      `Transit + local + delivered (${bdPipeline.bdAccounted}) exceeds UK warehouse (${ukRecv})`,
     );
   }
-  if (ukRecv === 0 && (inFlight > 0 || localWh > 0 || localTerminal > 0)) {
+  if (ukRecv === 0 && bdPipeline.bdAccounted > 0) {
     warnings.push('Transit/local/delivered quantities entered before UK warehouse qty');
   }
   const parts: string[] = [];
   if (delivered > 0) parts.push(`${delivered} delivered`);
-  if (localWh > 0) parts.push(`${localWh} local WH`);
+  if (bdPipeline.localUndelivered > 0) {
+    parts.push(`${bdPipeline.localUndelivered} local WH`);
+  }
   if (inFlight > 0) parts.push(`${inFlight} in flight`);
   if (ukReady > 0) parts.push(`${ukReady} UK warehouse`);
   if (ukRefund > 0) parts.push(`${ukRefund} UK refund`);
@@ -155,26 +160,33 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
     return { statusKey: 'draft', label: 'Draft', tone: 'neutral', description, warnings };
   }
 
-  const billed = billedQuantityStatus(line, needed, description, warnings);
-  if (billed) return billed;
-
-  const fromShipments = lineQuantityStatusFromShipments(line, description, warnings);
-  if (fromShipments) return fromShipments;
-
-  const allAccountedDelivered =
-    delivered > 0 && ukRefund + ukLost + localTerminal >= effectiveTarget;
-  if (allAccountedDelivered) {
+  const arBilledForDeliver = ppLineArBilledQtyForStatus(line);
+  const deliverTarget =
+    arBilledForDeliver > 0
+      ? Math.max(arBilledForDeliver, effectiveTarget)
+      : effectiveTarget;
+  if (
+    line.placement_status === 'delivered' ||
+    line.status === 'done' ||
+    (delivered > 0 && delivered >= deliverTarget)
+  ) {
     return { statusKey: 'delivered', label: 'Delivered', tone: 'success', description, warnings };
   }
   if (delivered > 0) {
     return {
       statusKey: 'delivered',
-      label: `Partially delivered (${delivered}/${effectiveTarget})`,
+      label: `Partially delivered (${delivered}/${deliverTarget || delivered})`,
       tone: 'success',
       description,
       warnings,
     };
   }
+
+  const billed = billedQuantityStatus(line, needed, description, warnings);
+  if (billed) return billed;
+
+  const fromShipments = lineQuantityStatusFromShipments(line, description, warnings);
+  if (fromShipments) return fromShipments;
   if (localWh > 0) {
     const label =
       localWh + localLost + localDmg >= ukRecv && ukRecv > 0
@@ -253,7 +265,7 @@ export function derivePpOrderQuantitySummary(lines: readonly PpOrderLine[]): PpL
         ukRefund: acc.ukRefund + s.uk_refund,
         ukLost: acc.ukLost + s.uk_lost,
         inFlight: acc.inFlight + (s.in_flight > 0 ? s.in_flight : n(l.in_flight_qty)),
-        localWh: acc.localWh + n(l.local_warehouse_qty),
+        localWh: acc.localWh + ppArLocalWarehouseCap(l),
         delivered: acc.delivered + n(l.delivered_qty),
         localLost: acc.localLost + s.local_lost,
         localDmg: acc.localDmg + s.local_damaged,

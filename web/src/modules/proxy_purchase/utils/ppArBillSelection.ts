@@ -1,6 +1,19 @@
-import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import type { PpOrderLine, PpOrderLineBillRef } from '../types/ppPurchaseRequest';
 import { ppArBillableQty } from './ppArBillMath';
+import { ppOrderLineArBills } from './ppOrderLineBills';
 import { ppOrderLineHostLabel } from './ppOrderLineUrl';
+
+function isActivePpArBillRef(ref: PpOrderLineBillRef): boolean {
+  const status = ref.status?.trim().toLowerCase() ?? '';
+  return status !== 'void' && status !== 'voided' && status !== 'cancelled';
+}
+
+function ppLineLockedToOtherArBill(line: PpOrderLine, allowArBillId: number | null): boolean {
+  const active = ppOrderLineArBills(line).filter(isActivePpArBillRef);
+  if (!active.length) return false;
+  if (allowArBillId == null) return true;
+  return active.some((b) => b.bill_id !== allowArBillId);
+}
 
 export type PpArBillSelectionGate =
   | { ok: true }
@@ -23,10 +36,7 @@ export function gatePpArBillSelection(
   if (lines.length === 0) {
     return { ok: false, reason: 'Select at least one line.' };
   }
-  if (
-    allowArBillId != null &&
-    lines.some((l) => l.ar_bill_id != null && l.ar_bill_id !== allowArBillId)
-  ) {
+  if (lines.some((l) => ppLineLockedToOtherArBill(l, allowArBillId))) {
     return { ok: false, reason: 'One or more lines belong to a different AR bill.' };
   }
   if (lines.some((l) => ppArBillableQty(l) <= 0)) {

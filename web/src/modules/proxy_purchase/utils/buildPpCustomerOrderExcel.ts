@@ -8,15 +8,50 @@ import {
 } from 'src/modules/shop_order/submodules/product_based_costing/utils/excelImageExport';
 import { sanitizeExcelCellText } from 'src/utils/excelCellText';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
+import { ppArLocalWarehouseCap } from './ppArBillMath';
 import { ppOrderLineHostLabel } from './ppOrderLineUrl';
 import { ppOrderLineCheckoutWebPrice } from './ppOrderLineWebPrice';
 
-export type PpOrderExcelStatus = 'ordered';
+export type PpOrderExcelStatus = 'ordered' | 'local_warehouse';
 
 export const PP_ORDER_EXCEL_STATUS_OPTIONS: Array<{
   value: PpOrderExcelStatus;
   label: string;
-}> = [{ value: 'ordered', label: 'Ordered' }];
+}> = [
+  { value: 'ordered', label: 'Ordered' },
+  { value: 'local_warehouse', label: 'Local warehouse' },
+];
+
+function isPpLineDeliveredForExcel(line: PpOrderLine): boolean {
+  return (
+    line.placement_status === 'delivered' ||
+    line.status === 'done' ||
+    Number(line.delivered_qty ?? 0) > 0
+  );
+}
+
+export function ppLineMatchesExcelExportStatus(
+  line: PpOrderLine,
+  status: PpOrderExcelStatus,
+): boolean {
+  if (line.status === 'cancelled' || line.placement_status === 'cancelled') return false;
+
+  const localCap = ppArLocalWarehouseCap(line);
+  const arBilled = Number(line.ar_billed_qty ?? 0);
+
+  if (status === 'local_warehouse') {
+    return localCap > 0;
+  }
+
+  const placed =
+    (line.purchase_batches ?? []).some((b) => Number(b.placed_qty ?? 0) > 0) ||
+    Number(line.placed_qty ?? 0) > 0;
+  if (!placed) return false;
+  if (isPpLineDeliveredForExcel(line)) return false;
+  if (localCap > 0) return false;
+  if (arBilled > 0) return false;
+  return true;
+}
 
 export type PpOrderBillCharges = {
   billId: number;
@@ -105,8 +140,6 @@ export function groupPpCustomerLinesByStoreAndOrder(
   status: PpOrderExcelStatus,
   chargesByOrder: Map<string, PpOrderBillCharges>,
 ): PpExcelStoreGroup[] {
-  if (status !== 'ordered') return [];
-
   type MutableOrder = {
     storeHost: string;
     orderNumber: string;
@@ -161,7 +194,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
   };
 
   for (const line of lines) {
-    if (line.status === 'cancelled' || line.placement_status === 'cancelled') continue;
+    if (!ppLineMatchesExcelExportStatus(line, status)) continue;
 
     const storeHost = ppOrderLineHostLabel(line.url) || 'unknown-store';
     const productName =

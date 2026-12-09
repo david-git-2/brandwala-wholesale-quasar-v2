@@ -57,6 +57,10 @@ export const ppPurchaseQueryKeys = {
     tenantId: number | null | undefined,
     customerGroupId: number | null | undefined,
   ) => ['pp-purchase-ar-billable-lines', tenantId, customerGroupId ?? null] as const,
+  arCustomerOrderLines: (
+    tenantId: number | null | undefined,
+    customerGroupId: number | null | undefined,
+  ) => ['pp', 'ar-customer-order-lines', tenantId, customerGroupId] as const,
   arCargoBill: (tenantId: number | null | undefined, billId: number | null | undefined) =>
     ['pp-purchase-ar-cargo-bill', tenantId, billId ?? null] as const,
   billBundles: (

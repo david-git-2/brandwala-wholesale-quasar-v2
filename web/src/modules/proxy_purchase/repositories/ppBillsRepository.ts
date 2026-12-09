@@ -387,6 +387,90 @@ function parseCreateBillResult(data: unknown): CreatePpApBillResult {
   };
 }
 
+async function sumPackedQtyByOrderLineId(
+  tenantId: number,
+  orderLineIds: number[],
+): Promise<Map<number, number>> {
+  const sums = new Map<number, number>();
+  if (!orderLineIds.length) return sums;
+
+  const { data: slRows, error: slError } = await supabase
+    .from('pp_shipment_line')
+    .select('id, order_line_id, pp_shipment(status, deleted_at)')
+    .eq('tenant_id', tenantId)
+    .is('deleted_at', null)
+    .in('order_line_id', orderLineIds);
+  if (slError) throw slError;
+
+  const slIdToOrderLineId = new Map<number, number>();
+  const packableShipmentLineIds: number[] = [];
+  for (const row of slRows ?? []) {
+    const r = row as Record<string, unknown>;
+    const shipmentLineId = Number(r.id);
+    const orderLineId = Number(r.order_line_id);
+    const shipment = r.pp_shipment as Record<string, unknown> | null;
+    if (shipment?.deleted_at != null) continue;
+    if (shipment?.status === 'cancelled') continue;
+    if (!Number.isFinite(shipmentLineId) || !Number.isFinite(orderLineId)) continue;
+    slIdToOrderLineId.set(shipmentLineId, orderLineId);
+    packableShipmentLineIds.push(shipmentLineId);
+  }
+  if (!packableShipmentLineIds.length) return sums;
+
+  const { data: bbslRows, error: bbslError } = await supabase
+    .from('bill_bundle_shipment_lines')
+    .select('shipment_line_id, packed_qty')
+    .eq('tenant_id', tenantId)
+    .is('deleted_at', null)
+    .in('shipment_line_id', packableShipmentLineIds);
+  if (bbslError) throw bbslError;
+
+  for (const row of bbslRows ?? []) {
+    const r = row as Record<string, unknown>;
+    const shipmentLineId = Number(r.shipment_line_id);
+    const orderLineId = slIdToOrderLineId.get(shipmentLineId);
+    if (orderLineId == null) continue;
+    const packed = Number(r.packed_qty ?? 0);
+    sums.set(orderLineId, (sums.get(orderLineId) ?? 0) + packed);
+  }
+  return sums;
+}
+
+async function loadOrderLineBundlePackingStats(
+  tenantId: number,
+  customerGroupId: number,
+  orderLineIds: number[],
+): Promise<Map<number, { arBilledQty: number; totalPackedQty: number }>> {
+  const stats = new Map<number, { arBilledQty: number; totalPackedQty: number }>();
+  if (!orderLineIds.length) return stats;
+
+  const orderLineIdSet = new Set(orderLineIds);
+  const [{ data: linesData, error: linesError }, packedByOrderLineId] = await Promise.all([
+    supabase.rpc('list_pp_order_lines', {
+      p_tenant_id: tenantId,
+      p_pp_customer_group_id: customerGroupId,
+    }),
+    sumPackedQtyByOrderLineId(tenantId, orderLineIds),
+  ]);
+  if (linesError) throw linesError;
+
+  for (const line of parseLines(linesData)) {
+    if (!orderLineIdSet.has(line.id)) continue;
+    stats.set(line.id, {
+      arBilledQty: Number(line.ar_billed_qty ?? 0),
+      totalPackedQty: packedByOrderLineId.get(line.id) ?? 0,
+    });
+  }
+  for (const orderLineId of orderLineIds) {
+    if (stats.has(orderLineId)) continue;
+    stats.set(orderLineId, {
+      arBilledQty: 0,
+      totalPackedQty: packedByOrderLineId.get(orderLineId) ?? 0,
+    });
+  }
+  return stats;
+}
+
 export type PpBundlePackableShipmentLine = {
   shipment_line_id: number;
   shipment_id: number;
@@ -431,32 +515,24 @@ export const ppBillsRepository = {
     const slIds = rawRows.map((r) => Number((r as Record<string, unknown>).id)).filter(Number.isFinite);
     if (!slIds.length) return [];
 
-    const [{ data: bbslRows, error: bbslError }, { data: staffLinesData, error: staffLinesError }] =
-      await Promise.all([
-        supabase
-          .from('bill_bundle_shipment_lines')
-          .select('bundle_id, shipment_line_id, packed_qty, delivered_qty, item_weight_kg')
-          .eq('tenant_id', tenantId)
-          .is('deleted_at', null)
-          .in('shipment_line_id', slIds),
-        supabase.rpc('get_pp_order_lines_for_staff', {
-          p_tenant_id: tenantId,
-          p_customer_group_id: customerGroupId,
-        }),
-      ]);
-    if (bbslError) throw bbslError;
-    if (staffLinesError) throw staffLinesError;
+    const orderLineIds = [
+      ...new Set(
+        rawRows
+          .map((r) => Number((r as Record<string, unknown>).order_line_id))
+          .filter(Number.isFinite),
+      ),
+    ];
 
-    const orderLineStats = new Map<number, { arBilledQty: number; totalPackedQty: number }>();
-    for (const row of Array.isArray(staffLinesData) ? staffLinesData : []) {
-      const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
-      const olId = Number(r.id);
-      if (!Number.isFinite(olId)) continue;
-      orderLineStats.set(olId, {
-        arBilledQty: Number(r.ar_billed_qty ?? 0),
-        totalPackedQty: Number(r.packed_qty ?? 0),
-      });
-    }
+    const [{ data: bbslRows, error: bbslError }, orderLineStats] = await Promise.all([
+      supabase
+        .from('bill_bundle_shipment_lines')
+        .select('bundle_id, shipment_line_id, packed_qty, delivered_qty, item_weight_kg')
+        .eq('tenant_id', tenantId)
+        .is('deleted_at', null)
+        .in('shipment_line_id', slIds),
+      loadOrderLineBundlePackingStats(tenantId, customerGroupId, orderLineIds),
+    ]);
+    if (bbslError) throw bbslError;
 
     const byShipmentLine = new Map<
       number,
@@ -853,6 +929,18 @@ export const ppBillsRepository = {
     });
     if (error) throw error;
     return data;
+  },
+
+  async markArBillDelivered(
+    tenantId: number,
+    billId: number,
+  ): Promise<{ ok?: boolean; fulfillment_status?: string; idempotent?: boolean }> {
+    const { data, error } = await supabase.rpc('mark_pp_ar_bill_delivered', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+    return (data ?? {}) as { ok?: boolean; fulfillment_status?: string; idempotent?: boolean };
   },
 
   async createArCreditNote(params: {

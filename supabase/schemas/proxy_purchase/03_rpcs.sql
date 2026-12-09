@@ -429,6 +429,39 @@ $$;
 
 ALTER FUNCTION "public"."_pp_order_line_local_received_sum"(bigint, bigint) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_local_warehouse_qty"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    AS $$
+  SELECT COALESCE((
+    SELECT sum(
+      GREATEST(
+        0,
+        CASE
+          WHEN s.status IN ('local_warehouse') THEN
+            GREATEST(sl.local_received_qty, sl.cargo_received_qty, sl.qty)
+              - sl.local_lost_qty - sl.local_damaged_qty
+          ELSE GREATEST(0, sl.local_received_qty - sl.local_lost_qty)
+        END
+      )
+    )
+    FROM public.pp_shipment_line sl
+    INNER JOIN public.pp_shipment s
+      ON s.id = sl.shipment_id
+      AND s.tenant_id = p_tenant_id
+      AND s.deleted_at IS NULL
+      AND s.status <> 'cancelled'
+    WHERE sl.tenant_id = p_tenant_id
+      AND sl.order_line_id = p_line_id
+      AND sl.deleted_at IS NULL
+  ), 0);
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_local_warehouse_qty"(bigint, bigint) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ap_billable_qty"(
     "p_tenant_id" bigint,
     "p_line_id" bigint
@@ -483,40 +516,8 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty"(
     STABLE
     AS $$
   SELECT GREATEST(
-    GREATEST(
-      COALESCE((
-        SELECT sum(
-          GREATEST(
-            0,
-            CASE
-              WHEN s.status IN ('local_warehouse') THEN
-                GREATEST(sl.local_received_qty, sl.cargo_received_qty, sl.qty)
-                  - sl.local_lost_qty - sl.local_damaged_qty
-              ELSE sl.local_received_qty - sl.local_lost_qty
-            END
-          )
-        )
-        FROM public.pp_shipment_line sl
-        INNER JOIN public.pp_shipment s
-          ON s.id = sl.shipment_id
-          AND s.tenant_id = p_tenant_id
-          AND s.deleted_at IS NULL
-          AND s.status <> 'cancelled'
-        WHERE sl.tenant_id = p_tenant_id
-          AND sl.order_line_id = p_line_id
-          AND sl.deleted_at IS NULL
-      ), 0),
-      COALESCE(
-        (
-          SELECT l.local_warehouse_qty
-          FROM public.pp_order_lines l
-          WHERE l.id = p_line_id
-            AND l.tenant_id = p_tenant_id
-            AND l.deleted_at IS NULL
-        ),
-        0
-      )
-    ) - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
+    public._pp_order_line_local_warehouse_qty(p_tenant_id, p_line_id)
+      - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
     0
   );
 $$;
@@ -553,6 +554,15 @@ BEGIN
     RETURN;
   END IF;
 
+  v_local := public._pp_order_line_local_warehouse_qty(p_tenant_id, p_line_id);
+
+  UPDATE public.pp_order_lines l
+  SET local_warehouse_qty = v_local,
+      updated_at = now()
+  WHERE l.id = p_line_id
+    AND l.tenant_id = p_tenant_id
+    AND l.local_warehouse_qty IS DISTINCT FROM v_local;
+
   IF v_line.placement_status IN ('cancelled', 'draft', 'delivered')
      OR v_line.status IN ('draft', 'cancelled', 'done') THEN
     RETURN;
@@ -561,7 +571,6 @@ BEGIN
   v_needed := v_line.needed_qty;
   v_refund := public._pp_order_line_batch_refund_sum(p_tenant_id, p_line_id);
   v_uk_lost := public._pp_order_line_batch_lost_sum(p_tenant_id, p_line_id);
-  v_local := public._pp_order_line_local_received_sum(p_tenant_id, p_line_id);
 
   SELECT COALESCE(sum(sl.local_damaged_qty), 0),
          COALESCE(bool_or(s.status IN ('draft', 'cargo_warehouse', 'in_flight')), false)
@@ -736,6 +745,61 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_billed_qty"(
 $$;
 
 ALTER FUNCTION "public"."_pp_order_line_billed_qty"(bigint, bigint, text) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_qty_on_bill"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint,
+    "p_bill_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+  SELECT COALESCE(sum(bl.quantity), 0)
+  FROM money_kernel.bill_lines bl
+  INNER JOIN money_kernel.bills b
+    ON b.tenant_id = bl.tenant_id
+    AND b.id = bl.bill_id
+  WHERE bl.tenant_id = p_tenant_id
+    AND bl.bill_id = p_bill_id
+    AND b.kind = 'proxy_purchase_ar'
+    AND b.status <> 'voided'
+    AND (
+      (bl.source_entity = 'public.pp_order_lines' AND bl.source_id = p_line_id::text)
+      OR (
+        bl.source_entity = 'public.pp_shipment_line'
+        AND EXISTS (
+          SELECT 1
+          FROM public.pp_shipment_line sl
+          WHERE sl.tenant_id = p_tenant_id
+            AND sl.id::text = bl.source_id
+            AND sl.order_line_id = p_line_id
+            AND sl.deleted_at IS NULL
+        )
+      )
+      OR NULLIF(btrim(bl.meta->>'pp_order_line_id'), '')::bigint = p_line_id
+    );
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_ar_qty_on_bill"(bigint, bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty_for_update"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint,
+    "p_bill_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+  SELECT GREATEST(
+    public._pp_order_line_ar_billable_qty(p_tenant_id, p_line_id)
+      + public._pp_order_line_ar_qty_on_bill(p_tenant_id, p_line_id, p_bill_id),
+    0
+  );
+$$;
+
+ALTER FUNCTION "public"."_pp_order_line_ar_billable_qty_for_update"(bigint, bigint, bigint) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."list_pp_shipments"(
     "p_tenant_id" bigint
@@ -2569,9 +2633,21 @@ BEGIN
       RETURN COALESCE(l.cart_qty, 0) > 0
         AND COALESCE(l.placed_qty, 0) < l.needed_qty;
     WHEN 'in_flight' THEN
-      RETURN COALESCE(l.in_flight_qty, 0) > 0;
+      RETURN EXISTS (
+        SELECT 1
+        FROM public.pp_shipment_line sl
+        INNER JOIN public.pp_shipment s
+          ON s.id = sl.shipment_id
+          AND s.tenant_id = p_tenant_id
+          AND s.deleted_at IS NULL
+          AND s.status = 'in_flight'
+        WHERE sl.tenant_id = p_tenant_id
+          AND sl.order_line_id = l.id
+          AND sl.deleted_at IS NULL
+          AND GREATEST(0, sl.qty - sl.local_received_qty - sl.local_lost_qty - sl.local_damaged_qty) > 0
+      );
     WHEN 'local_warehouse' THEN
-      RETURN COALESCE(l.local_warehouse_qty, 0) > 0;
+      RETURN public._pp_order_line_local_warehouse_qty(p_tenant_id, l.id) > 0;
     WHEN 'delivered' THEN
       RETURN COALESCE(l.delivered_qty, 0) > 0;
     WHEN 'cancelled' THEN
@@ -5916,7 +5992,10 @@ BEGIN
           'request_bucket_instructions', req.bucket_instructions,
           'ar_invoice_no', v_bill.invoice_no,
           'billed_qty', bol.billed_qty,
-          'ar_billed_qty', public._pp_order_line_billed_qty(p_tenant_id, l.id, 'proxy_purchase_ar')
+          'ar_billed_qty', public._pp_order_line_billed_qty(p_tenant_id, l.id, 'proxy_purchase_ar'),
+          'shipment_allocations', public._pp_order_line_shipments_json(p_tenant_id, l.id),
+          'purchase_batches', public._pp_order_line_purchase_batches_json(p_tenant_id, l.id),
+          'ar_billable_qty', public._pp_order_line_ar_billable_qty(p_tenant_id, l.id)
         )
         ORDER BY l.id ASC
       ),
@@ -5974,7 +6053,11 @@ BEGIN
           'supplier_group_name', sg.name,
           'request_number', req.request_number,
           'request_bucket_instructions', req.bucket_instructions,
-          'ar_invoice_no', NULL
+          'ar_invoice_no', NULL,
+          'shipment_allocations', public._pp_order_line_shipments_json(p_tenant_id, l.id),
+          'purchase_batches', public._pp_order_line_purchase_batches_json(p_tenant_id, l.id),
+          'ar_billed_qty', public._pp_order_line_billed_qty(p_tenant_id, l.id, 'proxy_purchase_ar'),
+          'ar_billable_qty', public._pp_order_line_ar_billable_qty(p_tenant_id, l.id)
         )
         ORDER BY l.id ASC
       ),
@@ -6168,6 +6251,7 @@ DECLARE
   v_payload jsonb;
   v_result jsonb;
   v_seen int := 0;
+  v_avail numeric;
 BEGIN
   IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
     RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
@@ -6195,7 +6279,8 @@ BEGIN
     ORDER BY l.id FOR UPDATE
   LOOP
     v_seen := v_seen + 1;
-    IF public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id) <= 0 THEN
+    v_avail := public._pp_order_line_ar_billable_qty_for_update(p_tenant_id, v_line.id, p_bill_id);
+    IF v_avail <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no local received quantity to bill', v_line.id;
     END IF;
     IF v_customer_id IS NULL THEN v_customer_id := v_line.pp_customer_group_id;
@@ -6208,8 +6293,15 @@ BEGIN
     END IF;
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id)
+      v_avail
     );
+    IF v_qty IS NULL OR v_qty <= 0 THEN
+      RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
+    END IF;
+    IF v_qty > v_avail THEN
+      RAISE EXCEPTION 'invalid_state: requested qty (%) exceeds ar_billable_qty (%) for line %',
+        v_qty, v_avail, v_line.id;
+    END IF;
     v_source_price := coalesce(v_line.unit_price, 0);
     v_billed_src := round(v_source_price * (1 + v_profit / 100), 4);
     v_unit_bdt := round(v_billed_src * v_rate, 4);
@@ -6396,7 +6488,10 @@ BEGIN
           'supplier_group_name', sg.name,
           'request_number', req.request_number,
           'request_bucket_instructions', req.bucket_instructions,
-          'ar_billable_qty', public._pp_order_line_ar_billable_qty(p_tenant_id, l.id)
+          'ar_billable_qty', public._pp_order_line_ar_billable_qty(p_tenant_id, l.id),
+          'ar_billed_qty', public._pp_order_line_billed_qty(p_tenant_id, l.id, 'proxy_purchase_ar'),
+          'shipment_allocations', public._pp_order_line_shipments_json(p_tenant_id, l.id),
+          'purchase_batches', public._pp_order_line_purchase_batches_json(p_tenant_id, l.id)
         )
         ORDER BY l.id ASC
       ),
@@ -7774,6 +7869,193 @@ GRANT ALL ON FUNCTION "public"."refresh_pp_billing_snapshots"(bigint) TO "anon",
 GRANT ALL ON FUNCTION "public"."get_pp_billing_reconciliation_report"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_customer_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_supplier_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
+
+CREATE OR REPLACE FUNCTION "public"."mark_pp_ar_bill_delivered"(
+    "p_tenant_id" bigint,
+    "p_bill_id" bigint
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+DECLARE
+  v_bill            money_kernel.bills%ROWTYPE;
+  v_bl              record;
+  v_line            public.pp_order_lines%ROWTYPE;
+  v_line_id         bigint;
+  v_add             numeric;
+  v_needed          numeric;
+  v_new_delivered   numeric;
+  v_lines_touched   int := 0;
+  v_fulfillment     text;
+  v_repair_lines    boolean := false;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  SELECT * INTO v_bill
+  FROM money_kernel.bills b
+  WHERE b.id = p_bill_id
+    AND b.tenant_id = p_tenant_id
+    AND b.kind = 'proxy_purchase_ar'
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: proxy purchase AR bill %', p_bill_id USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_bill.status = 'voided' THEN
+    RAISE EXCEPTION 'invalid_state: cannot mark voided bill % as delivered', p_bill_id
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF v_bill.status = 'draft' THEN
+    RAISE EXCEPTION 'invalid_state: issue bill % before marking delivered', p_bill_id
+      USING ERRCODE = '22023';
+  END IF;
+
+  v_fulfillment := nullif(lower(btrim(COALESCE(v_bill.meta->>'fulfillment_status', ''))), '');
+  IF v_fulfillment = 'delivered' THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM (
+        SELECT
+          COALESCE(
+            NULLIF(bl.meta->>'pp_order_line_id', '')::bigint,
+            sl.order_line_id,
+            CASE
+              WHEN bl.source_entity = 'public.pp_order_lines'
+                THEN NULLIF(bl.source_id, '')::bigint
+              ELSE NULL
+            END
+          ) AS order_line_id,
+          SUM(GREATEST(0, COALESCE(bl.quantity, 0))) AS add_qty
+        FROM money_kernel.bill_lines bl
+        LEFT JOIN public.pp_shipment_line sl
+          ON bl.source_entity = 'public.pp_shipment_line'
+          AND sl.id::text = bl.source_id
+          AND sl.tenant_id = p_tenant_id
+          AND sl.deleted_at IS NULL
+        WHERE bl.tenant_id = p_tenant_id
+          AND bl.bill_id = p_bill_id
+          AND bl.source_entity IN ('public.pp_shipment_line', 'public.pp_order_lines')
+        GROUP BY 1
+      ) bol
+      INNER JOIN public.pp_order_lines l
+        ON l.id = bol.order_line_id
+        AND l.tenant_id = p_tenant_id
+        AND l.deleted_at IS NULL
+      WHERE bol.order_line_id IS NOT NULL
+        AND bol.add_qty > 0
+        AND COALESCE(l.delivered_qty, 0) = 0
+    ) INTO v_repair_lines;
+
+    IF NOT v_repair_lines THEN
+      RETURN jsonb_build_object(
+        'ok', true,
+        'bill_id', p_bill_id,
+        'fulfillment_status', 'delivered',
+        'idempotent', true,
+        'lines_updated', 0
+      );
+    END IF;
+  END IF;
+
+  FOR v_bl IN
+    SELECT
+      x.order_line_id,
+      SUM(x.qty) AS add_qty
+    FROM (
+      SELECT
+        COALESCE(
+          NULLIF(bl.meta->>'pp_order_line_id', '')::bigint,
+          sl.order_line_id,
+          CASE
+            WHEN bl.source_entity = 'public.pp_order_lines'
+              THEN NULLIF(bl.source_id, '')::bigint
+            ELSE NULL
+          END
+        ) AS order_line_id,
+        GREATEST(0, COALESCE(bl.quantity, 0)) AS qty
+      FROM money_kernel.bill_lines bl
+      LEFT JOIN public.pp_shipment_line sl
+        ON bl.source_entity = 'public.pp_shipment_line'
+        AND sl.id::text = bl.source_id
+        AND sl.tenant_id = p_tenant_id
+        AND sl.deleted_at IS NULL
+      WHERE bl.tenant_id = p_tenant_id
+        AND bl.bill_id = p_bill_id
+        AND bl.source_entity IN ('public.pp_shipment_line', 'public.pp_order_lines')
+    ) x
+    WHERE x.order_line_id IS NOT NULL
+      AND x.qty > 0
+    GROUP BY x.order_line_id
+  LOOP
+    v_line_id := v_bl.order_line_id;
+    v_add := GREATEST(0, COALESCE(v_bl.add_qty, 0));
+    IF v_add <= 0 THEN
+      CONTINUE;
+    END IF;
+
+    SELECT * INTO v_line
+    FROM public.pp_order_lines l
+    WHERE l.id = v_line_id
+      AND l.tenant_id = p_tenant_id
+      AND l.deleted_at IS NULL
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      CONTINUE;
+    END IF;
+
+    v_needed := GREATEST(0, COALESCE(v_line.needed_qty, 0) - COALESCE(v_line.cancelled_qty, 0));
+    v_new_delivered := LEAST(
+      v_needed,
+      COALESCE(v_line.delivered_qty, 0) + v_add
+    );
+
+  UPDATE public.pp_order_lines l
+    SET delivered_qty = v_new_delivered,
+        placement_status = CASE
+          WHEN v_new_delivered >= v_needed AND v_needed > 0 THEN 'delivered'
+          ELSE l.placement_status
+        END,
+        status = CASE
+          WHEN v_new_delivered >= v_needed AND v_needed > 0
+            THEN public.pp_derive_order_line_status_from_placement('delivered')
+          ELSE l.status
+        END,
+        updated_at = now()
+    WHERE l.id = v_line_id
+      AND l.tenant_id = p_tenant_id;
+
+    v_lines_touched := v_lines_touched + 1;
+  END LOOP;
+
+  UPDATE money_kernel.bills b
+  SET meta = COALESCE(b.meta, '{}'::jsonb)
+      || jsonb_build_object('fulfillment_status', 'delivered'),
+      updated_at = now()
+  WHERE b.id = p_bill_id
+    AND b.tenant_id = p_tenant_id;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'bill_id', p_bill_id,
+    'fulfillment_status', 'delivered',
+    'lines_updated', v_lines_touched
+  );
+END;
+$$;
+
+ALTER FUNCTION "public"."mark_pp_ar_bill_delivered"(bigint, bigint) OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "public"."mark_pp_ar_bill_delivered"(bigint, bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "public"."mark_pp_ar_bill_delivered"(bigint, bigint) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."mark_pp_ar_bill_delivered"(bigint, bigint) TO service_role;
 
 CREATE OR REPLACE FUNCTION "public"."void_pp_ar_bill"(
     "p_tenant_id" bigint,

@@ -77,6 +77,24 @@ export function computePpOrderLineStageQuantities(line: PpOrderLine): PpOrderLin
   };
 }
 
+/** BD funnel after UK: transit, undelivered local stock, and terminal outcomes do not double-count. */
+export function ppOrderLineBdPipelineAccounted(
+  line: PpOrderLine,
+  inFlight: number,
+  localWhGross: number,
+): {
+  delivered: number;
+  localTerminal: number;
+  localUndelivered: number;
+  bdAccounted: number;
+} {
+  const delivered = n(line.delivered_qty);
+  const localTerminal = delivered + n(line.local_lost_qty) + n(line.local_damaged_qty);
+  const localUndelivered = Math.max(0, localWhGross - localTerminal);
+  const bdAccounted = Math.max(0, inFlight) + localUndelivered + localTerminal;
+  return { delivered, localTerminal, localUndelivered, bdAccounted };
+}
+
 export function ppOrderLineStageQuantitiesToBreakdown(
   q: PpOrderLineStageQuantities,
 ): Record<string, number> {

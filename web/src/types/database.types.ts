@@ -5116,6 +5116,12 @@ isOneToOne: false
 "_pp_order_line_ar_billable_qty":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
+"_pp_order_line_ar_billable_qty_for_update":
+{ Args: { "p_bill_id": number,"p_line_id": number,"p_tenant_id": number }; Returns: number
+                           },
+"_pp_order_line_ar_qty_on_bill":
+{ Args: { "p_bill_id": number,"p_line_id": number,"p_tenant_id": number }; Returns: number
+                           },
 "_pp_order_line_batch_lost_sum":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
@@ -5129,6 +5135,9 @@ isOneToOne: false
 { Args: { "p_kind": string,"p_line_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "_pp_order_line_local_received_sum":
+{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
+                           },
+"_pp_order_line_local_warehouse_qty":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
 "_pp_order_line_matches_stage":
@@ -8285,6 +8294,9 @@ isOneToOne: false
                            },
 "mark_notification_read":
 { Args: { "p_notification_id": string }; Returns: Json
+                           },
+"mark_pp_ar_bill_delivered":
+{ Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "mark_pp_batch_parcel_lost":
 { Args: { "p_comment"?: string,"p_parcel_id": number,"p_tenant_id": number }; Returns: Json

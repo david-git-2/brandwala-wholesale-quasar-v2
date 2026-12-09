@@ -38,12 +38,12 @@
       v-else
       v-model="splitterModel"
       :limits="[18, 36]"
-      class="col overflow-hidden"
+      class="col overflow-hidden tf-ar-bills__splitter"
     >
       <template #before>
-        <div class="q-pr-sm full-height column no-wrap overflow-auto q-gutter-y-sm">
+        <div class="q-pr-sm tf-ar-bills__pane tf-ar-bills__list-pane column no-wrap">
           <!-- BUNDLES SECTION -->
-          <q-card flat bordered class="column no-wrap">
+          <q-card flat bordered class="column no-wrap flex-shrink-0">
             <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
               <div class="row items-center q-gutter-xs">
                 <q-icon name="ph ph-paperclip" size="16px" />
@@ -102,7 +102,7 @@
           </q-card>
 
           <!-- STORE ORDERS SECTION -->
-          <q-card flat bordered class="col column no-wrap min-h-0">
+          <q-card flat bordered class="column no-wrap">
             <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
               <div class="row items-center q-gutter-xs">
                 <q-icon name="ph ph-storefront" size="16px" />
@@ -121,7 +121,7 @@
               :cols="1"
               class="q-pa-xs"
             />
-            <q-list v-else-if="ordersByStore.length > 0" class="col overflow-auto tf-ar-bills__tree q-py-xs">
+            <q-list v-else-if="ordersByStore.length > 0" class="tf-ar-bills__tree q-py-xs">
               <div
                 v-for="store in ordersByStore"
                 :key="store.storeHost"
@@ -134,27 +134,21 @@
                   class="tf-ar-bills__tree-store-row"
                   @click="toggleStoreNode(store.storeHost)"
                 >
-                  <q-item-section side class="q-pr-xs">
+                  <q-item-section side class="tf-ar-bills__tree-caret">
                     <q-icon
                       :name="collapsedStores[store.storeHost] ? 'ph ph-caret-right' : 'ph ph-caret-down'"
                       size="14px"
                     />
                   </q-item-section>
-                  <q-item-section avatar class="min-width-0 q-pr-xs" style="min-width: unset">
-                    <q-icon name="ph ph-storefront" size="15px" color="primary" />
-                  </q-item-section>
-                  <q-item-section>
-                    <q-item-label class="text-weight-medium ellipsis">
-                      {{ store.storeHost }}
+                  <q-item-section class="tf-ar-bills__tree-label">
+                    <q-item-label class="row items-center no-wrap tf-ar-bills__tree-line">
+                      <span class="text-weight-medium ellipsis col min-width-0">
+                        {{ store.storeHost }}
+                      </span>
+                      <span class="text-caption tf-ar-bills__muted shrink-0 q-pl-xs font-mono">
+                        {{ store.orders.length }}
+                      </span>
                     </q-item-label>
-                  </q-item-section>
-                  <q-item-section side>
-                    <q-badge
-                      outline
-                      color="grey-7"
-                      class="font-mono"
-                      :label="`${store.orders.length}`"
-                    />
                   </q-item-section>
                 </q-item>
 
@@ -173,46 +167,44 @@
                       class="tf-ar-bills__tree-order-row"
                       @click="selectStoreOrder(grp.key)"
                     >
-                      <q-item-section side class="q-pr-xs">
-                        <q-btn
+                      <q-item-section
+                        side
+                        class="tf-ar-bills__tree-caret"
+                        @click.stop="grp.bills.length > 0 && toggleOrderNode(grp.key)"
+                      >
+                        <q-icon
                           v-if="grp.bills.length > 0"
-                          flat
-                          round
-                          dense
-                          size="xs"
-                          :icon="collapsedOrders[grp.key] ? 'ph ph-caret-right' : 'ph ph-caret-down'"
-                          @click.stop="toggleOrderNode(grp.key)"
+                          :name="collapsedOrders[grp.key] ? 'ph ph-caret-right' : 'ph ph-caret-down'"
+                          size="14px"
                         />
-                        <q-icon v-else name="ph ph-package" size="14px" class="tf-ar-bills__muted" />
+                        <span v-else class="tf-ar-bills__tree-caret-spacer" />
                       </q-item-section>
-                      <q-item-section>
-                        <q-item-label class="row items-center justify-between no-wrap q-gutter-xs">
-                          <q-badge
-                            outline
-                            :color="grp.orderNo === 'NO_ORDER' ? 'warning' : 'primary'"
-                            class="font-mono"
-                            :label="grp.orderNo === 'NO_ORDER' ? 'No Order #' : `#${grp.orderNo}`"
+                      <q-item-section class="tf-ar-bills__tree-label">
+                        <q-item-label class="row items-center no-wrap tf-ar-bills__tree-line">
+                          <span
+                            class="font-mono text-caption ellipsis col min-width-0"
+                            :class="grp.orderNo === 'NO_ORDER' ? 'tf-ar-bills__warn-text' : ''"
+                          >
+                            {{
+                              grp.orderNo === 'NO_ORDER' ? 'No Order #' : `#${grp.orderNo}`
+                            }}
+                          </span>
+                          <TfStatusBadge
+                            v-if="
+                              grp.bills.length > 0 &&
+                              collapsedOrders[grp.key] &&
+                              uniqueBillStatuses(grp.bills)[0]
+                            "
+                            class="shrink-0"
+                            :status="uniqueBillStatuses(grp.bills)[0]"
+                            :label="uniqueBillStatuses(grp.bills)[0]"
                           />
-                          <div class="row items-center no-wrap q-gutter-xs">
-                            <TfStatusBadge
-                              v-for="st in uniqueBillStatuses(grp.bills)"
-                              :key="st"
-                              :status="st"
-                              :label="st"
-                            />
-                            <q-badge
-                              v-if="selectableLinesForGroup(grp).length > 0"
-                              color="positive"
-                              :label="`${selectableLinesForGroup(grp).length} ready`"
-                            />
-                            <q-badge
-                              v-if="grp.bills.length > 0"
-                              outline
-                              color="grey-7"
-                              class="font-mono"
-                              :label="`${grp.bills.length} bill${grp.bills.length === 1 ? '' : 's'}`"
-                            />
-                          </div>
+                          <span
+                            v-if="selectableLinesForGroup(grp).length > 0"
+                            class="text-caption tf-ar-bills__muted shrink-0 q-pl-xs"
+                          >
+                            · {{ selectableLinesForGroup(grp).length }} ready
+                          </span>
                         </q-item-label>
                       </q-item-section>
                     </q-item>
@@ -232,23 +224,26 @@
                         class="tf-ar-bills__tree-bill-row"
                         @click="selectBillForEdit(b.bill_id)"
                       >
-                        <q-item-section side class="q-pr-xs">
-                          <q-icon name="ph ph-receipt" size="13px" class="tf-ar-bills__muted" />
+                        <q-item-section side class="tf-ar-bills__tree-caret">
+                          <span class="tf-ar-bills__tree-caret-spacer" />
                         </q-item-section>
-                        <q-item-section>
-                          <q-item-label class="row items-center no-wrap q-gutter-xs">
-                            <span class="font-mono text-caption text-weight-medium ellipsis">
+                        <q-item-section class="tf-ar-bills__tree-label">
+                          <q-item-label class="row items-center no-wrap tf-ar-bills__tree-line">
+                            <span class="font-mono text-caption ellipsis col min-width-0">
                               {{ b.invoice_no || `#${b.bill_id}` }}
                             </span>
-                            <TfStatusBadge :status="b.status" :label="b.status" />
-                            <q-badge
-                              v-if="b.pp_is_group_charges_bill"
-                              outline
-                              color="secondary"
-                              label="Fees"
+                            <TfStatusBadge
+                              class="shrink-0"
+                              :status="b.status"
+                              :label="b.status"
                             />
-                            <q-space />
-                            <span class="font-mono text-caption text-weight-medium">
+                            <span
+                              v-if="b.pp_is_group_charges_bill"
+                              class="text-caption tf-ar-bills__muted shrink-0"
+                            >
+                              Fees
+                            </span>
+                            <span class="tf-ar-bills__tree-amount font-mono text-caption">
                               {{ b.total_amount.toFixed(0) }} BDT
                             </span>
                           </q-item-label>
@@ -271,7 +266,8 @@
       </template>
 
       <template #after>
-        <div class="q-pl-sm full-height column no-wrap overflow-auto">
+        <div class="q-pl-sm tf-ar-bills__pane tf-ar-bills__detail-pane column no-wrap">
+          <div class="col overflow-auto min-h-0">
           <!-- MODE A: STORE ORDER DETAIL & DRAFT AR BILL CREATION -->
           <template v-if="activeView === 'order' && selectedOrderGroup">
             <div class="row items-center justify-between q-gutter-sm q-pb-sm wrap">
@@ -606,9 +602,7 @@
                         <q-badge
                           v-if="
                             availableQtyForLine(line.id) <= 0 &&
-                            ((line.ar_billed_qty ?? 0) > 0 ||
-                              line.ar_bill_id != null ||
-                              (line.ar_bills?.length ?? 0) > 0)
+                            ((line.ar_billed_qty ?? 0) > 0 || (line.ar_bills?.length ?? 0) > 0)
                           "
                           outline
                           color="positive"
@@ -1161,6 +1155,7 @@
             title="Select a bundle or store order"
             message="Choose a bundle or a store order on the left to view details or create draft AR bills."
           />
+          </div>
         </div>
       </template>
     </q-splitter>
@@ -1603,12 +1598,9 @@ const billableLinesQuery = useQuery({
 });
 
 const customerOrderLinesQuery = useQuery({
-  queryKey: computed(() => [
-    'pp',
-    'ar-customer-order-lines',
-    tenantId.value,
-    selectedCustomerId.value,
-  ]),
+  queryKey: computed(() =>
+    ppPurchaseQueryKeys.arCustomerOrderLines(tenantId.value, selectedCustomerId.value),
+  ),
   queryFn: async () => {
     const id = tenantId.value;
     if (id == null || selectedCustomerId.value == null) return [];
@@ -2557,6 +2549,37 @@ const updateBillMutation = useMutation({
   background: var(--tf-surface-subtle, rgba(128, 128, 128, 0.06));
 }
 
+.page-fixed-layout {
+  height: calc(100vh - 55px);
+  width: 100%;
+  min-height: 0;
+}
+
+.tf-ar-bills__splitter {
+  min-height: 0;
+  height: 100%;
+}
+
+.tf-ar-bills__splitter :deep(.q-splitter__panel) {
+  overflow: hidden;
+  height: 100%;
+  min-height: 0;
+}
+
+.tf-ar-bills__pane {
+  height: 100%;
+  min-height: 0;
+}
+
+.tf-ar-bills__list-pane {
+  overflow: auto;
+  gap: 8px;
+}
+
+.tf-ar-bills__detail-pane {
+  overflow: hidden;
+}
+
 .tf-ar-bills__row--active {
   background: rgba(25, 118, 210, 0.12);
 }
@@ -2620,31 +2643,72 @@ const updateBillMutation = useMutation({
 
 .tf-ar-bills__tree-store-row {
   background: var(--tf-surface-subtle, rgba(128, 128, 128, 0.05));
-  min-height: 34px;
+  min-height: 28px;
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 
 .tf-ar-bills__tree-children {
-  margin-left: 16px;
-  padding-left: 8px;
+  margin-left: 8px;
+  padding-left: 6px;
   border-left: 1px dashed var(--tf-border-subtle, rgba(128, 128, 128, 0.3));
 }
 
 .tf-ar-bills__tree-order-row {
-  border-radius: 6px;
-  margin: 2px 4px 2px 0;
-  min-height: 32px;
+  border-radius: var(--tf-radius-sm, 6px);
+  margin: 1px 2px 1px 0;
+  min-height: 28px;
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 
 .tf-ar-bills__tree-bills {
-  margin-left: 14px;
-  padding-left: 8px;
-  margin-bottom: 4px;
+  margin-left: 8px;
+  padding-left: 6px;
+  margin-bottom: 2px;
   border-left: 1px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.24));
 }
 
 .tf-ar-bills__tree-bill-row {
-  border-radius: 6px;
-  margin: 1px 4px 1px 0;
-  min-height: 36px;
+  border-radius: var(--tf-radius-sm, 6px);
+  margin: 0 2px 0 0;
+  min-height: 28px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.tf-ar-bills__tree-label {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tf-ar-bills__tree :deep(.q-item__section) {
+  min-width: 0;
+}
+
+.tf-ar-bills__tree-line {
+  width: 100%;
+  gap: 4px;
+}
+
+.tf-ar-bills__tree-caret {
+  min-width: 18px;
+  padding-right: 2px !important;
+}
+
+.tf-ar-bills__tree-caret-spacer {
+  display: inline-block;
+  width: 14px;
+}
+
+.tf-ar-bills__tree-amount {
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.tf-ar-bills__warn-text {
+  color: var(--tf-warning, #b45309);
 }
 </style>
