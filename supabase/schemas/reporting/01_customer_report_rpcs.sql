@@ -54,11 +54,16 @@ BEGIN
         'created_at', cg.created_at
       ) AS row_json
     FROM public.customer_groups cg
-    LEFT JOIN public.profiles bp
-      ON bp.customer_group_id = cg.id
-     AND bp.tenant_id = v_books_id
-     AND bp.profile_type = 'customer'::public.profile_party_type
-     AND bp.deleted_at IS NULL
+    LEFT JOIN LATERAL (
+      SELECT pr.id, pr.name, pr.phone_country_code, pr.phone, pr.email
+      FROM public.profiles pr
+      WHERE pr.customer_group_id = cg.id
+        AND pr.tenant_id = v_books_id
+        AND pr.profile_type = 'customer'::public.profile_party_type
+        AND pr.deleted_at IS NULL
+      ORDER BY pr.id ASC
+      LIMIT 1
+    ) bp ON true
     LEFT JOIN (
       SELECT cgm.customer_group_id AS c_group_id, count(*)::bigint AS cnt
       FROM public.customer_group_members cgm
@@ -84,9 +89,19 @@ BEGIN
       AND (
         v_search IS NULL
         OR cg.name ILIKE '%' || v_search || '%'
-        OR bp.name ILIKE '%' || v_search || '%'
-        OR bp.phone ILIKE '%' || v_search || '%'
-        OR bp.email ILIKE '%' || v_search || '%'
+        OR EXISTS (
+          SELECT 1
+          FROM public.profiles pr_s
+          WHERE pr_s.customer_group_id = cg.id
+            AND pr_s.tenant_id = v_books_id
+            AND pr_s.profile_type = 'customer'::public.profile_party_type
+            AND pr_s.deleted_at IS NULL
+            AND (
+              pr_s.name ILIKE '%' || v_search || '%'
+              OR pr_s.phone ILIKE '%' || v_search || '%'
+              OR pr_s.email ILIKE '%' || v_search || '%'
+            )
+        )
       )
       AND (v_cursor_id IS NULL OR cg.id < v_cursor_id)
     ORDER BY cg.id DESC

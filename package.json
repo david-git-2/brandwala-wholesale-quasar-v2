@@ -77,5 +77,6 @@
     "typescript": "^5.9.3",
     "vue-tsc": "^3.2.6",
     "wrangler": "^4.93.1"
-  }
+  },
+  "workspaces": ["web"]
 }

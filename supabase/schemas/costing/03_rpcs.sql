@@ -71,6 +71,17 @@ begin
     v_costing_price_bdt + (v_costing_price_bdt * coalesce(v_admin_profit_rate, 0) / 100.0)
   );
 
+  if tg_op = 'UPDATE' and current_setting('app.costing_item_offer_override', true) = 'on' then
+    v_auxiliary_price_gbp := coalesce(new.auxiliary_price_gbp, v_auxiliary_price_gbp);
+    v_item_price_gbp := coalesce(new.item_price_gbp, v_item_price_gbp);
+    v_cargo_rate := round(coalesce(new.cargo_rate, v_cargo_rate)::numeric, 2);
+    v_costing_price_gbp := round(coalesce(new.costing_price_gbp, v_costing_price_gbp)::numeric, 2);
+    v_costing_price_bdt := coalesce(new.costing_price_bdt, v_costing_price_bdt);
+    v_calculated_offer_price_bdt := public.round_bdt_up_to_zero_or_five(
+      v_costing_price_bdt + (v_costing_price_bdt * coalesce(v_admin_profit_rate, 0) / 100.0)
+    );
+  end if;
+
   new.auxiliary_price_gbp := v_auxiliary_price_gbp;
   new.item_price_gbp := v_item_price_gbp;
   new.cargo_rate := v_cargo_rate;
@@ -325,7 +336,7 @@ begin
   end if;
 
   return query
-    insert into public.costing_files (
+    insert into public.costing_files as cf (
       tenant_id,
       customer_group_id,
       name,
@@ -338,15 +349,15 @@ begin
       nullif(trim(coalesce(p_market, '')), '')
     )
     returning
-      id,
-      name,
-      market,
-      status,
-      customer_group_id,
-      tenant_id,
-      created_by_email,
-      created_at,
-      updated_at;
+      cf.id,
+      cf.name,
+      cf.market,
+      cf.status,
+      cf.customer_group_id,
+      cf.tenant_id,
+      cf.created_by_email,
+      cf.created_at,
+      cf.updated_at;
 end;
 $$;
 
@@ -478,6 +489,7 @@ CREATE OR REPLACE FUNCTION "public"."create_costing_file_item_request"("p_costin
         or (
           cf.status = 'draft'
           and public.can_customer_access_costing_file(cf.customer_group_id)
+          and lower(trim(cf.created_by_email)) = public.current_user_email()
         )
       )
     returning
@@ -1233,35 +1245,42 @@ $$;
 ALTER FUNCTION "public"."update_costing_file_item_enrichment"("p_id" bigint, "p_name" "text", "p_item_type" "text", "p_image_url" "text", "p_product_weight" integer, "p_package_weight" integer, "p_price_in_web_gbp" numeric, "p_delivery_price_gbp" numeric) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."update_costing_file_item_offer"("p_id" bigint, "p_auxiliary_price_gbp" numeric DEFAULT NULL::numeric, "p_item_price_gbp" numeric DEFAULT NULL::numeric, "p_cargo_rate" numeric DEFAULT NULL::numeric, "p_costing_price_gbp" numeric DEFAULT NULL::numeric, "p_costing_price_bdt" integer DEFAULT NULL::integer, "p_offer_price_override_bdt" integer DEFAULT NULL::integer) RETURNS TABLE("id" bigint, "auxiliary_price_gbp" numeric, "item_price_gbp" numeric, "cargo_rate" numeric, "costing_price_gbp" numeric, "costing_price_bdt" integer, "offer_price_override_bdt" integer, "offer_price_bdt" integer, "updated_at" timestamp with time zone)
-    LANGUAGE "sql" SECURITY DEFINER
+    LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
-  with updated as (
-    update public.costing_file_items cfi
-    set
-      auxiliary_price_gbp = coalesce(p_auxiliary_price_gbp, cfi.auxiliary_price_gbp),
-      item_price_gbp = coalesce(p_item_price_gbp, cfi.item_price_gbp),
-      cargo_rate = coalesce(p_cargo_rate, cfi.cargo_rate),
-      costing_price_gbp = coalesce(p_costing_price_gbp, cfi.costing_price_gbp),
-      costing_price_bdt = coalesce(p_costing_price_bdt, cfi.costing_price_bdt),
-      offer_price_override_bdt = p_offer_price_override_bdt
-    from public.costing_files cf
-    where cf.id = cfi.costing_file_id
-      and cfi.id = p_id
-      and public.can_admin_manage_costing_file(cf.tenant_id)
-    returning
-      cfi.id,
-      cfi.auxiliary_price_gbp,
-      cfi.item_price_gbp,
-      cfi.cargo_rate,
-      cfi.costing_price_gbp,
-      cfi.costing_price_bdt,
-      cfi.offer_price_override_bdt,
-      cfi.offer_price_bdt,
-      cfi.updated_at
-  )
-  select *
-  from updated;
+begin
+  perform set_config('app.costing_item_offer_override', 'on', true);
+
+  return query
+    with updated as (
+      update public.costing_file_items cfi
+      set
+        auxiliary_price_gbp = coalesce(p_auxiliary_price_gbp, cfi.auxiliary_price_gbp),
+        item_price_gbp = coalesce(p_item_price_gbp, cfi.item_price_gbp),
+        cargo_rate = coalesce(p_cargo_rate, cfi.cargo_rate),
+        costing_price_gbp = coalesce(p_costing_price_gbp, cfi.costing_price_gbp),
+        costing_price_bdt = coalesce(p_costing_price_bdt, cfi.costing_price_bdt),
+        offer_price_override_bdt = p_offer_price_override_bdt
+      from public.costing_files cf
+      where cf.id = cfi.costing_file_id
+        and cfi.id = p_id
+        and public.can_admin_manage_costing_file(cf.tenant_id)
+      returning
+        cfi.id,
+        cfi.auxiliary_price_gbp,
+        cfi.item_price_gbp,
+        cfi.cargo_rate,
+        cfi.costing_price_gbp,
+        cfi.costing_price_bdt,
+        cfi.offer_price_override_bdt,
+        cfi.offer_price_bdt,
+        cfi.updated_at
+    )
+    select *
+    from updated;
+
+  perform set_config('app.costing_item_offer_override', 'off', true);
+end;
 $$;
 
 ALTER FUNCTION "public"."update_costing_file_item_offer"("p_id" bigint, "p_auxiliary_price_gbp" numeric, "p_item_price_gbp" numeric, "p_cargo_rate" numeric, "p_costing_price_gbp" numeric, "p_costing_price_bdt" integer, "p_offer_price_override_bdt" integer) OWNER TO "postgres";

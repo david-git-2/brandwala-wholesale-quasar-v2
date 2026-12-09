@@ -25,6 +25,31 @@ $$;
 
 ALTER FUNCTION "public"."has_active_app_tenant_membership"("p_tenant_id" bigint) OWNER TO "postgres";
 
+CREATE OR REPLACE FUNCTION "public"."can_write_app_tenant_tasks"(
+    "p_tenant_id" bigint
+) RETURNS boolean
+    LANGUAGE "sql"
+    STABLE
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT
+    "public"."is_superadmin"()
+    OR "public"."is_network_owner"("p_tenant_id")
+    OR EXISTS (
+      SELECT 1
+      FROM "public"."memberships" "m"
+      LEFT JOIN "public"."tenant_roles" "tr" ON "tr"."id" = "m"."tenant_role_id"
+      WHERE "m"."tenant_id" = "p_tenant_id"
+        AND "public"."membership_email_matches_current_user"("m"."email")
+        AND "m"."is_active" = true
+        AND "m"."role" = ANY (ARRAY['owner'::"public"."app_role", 'manager'::"public"."app_role", 'staff'::"public"."app_role"])
+        AND ("m"."tenant_role_id" IS NULL OR "tr"."scope" = 'app'::"text")
+    );
+$$;
+
+ALTER FUNCTION "public"."can_write_app_tenant_tasks"("p_tenant_id" bigint) OWNER TO "postgres";
+
 CREATE OR REPLACE FUNCTION "public"."is_app_tenant_owner"(
     "p_tenant_id" bigint
 ) RETURNS boolean
@@ -456,7 +481,7 @@ DECLARE
   v_invalid_user_count integer;
   v_row "public"."tasks"%ROWTYPE;
 BEGIN
-  IF NOT "public"."has_active_app_tenant_membership"("p_tenant_id") THEN
+  IF NOT "public"."can_write_app_tenant_tasks"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
   END IF;
 
@@ -616,7 +641,7 @@ DECLARE
   v_invalid_user_count integer;
   v_row "public"."tasks"%ROWTYPE;
 BEGIN
-  IF NOT "public"."has_active_app_tenant_membership"("p_tenant_id") THEN
+  IF NOT "public"."can_write_app_tenant_tasks"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
   END IF;
 
@@ -794,7 +819,7 @@ DECLARE
   v_uid "uuid";
   v_updated integer;
 BEGIN
-  IF NOT "public"."has_active_app_tenant_membership"("p_tenant_id") THEN
+  IF NOT "public"."can_write_app_tenant_tasks"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
   END IF;
 
@@ -817,3 +842,51 @@ END;
 $$;
 
 ALTER FUNCTION "public"."soft_delete_task"("p_tenant_id" bigint, "p_task_id" bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."trg_fn_tasks_guardrails"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public', 'auth'
+    AS $$
+DECLARE
+  v_invalid_user_count integer;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD."tenant_id" IS DISTINCT FROM NEW."tenant_id" THEN
+      RAISE EXCEPTION 'Cannot change task tenant_id' USING ERRCODE = '42501';
+    END IF;
+
+    IF OLD."created_by_user_id" IS DISTINCT FROM NEW."created_by_user_id" THEN
+      RAISE EXCEPTION 'Cannot change task created_by_user_id' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  IF cardinality(COALESCE(NEW."assigned_user_ids", '{}'::"uuid"[])) > 0
+     AND (TG_OP = 'INSERT' OR NEW."assigned_user_ids" IS DISTINCT FROM OLD."assigned_user_ids") THEN
+    SELECT count(*)
+    INTO v_invalid_user_count
+    FROM unnest(NEW."assigned_user_ids") AS "req"("user_id")
+    WHERE "req"."user_id" IS NULL
+       OR NOT EXISTS (
+         SELECT 1
+         FROM "auth"."users" "u"
+         INNER JOIN "public"."memberships" "m"
+           ON lower(TRIM(BOTH FROM "m"."email")) = lower(TRIM(BOTH FROM "u"."email"))
+         LEFT JOIN "public"."tenant_roles" "tr" ON "tr"."id" = "m"."tenant_role_id"
+         WHERE "u"."id" = "req"."user_id"
+           AND "m"."tenant_id" = NEW."tenant_id"
+           AND "m"."is_active" = true
+           AND "m"."role" = ANY (ARRAY['owner'::"public"."app_role", 'manager'::"public"."app_role", 'staff'::"public"."app_role", 'viewer'::"public"."app_role"])
+           AND ("m"."tenant_role_id" IS NULL OR "tr"."scope" = 'app'::"text")
+       );
+
+    IF v_invalid_user_count > 0 THEN
+      RAISE EXCEPTION 'All assigned users must be active app-scoped members of tenant %', NEW."tenant_id" USING ERRCODE = '22023';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+ALTER FUNCTION "public"."trg_fn_tasks_guardrails"() OWNER TO "postgres";

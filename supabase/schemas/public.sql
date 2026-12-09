@@ -13479,6 +13479,17 @@ BEGIN
     p_action
   );
 
+  -- Enforce per-user event opt-out preferences
+  SELECT COALESCE(array_agg(DISTINCT u_id), ARRAY[]::uuid[])
+  INTO v_recipient_user_ids
+  FROM unnest(COALESCE(v_recipient_user_ids, ARRAY[]::uuid[])) AS u_id
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM public.user_notification_preferences pref
+    WHERE pref.user_id = u_id
+      AND lower(coalesce(pref.event_preferences ->> v_event_type, 'true')) = 'false'
+  );
+
   IF v_recipient_user_ids IS NULL OR cardinality(v_recipient_user_ids) = 0 THEN
     RETURN jsonb_build_object(
       'success', true,
@@ -19695,7 +19706,17 @@ declare
   v_starting_deposits numeric(12,2);
   v_starting_withdrawals numeric(12,2);
   v_starting_profit numeric(12,2);
+  v_books_id bigint;
 begin
+  if not exists (
+    select 1
+    from public.investors i
+    where i.id = p_investor_id
+      and i.tenant_id = p_tenant_id
+  ) then
+    raise exception 'investor not found in tenant';
+  end if;
+
   if not (
     public.membership_has_module_action(p_tenant_id, 'investor_reports', 'view')
     or (public.auth_investor_id() = p_investor_id)
@@ -19703,12 +19724,15 @@ begin
     raise exception 'not allowed';
   end if;
 
+  v_books_id := public.resolve_books_tenant_id(p_tenant_id);
+
   v_deposits := public.investor_uwl_flow_total_range(p_tenant_id, p_investor_id, 'in', p_start_date, p_end_date);
   v_withdrawals := public.investor_uwl_flow_total_range(p_tenant_id, p_investor_id, 'out', p_start_date, p_end_date);
 
   select coalesce(sum(si.computed_profit), 0) into v_profit
   from public.shipment_investments si
   where si.investor_id = p_investor_id
+    and si.tenant_id = v_books_id
     and si.status = 'active'
     and si.profit_status = 'realized'
     and si.updated_at::date >= p_start_date and si.updated_at::date <= p_end_date;
@@ -19723,6 +19747,7 @@ begin
   select coalesce(sum(si.computed_profit), 0) into v_starting_profit
   from public.shipment_investments si
   where si.investor_id = p_investor_id
+    and si.tenant_id = v_books_id
     and si.status = 'active'
     and si.profit_status = 'realized'
     and si.updated_at::date < p_start_date;
@@ -26219,7 +26244,8 @@ CREATE OR REPLACE FUNCTION "public"."investor_tenant_can_view"("p_tenant_id" big
     SET "search_path" TO 'public'
     AS $$
   select
-    public.membership_has_module_action(p_tenant_id, 'investor_profiles', 'view')
+    public.is_superadmin()
+    or public.membership_has_module_action(p_tenant_id, 'investor_profiles', 'view')
     or public.membership_has_module_action(p_tenant_id, 'investor_capital_ledger', 'view')
     or public.membership_has_module_action(p_tenant_id, 'investor_shipment_share', 'view')
     or public.membership_has_module_action(p_tenant_id, 'investor_reports', 'view');
@@ -26485,18 +26511,20 @@ CREATE OR REPLACE FUNCTION "public"."is_tenant_staff"("p_tenant_id" bigint) RETU
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
-  select exists (
-    select 1
-    from public.memberships m
-    where (m.tenant_id = p_tenant_id or m.tenant_id = public.resolve_books_tenant_id(p_tenant_id))
-      and lower(trim(m.email)) = public.current_user_email()
-      and m.is_active = true
-      and (
-        m.role = 'superadmin'::public.app_role
-        or m.role = 'admin'::public.app_role
-        or public.has_module_action(m.tenant_id, 'shop_order_mgmt', 'view')
-      )
-  );
+  select
+    public.is_superadmin()
+    or exists (
+      select 1
+      from public.memberships m
+      where (m.tenant_id = p_tenant_id or m.tenant_id = public.resolve_books_tenant_id(p_tenant_id))
+        and lower(trim(m.email)) = public.current_user_email()
+        and m.is_active = true
+        and (
+          m.role = 'superadmin'::public.app_role
+          or m.role = 'admin'::public.app_role
+          or public.has_module_action(m.tenant_id, 'shop_order_mgmt', 'view')
+        )
+    );
 $$;
 
 
@@ -41090,6 +41118,7 @@ ALTER FUNCTION "public"."recalc_shop_display_quantities"("p_shop_id" bigint) OWN
 
 CREATE OR REPLACE FUNCTION "public"."recalculate_product_based_costing_file_offer_prices"("p_file_id" bigint) RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
     AS $$
 declare
   v_conversion_rate numeric;
@@ -41098,6 +41127,10 @@ declare
   v_vat_rate numeric;
   v_offer_pricing_mode text;
 begin
+  if not public.can_manage_costing_item(p_file_id) then
+    raise exception 'not authorized';
+  end if;
+
   select conversion_rate, cargo_rate_kg_gbp, profit_rate, vat_rate, offer_pricing_mode::text
     into v_conversion_rate, v_cargo_rate, v_profit_rate, v_vat_rate, v_offer_pricing_mode
     from public.product_based_costing_files
@@ -52830,7 +52863,9 @@ CREATE TABLE IF NOT EXISTS "public"."product_based_costing_items" (
     "is_offer_price_manual" boolean DEFAULT false NOT NULL,
     "confirmed_quantity" integer,
     "sort_order" integer DEFAULT 0 NOT NULL,
-    CONSTRAINT "product_based_costing_items_input_type_check" CHECK ((("input_type" = ANY (ARRAY['manual'::"text", 'product_list'::"text"])) OR ("input_type" IS NULL)))
+    CONSTRAINT "product_based_costing_items_input_type_check" CHECK ((("input_type" = ANY (ARRAY['manual'::"text", 'product_list'::"text"])) OR ("input_type" IS NULL))),
+    CONSTRAINT "product_based_costing_items_price_gbp_nonnegative" CHECK ((("price_gbp" IS NULL) OR ("price_gbp" >= (0)::numeric))),
+    CONSTRAINT "product_based_costing_items_quantity_positive" CHECK ((("quantity" IS NULL) OR ("quantity" > (0)::numeric)))
 );
 
 
@@ -52908,6 +52943,15 @@ declare
   item_row record;
 begin
   for item_row in select * from jsonb_to_recordset(p_items) as x(id bigint, sort_order int) loop
+    if not exists (
+      select 1
+      from public.product_based_costing_items pci
+      where pci.id = item_row.id
+        and public.can_manage_costing_item(pci.product_based_costing_file_id)
+    ) then
+      raise exception 'not authorized';
+    end if;
+
     update public.product_based_costing_items
     set sort_order = item_row.sort_order
     where id = item_row.id;
@@ -64994,15 +65038,15 @@ CREATE POLICY "global_stocks_all" ON "public"."global_stocks" TO "authenticated"
 ALTER TABLE "public"."investors" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "investors_delete" ON "public"."investors" FOR DELETE TO "authenticated" USING ((EXISTS ( SELECT 1
+CREATE POLICY "investors_delete" ON "public"."investors" FOR DELETE TO "authenticated" USING (("public"."is_superadmin"() OR "public"."is_network_owner"("tenant_id") OR "public"."is_tenant_manager"("tenant_id") OR (EXISTS ( SELECT 1
    FROM "public"."memberships" "m"
-  WHERE (("m"."tenant_id" = "investors"."tenant_id") AND ("lower"(TRIM(BOTH FROM "m"."email")) = "public"."current_user_email"()) AND ("m"."is_active" = true) AND ("m"."role" = ANY (ARRAY['admin'::"public"."app_role", 'staff'::"public"."app_role"]))))));
+  WHERE (("m"."tenant_id" = "investors"."tenant_id") AND ("lower"(TRIM(BOTH FROM "m"."email")) = "public"."current_user_email"()) AND ("m"."is_active" = true) AND ("m"."role" = ANY (ARRAY['owner'::"public"."app_role", 'manager'::"public"."app_role", 'admin'::"public"."app_role", 'staff'::"public"."app_role"])))))));
 
 
 
-CREATE POLICY "investors_insert" ON "public"."investors" FOR INSERT TO "authenticated" WITH CHECK ((EXISTS ( SELECT 1
+CREATE POLICY "investors_insert" ON "public"."investors" FOR INSERT TO "authenticated" WITH CHECK (("public"."is_superadmin"() OR "public"."is_network_owner"("tenant_id") OR "public"."is_tenant_manager"("tenant_id") OR (EXISTS ( SELECT 1
    FROM "public"."memberships" "m"
-  WHERE (("m"."tenant_id" = "investors"."tenant_id") AND ("lower"(TRIM(BOTH FROM "m"."email")) = "public"."current_user_email"()) AND ("m"."is_active" = true) AND ("m"."role" = ANY (ARRAY['admin'::"public"."app_role", 'staff'::"public"."app_role"]))))));
+  WHERE (("m"."tenant_id" = "investors"."tenant_id") AND ("lower"(TRIM(BOTH FROM "m"."email")) = "public"."current_user_email"()) AND ("m"."is_active" = true) AND ("m"."role" = ANY (ARRAY['owner'::"public"."app_role", 'manager'::"public"."app_role", 'admin'::"public"."app_role", 'staff'::"public"."app_role"])))))));
 
 
 
@@ -65010,11 +65054,11 @@ CREATE POLICY "investors_select" ON "public"."investors" FOR SELECT TO "authenti
 
 
 
-CREATE POLICY "investors_update" ON "public"."investors" FOR UPDATE TO "authenticated" USING ((EXISTS ( SELECT 1
+CREATE POLICY "investors_update" ON "public"."investors" FOR UPDATE TO "authenticated" USING (("public"."is_superadmin"() OR "public"."is_network_owner"("tenant_id") OR "public"."is_tenant_manager"("tenant_id") OR (EXISTS ( SELECT 1
    FROM "public"."memberships" "m"
-  WHERE (("m"."tenant_id" = "investors"."tenant_id") AND ("lower"(TRIM(BOTH FROM "m"."email")) = "public"."current_user_email"()) AND ("m"."is_active" = true) AND ("m"."role" = ANY (ARRAY['admin'::"public"."app_role", 'staff'::"public"."app_role"])))))) WITH CHECK ((EXISTS ( SELECT 1
+  WHERE (("m"."tenant_id" = "investors"."tenant_id") AND ("lower"(TRIM(BOTH FROM "m"."email")) = "public"."current_user_email"()) AND ("m"."is_active" = true) AND ("m"."role" = ANY (ARRAY['owner'::"public"."app_role", 'manager'::"public"."app_role", 'admin'::"public"."app_role", 'staff'::"public"."app_role"]))))))) WITH CHECK (("public"."is_superadmin"() OR "public"."is_network_owner"("tenant_id") OR "public"."is_tenant_manager"("tenant_id") OR (EXISTS ( SELECT 1
    FROM "public"."memberships" "m"
-  WHERE (("m"."tenant_id" = "investors"."tenant_id") AND ("lower"(TRIM(BOTH FROM "m"."email")) = "public"."current_user_email"()) AND ("m"."is_active" = true) AND ("m"."role" = ANY (ARRAY['admin'::"public"."app_role", 'staff'::"public"."app_role"]))))));
+  WHERE (("m"."tenant_id" = "investors"."tenant_id") AND ("lower"(TRIM(BOTH FROM "m"."email")) = "public"."current_user_email"()) AND ("m"."is_active" = true) AND ("m"."role" = ANY (ARRAY['owner'::"public"."app_role", 'manager'::"public"."app_role", 'admin'::"public"."app_role", 'staff'::"public"."app_role"])))))));
 
 
 
@@ -65757,7 +65801,11 @@ CREATE POLICY "shop_order_items_staff_all" ON "public"."shop_order_items" USING 
 ALTER TABLE "public"."shop_orders" ENABLE ROW LEVEL SECURITY;
 
 
-CREATE POLICY "shop_orders_customer_owner" ON "public"."shop_orders" USING ("public"."is_cart_owner"("customer_group_id", "tenant_id")) WITH CHECK ("public"."is_cart_owner"("customer_group_id", "tenant_id"));
+CREATE POLICY "shop_orders_customer_owner_select" ON "public"."shop_orders" FOR SELECT USING ("public"."is_cart_owner"("customer_group_id", "tenant_id"));
+
+
+
+CREATE POLICY "shop_orders_customer_owner_insert" ON "public"."shop_orders" FOR INSERT WITH CHECK ("public"."is_cart_owner"("customer_group_id", "tenant_id"));
 
 
 
@@ -67330,9 +67378,8 @@ GRANT ALL ON FUNCTION "public"."enforce_tenant_one_layer_hierarchy"() TO "servic
 
 
 REVOKE ALL ON FUNCTION "public"."enqueue_notification"("p_tenant_id" bigint, "p_operating_tenant_id" bigint, "p_audience" "public"."notification_audience", "p_event_type" "text", "p_title" "text", "p_body" "text", "p_link_path" "text", "p_entity_type" "text", "p_entity_id" "text", "p_recipient_user_ids" "uuid"[], "p_module_key" "text", "p_action" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."enqueue_notification"("p_tenant_id" bigint, "p_operating_tenant_id" bigint, "p_audience" "public"."notification_audience", "p_event_type" "text", "p_title" "text", "p_body" "text", "p_link_path" "text", "p_entity_type" "text", "p_entity_id" "text", "p_recipient_user_ids" "uuid"[], "p_module_key" "text", "p_action" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."enqueue_notification"("p_tenant_id" bigint, "p_operating_tenant_id" bigint, "p_audience" "public"."notification_audience", "p_event_type" "text", "p_title" "text", "p_body" "text", "p_link_path" "text", "p_entity_type" "text", "p_entity_id" "text", "p_recipient_user_ids" "uuid"[], "p_module_key" "text", "p_action" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."enqueue_notification"("p_tenant_id" bigint, "p_operating_tenant_id" bigint, "p_audience" "public"."notification_audience", "p_event_type" "text", "p_title" "text", "p_body" "text", "p_link_path" "text", "p_entity_type" "text", "p_entity_id" "text", "p_recipient_user_ids" "uuid"[], "p_module_key" "text", "p_action" "text") TO "service_role";
+REVOKE ALL ON FUNCTION "public"."enqueue_notification"("p_tenant_id" bigint, "p_operating_tenant_id" bigint, "p_audience" "public"."notification_audience", "p_event_type" "text", "p_title" "text", "p_body" "text", "p_link_path" "text", "p_entity_type" "text", "p_entity_id" "text", "p_recipient_user_ids" "uuid"[], "p_module_key" "text", "p_action" "text") FROM PUBLIC, "anon", "authenticated";
+GRANT EXECUTE ON FUNCTION "public"."enqueue_notification"("p_tenant_id" bigint, "p_operating_tenant_id" bigint, "p_audience" "public"."notification_audience", "p_event_type" "text", "p_title" "text", "p_body" "text", "p_link_path" "text", "p_entity_type" "text", "p_entity_id" "text", "p_recipient_user_ids" "uuid"[], "p_module_key" "text", "p_action" "text") TO "service_role";
 
 
 
@@ -69669,9 +69716,8 @@ GRANT ALL ON FUNCTION "public"."set_global_shipment_progress_tag"("p_shipment_id
 
 
 REVOKE ALL ON FUNCTION "public"."set_notification_dispatch_settings"("p_functions_url" "text", "p_service_role_key" "text") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."set_notification_dispatch_settings"("p_functions_url" "text", "p_service_role_key" "text") TO "anon";
-GRANT ALL ON FUNCTION "public"."set_notification_dispatch_settings"("p_functions_url" "text", "p_service_role_key" "text") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."set_notification_dispatch_settings"("p_functions_url" "text", "p_service_role_key" "text") TO "service_role";
+REVOKE ALL ON FUNCTION "public"."set_notification_dispatch_settings"("p_functions_url" "text", "p_service_role_key" "text") FROM PUBLIC, "anon", "authenticated";
+GRANT EXECUTE ON FUNCTION "public"."set_notification_dispatch_settings"("p_functions_url" "text", "p_service_role_key" "text") TO "service_role";
 
 
 
