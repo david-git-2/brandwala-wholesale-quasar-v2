@@ -236,7 +236,6 @@ import { ppBillsRepository } from '../repositories/ppBillsRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import {
   ppArAfterProfitSubtotal,
-  ppArBillableQty,
   ppArBilledUnitSource,
   ppArExtrasBdtTotal,
   ppArFeeTotalBdt,
@@ -244,6 +243,7 @@ import {
   ppArProfitAmount,
   ppArSourceSubtotal,
 } from '../utils/ppArBillMath';
+import { ppArThisBillLineQty } from '../utils/ppBillQuantities';
 
 const route = useRoute();
 const router = useRouter();
@@ -302,7 +302,7 @@ const printedAt = computed(() => {
 
 const computedRows = computed(() =>
   lines.value.map((line) => {
-    const qty = ppArBillableQty(line);
+    const qty = ppArThisBillLineQty(line);
     const webUnitPrice = Number(line.unit_price ?? 0);
     const afterProfitUnitPrice = ppArBilledUnitSource(webUnitPrice, profitPct.value);
     const unitBdt = afterProfitUnitPrice * effectiveRate.value;
@@ -342,7 +342,7 @@ const columnTotals = computed(() => {
 });
 
 const itemsSourceSubtotal = computed(() =>
-  ppArSourceSubtotal(lines.value, ppArBillableQty),
+  ppArSourceSubtotal(lines.value, ppArThisBillLineQty),
 );
 const itemsProfitSource = computed(() =>
   ppArProfitAmount(itemsSourceSubtotal.value, profitPct.value),

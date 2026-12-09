@@ -16,7 +16,17 @@ const GROUPS: Record<TfStatusGroup, string[]> = {
     'active', 'accepted', 'converted', 'issued', 'in_progress',
     'uk_warehouse', 'cargo_warehouse', 'cargo', 'in_flight', 'transit', 'local_warehouse', 'local',
   ],
-  done: ['delivered', 'completed', 'fulfilled', 'payment_received', 'paid', 'in_stock', 'received', 'done'],
+  done: [
+    'delivered',
+    'completed',
+    'fulfilled',
+    'payment_received',
+    'paid',
+    'in_stock',
+    'received',
+    'done',
+    'billed',
+  ],
   bad: ['cancelled', 'rejected', 'returned', 'overdue', 'failed', 'out_of_stock', 'high'],
 };
 
@@ -41,6 +51,7 @@ const ICONS: Record<string, string> = {
   transit: 'ph ph-airplane-tilt',
   local_warehouse: 'ph ph-package',
   local: 'ph ph-package',
+  billed: 'ph ph-receipt',
   offered: 'ph ph-tag',
   pending: 'ph ph-clock',
   draft: 'ph ph-note-pencil',

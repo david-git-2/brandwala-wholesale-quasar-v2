@@ -95,6 +95,9 @@ export interface PpPurchaseBatch {
   uk_good_received: number;
   uk_refund_qty?: number;
   uk_lost_qty?: number;
+  store_delivery_charge?: number;
+  store_tax_amount?: number;
+  store_other_fee?: number;
   has_issued_ap_bill?: boolean;
   ap_bill_invoice_no?: string | null;
   parcels?: PpBatchParcel[];
@@ -147,6 +150,8 @@ export interface PpOrderLine {
   shipped_qty?: number | null;
   ap_billed_qty?: number | null;
   ar_billed_qty?: number | null;
+  /** Qty on the AR bill being viewed (from get_pp_ar_bill). */
+  billed_qty?: number | null;
   status: PpOrderLineStatus;
   created_at: string;
   customer_group_name?: string | null;

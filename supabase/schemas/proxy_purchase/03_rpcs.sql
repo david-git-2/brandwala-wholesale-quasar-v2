@@ -483,8 +483,40 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty"(
     STABLE
     AS $$
   SELECT GREATEST(
-    public._pp_order_line_packed_sum(p_tenant_id, p_line_id)
-      - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
+    GREATEST(
+      COALESCE((
+        SELECT sum(
+          GREATEST(
+            0,
+            CASE
+              WHEN s.status IN ('local_warehouse') THEN
+                GREATEST(sl.local_received_qty, sl.cargo_received_qty, sl.qty)
+                  - sl.local_lost_qty - sl.local_damaged_qty
+              ELSE sl.local_received_qty - sl.local_lost_qty
+            END
+          )
+        )
+        FROM public.pp_shipment_line sl
+        INNER JOIN public.pp_shipment s
+          ON s.id = sl.shipment_id
+          AND s.tenant_id = p_tenant_id
+          AND s.deleted_at IS NULL
+          AND s.status <> 'cancelled'
+        WHERE sl.tenant_id = p_tenant_id
+          AND sl.order_line_id = p_line_id
+          AND sl.deleted_at IS NULL
+      ), 0),
+      COALESCE(
+        (
+          SELECT l.local_warehouse_qty
+          FROM public.pp_order_lines l
+          WHERE l.id = p_line_id
+            AND l.tenant_id = p_tenant_id
+            AND l.deleted_at IS NULL
+        ),
+        0
+      )
+    ) - public._pp_order_line_billed_qty(p_tenant_id, p_line_id, 'proxy_purchase_ar'),
     0
   );
 $$;
@@ -2104,6 +2136,9 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_purchase_batches_json"(
         ), 0),
         'uk_refund_qty', COALESCE(b.uk_refund_qty, 0),
         'uk_lost_qty', COALESCE(b.uk_lost_qty, 0),
+        'store_delivery_charge', COALESCE(b.store_delivery_charge, 0),
+        'store_tax_amount', COALESCE(b.store_tax_amount, 0),
+        'store_other_fee', COALESCE(b.store_other_fee, 0),
         'has_issued_ap_bill', EXISTS (
           SELECT 1
           FROM money_kernel.bill_lines bl
@@ -4715,7 +4750,7 @@ BEGIN
 
     v_avail := public._pp_order_line_ar_billable_qty(p_tenant_id, v_line.id);
     IF v_avail <= 0 THEN
-      RAISE EXCEPTION 'invalid_state: line % has no packed quantity available to bill', v_line.id;
+      RAISE EXCEPTION 'invalid_state: line % has no local warehouse quantity available to bill', v_line.id;
     END IF;
 
     IF v_customer_id IS NULL THEN
@@ -4782,34 +4817,34 @@ BEGIN
 
     v_rem := v_qty;
     FOR v_sl IN
-      SELECT
-        sl.id AS shipment_line_id,
-        sl.shipment_id,
-        GREATEST(
-          COALESCE(SUM(bbsl.packed_qty), 0)
-            - public._pp_shipment_line_ar_billed_qty(p_tenant_id, sl.id),
-          0
-        ) AS sl_avail
-      FROM public.pp_shipment_line sl
-      INNER JOIN public.pp_shipment s
-        ON s.id = sl.shipment_id
-        AND s.tenant_id = p_tenant_id
-        AND s.deleted_at IS NULL
-        AND s.status <> 'cancelled'
-      INNER JOIN public.bill_bundle_shipment_lines bbsl
-        ON bbsl.shipment_line_id = sl.id
-        AND bbsl.tenant_id = p_tenant_id
-        AND bbsl.deleted_at IS NULL
-      WHERE sl.tenant_id = p_tenant_id
-        AND sl.order_line_id = v_line.id
-        AND sl.deleted_at IS NULL
-      GROUP BY sl.id, sl.shipment_id, s.created_at
-      HAVING GREATEST(
-        COALESCE(SUM(bbsl.packed_qty), 0)
-          - public._pp_shipment_line_ar_billed_qty(p_tenant_id, sl.id),
-        0
-      ) > 0
-      ORDER BY s.created_at ASC, sl.id ASC
+      SELECT x.shipment_line_id, x.shipment_id, x.sl_avail
+      FROM (
+        SELECT
+          sl.id AS shipment_line_id,
+          sl.shipment_id,
+          s.created_at,
+          GREATEST(
+            0,
+            CASE
+              WHEN s.status IN ('local_warehouse') THEN
+                GREATEST(sl.local_received_qty, sl.cargo_received_qty, sl.qty)
+                  - sl.local_lost_qty - sl.local_damaged_qty
+              ELSE sl.local_received_qty - sl.local_lost_qty
+            END
+            - public._pp_shipment_line_ar_billed_qty(p_tenant_id, sl.id)
+          ) AS sl_avail
+        FROM public.pp_shipment_line sl
+        INNER JOIN public.pp_shipment s
+          ON s.id = sl.shipment_id
+          AND s.tenant_id = p_tenant_id
+          AND s.deleted_at IS NULL
+          AND s.status <> 'cancelled'
+        WHERE sl.tenant_id = p_tenant_id
+          AND sl.order_line_id = v_line.id
+          AND sl.deleted_at IS NULL
+      ) x
+      WHERE x.sl_avail > 0
+      ORDER BY x.created_at ASC, x.shipment_line_id ASC
     LOOP
       EXIT WHEN v_rem <= 0;
       v_take_qty := LEAST(v_rem, v_sl.sl_avail);
@@ -4842,8 +4877,27 @@ BEGIN
     END LOOP;
 
     IF v_rem > 0 THEN
-      RAISE EXCEPTION 'invalid_state: insufficient packed shipment line quantity for line % (remaining %)',
-        v_line.id, v_rem;
+      v_line_total := round(v_unit_bdt * v_rem, 0);
+      v_lines_json := v_lines_json || jsonb_build_array(
+        jsonb_build_object(
+          'item_kind', 'charge',
+          'description', v_desc,
+          'quantity', v_rem,
+          'unit_price', v_unit_bdt,
+          'line_total', v_line_total,
+          'source_entity', 'public.pp_order_lines',
+          'source_id', v_line.id::text,
+          'meta', jsonb_build_object(
+            'pp_order_line_id', v_line.id,
+            'url', v_line.url,
+            'source_unit_price', v_source_price,
+            'source_currency', v_txn_ccy,
+            'billed_unit_source', v_billed_src,
+            'profit_pct', v_profit,
+            'books_exchange_rate', v_rate
+          )
+        )
+      );
     END IF;
   END LOOP;
 
@@ -5861,7 +5915,8 @@ BEGIN
           'request_number', req.request_number,
           'request_bucket_instructions', req.bucket_instructions,
           'ar_invoice_no', v_bill.invoice_no,
-          'billed_qty', bol.billed_qty
+          'billed_qty', bol.billed_qty,
+          'ar_billed_qty', public._pp_order_line_billed_qty(p_tenant_id, l.id, 'proxy_purchase_ar')
         )
         ORDER BY l.id ASC
       ),

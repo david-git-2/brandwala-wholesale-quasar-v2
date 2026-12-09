@@ -1,24 +1,37 @@
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
-import { ppOrderLineCheckoutWebPrice } from './ppOrderLineWebPrice';
-import { ppOrderLineLocalLostSum, ppOrderLineLocalReceivedSum } from './ppShipmentAllocations';
 
-/** AR bills: remaining packed qty (or local received) after prior AR bills. */
+export function ppArCustomerUnitPrice(line: PpOrderLine): number {
+  const n = Number(line.unit_price ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Local stock available to AR-bill: shipment BD arrival, or manifested qty once the flight is local. */
+export function ppArLocalWarehouseCap(line: PpOrderLine): number {
+  const fromAlloc = (line.shipment_allocations ?? []).reduce((sum, a) => {
+    if (!a.status || a.status === 'cancelled') return sum;
+    const lost = a.local_lost_qty ?? 0;
+    const dmg = a.local_damaged_qty ?? 0;
+    const received = a.local_received_qty ?? 0;
+    const atLocal = a.status === 'local_warehouse' || a.status === 'delivered';
+    const gross = atLocal
+      ? Math.max(received, a.cargo_received_qty ?? 0, a.qty ?? 0)
+      : received;
+    return sum + Math.max(0, gross - lost - dmg);
+  }, 0);
+  return Math.max(fromAlloc, line.local_warehouse_qty ?? 0);
+}
+
+/** AR bills: remaining local warehouse qty after prior AR bills. Packed qty is not a gate. */
 export function ppArBillableQty(
   line: PpOrderLine & { ar_billable_qty?: number | null; packed_qty?: number | null },
 ): number {
-  if (line.ar_billable_qty != null && Number.isFinite(Number(line.ar_billable_qty))) {
-    return Math.max(0, Number(line.ar_billable_qty));
-  }
   const billed = line.ar_billed_qty ?? 0;
-  if (line.packed_qty != null && Number.isFinite(Number(line.packed_qty))) {
-    return Math.max(0, Number(line.packed_qty) - billed);
-  }
-  const hasAllocations = (line.shipment_allocations?.length ?? 0) > 0;
-  const localReceived = hasAllocations
-    ? Math.max(0, ppOrderLineLocalReceivedSum(line) - ppOrderLineLocalLostSum(line))
-    : 0;
-  const cap = Math.max(localReceived, line.local_warehouse_qty ?? 0);
-  return Math.max(0, cap - billed);
+  const computed = Math.max(0, ppArLocalWarehouseCap(line) - billed);
+  const fromRpc =
+    line.ar_billable_qty != null && Number.isFinite(Number(line.ar_billable_qty))
+      ? Math.max(0, Number(line.ar_billable_qty))
+      : 0;
+  return Math.max(computed, fromRpc);
 }
 
 export function ppArBilledUnitSource(sourceUnit: number, profitPct: number): number {
@@ -32,7 +45,7 @@ export function ppArLineTotalBdt(
   qtyOverride?: number,
 ): number {
   const qty = qtyOverride ?? ppArBillableQty(line);
-  const source = Number(ppOrderLineCheckoutWebPrice(line) ?? 0);
+  const source = ppArCustomerUnitPrice(line);
   const billedSrc = ppArBilledUnitSource(source, profitPct);
   const unitBdt = billedSrc * booksExchangeRate;
   return Math.round(unitBdt * qty);
@@ -42,7 +55,7 @@ export function ppArSourceSubtotal(
   lines: PpOrderLine[],
   qtyOf: (l: PpOrderLine) => number = ppArBillableQty,
 ): number {
-  return lines.reduce((sum, l) => sum + qtyOf(l) * Number(ppOrderLineCheckoutWebPrice(l) ?? 0), 0);
+  return lines.reduce((sum, l) => sum + qtyOf(l) * ppArCustomerUnitPrice(l), 0);
 }
 
 export function ppArProfitAmount(sourceSubtotal: number, profitPct: number): number {

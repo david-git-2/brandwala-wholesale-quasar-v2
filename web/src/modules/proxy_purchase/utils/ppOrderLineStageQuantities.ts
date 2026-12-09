@@ -47,10 +47,14 @@ export function computePpOrderLineStageQuantities(line: PpOrderLine): PpOrderLin
     (sum, a) => sum + n(a.cargo_handoff_lost_qty) + n(a.flight_lost_qty),
     0,
   );
+  const local_received = allocs.reduce((sum, a) => sum + n(a.local_received_qty), 0);
   const local_damaged = allocs.reduce((sum, a) => sum + n(a.local_damaged_qty), 0);
   const local_lost = allocs.reduce((sum, a) => sum + n(a.local_lost_qty), 0);
 
-  const in_flight = Math.max(0, cargo_shipped - cargo_lost - local_damaged - local_lost);
+  const in_flight = Math.max(
+    0,
+    cargo_shipped - cargo_lost - local_received - local_damaged - local_lost,
+  );
   const uk_ready = Math.max(0, uk_good - cargo_shipped);
   const uk_pending = Math.max(0, placed_sum - uk_good - open_complaint - uk_refund - uk_lost);
   const unplaced_open = Math.max(0, needed - placed_sum - cancelled);

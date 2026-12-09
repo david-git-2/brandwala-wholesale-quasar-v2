@@ -194,6 +194,7 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     uk_ready_qty: row.uk_ready_qty == null ? undefined : Number(row.uk_ready_qty),
     ap_billed_qty: row.ap_billed_qty == null ? null : Number(row.ap_billed_qty),
     ar_billed_qty: row.ar_billed_qty == null ? null : Number(row.ar_billed_qty),
+    billed_qty: row.billed_qty == null ? null : Number(row.billed_qty),
     status: typeof row.status === 'string' ? (row.status as PpOrderLine['status']) : 'draft',
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     customer_group_name:
@@ -231,6 +232,10 @@ function parsePurchaseBatches(raw: unknown): PpPurchaseBatch[] {
         uk_good_received: Number(b.uk_good_received ?? 0),
         uk_refund_qty: b.uk_refund_qty == null ? 0 : Number(b.uk_refund_qty),
         uk_lost_qty: b.uk_lost_qty == null ? 0 : Number(b.uk_lost_qty),
+        store_delivery_charge:
+          b.store_delivery_charge == null ? 0 : Number(b.store_delivery_charge),
+        store_tax_amount: b.store_tax_amount == null ? 0 : Number(b.store_tax_amount),
+        store_other_fee: b.store_other_fee == null ? 0 : Number(b.store_other_fee),
         has_issued_ap_bill: Boolean(b.has_issued_ap_bill),
         ap_bill_invoice_no:
           typeof b.ap_bill_invoice_no === 'string' ? b.ap_bill_invoice_no : null,

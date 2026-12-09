@@ -34,10 +34,21 @@ export function normalizePpApBillWorkingLine(line: PpOrderLine): PpOrderLine {
 /** Draft AR bill row qty — remaining local good, not line `received_qty`. */
 export type PpArBillWorkingLine = PpOrderLine & { ar_bill_qty: number };
 
+function ppArQtyOnThisBill(line: PpOrderLine): number | null {
+  const raw = line.billed_qty;
+  if (raw == null || !Number.isFinite(Number(raw))) return null;
+  const qty = Number(raw);
+  return qty > 0 ? qty : null;
+}
+
+export function ppArThisBillLineQty(line: PpOrderLine): number {
+  return ppArQtyOnThisBill(line) ?? ppArBillableQty(line);
+}
+
 export function normalizePpArBillWorkingLine(line: PpOrderLine): PpArBillWorkingLine {
   return {
     ...line,
-    ar_bill_qty: ppArBillableQty(line),
+    ar_bill_qty: ppArThisBillLineQty(line),
   };
 }
 

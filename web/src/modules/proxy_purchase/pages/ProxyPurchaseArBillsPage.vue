@@ -37,7 +37,7 @@
     <q-splitter
       v-else
       v-model="splitterModel"
-      :limits="[24, 46]"
+      :limits="[18, 36]"
       class="col overflow-hidden"
     >
       <template #before>
@@ -201,9 +201,9 @@
                               :label="st"
                             />
                             <q-badge
-                              v-if="grp.billableLines.length > 0"
+                              v-if="selectableLinesForGroup(grp).length > 0"
                               color="positive"
-                              :label="`${grp.billableLines.length} ready`"
+                              :label="`${selectableLinesForGroup(grp).length} ready`"
                             />
                             <q-badge
                               v-if="grp.bills.length > 0"
@@ -290,12 +290,12 @@
                   />
                 </div>
                 <div class="text-caption tf-ar-bills__muted">
-                  {{ selectedOrderGroup.billableLines.length }} local-warehouse item(s) ready ·
+                  {{ selectableLinesForGroup(selectedOrderGroup).length }} local-warehouse item(s) ready ·
                   {{ selectedOrderGroup.bills.length }} existing AR bill(s) in this group
                 </div>
               </div>
               <TfBtn
-                v-if="selectedOrderGroup.billableLines.length > 0"
+                v-if="selectableLinesForGroup(selectedOrderGroup).length > 0"
                 variant="primary"
                 size="md"
                 icon="ph ph-receipt"
@@ -310,7 +310,7 @@
             <div class="q-pt-sm column q-gutter-sm">
               <!-- NO ORDER # HELPER BANNER -->
               <q-banner
-                v-if="selectedOrderGroup.orderNo === 'NO_ORDER' && selectedOrderGroup.billableLines.length > 0"
+                v-if="selectedOrderGroup.orderNo === 'NO_ORDER' && selectableLinesForGroup(selectedOrderGroup).length > 0"
                 dense
                 rounded
                 class="tf-ar-bills__warn-banner"
@@ -461,61 +461,74 @@
               </q-card>
 
               <!-- CREATE DRAFT AR BILL FORM -->
-              <template v-if="selectedOrderGroup.billableLines.length > 0">
+              <template v-if="selectableLinesForGroup(selectedOrderGroup).length > 0">
                 <q-card flat bordered class="q-pa-md">
-                  <div class="row items-end q-col-gutter-sm wrap">
+                  <div class="row items-center q-gutter-sm wrap">
                     <q-input
                       v-model.number="createProfitPct"
-                      class="col-auto tf-ar-bills__field"
+                      class="tf-ar-bills__field"
                       type="number"
                       dense
                       outlined
+                      hide-bottom-space
                       label="Profit %"
                       suffix="%"
+                      input-class="font-mono"
                       :min="0"
                       step="any"
                     />
                     <q-input
                       v-model.number="createRate"
-                      class="col-auto tf-ar-bills__field-wide"
+                      class="tf-ar-bills__field-wide"
                       type="number"
                       dense
                       outlined
-                      :label="`Transaction Rate (BDT / 1 ${createSourceCurrency})`"
+                      hide-bottom-space
+                      :label="`Rate (BDT / 1 ${createSourceCurrency || 'CCY'})`"
                       :disable="createSourceCurrency === 'BDT'"
+                      input-class="font-mono"
                       :min="0"
                       step="any"
                     />
-                    <q-badge outline color="primary" class="q-py-xs q-px-sm font-mono" label="Currency: BDT" />
-                    <q-select
-                      v-model="createTargetBundleId"
-                      class="col-auto tf-ar-bills__bundle-select"
+                    <q-input
+                      model-value="BDT"
+                      class="tf-ar-bills__field-ccy"
                       dense
                       outlined
+                      hide-bottom-space
+                      readonly
+                      label="Books currency"
+                      input-class="font-mono"
+                    />
+                    <q-select
+                      v-model="createTargetBundleId"
+                      class="tf-ar-bills__bundle-select"
+                      dense
+                      outlined
+                      hide-bottom-space
                       options-dense
                       clearable
                       emit-value
                       map-options
-                      label="Assign to bundle (optional)"
+                      label="Assign to bundle"
                       :options="openBundleOptions"
                     />
                     <q-input
                       v-model="createNote"
-                      class="col min-width-0"
+                      class="tf-ar-bills__note"
                       dense
                       outlined
+                      hide-bottom-space
                       label="Note"
                     />
                   </div>
 
-                  <q-separator class="q-my-sm" />
-
-                  <div class="row items-center q-gutter-x-lg q-gutter-y-xs text-body2 wrap">
+                  <div class="row items-center q-gutter-md q-mt-sm text-body2 wrap">
                     <span>
                       Selected: <strong class="font-mono">{{ createSelectedLines.length }}</strong>
                     </span>
                     <span>
-                      Items ({{ createSourceCurrency }}):
+                      Items:
                       <strong class="font-mono">
                         {{ createSourceSubtotal.toFixed(2) }} {{ createSourceCurrency }}
                       </strong>
@@ -526,8 +539,8 @@
                         {{ createAfterProfitSubtotal.toFixed(2) }} {{ createSourceCurrency }}
                       </strong>
                     </span>
-                    <span class="text-subtitle2">
-                      Bill total (BDT):
+                    <span>
+                      Bill total:
                       <strong class="font-mono text-primary">{{ createBdtTotal.toFixed(0) }} BDT</strong>
                     </span>
                   </div>
@@ -574,7 +587,7 @@
                         <q-checkbox
                           :model-value="allCreateSelected"
                           dense
-                          :disable="selectedOrderGroup.billableLines.length === 0"
+                          :disable="selectableLinesForGroup(selectedOrderGroup).length === 0"
                           @update:model-value="toggleAllCreateLines"
                         />
                       </th>
@@ -582,7 +595,7 @@
                       <th class="text-center">Status</th>
                       <th class="text-right">Local WH</th>
                       <th class="text-right">Delivered qty</th>
-                      <th class="text-right">Source price</th>
+                      <th class="text-right">Customer price</th>
                       <th class="text-right">After profit</th>
                       <th class="text-right">Line (BDT)</th>
                     </tr>
@@ -636,38 +649,38 @@
                       <td class="tf-ar-bills__status-cell">
                         <div
                           class="tf-ar-bills__status-fill column items-center justify-center q-gutter-xs"
-                          :class="ppPlacementCellClass(lineQtyStatus(line).statusKey)"
+                          :class="ppPlacementCellClass(lineQtyStatusForCreate(line).statusKey)"
                         >
                           <div class="row items-center justify-center q-gutter-xs no-wrap">
                             <TfStatusBadge
-                              :status="lineQtyStatus(line).statusKey"
-                              :label="lineQtyStatus(line).label"
+                              :status="lineQtyStatusForCreate(line).statusKey"
+                              :label="lineQtyStatusForCreate(line).label"
                             />
                             <q-icon
-                              v-if="lineQtyStatus(line).warnings.length"
+                              v-if="lineQtyStatusForCreate(line).warnings.length"
                               name="ph ph-warning"
                               color="warning"
                               size="15px"
                             >
-                              <q-tooltip>{{ lineQtyStatus(line).warnings.join(' | ') }}</q-tooltip>
+                              <q-tooltip>{{ lineQtyStatusForCreate(line).warnings.join(' | ') }}</q-tooltip>
                             </q-icon>
                           </div>
                           <span class="text-caption">
-                            {{ lineQtyStatus(line).description }}
+                            {{ lineQtyStatusForCreate(line).description }}
                           </span>
                         </div>
                       </td>
                       <td class="text-right font-mono">
                         <q-badge
-                          :color="(line.local_warehouse_qty ?? 0) > 0 ? 'positive' : 'grey-6'"
-                          :outline="(line.local_warehouse_qty ?? 0) === 0"
+                          :color="lineLocalWarehouseQty(line) > 0 ? 'positive' : 'grey-6'"
+                          :outline="lineLocalWarehouseQty(line) === 0"
                           class="font-mono"
-                          :label="`${line.local_warehouse_qty ?? 0}`"
+                          :label="`${lineLocalWarehouseQty(line)}`"
                         />
                         <div
                           v-if="
                             availableQtyForLine(line.id) > 0 &&
-                            availableQtyForLine(line.id) !== (line.local_warehouse_qty ?? 0)
+                            availableQtyForLine(line.id) !== lineLocalWarehouseQty(line)
                           "
                           class="text-caption tf-ar-bills__muted"
                         >
@@ -697,18 +710,7 @@
                         {{ ((line.unit_price ?? 0) * (1 + Number(createProfitPct || 0) / 100)).toFixed(2) }}
                       </td>
                       <td class="text-right font-mono text-weight-medium">
-                        {{
-                          availableQtyForLine(line.id) > 0
-                            ? Math.round(
-                                Math.round(
-                                  (line.unit_price ?? 0) * (1 + Number(createProfitPct || 0) / 100) * 10000,
-                                ) /
-                                  10000 *
-                                  createEffectiveRate *
-                                  (createBillQty[line.id] ?? availableQtyForLine(line.id)),
-                              )
-                            : 0
-                        }}
+                        {{ createLineBdt(line) }}
                       </td>
                     </tr>
                   </tbody>
@@ -919,33 +921,37 @@
 
               <div class="q-pt-sm column q-gutter-sm">
                 <q-card flat bordered class="q-pa-md">
-                  <div class="row items-end q-col-gutter-sm wrap">
+                  <div class="row items-center q-gutter-sm wrap">
                     <q-input
                       v-model.number="editProfitPct"
-                      class="col-auto tf-ar-bills__field"
+                      class="tf-ar-bills__field"
                       type="number"
                       dense
                       outlined
+                      hide-bottom-space
                       label="Profit %"
                       suffix="%"
+                      input-class="font-mono"
                       :disable="editBillHeader.status !== 'draft'"
                       :min="0"
                       step="any"
                     />
                     <q-input
                       v-model.number="editRate"
-                      class="col-auto tf-ar-bills__field-wide"
+                      class="tf-ar-bills__field-wide"
                       type="number"
                       dense
                       outlined
-                      :label="`Transaction Rate (BDT / 1 ${editSourceCurrency})`"
+                      hide-bottom-space
+                      :label="`Rate (BDT / 1 ${editSourceCurrency || 'CCY'})`"
                       :disable="editBillHeader.status !== 'draft' || editSourceCurrency === 'BDT'"
+                      input-class="font-mono"
                       :min="0"
                       step="any"
                     />
                     <div
                       v-if="editBillListRow && editBillListRow.bundles.length > 0"
-                      class="col-auto row items-center q-gutter-xs q-pb-xs"
+                      class="row items-center q-gutter-xs"
                     >
                       <span class="text-caption tf-ar-bills__muted">Bundle:</span>
                       <q-badge
@@ -958,17 +964,18 @@
                         @click="selectBundle(bnd.bundle_id)"
                       />
                     </div>
-                    <div v-else class="col-auto row items-center no-wrap q-gutter-xs">
+                    <div v-else class="row items-center no-wrap q-gutter-xs">
                       <q-select
                         v-model="inlineBundleTargetByBillId[editBillHeader.bill_id]"
                         class="tf-ar-bills__bundle-select"
                         dense
                         outlined
+                        hide-bottom-space
                         options-dense
                         clearable
                         emit-value
                         map-options
-                        label="Assign to bundle (optional)"
+                        label="Assign to bundle"
                         :disable="openBundleOptions.length === 0"
                         :options="openBundleOptions"
                       />
@@ -984,22 +991,21 @@
                     </div>
                     <q-input
                       v-model="editNote"
-                      class="col min-width-0"
+                      class="tf-ar-bills__note"
                       dense
                       outlined
+                      hide-bottom-space
                       label="Note"
                       :disable="editBillHeader.status !== 'draft'"
                     />
                   </div>
 
-                  <q-separator class="q-my-sm" />
-
-                  <div class="row items-center q-gutter-x-lg q-gutter-y-xs text-body2 wrap">
+                  <div class="row items-center q-gutter-md q-mt-sm text-body2 wrap">
                     <span>
                       Items: <strong class="font-mono">{{ editWorkingLines.length }}</strong>
                     </span>
                     <span>
-                      Subtotal ({{ editSourceCurrency }}):
+                      Subtotal:
                       <strong class="font-mono">
                         {{ editSourceSubtotal.toFixed(2) }} {{ editSourceCurrency }}
                       </strong>
@@ -1010,8 +1016,8 @@
                         {{ editAfterProfitSubtotal.toFixed(2) }} {{ editSourceCurrency }}
                       </strong>
                     </span>
-                    <span class="text-subtitle2">
-                      Bill total (BDT):
+                    <span>
+                      Bill total:
                       <strong class="font-mono text-primary">{{ editBdtTotal.toFixed(0) }} BDT</strong>
                     </span>
                   </div>
@@ -1046,7 +1052,7 @@
                         <th class="text-center">Status</th>
                         <th class="text-right">Local WH</th>
                         <th class="text-right">Delivered qty</th>
-                        <th class="text-right">Source price</th>
+                        <th class="text-right">Customer price</th>
                         <th class="text-right">After profit</th>
                         <th class="text-right">Line (BDT)</th>
                       </tr>
@@ -1077,39 +1083,39 @@
                         <td class="tf-ar-bills__status-cell">
                           <div
                             class="tf-ar-bills__status-fill column items-center justify-center q-gutter-xs"
-                            :class="ppPlacementCellClass(lineQtyStatus(line).statusKey)"
-                          >
-                            <div class="row items-center justify-center q-gutter-xs no-wrap">
-                              <TfStatusBadge
-                                :status="lineQtyStatus(line).statusKey"
-                                :label="lineQtyStatus(line).label"
-                              />
-                              <q-icon
-                                v-if="lineQtyStatus(line).warnings.length"
-                                name="ph ph-warning"
-                                color="warning"
-                                size="15px"
-                              >
-                                <q-tooltip>{{ lineQtyStatus(line).warnings.join(' | ') }}</q-tooltip>
-                              </q-icon>
-                            </div>
-                            <span class="text-caption">
-                              {{ lineQtyStatus(line).description }}
-                            </span>
+                          :class="ppPlacementCellClass(lineQtyStatusForBill(line).statusKey)"
+                        >
+                          <div class="row items-center justify-center q-gutter-xs no-wrap">
+                            <TfStatusBadge
+                              :status="lineQtyStatusForBill(line).statusKey"
+                              :label="lineQtyStatusForBill(line).label"
+                            />
+                            <q-icon
+                              v-if="lineQtyStatusForBill(line).warnings.length"
+                              name="ph ph-warning"
+                              color="warning"
+                              size="15px"
+                            >
+                              <q-tooltip>{{ lineQtyStatusForBill(line).warnings.join(' | ') }}</q-tooltip>
+                            </q-icon>
                           </div>
-                        </td>
-                        <td class="text-right font-mono">
-                          <q-badge
-                            :color="(line.local_warehouse_qty ?? 0) > 0 ? 'positive' : 'grey-6'"
-                            :outline="(line.local_warehouse_qty ?? 0) === 0"
-                            class="font-mono"
-                            :label="`${line.local_warehouse_qty ?? 0}`"
-                          />
-                        </td>
-                        <td class="text-right">
-                          <q-input
-                            v-if="editBillHeader.status === 'draft'"
-                            :model-value="line.ar_bill_qty"
+                          <span class="text-caption">
+                            {{ lineQtyStatusForBill(line).description }}
+                          </span>
+                        </div>
+                      </td>
+                      <td class="text-right font-mono">
+                        <q-badge
+                          :color="lineLocalWarehouseQty(line) > 0 ? 'positive' : 'grey-6'"
+                          :outline="lineLocalWarehouseQty(line) === 0"
+                          class="font-mono"
+                          :label="`${lineLocalWarehouseQty(line)}`"
+                        />
+                      </td>
+                      <td class="text-right">
+                        <q-input
+                          v-if="editBillHeader.status === 'draft'"
+                          :model-value="line.ar_bill_qty"
                             type="number"
                             dense
                             outlined
@@ -1390,9 +1396,15 @@ import {
   ppArAfterProfitSubtotal,
   ppArBdtGrandTotal,
   ppArBillableQty,
+  ppArLineTotalBdt,
+  ppArLocalWarehouseCap,
   ppArExtrasBdtTotal,
   ppArSourceSubtotal,
 } from '../utils/ppArBillMath';
+import {
+  ppArBatchStoreFeesFromLines,
+  ppArDescriptionStoreFeesFromLines,
+} from '../utils/ppArStoreExtrasFallback';
 import {
   buildPpArBillQuantities,
   normalizePpArBillWorkingLine,
@@ -1413,6 +1425,38 @@ const uniqueBillStatuses = (bills: PpArBillListRow[]): string[] =>
   [...new Set(bills.map((b) => b.status).filter((s) => s.length > 0))];
 
 const lineQtyStatus = (line: PpOrderLine) => derivePpLineQuantityStatus(line);
+
+const lineQtyStatusForBill = (line: PpArBillWorkingLine) =>
+  derivePpLineQuantityStatus({
+    ...line,
+    billed_qty: line.billed_qty ?? line.ar_bill_qty,
+    ar_billed_qty:
+      line.ar_billed_qty ??
+      (line.ar_bill_qty > 0 ? line.ar_bill_qty : null),
+  });
+
+const lineQtyStatusForCreate = (line: PpOrderLine) => {
+  const billed = line.ar_billed_qty ?? 0;
+  if (billed > 0 && ppArBillableQty(line) <= 0) {
+    return derivePpLineQuantityStatus({
+      ...line,
+      ar_billed_qty: billed,
+    });
+  }
+  return derivePpLineQuantityStatus(line);
+};
+
+const lineLocalWarehouseQty = (line: PpOrderLine): number => ppArLocalWarehouseCap(line);
+
+const selectableLinesForGroup = (grp: StoreOrderGroup): PpOrderLine[] => {
+  const byId = new Map<number, PpOrderLine>();
+  for (const l of grp.orderLines) byId.set(l.id, l);
+  for (const l of grp.billableLines) {
+    const prev = byId.get(l.id);
+    byId.set(l.id, prev ? { ...prev, ...l } : l);
+  }
+  return [...byId.values()].filter((l) => ppArBillableQty(l) > 0);
+};
 
 const route = useRoute();
 const router = useRouter();
@@ -1447,7 +1491,7 @@ const initialActiveView: 'order' | 'bundle' | 'bill' | null =
           ? 'bill'
           : null;
 
-const splitterModel = ref(32);
+const splitterModel = ref(22);
 const selectedCustomerId = ref<number | null>(initialCustomerId);
 const customerSearch = ref('');
 const activeView = ref<'order' | 'bundle' | 'bill' | null>(initialActiveView);
@@ -1720,7 +1764,7 @@ const createTaxFee = ref<number>(0);
 const createOtherFee = ref<number>(0);
 const createApplyProfitOnFees = ref(false);
 const createApFeeAllocations = ref<PpArApFeeAllocation[]>([]);
-const extrasAutoAppliedForKey = ref<string | null>(null);
+const extrasAutoAppliedSig = ref('');
 const bulkOrderNoInput = ref('');
 const inlineBundleTargetByBillId = reactive<Record<number, number | null>>({});
 
@@ -1731,16 +1775,16 @@ watch(
       createSelectedIds.value = [];
       return;
     }
-    const ids = grp.billableLines.map((l) => l.id);
-    createSelectedIds.value = ids;
-    for (const l of grp.billableLines) {
+    const selectable = selectableLinesForGroup(grp);
+    createSelectedIds.value = selectable.map((l) => l.id);
+    for (const l of selectable) {
       createBillQty[l.id] = ppArBillableQty(l);
     }
     createShippingFee.value = 0;
     createTaxFee.value = 0;
     createOtherFee.value = 0;
     createApFeeAllocations.value = [];
-    extrasAutoAppliedForKey.value = null;
+    extrasAutoAppliedSig.value = '';
     bulkOrderNoInput.value = '';
   },
   { immediate: true },
@@ -1756,7 +1800,9 @@ const billableLineById = computed(() => {
 
 const availableQtyForLine = (lineId: number) => {
   const billable = billableLineById.value.get(lineId);
-  return billable ? ppArBillableQty(billable) : 0;
+  const orderLine = selectedOrderGroup.value?.orderLines.find((l) => l.id === lineId);
+  if (!billable && !orderLine) return 0;
+  return ppArBillableQty({ ...(orderLine ?? billable), ...(billable ?? {}) });
 };
 
 const displayOrderLines = computed<PpOrderLine[]>(() => {
@@ -1766,17 +1812,22 @@ const displayOrderLines = computed<PpOrderLine[]>(() => {
 });
 
 const createSelectedIdSet = computed(() => new Set(createSelectedIds.value));
-const createSelectedLines = computed(() =>
-  (selectedOrderGroup.value?.billableLines ?? []).filter((l) => createSelectedIdSet.value.has(l.id)),
-);
+const createSelectedLines = computed(() => {
+  const grp = selectedOrderGroup.value;
+  if (!grp) return [];
+  return selectableLinesForGroup(grp).filter((l) => createSelectedIdSet.value.has(l.id));
+});
 
 const allCreateSelected = computed(() => {
-  const lines = selectedOrderGroup.value?.billableLines ?? [];
+  const grp = selectedOrderGroup.value;
+  if (!grp) return false;
+  const lines = selectableLinesForGroup(grp);
   return lines.length > 0 && createSelectedIds.value.length === lines.length;
 });
 
 const toggleAllCreateLines = (val: boolean) => {
-  const lines = selectedOrderGroup.value?.billableLines ?? [];
+  const grp = selectedOrderGroup.value;
+  const lines = grp ? selectableLinesForGroup(grp) : [];
   createSelectedIds.value = val ? lines.map((l) => l.id) : [];
 };
 
@@ -1838,43 +1889,77 @@ const existingGroupArBillCount = computed(() => {
 });
 
 watch(
-  [createApExtrasSummary, () => selectedOrderGroup.value?.key],
-  ([summaries, key]) => {
-    if (!key || extrasAutoAppliedForKey.value === key || summaries.length === 0) return;
-    extrasAutoAppliedForKey.value = key;
-    if ((summaries[0]?.existing_group_ar_bill_count ?? 0) === 0) {
-      let ship = 0;
-      let tax = 0;
-      let other = 0;
-      const allocations: PpArApFeeAllocation[] = [];
-      for (const s of summaries) {
-        const sRem = Math.max(0, Number(s.remaining_shipping_fee || 0));
-        const tRem = Math.max(0, Number(s.remaining_tax_fee || 0));
-        const oRem = Math.max(0, Number(s.remaining_other_fee || 0));
-        ship += sRem;
-        tax += tRem;
-        other += oRem;
-        if (sRem > 0 || tRem > 0 || oRem > 0) {
-          allocations.push({
-            ap_bill_id: s.ap_bill_id,
-            shipping_fee: sRem,
-            tax_fee: tRem,
-            other_fee: oRem,
-          });
-        }
-      }
-      createShippingFee.value = Math.round(ship * 10000) / 10000;
-      createTaxFee.value = Math.round(tax * 10000) / 10000;
-      createOtherFee.value = Math.round(other * 10000) / 10000;
-      createApFeeAllocations.value = allocations;
-    } else {
+  [createApExtrasSummary, createSelectedLines, () => selectedOrderGroup.value?.key],
+  ([summaries, lines, key]) => {
+    if (!key || lines.length === 0) return;
+    const sig = `${key}:${[...lines].map((l) => l.id).sort((a, b) => a - b).join(',')}`;
+    if (extrasAutoAppliedSig.value === sig) return;
+
+    const groupBillCount =
+      summaries[0]?.existing_group_ar_bill_count ??
+      selectedOrderGroup.value?.bills.length ??
+      0;
+
+    if (groupBillCount > 0) {
       createShippingFee.value = 0;
       createTaxFee.value = 0;
       createOtherFee.value = 0;
       createApFeeAllocations.value = [];
+      extrasAutoAppliedSig.value = sig;
+      return;
     }
+
+    let ship = 0;
+    let tax = 0;
+    let other = 0;
+    const allocations: PpArApFeeAllocation[] = [];
+    for (const s of summaries) {
+      const sRem = Math.max(0, Number(s.remaining_shipping_fee || 0));
+      const tRem = Math.max(0, Number(s.remaining_tax_fee || 0));
+      const oRem = Math.max(0, Number(s.remaining_other_fee || 0));
+      ship += sRem;
+      tax += tRem;
+      other += oRem;
+      if (sRem > 0 || tRem > 0 || oRem > 0) {
+        allocations.push({
+          ap_bill_id: s.ap_bill_id,
+          shipping_fee: sRem,
+          tax_fee: tRem,
+          other_fee: oRem,
+        });
+      }
+    }
+    if (ship === 0 && tax === 0 && other === 0) {
+      const fromBatch = ppArBatchStoreFeesFromLines(lines);
+      ship = fromBatch.shippingFee;
+      tax = fromBatch.taxFee;
+      other = fromBatch.otherFee;
+    }
+    if (ship === 0 && tax === 0 && other === 0) {
+      ship = ppArDescriptionStoreFeesFromLines(lines).shippingFee;
+    }
+    createShippingFee.value = Math.round(ship * 10000) / 10000;
+    createTaxFee.value = Math.round(tax * 10000) / 10000;
+    createOtherFee.value = Math.round(other * 10000) / 10000;
+    createApFeeAllocations.value = allocations;
+    extrasAutoAppliedSig.value = sig;
   },
 );
+
+const createLineBdt = (line: PpOrderLine) => {
+  const avail = availableQtyForLine(line.id);
+  const qty =
+    avail > 0
+      ? createBillQty[line.id] ?? avail
+      : Math.max(0, Number(line.ar_billed_qty ?? 0));
+  if (qty <= 0) return 0;
+  return ppArLineTotalBdt(
+    line,
+    Number(createProfitPct.value || 0),
+    createEffectiveRate.value,
+    qty,
+  );
+};
 
 const qtyOfLine = (l: PpOrderLine) => createBillQty[l.id] ?? ppArBillableQty(l);
 
@@ -2482,15 +2567,24 @@ const updateBillMutation = useMutation({
 }
 
 .tf-ar-bills__field {
-  width: 120px;
+  width: 7.5rem;
 }
 
 .tf-ar-bills__field-wide {
-  width: 185px;
+  width: 11.5rem;
+}
+
+.tf-ar-bills__field-ccy {
+  width: 8.5rem;
 }
 
 .tf-ar-bills__bundle-select {
-  min-width: 190px;
+  width: 14rem;
+}
+
+.tf-ar-bills__note {
+  min-width: 12rem;
+  flex: 1 1 12rem;
 }
 
 .tf-ar-bills__qty {

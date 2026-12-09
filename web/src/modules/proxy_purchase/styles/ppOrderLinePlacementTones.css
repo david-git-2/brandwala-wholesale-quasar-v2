@@ -54,6 +54,11 @@
   color: #14532d;
 }
 
+.pp-order-line-tone--placement-billed {
+  background: #4ade80;
+  color: #14532d;
+}
+
 .pp-order-line-tone--placement-lost {
   background: #fca5a5;
   color: #7f1d1d;

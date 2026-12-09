@@ -4,14 +4,15 @@ import {
   ppFurthestShipmentAllocationStatus,
   ppLineLabelFromShipmentStatus,
 } from '../types/ppShipment';
-import {
-  computePpOrderLineStageQuantities,
-} from './ppOrderLineStageQuantities';
+import { ppArBillableQty } from './ppArBillMath';
+import { computePpOrderLineStageQuantities } from './ppOrderLineStageQuantities';
 
 export type PpQuantityStatusTone = 'neutral' | 'info' | 'warning' | 'success' | 'error';
 
+export type PpLineQuantityStatusKey = PpOrderLinePlacementStatus | 'billed';
+
 export type PpLineQuantityStatus = {
-  statusKey: PpOrderLinePlacementStatus;
+  statusKey: PpLineQuantityStatusKey;
   label: string;
   tone: PpQuantityStatusTone;
   description: string;
@@ -55,6 +56,47 @@ function lineQuantityStatusFromShipments(
   };
 }
 
+function ppLineLocalWarehouseCaptionQty(line: PpOrderLine): number {
+  const fromAlloc = (line.shipment_allocations ?? []).reduce((sum, a) => {
+    const received = n(a.local_received_qty);
+    const lost = n(a.local_lost_qty);
+    const dmg = n(a.local_damaged_qty);
+    const atLocal = a.status === 'local_warehouse' || a.status === 'delivered';
+    const gross = atLocal
+      ? Math.max(received, a.cargo_received_qty ?? 0, a.qty ?? 0)
+      : received;
+    return sum + Math.max(0, gross - lost - dmg);
+  }, 0);
+  return Math.max(n(line.local_warehouse_qty), fromAlloc);
+}
+
+type PpLineForBilledStatus = PpOrderLine & { ar_bill_qty?: number };
+
+/** Staff list uses `ar_billed_qty`; bill edit uses `billed_qty` / working `ar_bill_qty`. */
+function ppLineArBilledQtyForStatus(line: PpLineForBilledStatus): number {
+  const workingQty =
+    line.ar_bill_qty != null && Number.isFinite(line.ar_bill_qty)
+      ? Math.max(0, Number(line.ar_bill_qty))
+      : 0;
+  return Math.max(n(line.ar_billed_qty), n(line.billed_qty), workingQty);
+}
+
+function billedQuantityStatus(
+  line: PpLineForBilledStatus,
+  needed: number,
+  description: string,
+  warnings: string[],
+): PpLineQuantityStatus | null {
+  const arBilled = ppLineArBilledQtyForStatus(line);
+  if (arBilled <= 0) return null;
+  const effectiveNeeded = needed > 0 ? needed : n(line.needed_qty);
+  const fullyBilled = arBilled >= effectiveNeeded;
+  const label = fullyBilled
+    ? 'Billed'
+    : `Partially billed (${arBilled}/${effectiveNeeded || arBilled})`;
+  return { statusKey: 'billed', label, tone: 'success', description, warnings };
+}
+
 /**
  * Derive a quantity-based status label (supporting partial states),
  * a human-readable stage breakdown, and non-blocking mismatch warnings.
@@ -68,7 +110,8 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
   const ukRefund = stages.uk_refund;
   const ukLost = stages.uk_lost;
   const inFlight = stages.in_flight > 0 ? stages.in_flight : n(line.in_flight_qty);
-  const localWh = n(line.local_warehouse_qty);
+  const localWh = ppLineLocalWarehouseCaptionQty(line);
+  const ukReady = stages.uk_ready;
   const delivered = n(line.delivered_qty);
   const localLost = n(line.local_lost_qty);
   const localDmg = n(line.local_damaged_qty);
@@ -95,7 +138,7 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
   if (delivered > 0) parts.push(`${delivered} delivered`);
   if (localWh > 0) parts.push(`${localWh} local WH`);
   if (inFlight > 0) parts.push(`${inFlight} in flight`);
-  if (ukRecv > 0) parts.push(`${ukRecv} UK warehouse`);
+  if (ukReady > 0) parts.push(`${ukReady} UK warehouse`);
   if (ukRefund > 0) parts.push(`${ukRefund} UK refund`);
   if (ukLost > 0) parts.push(`${ukLost} UK lost`);
   if (localLost > 0) parts.push(`${localLost} local lost`);
@@ -111,6 +154,9 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
   if (line.status === 'draft' || line.placement_status === 'draft') {
     return { statusKey: 'draft', label: 'Draft', tone: 'neutral', description, warnings };
   }
+
+  const billed = billedQuantityStatus(line, needed, description, warnings);
+  if (billed) return billed;
 
   const fromShipments = lineQuantityStatusFromShipments(line, description, warnings);
   if (fromShipments) return fromShipments;

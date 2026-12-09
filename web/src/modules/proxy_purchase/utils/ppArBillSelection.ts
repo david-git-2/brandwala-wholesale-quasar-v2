@@ -55,7 +55,7 @@ export function gatePpArBillSelection(
     return { ok: false, reason: 'All lines must share the same currency.' };
   }
   if (lines.some((l) => (l.unit_price ?? 0) <= 0)) {
-    return { ok: false, reason: 'Every line needs a unit price.' };
+    return { ok: false, reason: 'Every line needs a customer price.' };
   }
   return { ok: true };
 }
