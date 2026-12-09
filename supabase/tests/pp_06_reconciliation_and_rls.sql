@@ -66,10 +66,24 @@ BEGIN
   PERFORM public.update_pp_shipment(v_tenant_id, v_ship_id, NULL, 'local_warehouse', NULL, false, NULL);
   PERFORM public.set_pp_shipment_line_receive(v_tenant_id, v_ship_id, v_line1_id, NULL, 2, 0);
 
-  -- Issue AP Bill (2 * 18 + 4 shipping = 40 GBP)
-  v_ap_bill_id := (public.create_pp_ap_bill_from_lines(
-    v_tenant_id, ARRAY[v_line1_id], 'GBP', 'Recon AP', NULL, NULL, 4, 0, 0, gen_random_uuid()
-  ) ->> 'bill_id')::bigint;
+  -- Update auto-created AP Bill (2 * 18 + 4 shipping = 40 GBP) and issue
+  SELECT b.id INTO v_ap_bill_id
+  FROM money_kernel.bills b
+  WHERE b.tenant_id = v_tenant_id
+    AND b.kind = 'proxy_purchase_ap'
+    AND b.status = 'draft'
+    AND b.meta->>'pp_origin_order_number' = 'ZARA-REC-1'
+  ORDER BY b.id DESC
+  LIMIT 1;
+
+  IF v_ap_bill_id IS NULL THEN
+    RAISE EXCEPTION 'expected auto-created draft AP bill for ZARA-REC-1';
+  END IF;
+
+  PERFORM public.update_pp_ap_bill_draft(
+    v_tenant_id, v_ap_bill_id, ARRAY[v_line1_id], 'GBP', 'Recon AP', current_date,
+    NULL, NULL, 4, 0, 0, gen_random_uuid()
+  );
   PERFORM public.rpc_issue_bill(v_tenant_id, v_ap_bill_id);
 
   -- Issue AR Bill (2 * 20 * 1.10 * 150 = 6600 BDT)

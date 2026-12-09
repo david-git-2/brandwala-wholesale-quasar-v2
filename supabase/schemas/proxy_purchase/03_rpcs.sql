@@ -670,6 +670,18 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_billed_qty"(
         AND (
           (bl.source_entity = 'public.pp_order_lines' AND bl.source_id = p_line_id::text)
           OR (
+            p_kind = 'proxy_purchase_ap'
+            AND bl.source_entity = 'public.pp_purchase_batches'
+            AND EXISTS (
+              SELECT 1
+              FROM public.pp_purchase_batches pb
+              WHERE pb.tenant_id = p_tenant_id
+                AND pb.id::text = bl.source_id
+                AND pb.order_line_id = p_line_id
+                AND pb.deleted_at IS NULL
+            )
+          )
+          OR (
             p_kind = 'proxy_purchase_ar'
             AND bl.source_entity = 'public.pp_shipment_line'
             AND EXISTS (
@@ -775,6 +787,57 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ar_billable_qty_for_update"(
 $$;
 
 ALTER FUNCTION "public"."_pp_order_line_ar_billable_qty_for_update"(bigint, bigint, bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ap_qty_on_bill"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint,
+    "p_bill_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+  SELECT COALESCE(sum(bl.quantity), 0)
+  FROM money_kernel.bill_lines bl
+  INNER JOIN money_kernel.bills b
+    ON b.tenant_id = bl.tenant_id
+    AND b.id = bl.bill_id
+  WHERE bl.tenant_id = p_tenant_id
+    AND bl.bill_id = p_bill_id
+    AND b.kind = 'proxy_purchase_ap'
+    AND b.status <> 'voided'
+    AND (
+      (bl.source_entity = 'public.pp_order_lines' AND bl.source_id = p_line_id::text)
+      OR (
+        bl.source_entity = 'public.pp_purchase_batches'
+        AND EXISTS (
+          SELECT 1
+          FROM public.pp_purchase_batches pb
+          WHERE pb.tenant_id = p_tenant_id
+            AND pb.id::text = bl.source_id
+            AND pb.order_line_id = p_line_id
+            AND pb.deleted_at IS NULL
+        )
+      )
+      OR NULLIF(btrim(bl.meta->>'pp_order_line_id'), '')::bigint = p_line_id
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION "public"."_pp_order_line_ap_billable_qty_for_update"(
+    "p_tenant_id" bigint,
+    "p_line_id" bigint,
+    "p_bill_id" bigint
+) RETURNS numeric
+    LANGUAGE "sql"
+    STABLE
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+    AS $$
+  SELECT GREATEST(
+    public._pp_order_line_ap_billable_qty(p_tenant_id, p_line_id)
+      + public._pp_order_line_ap_qty_on_bill(p_tenant_id, p_line_id, p_bill_id),
+    0
+  );
+$$;
 
 CREATE OR REPLACE FUNCTION "public"."list_pp_shipments"(
     "p_tenant_id" bigint
@@ -4439,7 +4502,7 @@ BEGIN
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      public._pp_order_line_ap_billable_qty(p_tenant_id, v_line.id)
+      public._pp_order_line_ap_billable_qty_for_update(p_tenant_id, v_line.id, p_bill_id)
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
@@ -4782,7 +4845,7 @@ BEGIN
     RAISE EXCEPTION 'invalid_arguments: other fee cannot be negative';
   END IF;
 
-  v_profit := coalesce(p_profit_pct, 0);
+  v_profit := p_profit_pct;
   IF v_profit < 0 OR v_profit > 1000 THEN
     RAISE EXCEPTION 'invalid_arguments: profit_pct out of range';
   END IF;
@@ -4815,6 +4878,12 @@ BEGIN
 
     IF v_customer_id IS NULL THEN
       v_customer_id := v_line.pp_customer_group_id;
+      IF v_profit IS NULL THEN
+        SELECT COALESCE(g.profit_rate, 0) INTO v_profit
+        FROM public.pp_people_group g
+        WHERE g.id = v_customer_id AND g.tenant_id = p_tenant_id AND g.deleted_at IS NULL;
+        v_profit := COALESCE(v_profit, 0);
+      END IF;
     ELSIF v_customer_id IS DISTINCT FROM v_line.pp_customer_group_id THEN
       RAISE EXCEPTION 'invalid_arguments: all lines must share the same customer group';
     END IF;
@@ -5389,6 +5458,12 @@ BEGIN
     RAISE EXCEPTION 'invalid_state: only draft bills can be deleted (got %)', v_bill.status;
   END IF;
 
+  UPDATE public.pp_order_lines l
+  SET bill_id = NULL,
+      updated_at = now()
+  WHERE l.tenant_id = p_tenant_id
+    AND l.bill_id = p_bill_id;
+
   DELETE FROM public.pp_report_ap_bill_snapshot s
   WHERE s.tenant_id = p_tenant_id
     AND s.ap_bill_id = p_bill_id;
@@ -5798,7 +5873,7 @@ BEGIN
 
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      public._pp_order_line_ap_billable_qty(p_tenant_id, v_line.id)
+      public._pp_order_line_ap_billable_qty_for_update(p_tenant_id, v_line.id, p_bill_id)
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
@@ -6247,7 +6322,7 @@ BEGIN
   v_shipping_fee := COALESCE(p_shipping_fee, 0);
   v_tax_fee := COALESCE(p_tax_fee, 0);
   v_other_fee := COALESCE(p_other_fee, 0);
-  v_profit := coalesce(p_profit_pct, 0);
+  v_profit := p_profit_pct;
   v_rate := coalesce(p_books_exchange_rate, 1);
   SELECT * INTO v_bill FROM money_kernel.bills b
   WHERE b.id = p_bill_id AND b.tenant_id = p_tenant_id AND b.kind = 'proxy_purchase_ar' FOR UPDATE;
@@ -8015,6 +8090,21 @@ BEGIN
         updated_at = now()
     WHERE l.id = v_line_id
       AND l.tenant_id = p_tenant_id;
+
+    UPDATE public.pp_bundle_box_lines bln
+    SET delivered_qty = LEAST(bln.packed_qty, GREATEST(COALESCE(bln.delivered_qty, 0), v_new_delivered)),
+        updated_at = now()
+    FROM public.pp_bundle_boxes bx
+    INNER JOIN money_kernel.bill_bundle_items bi
+      ON bi.tenant_id = bx.tenant_id
+      AND bi.bundle_id = bx.bundle_id
+      AND bi.bill_id = p_bill_id
+    WHERE bx.id = bln.box_id
+      AND bx.tenant_id = p_tenant_id
+      AND bx.deleted_at IS NULL
+      AND bln.tenant_id = p_tenant_id
+      AND bln.deleted_at IS NULL
+      AND bln.order_line_id = v_line_id;
 
     v_lines_touched := v_lines_touched + 1;
   END LOOP;

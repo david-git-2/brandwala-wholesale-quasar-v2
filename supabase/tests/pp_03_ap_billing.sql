@@ -100,7 +100,71 @@ BEGIN
   LIMIT 1;
 
   -- =========================================================================
-  -- 1. Store AP bill creation guards (mixed supplier / mixed store host)
+  -- 1. Verify auto-created Store AP draft, update with store extras, then delete draft
+  -- =========================================================================
+  -- upsert_pp_order_line_purchase_batch auto-created a draft AP bill for ZARA-101:
+  -- Line 1 (4 * 28 = 112) + Line 2 (2 * 14 = 28) = 140 GBP
+  SELECT b.id INTO v_ap_bill_id
+  FROM money_kernel.bills b
+  WHERE b.tenant_id = v_tenant_id
+    AND b.kind = 'proxy_purchase_ap'
+    AND b.status = 'draft'
+    AND b.meta->>'pp_origin_order_number' = 'ZARA-101'
+  ORDER BY b.id DESC
+  LIMIT 1;
+
+  IF v_ap_bill_id IS NULL THEN
+    RAISE EXCEPTION 'expected auto-created draft AP bill for ZARA-101';
+  END IF;
+
+  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id) <> 140 THEN
+    RAISE EXCEPTION 'expected auto AP draft total 140, got %', (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id);
+  END IF;
+
+  IF public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id) <> 0 THEN
+    RAISE EXCEPTION 'expected ap_billable_qty = 0 while on auto-draft AP bill, got %', public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id);
+  END IF;
+
+  -- Update AP draft to bump line 1 web_price = 29 and add store extras (5 + 3 + 2 = 10)
+  PERFORM public.update_pp_ap_bill_draft(
+    v_tenant_id,
+    v_ap_bill_id,
+    ARRAY[v_line1_id, v_line2_id],
+    'GBP',
+    'Updated AP draft',
+    current_date,
+    jsonb_build_object(v_line1_id::text, 4, v_line2_id::text, 2),
+    jsonb_build_object(v_line1_id::text, 29),
+    5, 3, 2,
+    gen_random_uuid()
+  );
+
+  -- 4 * 29 + 2 * 14 + 10 = 116 + 28 + 10 = 154
+  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id) <> 154 THEN
+    RAISE EXCEPTION 'expected updated AP draft total 154, got %', (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id);
+  END IF;
+
+  -- Delete draft restores ap_billable_qty back to 4 and clears pp_order_lines.bill_id
+  PERFORM public.delete_pp_ap_bill_draft(v_tenant_id, v_ap_bill_id);
+  IF public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id) <> 4 THEN
+    RAISE EXCEPTION 'expected ap_billable_qty = 4 after draft delete, got %', public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id);
+  END IF;
+  IF (SELECT l.bill_id FROM public.pp_order_lines l WHERE l.id = v_line1_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'expected pp_order_lines.bill_id cleared after draft delete';
+  END IF;
+
+  -- Clean up auto-drafts for ASOS-101 and ZARA-202 to test manual create guards
+  PERFORM public.delete_pp_ap_bill_draft(
+    v_tenant_id,
+    (SELECT b.id FROM money_kernel.bills b WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.meta->>'pp_origin_order_number' = 'ASOS-101' LIMIT 1)
+  );
+  PERFORM public.delete_pp_ap_bill_draft(
+    v_tenant_id,
+    (SELECT b.id FROM money_kernel.bills b WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.meta->>'pp_origin_order_number' = 'ZARA-202' LIMIT 1)
+  );
+
+  -- =========================================================================
+  -- 2. Store AP bill creation guards (mixed supplier / mixed store host)
   -- =========================================================================
   BEGIN
     PERFORM public.create_pp_ap_bill_from_lines(
@@ -121,52 +185,6 @@ BEGIN
     WHEN OTHERS THEN
       IF SQLERRM NOT ILIKE '%store URL host%' THEN RAISE; END IF;
   END;
-
-  -- =========================================================================
-  -- 2. Create Store AP draft with store extras, update draft, then delete draft
-  -- =========================================================================
-  -- Line 1 (qty 4 * 28 = 112) + shipping 5 + tax 3 + other 2 = 122 GBP
-  v_ap_res := public.create_pp_ap_bill_from_lines(
-    v_tenant_id,
-    ARRAY[v_line1_id],
-    'GBP',
-    'Zara order AP',
-    jsonb_build_object(v_line1_id::text, 3),
-    NULL,
-    5, 3, 2,
-    gen_random_uuid()
-  );
-  v_ap_bill_id := (v_ap_res ->> 'bill_id')::bigint;
-
-  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id) <> 94 THEN
-    -- 3 * 28 + 5 + 3 + 2 = 84 + 10 = 94
-    RAISE EXCEPTION 'expected AP draft total 94, got %', (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id);
-  END IF;
-
-  -- Update AP draft to include line 2 and bump line 1 qty to 4 with web_price = 29
-  PERFORM public.update_pp_ap_bill_draft(
-    v_tenant_id,
-    v_ap_bill_id,
-    ARRAY[v_line1_id, v_line2_id],
-    'GBP',
-    'Updated AP draft',
-    current_date,
-    jsonb_build_object(v_line1_id::text, 4, v_line2_id::text, 2),
-    jsonb_build_object(v_line1_id::text, 29),
-    5, 3, 2,
-    gen_random_uuid()
-  );
-
-  -- 4 * 29 + 2 * 14 + 10 = 116 + 28 + 10 = 154
-  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id) <> 154 THEN
-    RAISE EXCEPTION 'expected updated AP draft total 154, got %', (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id);
-  END IF;
-
-  -- Delete draft restores ap_billable_qty back to 4
-  PERFORM public.delete_pp_ap_bill_draft(v_tenant_id, v_ap_bill_id);
-  IF public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id) <> 4 THEN
-    RAISE EXCEPTION 'expected ap_billable_qty = 4 after draft delete, got %', public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id);
-  END IF;
 
   -- =========================================================================
   -- 3. Issue Store AP bill & void via fixed void_pp_store_ap_bill

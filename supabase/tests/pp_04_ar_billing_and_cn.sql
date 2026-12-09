@@ -219,6 +219,18 @@ BEGIN
   IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ar_cargo_id) <> 3000 THEN
     RAISE EXCEPTION 'expected AR cargo bill total 3000, got %', (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ar_cargo_id);
   END IF;
+
+  -- =========================================================================
+  -- 5. AR profit_pct defaults from pp_people_group.profit_rate when NULL
+  -- =========================================================================
+  PERFORM public.update_pp_people_group_profit_rate(v_tenant_id, v_cust_group_id, 8);
+  v_ar_res := public.create_pp_ar_bill_from_lines(
+    v_tenant_id, ARRAY[v_line2_id], NULL, 150, 'Default profit AR', jsonb_build_object(v_line2_id::text, 2),
+    0, 0, 0, false, NULL, gen_random_uuid()
+  );
+  IF ((SELECT b.meta->>'profit_pct' FROM money_kernel.bills b WHERE b.id = (v_ar_res ->> 'bill_id')::bigint))::numeric <> 8 THEN
+    RAISE EXCEPTION 'expected default profit_pct 8 from customer group';
+  END IF;
 END $$;
 
 SELECT ok(true, 'AR billing, draft self-exclusion, delivery, voiding, CN & AR cargo bill invariants passed');
