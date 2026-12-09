@@ -63,6 +63,11 @@ const tenant = computed<Tenant | null>(
 );
 
 const loadPageData = async () => {
+  if (!Number.isFinite(tenantId.value) || tenantId.value <= 0) {
+    pageError.value = 'Invalid tenant ID.';
+    return;
+  }
+
   pageLoading.value = true;
   pageError.value = '';
 

@@ -18,6 +18,7 @@ let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshInFlight = false;
 let dirty = false;
 let lastRefreshAt = 0;
+let loadPageGeneration = 0;
 
 const mapReadState = (items: NotificationItem[], notificationId: string, now: string) =>
   items.map((item) =>
@@ -86,6 +87,7 @@ export const useNotificationStore = defineStore('notifications', {
     },
 
     async loadPage(tenantId: number, page = 1, options?: { silent?: boolean }) {
+      const generation = ++loadPageGeneration;
       const silent = options?.silent === true;
       if (!silent || !this.inboxLoaded) {
         this.inboxLoading = true;
@@ -100,6 +102,9 @@ export const useNotificationStore = defineStore('notifications', {
           pageSize: this.pageSize,
           unreadOnly: this.unreadOnly,
         });
+        if (generation !== loadPageGeneration) {
+          return;
+        }
         this.inboxItems = result.data;
         this.page = result.meta.page;
         this.totalPages = result.meta.total_pages;
@@ -107,9 +112,14 @@ export const useNotificationStore = defineStore('notifications', {
         this.unreadCount = result.meta.unread_count;
         this.inboxLoaded = true;
       } catch (error: unknown) {
+        if (generation !== loadPageGeneration) {
+          return;
+        }
         showErrorNotification((error as Error).message || 'Failed to load notifications');
       } finally {
-        this.inboxLoading = false;
+        if (generation === loadPageGeneration) {
+          this.inboxLoading = false;
+        }
       }
     },
 
@@ -294,6 +304,9 @@ export const useNotificationStore = defineStore('notifications', {
     },
 
     reset() {
+      loadPageGeneration++;
+      dirty = false;
+      lastRefreshAt = 0;
       this.unsubscribe();
       this.previewItems = [];
       this.inboxItems = [];

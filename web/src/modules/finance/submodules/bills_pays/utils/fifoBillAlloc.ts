@@ -17,10 +17,10 @@ export function fifoFillByOldest(bills: FifoBillRow[], cash: number): Map<number
   for (const bill of ordered) {
     if (remaining <= 0) break;
     const due = Math.max(0, Number(bill.due_amount) || 0);
-    const take = Math.min(due, remaining);
+    const take = Math.round(Math.min(due, remaining) * 100) / 100;
     if (take > 0) {
       filled.set(bill.id, take);
-      remaining -= take;
+      remaining = Math.max(0, Math.round((remaining - take) * 100) / 100);
     }
   }
   return filled;

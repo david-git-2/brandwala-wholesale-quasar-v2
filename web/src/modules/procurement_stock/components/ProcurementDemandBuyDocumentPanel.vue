@@ -650,6 +650,7 @@ const onBulkPasteApply = async (rows: DemandBuyBulkPasteRow[]) => {
         if (hits.length === 1) itemsInPasteScope.add(itemDraftKey(hits[0]!));
       }
     }
+    const stagedDrafts = new Map<string, { item: ProcurementDemandItem; draft: DemandBuyLineDraft }>();
     const toSave: ProcurementDemandItem[] = [];
     const savedKeys = new Set<string>();
     const pushToSave = (item: ProcurementDemandItem) => {
@@ -681,7 +682,9 @@ const onBulkPasteApply = async (rows: DemandBuyBulkPasteRow[]) => {
       }
       const key = itemDraftKey(item);
       const existingPlacements =
-        lineDrafts[key]?.placements ?? placementsFromItem(item);
+        stagedDrafts.get(key)?.draft.placements ??
+        lineDrafts[key]?.placements ??
+        placementsFromItem(item);
       const patch: { quantity?: number; unitPrice?: number } = {};
       if (qty !== null) patch.quantity = qty;
       if (price !== null) patch.unitPrice = price;
@@ -692,6 +695,10 @@ const onBulkPasteApply = async (rows: DemandBuyBulkPasteRow[]) => {
         showErrorNotification(`${item.name}: ${err}`);
         return;
       }
+      stagedDrafts.set(key, { item, draft });
+    }
+
+    for (const [key, { item, draft }] of stagedDrafts) {
       lineDrafts[key] = draft;
       pushToSave(item);
     }

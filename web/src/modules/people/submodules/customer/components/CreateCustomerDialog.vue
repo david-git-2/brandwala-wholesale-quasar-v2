@@ -129,6 +129,9 @@ const filteredCountries = ref(phoneCountrySelectOptions);
 
 const canSubmit = computed(() => {
   return (
+    !props.saving &&
+    !isCheckingPhone.value &&
+    !isCheckingName.value &&
     !!groupName.value.trim() &&
     !!nationalPhoneDigits(phoneNational.value) &&
     !phoneConflictName.value &&
@@ -196,6 +199,8 @@ const checkPhone = async () => {
       phone_country_code: countryDial.value,
     });
     phoneConflictName.value = result.phone_group_name;
+  } catch {
+    phoneConflictName.value = null;
   } finally {
     isCheckingPhone.value = false;
   }
@@ -211,6 +216,8 @@ const checkName = async () => {
   try {
     const taken = await customerRepository.isGroupNameTaken(props.tenantId, name);
     nameConflictName.value = taken ? name : null;
+  } catch {
+    nameConflictName.value = null;
   } finally {
     isCheckingName.value = false;
   }

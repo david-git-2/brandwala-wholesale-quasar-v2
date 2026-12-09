@@ -148,7 +148,7 @@
               </td>
               <td class="text-right">
                 <q-input
-                  v-model.number="line.placed_qty"
+                  v-model.number="line.ap_bill_qty"
                   type="number"
                   dense
                   outlined
@@ -247,9 +247,9 @@ import { showErrorNotification, showSuccessNotification } from 'src/utils/appFee
 import { ppBillsRepository } from '../repositories/ppBillsRepository';
 import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { gatePpApBillSelection } from '../utils/ppApBillSelection';
-import { ppApBillableQty, ppApLineTotal } from '../utils/ppApBillMath';
+import { ppApBillableQty } from '../utils/ppApBillMath';
+import { ppOrderLineCheckoutWebPrice } from '../utils/ppOrderLineWebPrice';
 import {
-  buildPpApBillQuantities,
   normalizePpApBillWorkingLine,
   ppBillQuantitiesAllPositive,
 } from '../utils/ppBillQuantities';
@@ -273,7 +273,14 @@ const taxFee = ref<number>(0);
 const otherFee = ref<number>(0);
 const note = ref('');
 const invoiceDate = ref('');
-const workingLines = ref<PpOrderLine[]>([]);
+type PpApBillWorkingLine = PpOrderLine & { ap_bill_qty: number };
+
+const toApWorkingLine = (line: PpOrderLine): PpApBillWorkingLine => ({
+  ...normalizePpApBillWorkingLine(line),
+  ap_bill_qty: ppApBillableQty(line),
+});
+
+const workingLines = ref<PpApBillWorkingLine[]>([]);
 const candidatePool = ref<PpOrderLine[]>([]);
 const showAddDialog = ref(false);
 const addPickIds = ref<number[]>([]);
@@ -318,6 +325,10 @@ const linkedClaimsExcessTotal = computed(() =>
   linkedCargoClaims.value.reduce((sum, c) => sum + Number(c.excess_debit_amount ?? 0), 0),
 );
 
+watch(billId, () => {
+  bundleHydrated.value = false;
+});
+
 watch(
   () => bundleQuery.data.value,
   (bundle) => {
@@ -335,7 +346,7 @@ watch(
     note.value = bundle.bill.note ?? '';
     invoiceDate.value = bundle.bill.invoice_date?.slice(0, 10) ?? '';
     workingLines.value = bundle.lines.map((l) =>
-      normalizePpApBillWorkingLine({ ...l, bill_id: bundle.bill.bill_id }),
+      toApWorkingLine({ ...l, bill_id: bundle.bill.bill_id }),
     );
     candidatePool.value = bundle.candidates;
     bundleHydrated.value = true;
@@ -351,7 +362,11 @@ const availableCandidates = computed(() =>
 
 const billQty = (line: PpOrderLine) => ppApBillableQty(line);
 
-const lineTotal = (line: PpOrderLine) => ppApLineTotal(line);
+const lineTotal = (line: PpApBillWorkingLine) => {
+  const qty = Number(line.ap_bill_qty ?? 0);
+  const unitPrice = ppOrderLineCheckoutWebPrice(line) ?? 0;
+  return Math.round(Math.max(0, qty) * Number(unitPrice) * 100) / 100;
+};
 
 const normalizeFee = (raw: number | null | undefined) => {
   const val = Number(raw ?? 0);
@@ -373,7 +388,7 @@ const selectionGate = computed(() =>
 );
 
 const quantitiesOk = computed(() =>
-  ppBillQuantitiesAllPositive(workingLines.value, ppApBillableQty),
+  ppBillQuantitiesAllPositive(workingLines.value, (l) => (l as PpApBillWorkingLine).ap_bill_qty),
 );
 
 const canSubmit = computed(
@@ -397,7 +412,7 @@ const confirmAddLines = () => {
   const toAdd = candidatePool.value.filter((l) => pick.has(l.id));
   workingLines.value = [
     ...workingLines.value,
-    ...toAdd.map((l) => normalizePpApBillWorkingLine({ ...l, bill_id: billId.value })),
+    ...toAdd.map((l) => toApWorkingLine({ ...l, bill_id: billId.value })),
   ];
   addPickIds.value = [];
   showAddDialog.value = false;
@@ -420,7 +435,7 @@ const saveMutation = useMutation({
       currencyCode.value,
       note.value,
       invoiceDate.value || null,
-      buildPpApBillQuantities(workingLines.value),
+      Object.fromEntries(workingLines.value.map((l) => [String(l.id), l.ap_bill_qty])),
       null,
       normalizeFee(shippingFee.value),
       normalizeFee(taxFee.value),

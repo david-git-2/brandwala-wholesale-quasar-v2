@@ -76,8 +76,10 @@ export function booksAmountForAdjustmentLine(
   if (code === 'BDT' || !code) {
     return Math.round(lineTotal * 100) / 100;
   }
-  const rate = fxRateBdtPerUnit != null && fxRateBdtPerUnit > 0 ? fxRateBdtPerUnit : 1;
-  return Math.round(lineTotal * rate * 100) / 100;
+  if (fxRateBdtPerUnit == null || !Number.isFinite(fxRateBdtPerUnit) || fxRateBdtPerUnit <= 0) {
+    return 0;
+  }
+  return Math.round(lineTotal * fxRateBdtPerUnit * 100) / 100;
 }
 
 export function buildAdjustmentDraftRowsFromBill(params: {
@@ -225,7 +227,9 @@ export function draftRowsToRpcLines(
     .map((r) => {
       const lineTotal = r.isExtra ? extraLineTotalFromDraftRow(r) : parseNoteInputAmount(r.amount);
       if (!r.selected || lineTotal == null) return null;
-      const qty = Math.max(Number(r.quantity) || 1, 0.001);
+      const rawQty = Number(r.quantity);
+      if (!Number.isFinite(rawQty) || rawQty <= 0) return null;
+      const qty = Math.max(rawQty, 0.001);
       const unitPrice =
         r.isExtra && r.unitPrice != null && r.unitPrice > 0
           ? Math.round(r.unitPrice * 10000) / 10000

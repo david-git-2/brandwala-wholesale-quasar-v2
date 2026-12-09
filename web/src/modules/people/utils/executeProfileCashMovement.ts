@@ -60,7 +60,7 @@ export async function executeProfileCashMovement(
     }
     const locationCode = payload.legLocationCode?.trim() || undefined;
     const sharedDate = payload.paymentDate?.trim() || '';
-    const depositLines = payload.depositLines?.filter((l) => l.amount > 0) ?? [];
+    const depositLines = payload.depositLines?.filter((l) => Number.isFinite(l.amount) && l.amount > 0) ?? [];
 
     if (depositLines.length > 0) {
       let postedCount = 0;
@@ -113,7 +113,8 @@ export async function executeProfileCashMovement(
         }
         throw error;
       }
-      const totalBooks = depositLines.reduce((sum, l) => sum + l.amount, 0);
+      const totalBooks =
+        Math.round(depositLines.reduce((sum, l) => sum + l.amount, 0) * 100) / 100;
       return {
         kind: 'deposit',
         batch: true,
@@ -129,7 +130,7 @@ export async function executeProfileCashMovement(
     }
 
     const amount = payload.amount;
-    if (amount <= 0) throw new Error('Enter an amount greater than zero.');
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
     const key = createPayIdempotencyKey();
     const meta = buildKernelPayMovementMeta(payload, {
       source: 'people_cash_movement',
@@ -158,7 +159,7 @@ export async function executeProfileCashMovement(
   }
 
   const amount = payload.amount;
-  if (amount <= 0) throw new Error('Enter an amount greater than zero.');
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
   const key = createPayIdempotencyKey();
   const meta = buildKernelPayMovementMeta(payload, {
     source: 'people_cash_movement',

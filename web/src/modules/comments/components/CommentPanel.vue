@@ -38,18 +38,23 @@ const canSubmit = computed(
 const formatCreatedAt = (value: string) => date.formatDate(value, 'D MMM YYYY, HH:mm');
 
 const submit = async () => {
+  if (!canSubmit.value) return;
   const body = draft.value.trim();
   if (!body) return;
-  await addComment.mutateAsync(body);
-  draft.value = '';
+  try {
+    await addComment.mutateAsync(body);
+    draft.value = '';
+  } catch {
+    // Error notification is handled by useCommentMutations
+  }
 };
 
 const remove = (commentId: number) => {
-  void deleteComment.mutateAsync(commentId);
+  deleteComment.mutate(commentId);
 };
 
 const isAuthor = (createdBy: string) =>
-  createdBy.trim().toLowerCase() === currentEmail.value;
+  Boolean(currentEmail.value) && createdBy.trim().toLowerCase() === currentEmail.value;
 </script>
 
 <template>

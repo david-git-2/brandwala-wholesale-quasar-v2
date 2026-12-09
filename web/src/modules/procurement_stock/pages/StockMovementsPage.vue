@@ -135,7 +135,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { date, type QTableColumn } from 'quasar';
 import AppPageHeader from 'src/components/ui/AppPageHeader.vue';
 import PageInitialLoader from 'src/components/ui/PageInitialLoader.vue';
@@ -225,6 +225,16 @@ const onMovementCreated = async (id: number) => {
 onMounted(() => {
   void loadMovements();
 });
+
+watch(
+  () => authStore.tenantId,
+  (newId, oldId) => {
+    if (newId === oldId) return;
+    movements.value = [];
+    error.value = null;
+    if (newId) void loadMovements();
+  },
+);
 </script>
 
 <style scoped>

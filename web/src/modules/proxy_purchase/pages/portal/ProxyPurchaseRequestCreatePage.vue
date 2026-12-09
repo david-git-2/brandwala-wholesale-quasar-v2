@@ -297,11 +297,11 @@ const confirmPost = () => {
 };
 
 const onConfirmPost = async () => {
-  showLineDialog.value = false;
-  showInstructions.value = false;
-  editingLine.value = null;
   try {
     await postRequest.mutateAsync();
+    showLineDialog.value = false;
+    showInstructions.value = false;
+    editingLine.value = null;
     showPostConfirm.value = false;
   } catch {
     /* error toast handled in mutation */
