@@ -784,16 +784,10 @@
               </div>
 
               <PpBundlePackingCard
-                v-if="tenantId != null && selectedCustomerId != null"
+                v-if="tenantId != null"
                 :tenant-id="tenantId"
-                :customer-group-id="selectedCustomerId"
                 :bundle-id="bundleDetail.bundle.id"
                 :bundle-status="bundleDetail.bundle.status"
-                :initial-weight-kg="
-                  bundleDetail.bundle.meta?.weight_kg != null
-                    ? Number(bundleDetail.bundle.meta.weight_kg)
-                    : null
-                "
                 @changed="() => void bundleDetailQuery.refetch()"
               />
 
@@ -1991,12 +1985,25 @@ const canCreateSubmit = computed(
     createSelectedLines.value.every((l) => (createBillQty[l.id] ?? 0) > 0),
 );
 
+const syncBundleBoxesIfSelected = async (bundleId?: number | null) => {
+  const id = tenantId.value;
+  const bndId = bundleId ?? selectedBundleId.value;
+  if (id == null || bndId == null) return;
+  await ppBillsRepository.syncBundleBoxesToBilled(id, bndId);
+};
+
 const invalidateCustomerQueries = async () => {
+  try {
+    await syncBundleBoxesIfSelected();
+  } catch {
+    // ignore when bundle context is stale
+  }
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
     queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId.value] }),
     queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId.value] }),
     queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tenantId.value] }),
+    queryClient.invalidateQueries({ queryKey: ['pp-bundle-boxes', tenantId.value] }),
   ]);
 };
 
@@ -2027,6 +2034,7 @@ const createMutation = useMutation({
     );
     if (createTargetBundleId.value != null) {
       await billBundleRepository.addBillsToBundle(id, createTargetBundleId.value, [res.bill_id]);
+      await syncBundleBoxesIfSelected(createTargetBundleId.value);
     }
     return res;
   },

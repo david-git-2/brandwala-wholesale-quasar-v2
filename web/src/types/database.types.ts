@@ -105,32 +105,6 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"bill_bundle_shipment_lines": {
-                  Row: {
-                    "bundle_id": number,"created_at": string,"deleted_at": string | null,"delivered_qty": number,"id": number,"item_weight_kg": number | null,"packed_qty": number,"shipment_line_id": number,"tenant_id": number,"updated_at": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "bundle_id": number,"created_at"?: string,"deleted_at"?: string | null,"delivered_qty"?: number,"id"?: never,"item_weight_kg"?: number | null,"packed_qty": number,"shipment_line_id": number,"tenant_id": number,"updated_at"?: string
-                  }
-                  Update: {
-                    "bundle_id"?: number,"created_at"?: string,"deleted_at"?: string | null,"delivered_qty"?: number,"id"?: never,"item_weight_kg"?: number | null,"packed_qty"?: number,"shipment_line_id"?: number,"tenant_id"?: number,"updated_at"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "bill_bundle_shipment_lines_shipment_line_id_fkey"
-      columns: ["shipment_line_id"]
-isOneToOne: false
-      referencedRelation: "pp_shipment_line"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "bill_bundle_shipment_lines_tenant_id_fkey"
-      columns: ["tenant_id"]
-isOneToOne: false
-      referencedRelation: "tenants"
-      referencedColumns: ["id"]
-    }
-                  ]
                 },"bill_settlements": {
                   Row: {
                     "allocated_books_amount": number,"allocated_txn_amount": number,"allocator_id": number,"allocator_kind": string,"bill_id": number,"books_rate_at_alloc": number | null,"created_at": string,"fx_realized_books_delta": number | null,"id": number,"pay_allocation_id": number | null,"tenant_id": number
@@ -1729,6 +1703,58 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "pickup_locations_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"pp_bundle_box_lines": {
+                  Row: {
+                    "box_id": number,"created_at": string,"deleted_at": string | null,"delivered_qty": number,"id": number,"order_line_id": number,"packed_qty": number,"tenant_id": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "box_id": number,"created_at"?: string,"deleted_at"?: string | null,"delivered_qty"?: number,"id"?: never,"order_line_id": number,"packed_qty": number,"tenant_id": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "box_id"?: number,"created_at"?: string,"deleted_at"?: string | null,"delivered_qty"?: number,"id"?: never,"order_line_id"?: number,"packed_qty"?: number,"tenant_id"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pp_bundle_box_lines_box_id_fkey"
+      columns: ["box_id"]
+isOneToOne: false
+      referencedRelation: "pp_bundle_boxes"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pp_bundle_box_lines_order_line_id_fkey"
+      columns: ["order_line_id"]
+isOneToOne: false
+      referencedRelation: "pp_order_lines"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pp_bundle_box_lines_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"pp_bundle_boxes": {
+                  Row: {
+                    "box_no": number,"bundle_id": number,"created_at": string,"deleted_at": string | null,"id": number,"tenant_id": number,"updated_at": string,"weight_kg": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "box_no": number,"bundle_id": number,"created_at"?: string,"deleted_at"?: string | null,"id"?: never,"tenant_id": number,"updated_at"?: string,"weight_kg"?: number | null
+                  }
+                  Update: {
+                    "box_no"?: number,"bundle_id"?: number,"created_at"?: string,"deleted_at"?: string | null,"id"?: never,"tenant_id"?: number,"updated_at"?: string,"weight_kg"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pp_bundle_boxes_tenant_id_fkey"
       columns: ["tenant_id"]
 isOneToOne: false
       referencedRelation: "tenants"
@@ -5089,6 +5115,14 @@ isOneToOne: false
 "_pp_batch_uk_good_sum":
 { Args: { "p_batch_id": number,"p_tenant_id": number }; Returns: number
                            },
+"_pp_bill_line_order_line_id":
+{ Args: { "p_meta": Json,"p_source_entity": string,"p_source_id": string,"p_tenant_id": number }; Returns: number
+                           },
+"_pp_bundle_billed_items_agg":
+{ Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: {
+              "billed_qty": number,"order_line_id": number
+            }[]
+                           },
 "_pp_derive_placement_from_quantities":
 { Args: { "p_cart_qty": number,"p_current_placement": string,"p_current_status": string,"p_delivered_qty": number,"p_in_flight_qty": number,"p_local_damaged_qty": number,"p_local_lost_qty": number,"p_local_warehouse_qty": number,"p_needed_qty": number,"p_placed_qty": number,"p_received_qty": number,"p_uk_lost_qty": number,"p_uk_refund_qty": number }; Returns: string
                            },
@@ -5142,9 +5176,6 @@ isOneToOne: false
                            },
 "_pp_order_line_matches_stage":
 { Args: { "l": Omit<Database["public"]['Tables']["pp_order_lines"]['Row'], Database["public"]['Tables']["pp_order_lines"]['ComputedFields']>,"p_stage": string,"p_tenant_id": number }; Returns: boolean
-                           },
-"_pp_order_line_packed_sum":
-{ Args: { "p_line_id": number,"p_tenant_id": number }; Returns: number
                            },
 "_pp_order_line_primary_shipment_meta":
 { Args: { "p_line_id": number,"p_tenant_id": number }; Returns: {
@@ -6293,6 +6324,9 @@ isOneToOne: false
 "create_pp_ar_credit_note":
 { Args: { "p_amount"?: number,"p_apply_to_parent"?: boolean,"p_line_quantities"?: Json,"p_note"?: string,"p_parent_bill_id": number,"p_request_nonce"?: string,"p_tenant_id": number }; Returns: Json
                            },
+"create_pp_bundle_box":
+{ Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "create_pp_cargo_bill_from_shipment":
 { Args: { "p_amount": number,"p_currency_code": string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
@@ -6730,6 +6764,9 @@ isOneToOne: false
                            },
 "ensure_global_shipment_default_section":
 { Args: { "p_shipment_id": number }; Returns: number
+                           },
+"ensure_pp_bundle_default_box":
+{ Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "ensure_preorder_demand_for_procuring_document":
 { Args: { "p_document_id": number,"p_document_type": string }; Returns: undefined
@@ -7286,8 +7323,8 @@ isOneToOne: false
               "costing_file_id": number,"costing_file_viewer_id": number,"created_at": string,"email": string,"is_active": boolean,"membership_id": number,"name": string,"role": Database["public"]['Enums']["app_role"],"updated_at": string
             }[]
                            },
-"handover_pp_bundle":
-{ Args: { "p_bundle_id": number,"p_deliveries"?: Json,"p_tenant_id": number }; Returns: Json
+"handover_pp_bundle_box":
+{ Args: { "p_box_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "has_active_app_tenant_membership":
 { Args: { "p_tenant_id": number }; Returns: boolean
@@ -7895,6 +7932,9 @@ isOneToOne: false
 "list_pp_ar_credit_notes":
 { Args: { "p_parent_bill_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
+"list_pp_bundle_boxes":
+{ Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "list_pp_order_lines":
 { Args: { "p_placement_statuses"?: (string)[],"p_pp_customer_group_id"?: number,"p_pp_supplier_group_id"?: number,"p_purchase_request_id"?: number,"p_shipment_id"?: number,"p_stages"?: (string)[],"p_statuses"?: (string)[],"p_tenant_id": number,"p_unbilled_ap"?: boolean,"p_unbilled_ar"?: boolean,"p_url_hosts"?: (string)[] }; Returns: Json
                            },
@@ -8359,9 +8399,6 @@ isOneToOne: false
                            },
 "notify_catalog_shop_order":
 { Args: { "p_body"?: string,"p_event_type": string,"p_notify_customer": boolean,"p_notify_staff": boolean,"p_order_id": number,"p_title": string }; Returns: undefined
-                           },
-"pack_pp_bundle_lines":
-{ Args: { "p_bundle_id": number,"p_lines": Json,"p_tenant_id": number }; Returns: Json
                            },
 "parent_tenant_has_module_action":
 { Args: { "p_action": string,"p_module_key": string,"p_tenant_id": number }; Returns: boolean
@@ -9193,6 +9230,9 @@ isOneToOne: false
 "save_my_push_subscription":
 { Args: { "p_fcm_token": string,"p_platform"?: string }; Returns: Json
                            },
+"save_pp_bundle_box_lines":
+{ Args: { "p_box_id": number,"p_lines": Json,"p_tenant_id": number }; Returns: Json
+                           },
 "search_sales_invoice_stock":
 { Args: { "p_limit"?: number,"p_offset"?: number,"p_search"?: string,"p_tenant_id": number }; Returns: {
               "allocation_rank": number,"available_atp": number,"barcode": string,"global_stock_id": number,"holding_tenant_id": number,"holding_tenant_name": string,"image_url": string,"is_allocated_to_tenant": boolean,"location_id": number,"location_name": string,"name": string,"product_code": string,"product_id": number,"quantity": number,"shipment_id": number,"shipment_item_id": number,"shipment_name": string,"stock_created_at": string,"suggested_sell_price": number,"unit_cost_price": number
@@ -9255,8 +9295,8 @@ isOneToOne: false
 "set_notification_dispatch_settings":
 { Args: { "p_functions_url": string,"p_service_role_key": string }; Returns: undefined
                            },
-"set_pp_bundle_weight":
-{ Args: { "p_bundle_id": number,"p_tenant_id": number,"p_weight_kg": number }; Returns: Json
+"set_pp_bundle_box_weight":
+{ Args: { "p_box_id": number,"p_tenant_id": number,"p_weight_kg": number }; Returns: Json
                            },
 "set_pp_shipment_line_qty":
 { Args: { "p_order_line_id": number,"p_qty": number,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
@@ -9435,6 +9475,9 @@ isOneToOne: false
                            },
 "sync_pp_ap_bill_draft_from_order":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"sync_pp_bundle_boxes_to_billed":
+{ Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "sync_sales_invoice_charges_from_header":
 { Args: { "p_invoice_id": number }; Returns: undefined

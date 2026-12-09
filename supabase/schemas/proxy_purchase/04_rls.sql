@@ -153,3 +153,13 @@ GRANT ALL ON FUNCTION "public"."refresh_pp_billing_snapshots"(bigint) TO "anon",
 GRANT ALL ON FUNCTION "public"."get_pp_billing_reconciliation_report"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_customer_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_supplier_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
+
+GRANT ALL ON FUNCTION "public"."_pp_bill_line_order_line_id"(bigint, text, text, jsonb) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."_pp_bundle_billed_items_agg"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."list_pp_bundle_boxes"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."ensure_pp_bundle_default_box"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."sync_pp_bundle_boxes_to_billed"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."create_pp_bundle_box"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."save_pp_bundle_box_lines"(bigint, bigint, jsonb) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."set_pp_bundle_box_weight"(bigint, bigint, numeric) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."handover_pp_bundle_box"(bigint, bigint) TO "anon", "authenticated", "service_role";

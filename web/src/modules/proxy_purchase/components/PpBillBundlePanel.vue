@@ -74,32 +74,6 @@
             />
           </div>
           <div v-if="bundleDetail.bundle.status !== 'rolled_over' && bundleDetail.bundle.status !== 'voided'" class="row items-center q-gutter-xs">
-            <q-input
-              v-model.number="bundleWeightKg"
-              dense
-              outlined
-              type="number"
-              min="0"
-              step="0.01"
-              label="Weight (kg)"
-              style="width: 115px"
-            />
-            <TfBtn
-              variant="secondary"
-              size="sm"
-              label="Save kg"
-              :loading="setWeightMutation.isPending.value"
-              :disable="bundleWeightKg == null || bundleWeightKg < 0"
-              @click="onSaveWeight"
-            />
-            <TfBtn
-              variant="secondary"
-              size="sm"
-              icon="ph ph-package"
-              label="Handover"
-              :loading="handoverMutation.isPending.value"
-              @click="onHandoverBundle"
-            />
             <TfBtn
               v-if="canRolloverBundle"
               variant="secondary"
@@ -407,7 +381,6 @@ const queryClient = useQueryClient();
 
 const $q = useQuasar();
 const selectedBundleId = ref<number | null>(props.initialBundleId ?? null);
-const bundleWeightKg = ref<number | null>(null);
 const showCreateDialog = ref(false);
 const newTitle = ref('');
 const newNote = ref('');
@@ -617,43 +590,6 @@ const onStapleCurrentBill = () => {
 
 const onRemoveBill = (targetBillId: number) => {
   void removeBillMutation.mutateAsync(targetBillId);
-};
-
-const setWeightMutation = useMutation({
-  mutationFn: async (weightKg: number) => {
-    if (selectedBundleId.value == null) throw new Error('Select a bundle first.');
-    return ppBillsRepository.setBundleWeight(props.tenantId, selectedBundleId.value, weightKg);
-  },
-  onSuccess: () => {
-    $q.notify({ type: 'positive', message: 'Bundle weight saved.' });
-    void bundleDetailQuery.refetch();
-  },
-  onError: (err) => {
-    $q.notify({ type: 'negative', message: err instanceof Error ? err.message : 'Failed to save weight.' });
-  },
-});
-
-const handoverMutation = useMutation({
-  mutationFn: async () => {
-    if (selectedBundleId.value == null) throw new Error('Select a bundle first.');
-    return ppBillsRepository.handoverBundle(props.tenantId, selectedBundleId.value, null);
-  },
-  onSuccess: () => {
-    $q.notify({ type: 'positive', message: 'Bundle handed over.' });
-    void bundleDetailQuery.refetch();
-  },
-  onError: (err) => {
-    $q.notify({ type: 'negative', message: err instanceof Error ? err.message : 'Failed to handover bundle.' });
-  },
-});
-
-const onSaveWeight = () => {
-  if (bundleWeightKg.value == null || bundleWeightKg.value < 0) return;
-  setWeightMutation.mutate(bundleWeightKg.value);
-};
-
-const onHandoverBundle = () => {
-  handoverMutation.mutate();
 };
 
 const onToggleBundleStatus = (status: BillBundleStatus) => {
