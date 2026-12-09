@@ -49,6 +49,7 @@ import {
 } from 'src/modules/workspace/submodules/auth/utils/proxyPeopleGroupSession';
 import {
   getProxyDashboardRouteLocation,
+  getProxyLoginRouteLocation,
   getTenantSlugFromRoute,
 } from 'src/modules/tenant/utils/tenantRouteContext';
 import { showErrorNotification } from 'src/utils/appFeedback';
@@ -117,6 +118,8 @@ const selectGroup = async (group: ProxyLoginGroupRow) => {
 
     if (!snapshot) {
       showErrorNotification('Could not open that group.');
+      authStore.clearAccess();
+      await router.replace(getProxyLoginRouteLocation(route));
       return;
     }
 
@@ -139,6 +142,8 @@ const selectGroup = async (group: ProxyLoginGroupRow) => {
   } catch (error) {
     console.error('[proxy] Bootstrap failed', error);
     showErrorNotification('Could not open that group.');
+    authStore.clearAccess();
+    await router.replace(getProxyLoginRouteLocation(route));
   } finally {
     savingMemberId.value = null;
   }

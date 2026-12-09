@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_people_group" (
     "type" "text" NOT NULL,
     "profile_id" bigint,
     "profit_rate" numeric DEFAULT 8 NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,

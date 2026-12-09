@@ -616,12 +616,12 @@ BEGIN
 
   -- TC-13: check_shop_login_access with p_tenant_id = NULL excludes inactive tenants
   BEGIN
-    PERFORM pg_temp._tc_set_user(c.u_shop, 'buyer@client.com');
-    -- Deactivate T_PARENT or check T_INACTIVE only:
+    -- Deactivate shop_child so only shop_inactive (on inactive tenant) remains active
     UPDATE public.shop_customer_group_access SET status = false WHERE shop_id = c.shop_child;
+    PERFORM pg_temp._tc_set_user(c.u_shop, 'buyer@client.com');
     SELECT count(*) INTO v_cnt FROM public.check_shop_login_access('buyer@client.com', NULL, NULL);
-    UPDATE public.shop_customer_group_access SET status = true WHERE shop_id = c.shop_child;
     RESET ROLE;
+    UPDATE public.shop_customer_group_access SET status = true WHERE shop_id = c.shop_child;
     PERFORM pg_temp._tc_record('TC-13', v_cnt = 0, format('inactive tenant shop rows=%s', v_cnt));
   END;
 

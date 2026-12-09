@@ -1915,14 +1915,14 @@ isOneToOne: false
                   ]
                 },"pp_people_group": {
                   Row: {
-                    "created_at": string,"deleted_at": string | null,"id": number,"name": string,"profile_id": number,"profit_rate": number,"tenant_id": number,"type": string,"updated_at": string
+                    "created_at": string,"deleted_at": string | null,"id": number,"is_active": boolean,"name": string,"profile_id": number,"profit_rate": number,"tenant_id": number,"type": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"deleted_at"?: string | null,"id"?: number,"name": string,"profile_id": number,"profit_rate"?: number,"tenant_id": number,"type": string,"updated_at"?: string
+                    "created_at"?: string,"deleted_at"?: string | null,"id"?: number,"is_active"?: boolean,"name": string,"profile_id": number,"profit_rate"?: number,"tenant_id": number,"type": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"deleted_at"?: string | null,"id"?: number,"name"?: string,"profile_id"?: number,"profit_rate"?: number,"tenant_id"?: number,"type"?: string,"updated_at"?: string
+                    "created_at"?: string,"deleted_at"?: string | null,"id"?: number,"is_active"?: boolean,"name"?: string,"profile_id"?: number,"profit_rate"?: number,"tenant_id"?: number,"type"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -7278,6 +7278,9 @@ isOneToOne: false
                            },
 "get_pending_order_qty":
 { Args: { "p_allocation_id": number }; Returns: number
+                           },
+"get_platform_bootstrap_context":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "get_pp_ap_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json

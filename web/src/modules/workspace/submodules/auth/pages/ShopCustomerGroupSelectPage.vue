@@ -60,7 +60,11 @@ import {
   type ShopLoginGroupRow,
 } from '../utils/shopCustomerGroupSession';
 import { useShopEntryShopType } from 'src/modules/tenant/composables/useShopEntryShopType';
-import { getShopDashboardRouteLocation, getShopTypePathFromRoute } from 'src/modules/tenant/utils/tenantRouteContext';
+import {
+  getShopDashboardRouteLocation,
+  getShopLoginRouteLocation,
+  getShopTypePathFromRoute,
+} from 'src/modules/tenant/utils/tenantRouteContext';
 import { shopTypeFromPathSegment } from 'src/modules/shop_order/utils/shopRouteTypes';
 import { showErrorNotification } from 'src/utils/appFeedback';
 
@@ -151,6 +155,8 @@ const selectGroup = async (group: ShopLoginGroupRow) => {
     });
     if (!snapshot) {
       showErrorNotification(t('shop.select_company_error'));
+      authStore.clearAccess();
+      await router.replace(getShopLoginRouteLocation(route));
       return;
     }
 
@@ -183,6 +189,8 @@ const selectGroup = async (group: ShopLoginGroupRow) => {
   } catch (error) {
     console.error('[shop] Failed to select company', error);
     showErrorNotification(t('shop.select_company_error'));
+    authStore.clearAccess();
+    await router.replace(getShopLoginRouteLocation(route));
   } finally {
     savingMemberId.value = null;
   }

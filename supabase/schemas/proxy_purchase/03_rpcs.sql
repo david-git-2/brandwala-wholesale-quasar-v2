@@ -1559,10 +1559,13 @@ CREATE OR REPLACE FUNCTION "public"."check_proxy_login_access"(
 DECLARE
   v_email text;
 BEGIN
-  v_email := lower(trim(coalesce(p_email, public.current_user_email(), '')));
+  v_email := public.current_user_email();
 
-  IF length(v_email) = 0 THEN
+  IF v_email IS NULL OR length(v_email) = 0 THEN
     RETURN;
+  END IF;
+  IF p_email IS NOT NULL AND trim(p_email) <> '' AND lower(trim(p_email)) <> v_email THEN
+    RAISE EXCEPTION 'email mismatch';
   END IF;
 
   RETURN QUERY
@@ -1577,7 +1580,7 @@ BEGIN
     g.name,
     g.type,
     m.is_active,
-    (g.deleted_at IS NULL),
+    (g.is_active AND g.deleted_at IS NULL),
     m.created_at,
     m.updated_at
   FROM public.pp_people_group_member m
@@ -1588,6 +1591,7 @@ BEGIN
   WHERE lower(trim(m.email)) = v_email
     AND m.is_active = true
     AND m.deleted_at IS NULL
+    AND g.is_active = true
     AND g.deleted_at IS NULL
     AND t.is_active = true
     AND (p_tenant_id IS NULL OR m.tenant_id = p_tenant_id)
@@ -1641,10 +1645,13 @@ DECLARE
   v_email text;
   v_perm_version bigint;
 BEGIN
-  v_email := lower(trim(coalesce(p_email, public.current_user_email(), '')));
+  v_email := public.current_user_email();
 
-  IF length(v_email) = 0 OR p_tenant_id IS NULL OR p_people_group_member_id IS NULL THEN
+  IF v_email IS NULL OR length(v_email) = 0 OR p_tenant_id IS NULL OR p_people_group_member_id IS NULL THEN
     RETURN;
+  END IF;
+  IF p_email IS NOT NULL AND trim(p_email) <> '' AND lower(trim(p_email)) <> v_email THEN
+    RAISE EXCEPTION 'email mismatch';
   END IF;
 
   IF NOT EXISTS (
@@ -1657,14 +1664,7 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT tpv.version INTO v_perm_version
-  FROM public.tenant_permission_versions tpv
-  WHERE tpv.tenant_id = p_tenant_id;
-
-  IF v_perm_version IS NULL THEN
-    PERFORM public.bump_tenant_permission_version(p_tenant_id);
-    v_perm_version := 1;
-  END IF;
+  v_perm_version := public.get_tenant_permission_version(p_tenant_id);
 
   RETURN QUERY
   SELECT
@@ -1676,15 +1676,23 @@ BEGIN
     g.id,
     g.name,
     g.type,
-    (g.deleted_at IS NULL),
+    (g.is_active AND g.deleted_at IS NULL),
     t.id,
     t.name,
     t.slug,
     t.is_active,
     ARRAY['proxy_purchase']::text[],
-    jsonb_build_array(jsonb_build_object('module_key', 'proxy_purchase', 'action', 'view')),
+    CASE
+      WHEN m.role = 'admin' THEN jsonb_build_array(
+        jsonb_build_object('module_key', 'proxy_purchase', 'action', 'view'),
+        jsonb_build_object('module_key', 'proxy_purchase', 'action', 'manage')
+      )
+      ELSE jsonb_build_array(
+        jsonb_build_object('module_key', 'proxy_purchase', 'action', 'view')
+      )
+    END,
     NULL::bigint,
-    false,
+    (m.role = 'admin'),
     v_perm_version
   FROM public.pp_people_group_member m
   INNER JOIN public.pp_people_group g ON g.id = m.people_group_id
@@ -1694,6 +1702,7 @@ BEGIN
     AND lower(trim(m.email)) = v_email
     AND m.is_active = true
     AND m.deleted_at IS NULL
+    AND g.is_active = true
     AND g.deleted_at IS NULL
     AND t.is_active = true
   LIMIT 1;

@@ -4939,47 +4939,65 @@ declare
   v_email text;
   v_uid uuid;
   v_claims jsonb;
+  v_user_confirmed_at timestamptz;
+  v_user_meta jsonb;
 begin
   begin
-    v_email := nullif(trim(coalesce(auth.jwt() ->> 'email', '')), '');
+    v_claims := auth.jwt();
   exception when others then
-    v_email := null;
+    v_claims := null;
   end;
 
-  if v_email is null then
+  if v_claims is null then
     begin
       v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
-      v_email := nullif(trim(coalesce(v_claims ->> 'email', '')), '');
     exception when others then
       v_claims := null;
     end;
   end if;
 
-  if v_email is null then
+  if lower(coalesce(v_claims -> 'user_metadata' ->> 'email_verified', '')) = 'false' then
+    return null;
+  end if;
+
+  v_email := nullif(trim(coalesce(v_claims ->> 'email', '')), '');
+
+  begin
+    v_uid := auth.uid();
+  exception when others then
+    v_uid := null;
+  end;
+  if v_uid is null then
     begin
-      v_uid := auth.uid();
+      v_uid := nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
     exception when others then
       v_uid := null;
     end;
-    if v_uid is null then
-      begin
-        v_uid := nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
-      exception when others then
-        v_uid := null;
-      end;
-    end if;
-    if v_uid is null then
-      begin
-        if v_claims is null then
-          v_claims := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
-        end if;
-        v_uid := nullif(v_claims ->> 'sub', '')::uuid;
-      exception when others then
-        v_uid := null;
-      end;
-    end if;
-    if v_uid is not null then
-      select u.email into v_email from auth.users u where u.id = v_uid;
+  end if;
+  if v_uid is null and v_claims is not null then
+    begin
+      v_uid := nullif(v_claims ->> 'sub', '')::uuid;
+    exception when others then
+      v_uid := null;
+    end;
+  end if;
+
+  if v_uid is not null then
+    select
+      coalesce(v_email, u.email),
+      u.email_confirmed_at,
+      u.raw_user_meta_data
+    into v_email, v_user_confirmed_at, v_user_meta
+    from auth.users u
+    where u.id = v_uid;
+
+    if found then
+      if v_user_confirmed_at is null
+         or lower(coalesce(v_user_meta ->> 'email_verified', '')) = 'false' then
+        return null;
+      end if;
+    else
+      v_email := nullif(trim(coalesce(v_claims ->> 'email', '')), '');
     end if;
   end if;
 
@@ -7979,7 +7997,15 @@ begin
       v_roles := array[]::public.app_role[];
   end case;
 
-  v_email := lower(trim(coalesce(p_email, auth.jwt() ->> 'email', '')));
+  v_email := public.current_user_email();
+  if v_email is null or v_email = '' then
+    has_match := false;
+    return next;
+    return;
+  end if;
+  if p_email is not null and trim(p_email) <> '' and lower(trim(p_email)) <> v_email then
+    raise exception 'email mismatch';
+  end if;
 
   select
     m.role,
@@ -8028,7 +8054,13 @@ CREATE OR REPLACE FUNCTION "public"."check_shop_login_access"("p_email" "text", 
 declare
   v_email text;
 begin
-  v_email := lower(trim(coalesce(p_email, public.current_user_email(), '')));
+  v_email := public.current_user_email();
+  if v_email is null or v_email = '' then
+    return;
+  end if;
+  if p_email is not null and trim(p_email) <> '' and lower(trim(p_email)) <> v_email then
+    raise exception 'email mismatch';
+  end if;
 
   return query
   select
@@ -8050,29 +8082,33 @@ begin
   from public.customer_group_members cgm
   inner join public.customer_groups cg
     on cg.id = cgm.customer_group_id
+  inner join public.tenants cg_t
+    on cg_t.id = cg.tenant_id
   where lower(trim(cgm.email)) = v_email
     and cgm.is_active = true
     and cg.is_active = true
     and cg.deleted_at is null
-    and (
-      p_tenant_id is null
-      or exists (
-        select 1
-        from public.shop_customer_group_access scga
-        inner join public.shops s on s.id = scga.shop_id
-        left join public.customer_group_shop_profiles profile
-          on profile.customer_group_id = cg.id and profile.tenant_id = s.tenant_id
-        where scga.customer_group_id = cg.id
-          and scga.status = true
-          and s.tenant_id = p_tenant_id
-          and s.is_active = true
-          and s.deleted_at is null
-          and cg.tenant_id
-            = public.resolve_books_tenant_id(p_tenant_id)
-          and (p_shop_type is null or s.shop_type = p_shop_type)
-          and coalesce(profile.is_active, true) = true
-          and coalesce(scga.can_browse, profile.default_can_browse, false) = true
-      )
+    and cg_t.is_active = true
+    and exists (
+      select 1
+      from public.shop_customer_group_access scga
+      inner join public.shops s on s.id = scga.shop_id
+      inner join public.tenants st on st.id = s.tenant_id
+      left join public.customer_group_shop_profiles profile
+        on profile.customer_group_id = cg.id and profile.tenant_id = s.tenant_id
+      where scga.customer_group_id = cg.id
+        and scga.status = true
+        and s.is_active = true
+        and s.deleted_at is null
+        and st.is_active = true
+        and (p_tenant_id is null or s.tenant_id = p_tenant_id)
+        and (
+          p_tenant_id is null
+          or cg.tenant_id = public.resolve_books_tenant_id(p_tenant_id)
+        )
+        and (p_shop_type is null or s.shop_type = p_shop_type)
+        and coalesce(profile.is_active, true) = true
+        and coalesce(scga.can_browse, profile.default_can_browse, false) = true
     )
   order by
     cg.name asc,
@@ -16321,7 +16357,13 @@ declare
   v_perm_version bigint;
   v_is_admin boolean;
 begin
-  v_email := lower(trim(coalesce(p_email, public.current_user_email())));
+  v_email := public.current_user_email();
+  if v_email is null or v_email = '' then
+    return;
+  end if;
+  if p_email is not null and trim(p_email) <> '' and lower(trim(p_email)) <> v_email then
+    raise exception 'email mismatch';
+  end if;
   v_target_tenant_id := p_tenant_id;
 
   select
@@ -16343,6 +16385,7 @@ begin
   left join public.tenant_roles tr on tr.id = m.tenant_role_id
   where lower(trim(m.email)) = v_email
     and m.is_active = true
+    and t.is_active = true
     and m.role in ('owner', 'manager', 'staff', 'viewer')
     and (p_tenant_id is null or m.tenant_id = p_tenant_id)
     and (p_membership_id is null or m.id = p_membership_id)
@@ -16377,6 +16420,7 @@ begin
     left join public.tenant_roles tr on tr.id = m.tenant_role_id
     where lower(trim(m.email)) = v_email
       and m.is_active = true
+      and t.is_active = true
       and m.role = 'owner'::public.app_role
       and m.tenant_id = public.resolve_books_tenant_id(p_tenant_id)
     order by m.id asc
@@ -16387,7 +16431,12 @@ begin
       into v_target_tenant_id, v_member.tenant_name, v_member.tenant_slug,
            v_member.tenant_is_active, v_member.tenant_preference
       from public.tenants child
-      where child.id = p_tenant_id;
+      where child.id = p_tenant_id
+        and child.is_active = true;
+
+      if v_target_tenant_id is null then
+        return;
+      end if;
     end if;
   end if;
 
@@ -16402,14 +16451,7 @@ begin
   into v_grants
   from public.get_effective_grants(coalesce(v_target_tenant_id, v_member.tenant_id));
 
-  select tpv.version into v_perm_version
-  from public.tenant_permission_versions tpv
-  where tpv.tenant_id = coalesce(v_target_tenant_id, v_member.tenant_id);
-
-  if v_perm_version is null then
-    perform public.bump_tenant_permission_version(coalesce(v_target_tenant_id, v_member.tenant_id));
-    v_perm_version := 1;
-  end if;
+  v_perm_version := public.get_tenant_permission_version(coalesce(v_target_tenant_id, v_member.tenant_id));
 
   v_is_admin := v_member.role in ('owner'::public.app_role, 'manager'::public.app_role)
     or coalesce(v_member.is_admin, false);
@@ -16518,17 +16560,14 @@ declare
   v_bootstrap jsonb;
   v_membership_id bigint;
 begin
-  v_email := lower(trim(coalesce(p_email, public.current_user_email(), '')));
-  v_slug := lower(trim(coalesce(p_requested_tenant_slug, '')));
-
-  select *
-  into v_login
-  from public.check_login_membership(v_email, 'app')
-  limit 1;
-
-  if not coalesce(v_login.has_match, false) then
+  v_email := public.current_user_email();
+  if v_email is null or v_email = '' then
     return jsonb_build_object('has_match', false);
   end if;
+  if p_email is not null and trim(p_email) <> '' and lower(trim(p_email)) <> v_email then
+    raise exception 'email mismatch';
+  end if;
+  v_slug := lower(trim(coalesce(p_requested_tenant_slug, '')));
 
   select coalesce(jsonb_agg(to_jsonb(t) order by t.id), '[]'::jsonb)
   into v_tenants
@@ -16546,6 +16585,11 @@ begin
     limit 1;
 
     if v_membership_tenant_id is null then
+      select *
+      into v_login
+      from public.check_login_membership(v_email, 'app')
+      limit 1;
+
       return jsonb_build_object(
         'has_match', true,
         'error_code', 'invalid_tenant',
@@ -16568,21 +16612,20 @@ begin
     where t.parent_id is null
     order by t.id
     limit 1;
+
+    if v_membership_tenant_id is null then
+      select t.id, t.parent_id
+      into v_membership_tenant_id, v_membership_parent_id
+      from public.list_tenants_by_membership(null::bigint, v_email, null::public.app_role) t
+      order by t.id
+      limit 1;
+    end if;
   end if;
 
   if v_membership_tenant_id is null then
     return jsonb_build_object(
-      'has_match', true,
+      'has_match', false,
       'error_code', 'no_tenant_access',
-      'login', jsonb_build_object(
-        'matched_role', v_login.matched_role,
-        'member_id', v_login.member_id,
-        'member_email', v_login.member_email,
-        'member_tenant_id', v_login.member_tenant_id,
-        'member_is_active', v_login.member_is_active,
-        'member_created_at', v_login.member_created_at,
-        'member_updated_at', v_login.member_updated_at
-      ),
       'tenants', v_tenants
     );
   end if;
@@ -16595,11 +16638,61 @@ begin
     from public.list_tenants_by_membership(null::bigint, v_email, null::public.app_role) t
     where t.id = v_membership_parent_id
     limit 1;
+
+    if v_workspace_tenant_id is null then
+      v_workspace_tenant_id := v_membership_tenant_id;
+    end if;
   end if;
 
-  if v_workspace_tenant_id is null then
+  select
+    true as has_match,
+    m.role as matched_role,
+    m.id as member_id,
+    m.email as member_email,
+    m.tenant_id as member_tenant_id,
+    m.is_active as member_is_active,
+    m.created_at as member_created_at,
+    m.updated_at as member_updated_at
+  into v_login
+  from public.memberships m
+  where lower(trim(m.email)) = v_email
+    and m.is_active = true
+    and m.tenant_id = v_workspace_tenant_id
+    and m.role in ('owner', 'manager', 'staff', 'viewer')
+  order by
+    case m.role
+      when 'owner' then 1
+      when 'manager' then 2
+      when 'staff' then 3
+      when 'viewer' then 4
+      else 99
+    end,
+    m.id asc
+  limit 1;
+
+  if v_login.member_id is null and public.is_network_owner(v_workspace_tenant_id) then
+    select
+      true as has_match,
+      m.role as matched_role,
+      m.id as member_id,
+      m.email as member_email,
+      m.tenant_id as member_tenant_id,
+      m.is_active as member_is_active,
+      m.created_at as member_created_at,
+      m.updated_at as member_updated_at
+    into v_login
+    from public.memberships m
+    where lower(trim(m.email)) = v_email
+      and m.is_active = true
+      and m.role = 'owner'::public.app_role
+      and m.tenant_id = public.resolve_books_tenant_id(v_workspace_tenant_id)
+    order by m.id asc
+    limit 1;
+  end if;
+
+  if v_login.member_id is null then
     return jsonb_build_object(
-      'has_match', true,
+      'has_match', false,
       'error_code', 'no_workspace',
       'tenants', v_tenants
     );
@@ -19226,8 +19319,7 @@ begin
     and public.membership_email_matches_current_user(m.email)
     and m.is_active = true;
 
-  if public.is_superadmin()
-     or public.is_network_owner(p_tenant_id)
+  if public.is_network_owner(p_tenant_id)
      or v_member_role = 'manager'::public.app_role
      or coalesce(v_role_is_admin, false) = true then
     return query
@@ -19499,6 +19591,20 @@ begin
   select * into v_tenant from public.tenants where id = p_tenant_id;
   if v_tenant.id is null then raise exception 'tenant not found'; end if;
 
+  if not coalesce(v_tenant.is_active, false) then
+    return jsonb_build_object('authenticated', false, 'tenant', row_to_json(v_tenant));
+  end if;
+
+  if not exists (
+    select 1
+    from public.tenant_modules tm
+    where tm.tenant_id = p_tenant_id
+      and tm.module_key = 'investor_portal'
+      and tm.is_active = true
+  ) then
+    return jsonb_build_object('authenticated', false, 'tenant', row_to_json(v_tenant));
+  end if;
+
   select m.* into v_membership
   from public.memberships m
   inner join public.investors i
@@ -19514,26 +19620,16 @@ begin
     return jsonb_build_object('authenticated', false, 'tenant', row_to_json(v_tenant));
   end if;
 
-  select version into v_perm_version
-  from public.tenant_permission_versions
-  where tenant_id = p_tenant_id;
-
-  if v_perm_version is null then
-    perform public.bump_tenant_permission_version(p_tenant_id);
-    v_perm_version := 1;
-  end if;
+  v_perm_version := public.get_tenant_permission_version(p_tenant_id);
 
   return jsonb_build_object(
     'authenticated', true,
     'tenant', row_to_json(v_tenant),
     'investor_account', row_to_json(v_membership),
     'portfolio', public.get_investor_portfolio_summary(v_membership.investor_id),
-    'module_keys', (
-      select coalesce(jsonb_agg(tm.module_key), '[]'::jsonb)
-      from public.tenant_modules tm
-      where tm.tenant_id = p_tenant_id
-        and tm.is_active = true
-        and tm.module_key = 'investor_portal'
+    'module_keys', jsonb_build_array('investor_portal'),
+    'effective_grants', jsonb_build_array(
+      jsonb_build_object('module_key', 'investor_portal', 'action', 'view')
     ),
     'permission_version', v_perm_version
   );
@@ -19542,6 +19638,48 @@ $$;
 
 
 ALTER FUNCTION "public"."get_investor_bootstrap_context"("p_tenant_id" bigint) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."get_platform_bootstrap_context"() RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_email text;
+  v_member record;
+begin
+  v_email := public.current_user_email();
+  if v_email is null or v_email = '' then
+    return jsonb_build_object('authenticated', false);
+  end if;
+
+  select m.id, m.email, m.role, m.is_active, m.created_at, m.updated_at
+  into v_member
+  from public.memberships m
+  where lower(trim(m.email)) = v_email
+    and m.role = 'superadmin'::public.app_role
+    and m.is_active = true
+  order by m.id asc
+  limit 1;
+
+  if v_member.id is null then
+    return jsonb_build_object('authenticated', false);
+  end if;
+
+  return jsonb_build_object(
+    'authenticated', true,
+    'member_id', v_member.id,
+    'member_email', lower(trim(v_member.email)),
+    'matched_role', v_member.role,
+    'member_is_active', v_member.is_active,
+    'is_admin', true,
+    'effective_grants', '[]'::jsonb
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "public"."get_platform_bootstrap_context"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."get_investor_capital_report"("p_tenant_id" bigint, "p_investor_id" bigint, "p_start_date" "date", "p_end_date" "date") RETURNS "jsonb"
@@ -21719,7 +21857,13 @@ declare
   v_grants jsonb;
   v_perm_version bigint;
 begin
-  v_email := lower(trim(coalesce(p_email, public.current_user_email())));
+  v_email := public.current_user_email();
+  if v_email is null or v_email = '' then
+    return;
+  end if;
+  if p_email is not null and trim(p_email) <> '' and lower(trim(p_email)) <> v_email then
+    raise exception 'email mismatch';
+  end if;
 
   if p_tenant_id is null or p_customer_group_member_id is null then
     return;
@@ -21793,14 +21937,7 @@ begin
   into v_grants
   from public.get_shop_effective_grants(v_member.tenant_id, v_member.id);
 
-  select tpv.version into v_perm_version
-  from public.tenant_permission_versions tpv
-  where tpv.tenant_id = v_member.tenant_id;
-
-  if v_perm_version is null then
-    perform public.bump_tenant_permission_version(v_member.tenant_id);
-    v_perm_version := 1;
-  end if;
+  v_perm_version := public.get_tenant_permission_version(v_member.tenant_id);
 
   return query
   select
@@ -22534,7 +22671,7 @@ BEGIN
       AND g.effect = 'allow'
   ),
   effective AS (
-    SELECT wo.module_key, wo.action FROM role_allowed wo
+    SELECT wo.module_key, wo.action FROM with_overrides wo
     EXCEPT
     SELECT g.module_key, g.action
     FROM public.customer_group_member_grants g
@@ -24720,12 +24857,25 @@ CREATE OR REPLACE FUNCTION "public"."get_tenant_permission_version"("p_tenant_id
     SET "search_path" TO 'public'
     AS $$
 declare
+  v_parent_id bigint;
   v_version bigint;
+  v_parent_version bigint;
 begin
+  select parent_id into v_parent_id
+  from public.tenants
+  where id = p_tenant_id;
+
   select version into v_version
   from public.tenant_permission_versions
   where tenant_id = p_tenant_id;
-  
+
+  if v_parent_id is not null then
+    select version into v_parent_version
+    from public.tenant_permission_versions
+    where tenant_id = v_parent_id;
+    return coalesce(v_version, 1) + coalesce(v_parent_version, 1);
+  end if;
+
   return coalesce(v_version, 1);
 end;
 $$;
@@ -35181,6 +35331,7 @@ CREATE OR REPLACE FUNCTION "public"."list_tenants_by_membership"("p_tenant_id" b
     from public.tenants t
     inner join public.memberships m on m.tenant_id = t.id
     where m.is_active = true
+      and t.is_active = true
       and (p_tenant_id is null or t.id = p_tenant_id)
       and (p_email is null or lower(trim(m.email)) = lower(trim(p_email)))
       and (p_role is null or m.role = p_role)
@@ -35197,8 +35348,11 @@ CREATE OR REPLACE FUNCTION "public"."list_tenants_by_membership"("p_tenant_id" b
       child.created_at,
       child.updated_at
     from public.memberships owner_m
+    inner join public.tenants parent_t on parent_t.id = owner_m.tenant_id
     inner join public.tenants child on child.parent_id = owner_m.tenant_id
     where owner_m.is_active = true
+      and parent_t.is_active = true
+      and child.is_active = true
       and owner_m.role = 'owner'::public.app_role
       and (p_email is null or lower(trim(owner_m.email)) = lower(trim(p_email)))
       and (p_tenant_id is null or child.id = p_tenant_id)
@@ -36024,16 +36178,6 @@ CREATE OR REPLACE FUNCTION "public"."membership_email_matches_current_user"("p_m
   select case
     when p_membership_email is null or trim(p_membership_email) = '' then false
     else lower(trim(p_membership_email)) = public.current_user_email()
-      or (
-        auth.uid() is not null
-        and exists (
-          select 1
-          from auth.users u
-          where u.id = auth.uid()
-            and lower(trim(u.email)) = public.current_user_email()
-            and lower(trim(u.email)) like lower(trim(p_membership_email)) || '%'
-        )
-      )
   end;
 $$;
 
@@ -66695,13 +66839,15 @@ GRANT ALL ON FUNCTION "public"."canonicalize_dropship_order_wallet_source_ids"("
 
 
 
-GRANT ALL ON FUNCTION "public"."check_login_membership"("p_email" "text", "p_scope" "text") TO "anon";
+REVOKE ALL ON FUNCTION "public"."check_login_membership"("p_email" "text", "p_scope" "text") FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."check_login_membership"("p_email" "text", "p_scope" "text") FROM "anon";
 GRANT ALL ON FUNCTION "public"."check_login_membership"("p_email" "text", "p_scope" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."check_login_membership"("p_email" "text", "p_scope" "text") TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."check_shop_login_access"("p_email" "text", "p_tenant_id" bigint, "p_shop_type" "public"."shop_type_enum") TO "anon";
+REVOKE ALL ON FUNCTION "public"."check_shop_login_access"("p_email" "text", "p_tenant_id" bigint, "p_shop_type" "public"."shop_type_enum") FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."check_shop_login_access"("p_email" "text", "p_tenant_id" bigint, "p_shop_type" "public"."shop_type_enum") FROM "anon";
 GRANT ALL ON FUNCTION "public"."check_shop_login_access"("p_email" "text", "p_tenant_id" bigint, "p_shop_type" "public"."shop_type_enum") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."check_shop_login_access"("p_email" "text", "p_tenant_id" bigint, "p_shop_type" "public"."shop_type_enum") TO "service_role";
 
@@ -67365,7 +67511,8 @@ GRANT ALL ON FUNCTION "public"."get_allocation_reconciliation"("p_stock_id" bigi
 
 
 
-GRANT ALL ON FUNCTION "public"."get_app_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_membership_id" bigint) TO "anon";
+REVOKE ALL ON FUNCTION "public"."get_app_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_membership_id" bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."get_app_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_membership_id" bigint) FROM "anon";
 GRANT ALL ON FUNCTION "public"."get_app_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_membership_id" bigint) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."get_app_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_membership_id" bigint) TO "service_role";
 
@@ -67378,9 +67525,15 @@ GRANT ALL ON FUNCTION "public"."get_app_dashboard_bundle"("p_tenant_id" bigint, 
 
 
 
-GRANT ALL ON FUNCTION "public"."get_app_login_bundle"("p_email" "text", "p_requested_tenant_slug" "text") TO "anon";
+REVOKE ALL ON FUNCTION "public"."get_app_login_bundle"("p_email" "text", "p_requested_tenant_slug" "text") FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."get_app_login_bundle"("p_email" "text", "p_requested_tenant_slug" "text") FROM "anon";
 GRANT ALL ON FUNCTION "public"."get_app_login_bundle"("p_email" "text", "p_requested_tenant_slug" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."get_app_login_bundle"("p_email" "text", "p_requested_tenant_slug" "text") TO "service_role";
+
+REVOKE ALL ON FUNCTION "public"."get_platform_bootstrap_context"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."get_platform_bootstrap_context"() FROM "anon";
+GRANT ALL ON FUNCTION "public"."get_platform_bootstrap_context"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."get_platform_bootstrap_context"() TO "service_role";
 
 
 
@@ -67672,7 +67825,8 @@ GRANT ALL ON FUNCTION "public"."get_shipment_settings_finance_bundle"("p_shipmen
 
 
 
-GRANT ALL ON FUNCTION "public"."get_shop_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_customer_group_member_id" bigint, "p_shop_type" "public"."shop_type_enum") TO "anon";
+REVOKE ALL ON FUNCTION "public"."get_shop_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_customer_group_member_id" bigint, "p_shop_type" "public"."shop_type_enum") FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."get_shop_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_customer_group_member_id" bigint, "p_shop_type" "public"."shop_type_enum") FROM "anon";
 GRANT ALL ON FUNCTION "public"."get_shop_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_customer_group_member_id" bigint, "p_shop_type" "public"."shop_type_enum") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."get_shop_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_customer_group_member_id" bigint, "p_shop_type" "public"."shop_type_enum") TO "service_role";
 

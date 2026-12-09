@@ -316,7 +316,18 @@ export const useAuthStore = defineStore('auth', () => {
           p_tenant_id: tenantIdVal,
         });
         if (error || !data) return false;
-        const bootstrap = data;
+        const bootstrap = data as {
+          authenticated?: boolean;
+          tenant?: { id: number; name: string; slug: string; is_active?: boolean };
+          investor_account?: {
+            investor_id: number;
+            email: string;
+            is_active?: boolean;
+          };
+          module_keys?: string[];
+          effective_grants?: Array<{ module_key: string; action: string }>;
+          permission_version?: number;
+        };
         if (!bootstrap || !bootstrap.authenticated || !bootstrap.investor_account) return false;
 
         saveAccess({
@@ -329,21 +340,23 @@ export const useAuthStore = defineStore('auth', () => {
             role: 'investor_portal',
             actorType: 'membership',
             name: null,
-            tenantId: bootstrap.tenant.id,
+            tenantId: bootstrap.tenant?.id ?? null,
             customerGroupId: null,
             isActive: Boolean(bootstrap.investor_account.is_active ?? true),
             createdAt: null,
             updatedAt: null,
           },
-          tenant: {
-            id: bootstrap.tenant.id,
-            name: bootstrap.tenant.name,
-            slug: bootstrap.tenant.slug,
-            isActive: bootstrap.tenant.is_active ?? true,
-          },
+          tenant: bootstrap.tenant
+            ? {
+                id: bootstrap.tenant.id,
+                name: bootstrap.tenant.name,
+                slug: bootstrap.tenant.slug,
+                isActive: bootstrap.tenant.is_active ?? true,
+              }
+            : null,
           customerGroup: null,
           activeModuleKeys: bootstrap.module_keys || [],
-          effectiveGrants: [{ module_key: 'investor_portal', action: 'view' }],
+          effectiveGrants: bootstrap.effective_grants || [],
           tenantRoleId: null,
           isAdmin: false,
           permissionVersion: bootstrap.permission_version ?? null,
@@ -421,6 +434,24 @@ export const useAuthStore = defineStore('auth', () => {
   };
 
   const checkFreshness = async () => {
+    if (scope.value === 'platform') {
+      const lastCheck = readFreshnessTimestamp();
+      if (lastCheck !== null && Date.now() - lastCheck < FRESHNESS_TTL_MS) {
+        return;
+      }
+      try {
+        const { data, error } = await supabase.rpc('get_platform_bootstrap_context');
+        writeFreshnessTimestamp(Date.now());
+        const ctx = data as { authenticated?: boolean } | null;
+        if (!error && ctx && !ctx.authenticated) {
+          clearAccess();
+        }
+      } catch (e) {
+        console.error('[authStore] Platform freshness check failed', e);
+      }
+      return;
+    }
+
     if (!tenantId.value) return;
     if (scope.value === 'shop' && !customerGroupId.value) return;
     if (scope.value === 'proxy' && !customerGroupId.value) return;
