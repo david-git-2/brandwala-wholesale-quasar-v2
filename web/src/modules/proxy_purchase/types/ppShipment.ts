@@ -1,9 +1,9 @@
+/** Cargo flight only. Ends at local warehouse. Line `delivered` is packing/handoff, not a shipment status. */
 export type PpShipmentStatus =
   | 'draft'
   | 'cargo_warehouse'
   | 'in_flight'
   | 'local_warehouse'
-  | 'delivered'
   | 'cancelled';
 
 export type PpShipment = {
@@ -28,7 +28,6 @@ export const PP_SHIPMENT_STATUS_LABELS: Record<PpShipmentStatus, string> = {
   cargo_warehouse: 'Cargo warehouse',
   in_flight: 'In flight',
   local_warehouse: 'Local warehouse',
-  delivered: 'Delivered',
   cancelled: 'Cancelled',
 };
 
@@ -41,7 +40,6 @@ export const PP_LINE_SHIPMENT_STATUS_LABELS: Record<
   cargo_warehouse: 'Cargo warehouse',
   in_flight: 'In flight',
   local_warehouse: 'Local warehouse',
-  delivered: 'Delivered',
 };
 
 export type PpShipmentSelectOption = {
@@ -88,7 +86,6 @@ const PP_SHIPMENT_STATUS_RANK: Record<PpShipmentStatus, number> = {
   cargo_warehouse: 1,
   in_flight: 2,
   local_warehouse: 3,
-  delivered: 4,
   cancelled: -1,
 };
 
@@ -107,7 +104,7 @@ export function ppFurthestShipmentAllocationStatus(
   let bestRank = -1;
   for (const a of allocations) {
     if (!a.status || a.status === 'cancelled') continue;
-    const st = a.status as PpShipmentStatus;
+    const st = (a.status === 'delivered' ? 'local_warehouse' : a.status) as PpShipmentStatus;
     const rank = PP_SHIPMENT_STATUS_RANK[st];
     if (rank == null || rank < 0) continue;
     if (rank > bestRank) {

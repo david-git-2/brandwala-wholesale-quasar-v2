@@ -80,11 +80,6 @@
   color: #134e4a;
 }
 
-.pp-order-line-tone--shipment-delivered {
-  background: #6ee7b7;
-  color: #064e3b;
-}
-
 .pp-order-line-tone--shipment-cancelled {
   background: #fecdd3;
   color: #881337;

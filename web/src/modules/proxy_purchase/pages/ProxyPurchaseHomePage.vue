@@ -141,13 +141,6 @@
         <TfBtn
           variant="primary"
           size="md"
-          color="warning"
-          label="Cargo AP bill"
-          :to="{ name: 'proxy-purchase-shipments-page' }"
-        />
-        <TfBtn
-          variant="primary"
-          size="md"
           color="positive"
           label="AR bills"
           aria-label="AR bills"

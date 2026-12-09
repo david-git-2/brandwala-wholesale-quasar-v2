@@ -329,6 +329,7 @@
                       </q-item-label>
                     </q-item-section>
                     <q-item-section side>
+                      <div class="column items-end q-gutter-y-xs">
                       <div class="row items-center no-wrap q-gutter-xs">
                         <q-input
                           :model-value="getDraftQty(line)"
@@ -360,7 +361,6 @@
                           :min="0"
                           :max="getDraftQty(line)"
                           step="any"
-                          :error="selectedShipment.status === 'cargo_warehouse' && !isCargoCheckInValid(line)"
                           aria-label="Cargo arrived quantity"
                           @update:model-value="(val) => setDraftCargoReceived(line, val)"
                         />
@@ -377,7 +377,6 @@
                             :min="0"
                             :max="Math.max(0, savedCargoQty(line) - getDraftLocalDamaged(line) - getDraftFlightLost(line))"
                             step="any"
-                            :error="!isLocalReceiveValid(line)"
                             aria-label="Local arrived (good) quantity"
                             @update:model-value="(val) => setDraftLocalReceived(line, val)"
                           />
@@ -393,7 +392,6 @@
                             :min="0"
                             :max="Math.max(0, savedCargoQty(line) - getDraftLocalReceived(line) - getDraftFlightLost(line))"
                             step="any"
-                            :error="!isLocalReceiveValid(line)"
                             aria-label="Local damaged quantity"
                             @update:model-value="(val) => setDraftLocalDamaged(line, val)"
                           />
@@ -409,25 +407,8 @@
                             :min="0"
                             :max="Math.max(0, savedCargoQty(line) - getDraftLocalReceived(line) - getDraftLocalDamaged(line))"
                             step="any"
-                            :error="!isLocalReceiveValid(line)"
                             aria-label="In-flight lost quantity"
                             @update:model-value="(val) => setDraftFlightLost(line, val)"
-                          />
-                          <q-input
-                            v-if="getDraftLocalDamaged(line) > 0 || getDraftFlightLost(line) > 0"
-                            :model-value="getDraftCargoClaimAmount(line)"
-                            type="number"
-                            dense
-                            outlined
-                            hide-bottom-space
-                            label="Claim Amt"
-                            class="tf-cargo-ap-bill__qty-input"
-                            input-class="text-right font-mono"
-                            :min="0.01"
-                            step="any"
-                            :error="!isLocalArrivalClaimValid(line)"
-                            aria-label="Cargo claim amount for damaged or flight lost items"
-                            @update:model-value="(val) => setDraftCargoClaimAmount(line, val)"
                           />
                         </template>
                         <TfBtn
@@ -443,6 +424,14 @@
                             Manifest is locked after draft.
                           </q-tooltip>
                         </TfBtn>
+                      </div>
+                      <div
+                        v-if="shipmentLineQtyIssue(line)"
+                        class="text-caption text-right"
+                        style="color: var(--tf-error); max-width: 360px"
+                      >
+                        {{ shipmentLineQtyIssue(line) }}
+                      </div>
                       </div>
                     </q-item-section>
                   </q-item>
@@ -663,7 +652,6 @@ import {
   ppOrderLineRemainingUkReadyQty,
   ppOrderLineShipmentAllocation,
   ppOrderLineShippedQty,
-  ppShipmentAllocationDerivedLoss,
 } from '../utils/ppShipmentAllocations';
 import '../styles/ppQtyFieldTones.css';
 
@@ -779,14 +767,12 @@ const SHIPMENT_STATUS_ORDER: PpShipmentStatus[] = [
   'cargo_warehouse',
   'in_flight',
   'local_warehouse',
-  'delivered',
   'cancelled',
 ];
 
 const DRAFT_SKIP_BLOCKED_STATUSES = new Set<PpShipmentStatus>([
   'in_flight',
   'local_warehouse',
-  'delivered',
 ]);
 
 const shipmentStatusOptions = computed(() => {
@@ -851,32 +837,6 @@ const onStatusChange = (status: PpShipmentStatus | null) => {
         type: 'negative',
         message:
           'All manifest lines must have cargo received equal to manifested qty before moving to In Flight.',
-      });
-      return;
-    }
-  }
-  if (status === 'delivered' && s?.status !== 'delivered') {
-    if (hasQtyChanges.value) {
-      Notify.create({
-        type: 'negative',
-        message: 'Save pending BD arrival quantities before closing the flight as Delivered.',
-      });
-      return;
-    }
-    const unaccounted = shipmentLines.value.some((line) => {
-      const alloc = lineAllocation(line);
-      if (!alloc) return false;
-      const sum =
-        (alloc.local_received_qty ?? 0) +
-        (alloc.local_damaged_qty ?? 0) +
-        (alloc.flight_lost_qty ?? 0);
-      return sum !== (alloc.cargo_received_qty ?? 0);
-    });
-    if (unaccounted) {
-      Notify.create({
-        type: 'negative',
-        message:
-          'All manifest lines must be fully accounted for (Arrived + Damaged + Flight Lost = Cargo Received) before closing as Delivered.',
       });
       return;
     }
@@ -1392,7 +1352,6 @@ const onAddShipmentItems = (payload: PpAddShipmentItemsSubmitPayload) => {
 
 const draftQtyByLineId = ref<Record<number, number>>({});
 const draftCargoReceivedByLineId = ref<Record<number, number>>({});
-const draftCargoClaimAmountByLineId = ref<Record<number, number | null>>({});
 const draftLocalReceivedByLineId = ref<Record<number, number>>({});
 const draftLocalDamagedByLineId = ref<Record<number, number>>({});
 const draftFlightLostByLineId = ref<Record<number, number>>({});
@@ -1400,7 +1359,6 @@ const draftFlightLostByLineId = ref<Record<number, number>>({});
 const clearLineDrafts = () => {
   draftQtyByLineId.value = {};
   draftCargoReceivedByLineId.value = {};
-  draftCargoClaimAmountByLineId.value = {};
   draftLocalReceivedByLineId.value = {};
   draftLocalDamagedByLineId.value = {};
   draftFlightLostByLineId.value = {};
@@ -1455,9 +1413,6 @@ const shipmentLineStatusBadge = (line: PpOrderLine): { status: string; label: st
 const savedCargoQty = (line: PpOrderLine): number =>
   lineAllocation(line)?.cargo_received_qty ?? 0;
 
-const savedCargoClaimAmount = (line: PpOrderLine): number | null =>
-  lineAllocation(line)?.claim_amount ?? null;
-
 const savedLocalReceivedQty = (line: PpOrderLine): number =>
   lineAllocation(line)?.local_received_qty ?? 0;
 
@@ -1475,20 +1430,6 @@ const setDraftCargoReceived = (line: PpOrderLine, raw: string | number | null) =
   draftCargoReceivedByLineId.value = {
     ...draftCargoReceivedByLineId.value,
     [line.id]: parseDraftNumber(raw),
-  };
-};
-
-const getDraftCargoClaimAmount = (line: PpOrderLine): number | null =>
-  line.id in draftCargoClaimAmountByLineId.value
-    ? draftCargoClaimAmountByLineId.value[line.id] ?? null
-    : savedCargoClaimAmount(line);
-
-const setDraftCargoClaimAmount = (line: PpOrderLine, raw: string | number | null) => {
-  if (selectedShipment.value?.status !== 'local_warehouse') return;
-  const trimmed = raw === '' || raw == null ? null : parseDraftNumber(raw);
-  draftCargoClaimAmountByLineId.value = {
-    ...draftCargoClaimAmountByLineId.value,
-    [line.id]: trimmed,
   };
 };
 
@@ -1531,12 +1472,6 @@ const isCargoCheckInValid = (line: PpOrderLine): boolean => {
   return Number.isFinite(cargo) && cargo >= 0 && cargo <= max;
 };
 
-const isLocalArrivalClaimValid = (line: PpOrderLine): boolean => {
-  if (getDraftLocalDamaged(line) + getDraftFlightLost(line) <= 0) return true;
-  const claim = getDraftCargoClaimAmount(line);
-  return claim != null && Number.isFinite(claim) && claim > 0;
-};
-
 const isLocalReceiveValid = (line: PpOrderLine): boolean => {
   const local = getDraftLocalReceived(line);
   const dmg = getDraftLocalDamaged(line);
@@ -1548,9 +1483,27 @@ const isLocalReceiveValid = (line: PpOrderLine): boolean => {
     local >= 0 &&
     dmg >= 0 &&
     flightLost >= 0 &&
-    local + dmg + flightLost <= savedCargoQty(line) &&
-    isLocalArrivalClaimValid(line)
+    local + dmg + flightLost <= savedCargoQty(line)
   );
+};
+
+const shipmentLineQtyIssue = (line: PpOrderLine): string | null => {
+  const s = selectedShipment.value;
+  if (!s) return null;
+  if (s.status === 'cargo_warehouse' && !isCargoCheckInValid(line)) {
+    return `Cargo received cannot exceed manifested qty (${getDraftQty(line)}).`;
+  }
+  if (s.status === 'local_warehouse') {
+    const local = getDraftLocalReceived(line);
+    const dmg = getDraftLocalDamaged(line);
+    const flightLost = getDraftFlightLost(line);
+    const cargo = savedCargoQty(line);
+    const accounted = local + dmg + flightLost;
+    if (accounted > cargo) {
+      return `Arrived + damaged + flight lost (${accounted}) exceeds cargo received (${cargo}).`;
+    }
+  }
+  return null;
 };
 
 const receiveSummaryText = (line: PpOrderLine): string | null => {
@@ -1559,8 +1512,6 @@ const receiveSummaryText = (line: PpOrderLine): string | null => {
   const alloc = lineAllocation(line);
   if (!alloc) return null;
   const cargo = alloc.cargo_received_qty ?? 0;
-  const local = alloc.local_received_qty ?? 0;
-  const dmg = alloc.local_damaged_qty ?? 0;
 
   if (s.status === 'in_flight') {
     return `Cargo arrived: ${cargo}`;
@@ -1573,14 +1524,6 @@ const receiveSummaryText = (line: PpOrderLine): string | null => {
     const parts = [`Cargo: ${cargo}`];
     if (draftFlightLost > 0) parts.push(`Flight Lost: ${draftFlightLost}`);
     if (unaccounted > 0) parts.push(`Unaccounted: ${unaccounted}`);
-    return parts.join(' · ');
-  }
-  if (s.status === 'delivered') {
-    const flightLost = alloc.flight_lost_qty ?? 0;
-    const lost = ppShipmentAllocationDerivedLoss(alloc);
-    const parts = [`Cargo: ${cargo}`, `Arrived: ${local}`, `Damaged: ${dmg}`];
-    if (flightLost > 0) parts.push(`Flight Lost: ${flightLost}`);
-    if (lost > 0) parts.push(`Lost: ${lost}`);
     return parts.join(' · ');
   }
   return null;
@@ -1625,22 +1568,17 @@ const dirtyReceiveUpdates = computed(() => {
       const draftLocal = getDraftLocalReceived(line);
       const draftDmg = getDraftLocalDamaged(line);
       const draftFlightLost = getDraftFlightLost(line);
-      const draftClaim = getDraftCargoClaimAmount(line);
       const changed =
         draftLocal !== savedLocalReceivedQty(line) ||
         draftDmg !== savedLocalDamagedQty(line) ||
-        draftFlightLost !== savedFlightLostQty(line) ||
-        draftClaim !== savedCargoClaimAmount(line);
+        draftFlightLost !== savedFlightLostQty(line);
       if (changed) {
-        const hasClaimable = draftDmg + draftFlightLost > 0;
         updates.push({
           lineId: line.id,
           patch: {
             local_received_qty: draftLocal,
             local_damaged_qty: draftDmg,
             flight_lost_qty: draftFlightLost,
-            liability_party: hasClaimable ? 'cargo_company' : null,
-            claim_amount: hasClaimable ? (draftClaim ?? null) : null,
           },
           valid: isLocalReceiveValid(line),
         });

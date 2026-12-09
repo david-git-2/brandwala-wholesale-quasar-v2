@@ -31,7 +31,6 @@ const SHIPMENT_STATUS_TO_PLACEMENT: Record<
   cargo_warehouse: 'cargo_warehouse',
   in_flight: 'in_flight',
   local_warehouse: 'local_warehouse',
-  delivered: 'delivered',
 };
 
 function lineQuantityStatusFromShipments(
@@ -42,7 +41,7 @@ function lineQuantityStatusFromShipments(
   const furthest = ppFurthestShipmentAllocationStatus(line.shipment_allocations ?? []);
   if (!furthest || furthest === 'cancelled') return null;
   const tone: PpQuantityStatusTone =
-    furthest === 'cargo_warehouse' || furthest === 'delivered'
+    furthest === 'cargo_warehouse' || furthest === 'local_warehouse'
       ? 'success'
       : furthest === 'draft'
         ? 'info'

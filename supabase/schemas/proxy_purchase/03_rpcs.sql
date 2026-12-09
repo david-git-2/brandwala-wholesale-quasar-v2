@@ -507,7 +507,7 @@ DECLARE
   v_local numeric;
   v_damaged numeric;
   v_accounted numeric;
-  v_has_active_transit boolean;
+  v_has_open_flight boolean;
   v_placement text;
 BEGIN
   SELECT * INTO v_line
@@ -521,8 +521,8 @@ BEGIN
     RETURN;
   END IF;
 
-  IF v_line.placement_status IN ('cancelled', 'draft')
-     OR v_line.status IN ('draft', 'cancelled') THEN
+  IF v_line.placement_status IN ('cancelled', 'draft', 'delivered')
+     OR v_line.status IN ('draft', 'cancelled', 'done') THEN
     RETURN;
   END IF;
 
@@ -532,8 +532,8 @@ BEGIN
   v_local := public._pp_order_line_local_received_sum(p_tenant_id, p_line_id);
 
   SELECT COALESCE(sum(sl.local_damaged_qty), 0),
-         COALESCE(bool_or(s.status <> 'delivered'), false)
-  INTO v_damaged, v_has_active_transit
+         COALESCE(bool_or(s.status IN ('draft', 'cargo_warehouse', 'in_flight')), false)
+  INTO v_damaged, v_has_open_flight
   FROM public.pp_shipment_line sl
   INNER JOIN public.pp_shipment s
     ON s.id = sl.shipment_id
@@ -545,13 +545,13 @@ BEGIN
     AND sl.deleted_at IS NULL;
 
   SELECT COALESCE(sum(
-           CASE WHEN s.status IN ('cargo_warehouse', 'in_flight', 'local_warehouse', 'delivered')
+           CASE WHEN s.status IN ('cargo_warehouse', 'in_flight', 'local_warehouse')
              THEN GREATEST(0, sl.qty - sl.cargo_received_qty)
              ELSE 0
            END
          ), 0)
          + COALESCE(sum(
-           CASE WHEN s.status IN ('local_warehouse', 'delivered')
+           CASE WHEN s.status = 'local_warehouse'
              THEN GREATEST(0, sl.cargo_received_qty - sl.local_received_qty - sl.local_damaged_qty)
              ELSE 0
            END
@@ -567,9 +567,9 @@ BEGIN
     AND sl.order_line_id = p_line_id
     AND sl.deleted_at IS NULL;
 
-  IF NOT v_has_active_transit
+  IF NOT v_has_open_flight
      AND v_refund + v_uk_lost + v_local + v_damaged + v_accounted >= v_needed THEN
-    v_placement := 'delivered';
+    v_placement := 'local_warehouse';
   ELSE
     v_placement := v_line.placement_status;
   END IF;
@@ -1027,9 +1027,9 @@ BEGIN
   END IF;
 
   IF p_status IS NOT NULL AND p_status NOT IN (
-    'draft', 'cargo_warehouse', 'in_flight', 'local_warehouse', 'delivered', 'cancelled'
+    'draft', 'cargo_warehouse', 'in_flight', 'local_warehouse', 'cancelled'
   ) THEN
-    RAISE EXCEPTION 'Invalid shipment status: %', p_status USING ERRCODE = '22023';
+    RAISE EXCEPTION 'Invalid shipment status: % (cargo flight ends at local_warehouse)', p_status USING ERRCODE = '22023';
   END IF;
 
   IF p_pp_cargo_group_id IS NOT NULL THEN
@@ -1057,7 +1057,7 @@ BEGIN
 
   IF v_old_status = 'draft'
      AND p_status IS NOT NULL
-     AND p_status IN ('in_flight', 'local_warehouse', 'delivered') THEN
+     AND p_status IN ('in_flight', 'local_warehouse') THEN
     RAISE EXCEPTION 'Cannot skip cargo_warehouse from draft' USING ERRCODE = '22023';
   END IF;
 

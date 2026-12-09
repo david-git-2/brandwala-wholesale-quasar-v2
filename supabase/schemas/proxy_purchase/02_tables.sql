@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_shipment" (
     "deleted_at" timestamp with time zone,
     CONSTRAINT "pp_shipment_name_not_blank" CHECK (("length"(TRIM(BOTH FROM "name")) > 0)),
     CONSTRAINT "pp_shipment_code_not_blank" CHECK (("length"(TRIM(BOTH FROM "shipment_code")) > 0)),
-    CONSTRAINT "pp_shipment_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'cargo_warehouse'::"text", 'in_flight'::"text", 'local_warehouse'::"text", 'delivered'::"text", 'cancelled'::"text"])))
+    CONSTRAINT "pp_shipment_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'cargo_warehouse'::"text", 'in_flight'::"text", 'local_warehouse'::"text", 'cancelled'::"text"])))
 );
 
 ALTER TABLE "public"."pp_shipment" OWNER TO "postgres";

@@ -1,19 +1,15 @@
 <template>
-  <q-page class="q-pa-sm page-fixed-layout column no-wrap overflow-hidden">
-    <header class="row items-center justify-between q-pb-sm flex-shrink-0 q-gutter-sm wrap">
-      <div class="row items-center q-gutter-md wrap">
-        <div>
-          <h1 class="text-h6 q-ma-none">AR Bills</h1>
-          <p class="text-caption q-ma-none tf-ar-bills__muted">
-            Select a customer to manage bundles, bill store orders from local warehouse, and add AR cargo bills.
-          </p>
-        </div>
+  <q-page class="q-pa-md page-fixed-layout column no-wrap overflow-hidden">
+    <header class="column q-gutter-y-xs q-pb-md flex-shrink-0">
+      <div class="row items-center q-gutter-sm">
+        <h1 class="text-h6 q-ma-none col-auto">AR Bills</h1>
         <q-select
           v-model="selectedCustomerId"
           class="tf-ar-bills__customer-select"
           dense
           outlined
           options-dense
+          hide-bottom-space
           clearable
           use-input
           input-debounce="0"
@@ -25,13 +21,9 @@
           @filter="onFilterCustomers"
         />
       </div>
-      <TfBtn
-        variant="tertiary"
-        size="sm"
-        icon="ph ph-arrow-left"
-        label="Back to Proxy Purchase"
-        :to="{ name: 'proxy-purchase-home-page' }"
-      />
+      <p class="text-caption q-ma-none tf-ar-bills__muted">
+        Select a customer to manage bundles, bill store orders from local warehouse, and add AR cargo bills.
+      </p>
     </header>
 
     <TfEmptyState
@@ -202,6 +194,12 @@
                             :label="grp.orderNo === 'NO_ORDER' ? 'No Order #' : `#${grp.orderNo}`"
                           />
                           <div class="row items-center no-wrap q-gutter-xs">
+                            <TfStatusBadge
+                              v-for="st in uniqueBillStatuses(grp.bills)"
+                              :key="st"
+                              :status="st"
+                              :label="st"
+                            />
                             <q-badge
                               v-if="grp.billableLines.length > 0"
                               color="positive"
@@ -238,15 +236,10 @@
                           <q-icon name="ph ph-receipt" size="13px" class="tf-ar-bills__muted" />
                         </q-item-section>
                         <q-item-section>
-                          <q-item-label class="row items-center justify-between no-wrap q-gutter-xs">
+                          <q-item-label class="row items-center no-wrap q-gutter-xs">
                             <span class="font-mono text-caption text-weight-medium ellipsis">
                               {{ b.invoice_no || `#${b.bill_id}` }}
                             </span>
-                            <span class="font-mono text-caption text-weight-medium">
-                              {{ b.total_amount.toFixed(0) }} BDT
-                            </span>
-                          </q-item-label>
-                          <q-item-label caption class="row items-center q-gutter-xs q-pt-xs">
                             <TfStatusBadge :status="b.status" :label="b.status" />
                             <q-badge
                               v-if="b.pp_is_group_charges_bill"
@@ -254,6 +247,10 @@
                               color="secondary"
                               label="Fees"
                             />
+                            <q-space />
+                            <span class="font-mono text-caption text-weight-medium">
+                              {{ b.total_amount.toFixed(0) }} BDT
+                            </span>
                           </q-item-label>
                         </q-item-section>
                       </q-item>
@@ -582,6 +579,7 @@
                         />
                       </th>
                       <th class="text-left">Item</th>
+                      <th class="text-center">Status</th>
                       <th class="text-right">Local WH</th>
                       <th class="text-right">Delivered qty</th>
                       <th class="text-right">Source price</th>
@@ -633,6 +631,30 @@
                               </template>
                             </div>
                           </div>
+                        </div>
+                      </td>
+                      <td class="tf-ar-bills__status-cell">
+                        <div
+                          class="tf-ar-bills__status-fill column items-center justify-center q-gutter-xs"
+                          :class="ppPlacementCellClass(lineQtyStatus(line).statusKey)"
+                        >
+                          <div class="row items-center justify-center q-gutter-xs no-wrap">
+                            <TfStatusBadge
+                              :status="lineQtyStatus(line).statusKey"
+                              :label="lineQtyStatus(line).label"
+                            />
+                            <q-icon
+                              v-if="lineQtyStatus(line).warnings.length"
+                              name="ph ph-warning"
+                              color="warning"
+                              size="15px"
+                            >
+                              <q-tooltip>{{ lineQtyStatus(line).warnings.join(' | ') }}</q-tooltip>
+                            </q-icon>
+                          </div>
+                          <span class="text-caption">
+                            {{ lineQtyStatus(line).description }}
+                          </span>
                         </div>
                       </td>
                       <td class="text-right font-mono">
@@ -1021,6 +1043,7 @@
                     <thead>
                       <tr>
                         <th class="text-left">Item</th>
+                        <th class="text-center">Status</th>
                         <th class="text-right">Local WH</th>
                         <th class="text-right">Delivered qty</th>
                         <th class="text-right">Source price</th>
@@ -1049,6 +1072,30 @@
                                 Ordered: {{ line.needed_qty }}
                               </div>
                             </div>
+                          </div>
+                        </td>
+                        <td class="tf-ar-bills__status-cell">
+                          <div
+                            class="tf-ar-bills__status-fill column items-center justify-center q-gutter-xs"
+                            :class="ppPlacementCellClass(lineQtyStatus(line).statusKey)"
+                          >
+                            <div class="row items-center justify-center q-gutter-xs no-wrap">
+                              <TfStatusBadge
+                                :status="lineQtyStatus(line).statusKey"
+                                :label="lineQtyStatus(line).label"
+                              />
+                              <q-icon
+                                v-if="lineQtyStatus(line).warnings.length"
+                                name="ph ph-warning"
+                                color="warning"
+                                size="15px"
+                              >
+                                <q-tooltip>{{ lineQtyStatus(line).warnings.join(' | ') }}</q-tooltip>
+                              </q-icon>
+                            </div>
+                            <span class="text-caption">
+                              {{ lineQtyStatus(line).description }}
+                            </span>
                           </div>
                         </td>
                         <td class="text-right font-mono">
@@ -1335,7 +1382,10 @@ import {
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
 import { gatePpArBillSelection, normalizePpOrderNumber } from '../utils/ppArBillSelection';
+import { derivePpLineQuantityStatus } from '../utils/ppOrderLineQuantityStatus';
+import { ppPlacementCellClass } from '../utils/ppOrderLineSelectTones';
 import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
+import '../styles/ppOrderLinePlacementTones.css';
 import {
   ppArAfterProfitSubtotal,
   ppArBdtGrandTotal,
@@ -1358,6 +1408,11 @@ type StoreOrderGroup = {
   bills: PpArBillListRow[];
   hasChargesBill: boolean;
 };
+
+const uniqueBillStatuses = (bills: PpArBillListRow[]): string[] =>
+  [...new Set(bills.map((b) => b.status).filter((s) => s.length > 0))];
+
+const lineQtyStatus = (line: PpOrderLine) => derivePpLineQuantityStatus(line);
 
 const route = useRoute();
 const router = useRouter();
@@ -2441,6 +2496,18 @@ const updateBillMutation = useMutation({
 .tf-ar-bills__qty {
   width: 90px;
   margin-left: auto;
+}
+
+.tf-ar-bills__status-cell {
+  padding: 0 !important;
+  vertical-align: middle;
+  text-align: center;
+}
+
+.tf-ar-bills__status-fill {
+  padding: 8px;
+  min-height: 100%;
+  text-align: center;
 }
 
 .tf-ar-bills__dialog {
