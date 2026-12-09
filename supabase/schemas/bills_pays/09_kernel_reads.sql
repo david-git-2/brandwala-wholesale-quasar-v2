@@ -27,6 +27,7 @@ declare
   v_due numeric(12, 2);
   v_open_txn numeric(12, 2);
   v_doc_settled numeric(12, 2);
+  v_pub_settled numeric(12, 2);
 begin
   select * into v_root from public.bills where id = p_root_bill_id;
   if v_root.id is null then
@@ -66,7 +67,11 @@ begin
     where bs.bill_id = p_root_bill_id
       and bs.settlement_kind = 'document';
 
-    v_settled := v_settled + v_doc_settled + coalesce(v_kernel.written_off_amount, 0);
+    select coalesce(sum(pbs.allocated_books_amount), 0.00) into v_pub_settled
+    from public.bill_settlements pbs
+    where pbs.bill_id = p_root_bill_id;
+
+    v_settled := v_settled + v_doc_settled + v_pub_settled + coalesce(v_kernel.written_off_amount, 0);
     v_due := greatest(coalesce(v_kernel.due_amount, 0), 0);
   else
     select coalesce(sum(bs.allocated_books_amount), 0.00) into v_settled
@@ -108,49 +113,52 @@ CREATE OR REPLACE VIEW public.v_kernel_bill_summaries
 WITH (security_invoker = true)
 AS
 SELECT
-  b.id AS bill_id,
-  b.tenant_id,
-  b.issued_by_tenant_id,
-  b.source_type,
-  b.source_id,
-  b.source_key,
-  b.document_kind,
-  b.invoice_type,
-  b.invoice_no,
-  b.invoice_date,
+  kb.id AS bill_id,
+  kb.tenant_id,
+  kb.tenant_id AS issued_by_tenant_id,
+  kb.source_type,
+  kb.source_id,
+  kb.source_key,
+  public._kernel_bill_document_kind_enum(kb.kind) AS document_kind,
   CASE
-    WHEN b.invoice_status = 'voided'::public.global_invoice_status THEN 'voided'
-    WHEN b.invoice_status IN (
-      'draft'::public.global_invoice_status,
-      'proforma_generated'::public.global_invoice_status
-    ) THEN 'draft'
-    WHEN b.invoice_status = 'issued'::public.global_invoice_status THEN 'issued'
-    ELSE 'draft'
+    WHEN kb.kind IN ('credit_note', 'debit_note') AND kb.parent_bill_id IS NOT NULL
+    THEN public._kernel_bill_invoice_type_enum(
+      (SELECT pk.kind FROM money_kernel.bills pk WHERE pk.id = kb.parent_bill_id)
+    )
+    ELSE public._kernel_bill_invoice_type_enum(kb.kind)
+  END AS invoice_type,
+  COALESCE(kb.invoice_no, 'DRAFT-' || kb.id::text) AS invoice_no,
+  COALESCE(kb.invoice_date, CURRENT_DATE) AS invoice_date,
+  CASE
+    WHEN kb.status = 'voided' THEN 'voided'
+    WHEN kb.status = 'draft' THEN 'draft'
+    ELSE 'issued'
   END AS lifecycle_status,
-  b.payment_status::text AS settlement_status,
-  coalesce(b.txn_currency_code, b.currency_code, 'BDT') AS txn_currency_code,
-  coalesce(b.txn_total_amount, b.total_amount) AS txn_total_amount,
-  coalesce(b.currency_code, 'BDT') AS currency_code,
-  b.total_amount,
+  public._desk_kernel_status_payment(kb.status, kb.due_amount) AS settlement_status,
+  public._desk_kernel_status_payment(kb.status, kb.due_amount) AS payment_status,
+  COALESCE(NULLIF(kb.meta->>'txn_currency_code', ''), kb.currency_code, 'BDT') AS txn_currency_code,
+  COALESCE((kb.meta->>'txn_total_amount')::numeric(18, 4), kb.total_amount) AS txn_total_amount,
+  COALESCE(kb.currency_code, 'BDT') AS currency_code,
+  kb.total_amount,
   CASE
-    WHEN b.document_kind = 'standard'::public.bill_document_kind
-      AND b.invoice_status = 'issued'::public.global_invoice_status
-    THEN coalesce(oc.open_books, b.due_amount, 0)
-    ELSE coalesce(b.due_amount, 0)
+    WHEN kb.kind NOT IN ('credit_note', 'debit_note')
+      AND kb.status NOT IN ('draft', 'voided')
+    THEN COALESCE(oc.open_books, kb.due_amount, 0)
+    ELSE COALESCE(kb.due_amount, 0)
   END AS open_books,
   CASE
-    WHEN b.document_kind = 'standard'::public.bill_document_kind
-      AND b.invoice_status = 'issued'::public.global_invoice_status
-    THEN coalesce(oc.open_txn, oc.open_books, b.due_amount, 0)
-    ELSE coalesce(b.due_amount, 0)
+    WHEN kb.kind NOT IN ('credit_note', 'debit_note')
+      AND kb.status NOT IN ('draft', 'voided')
+    THEN COALESCE(oc.open_txn, oc.open_books, kb.due_amount, 0)
+    ELSE COALESCE(kb.due_amount, 0)
   END AS open_txn,
-  b.due_date,
-  b.from_profile_id,
-  b.to_profile_id,
-  b.profile_id,
-  b.parent_bill_id
-FROM public.bills b
-LEFT JOIN LATERAL public._kernel_bill_open_components(coalesce(b.parent_bill_id, b.id)) oc ON true;
+  kb.due_date,
+  kb.from_profile_id,
+  kb.to_profile_id,
+  COALESCE(kb.counterparty_profile_id, kb.to_profile_id, kb.from_profile_id) AS profile_id,
+  kb.parent_bill_id
+FROM money_kernel.bills kb
+LEFT JOIN LATERAL public._kernel_bill_open_components(COALESCE(kb.parent_bill_id, kb.id)) oc ON true;
 
 -- ---------------------------------------------------------------------------
 -- list_bills_for_source (BP10)

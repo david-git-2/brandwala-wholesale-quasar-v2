@@ -1,0 +1,240 @@
+-- Phase 3a: AP billing, cargo AP bills, draft updates/deletes & void_pp_store_ap_bill.
+
+BEGIN;
+
+SELECT plan(6);
+
+DO $$
+DECLARE
+  v_ctx jsonb;
+  v_tenant_id bigint;
+  v_supp_group_id bigint;
+  v_supp2_group_id bigint;
+  v_cargo_group_id bigint;
+
+  v_req jsonb;
+  v_req_id bigint;
+  v_line1_id bigint;
+  v_line2_id bigint;
+  v_line_other_host_id bigint;
+  v_line_other_supp_id bigint;
+  v_batch1_id bigint;
+
+  v_ap_res jsonb;
+  v_ap_bill_id bigint;
+  v_ap_res2 jsonb;
+  v_ap_bill2_id bigint;
+
+  v_ship jsonb;
+  v_ship_id bigint;
+  v_cargo_res jsonb;
+  v_cargo_bill_id bigint;
+BEGIN
+  v_ctx := public._test_pp_bootstrap();
+  v_tenant_id := (v_ctx ->> 'tenant_id')::bigint;
+  v_supp_group_id := (v_ctx ->> 'supplier_group_id')::bigint;
+  v_cargo_group_id := (v_ctx ->> 'cargo_group_id')::bigint;
+
+  PERFORM public._test_pp_auth_staff();
+  v_supp2_group_id := (public.create_pp_people_group(v_tenant_id, 'Second Supplier', 'supplier', 0) ->> 'id')::bigint;
+
+  -- Arrange: customer request with 4 lines
+  PERFORM public._test_pp_auth_customer();
+  v_req := public.create_pp_purchase_request_draft(v_tenant_id);
+  v_req_id := (v_req ->> 'id')::bigint;
+
+  v_line1_id := (public.add_pp_order_line(v_tenant_id, v_req_id, 'https://zara.com/uk/coat', 4, 'Coat') ->> 'id')::bigint;
+  v_line2_id := (public.add_pp_order_line(v_tenant_id, v_req_id, 'https://zara.com/uk/shirt', 2, 'Shirt') ->> 'id')::bigint;
+  v_line_other_host_id := (public.add_pp_order_line(v_tenant_id, v_req_id, 'https://asos.com/uk/hat', 1, 'Hat') ->> 'id')::bigint;
+  v_line_other_supp_id := (public.add_pp_order_line(v_tenant_id, v_req_id, 'https://zara.com/uk/tie', 1, 'Tie') ->> 'id')::bigint;
+  PERFORM public.post_pp_purchase_request(v_tenant_id, v_req_id);
+
+  PERFORM public._test_pp_auth_staff();
+
+  -- Move lines to added_to_cart & place batches
+  PERFORM public.update_pp_order_line_staff(
+    p_tenant_id => v_tenant_id, p_line_id => v_line1_id, p_unit_price => 30,
+    p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+    p_cart_qty => 4, p_currency_code => 'GBP',
+    p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+  );
+  PERFORM public.update_pp_order_line_staff(
+    p_tenant_id => v_tenant_id, p_line_id => v_line2_id, p_unit_price => 15,
+    p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+    p_cart_qty => 2, p_currency_code => 'GBP',
+    p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+  );
+  PERFORM public.update_pp_order_line_staff(
+    p_tenant_id => v_tenant_id, p_line_id => v_line_other_host_id, p_unit_price => 10,
+    p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+    p_cart_qty => 1, p_currency_code => 'GBP',
+    p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+  );
+  PERFORM public.update_pp_order_line_staff(
+    p_tenant_id => v_tenant_id, p_line_id => v_line_other_supp_id, p_unit_price => 10,
+    p_pp_supplier_group_id => v_supp2_group_id, p_placement_status => 'added_to_cart',
+    p_cart_qty => 1, p_currency_code => 'GBP',
+    p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+  );
+
+  PERFORM public.upsert_pp_order_line_purchase_batch(
+    p_tenant_id => v_tenant_id, p_order_line_id => v_line1_id,
+    p_origin_order_number => 'ZARA-101', p_placed_qty => 4, p_payment_ref => 'CARD-1', p_web_purchase_price => 28
+  );
+  PERFORM public.upsert_pp_order_line_purchase_batch(
+    p_tenant_id => v_tenant_id, p_order_line_id => v_line2_id,
+    p_origin_order_number => 'ZARA-101', p_placed_qty => 2, p_payment_ref => 'CARD-1', p_web_purchase_price => 14
+  );
+  PERFORM public.upsert_pp_order_line_purchase_batch(
+    p_tenant_id => v_tenant_id, p_order_line_id => v_line_other_host_id,
+    p_origin_order_number => 'ASOS-101', p_placed_qty => 1, p_payment_ref => 'CARD-1', p_web_purchase_price => 10
+  );
+  PERFORM public.upsert_pp_order_line_purchase_batch(
+    p_tenant_id => v_tenant_id, p_order_line_id => v_line_other_supp_id,
+    p_origin_order_number => 'ZARA-202', p_placed_qty => 1, p_payment_ref => 'CARD-2', p_web_purchase_price => 10
+  );
+
+  SELECT b.id INTO v_batch1_id
+  FROM public.pp_purchase_batches b
+  WHERE b.tenant_id = v_tenant_id AND b.order_line_id = v_line1_id AND b.deleted_at IS NULL
+  LIMIT 1;
+
+  -- =========================================================================
+  -- 1. Store AP bill creation guards (mixed supplier / mixed store host)
+  -- =========================================================================
+  BEGIN
+    PERFORM public.create_pp_ap_bill_from_lines(
+      v_tenant_id, ARRAY[v_line1_id, v_line_other_supp_id], 'GBP', 'Mixed supp', NULL, NULL, 0, 0, 0, gen_random_uuid()
+    );
+    RAISE EXCEPTION 'mixed suppliers in AP bill should have failed';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM NOT ILIKE '%supplier%' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.create_pp_ap_bill_from_lines(
+      v_tenant_id, ARRAY[v_line1_id, v_line_other_host_id], 'GBP', 'Mixed host', NULL, NULL, 0, 0, 0, gen_random_uuid()
+    );
+    RAISE EXCEPTION 'mixed store hosts in AP bill should have failed';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM NOT ILIKE '%store URL host%' THEN RAISE; END IF;
+  END;
+
+  -- =========================================================================
+  -- 2. Create Store AP draft with store extras, update draft, then delete draft
+  -- =========================================================================
+  -- Line 1 (qty 4 * 28 = 112) + shipping 5 + tax 3 + other 2 = 122 GBP
+  v_ap_res := public.create_pp_ap_bill_from_lines(
+    v_tenant_id,
+    ARRAY[v_line1_id],
+    'GBP',
+    'Zara order AP',
+    jsonb_build_object(v_line1_id::text, 3),
+    NULL,
+    5, 3, 2,
+    gen_random_uuid()
+  );
+  v_ap_bill_id := (v_ap_res ->> 'bill_id')::bigint;
+
+  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id) <> 94 THEN
+    -- 3 * 28 + 5 + 3 + 2 = 84 + 10 = 94
+    RAISE EXCEPTION 'expected AP draft total 94, got %', (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id);
+  END IF;
+
+  -- Update AP draft to include line 2 and bump line 1 qty to 4 with web_price = 29
+  PERFORM public.update_pp_ap_bill_draft(
+    v_tenant_id,
+    v_ap_bill_id,
+    ARRAY[v_line1_id, v_line2_id],
+    'GBP',
+    'Updated AP draft',
+    current_date,
+    jsonb_build_object(v_line1_id::text, 4, v_line2_id::text, 2),
+    jsonb_build_object(v_line1_id::text, 29),
+    5, 3, 2,
+    gen_random_uuid()
+  );
+
+  -- 4 * 29 + 2 * 14 + 10 = 116 + 28 + 10 = 154
+  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id) <> 154 THEN
+    RAISE EXCEPTION 'expected updated AP draft total 154, got %', (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_ap_bill_id);
+  END IF;
+
+  -- Delete draft restores ap_billable_qty back to 4
+  PERFORM public.delete_pp_ap_bill_draft(v_tenant_id, v_ap_bill_id);
+  IF public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id) <> 4 THEN
+    RAISE EXCEPTION 'expected ap_billable_qty = 4 after draft delete, got %', public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id);
+  END IF;
+
+  -- =========================================================================
+  -- 3. Issue Store AP bill & void via fixed void_pp_store_ap_bill
+  -- =========================================================================
+  v_ap_res2 := public.create_pp_ap_bill_from_lines(
+    v_tenant_id, ARRAY[v_line1_id], 'GBP', 'To issue and void', NULL, NULL, 0, 0, 0, gen_random_uuid()
+  );
+  v_ap_bill2_id := (v_ap_res2 ->> 'bill_id')::bigint;
+  PERFORM public.rpc_issue_bill(v_tenant_id, v_ap_bill2_id);
+
+  -- Deleting an issued AP bill must fail
+  BEGIN
+    PERFORM public.delete_pp_ap_bill_draft(v_tenant_id, v_ap_bill2_id);
+    RAISE EXCEPTION 'deleting issued AP bill should have failed';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM NOT ILIKE '%draft%' THEN RAISE; END IF;
+  END;
+
+  -- Voiding via void_pp_store_ap_bill succeeds & restores ap_billable_qty
+  PERFORM public.void_pp_store_ap_bill(v_tenant_id, v_ap_bill2_id);
+  IF (SELECT b.status FROM money_kernel.bills b WHERE b.id = v_ap_bill2_id) IS DISTINCT FROM 'voided' THEN
+    RAISE EXCEPTION 'expected status voided after void_pp_store_ap_bill';
+  END IF;
+
+  -- Idempotent second void call succeeds
+  PERFORM public.void_pp_store_ap_bill(v_tenant_id, v_ap_bill2_id);
+
+  -- =========================================================================
+  -- 4. Cargo AP bill from shipment
+  -- =========================================================================
+  PERFORM public.receive_pp_origin_parcel(
+    v_tenant_id,
+    (SELECT p.id FROM public.pp_origin_parcels p WHERE p.tenant_id = v_tenant_id AND p.purchase_batch_id = v_batch1_id LIMIT 1),
+    jsonb_build_array(jsonb_build_object('purchase_batch_id', v_batch1_id, 'received_qty', 4, 'item_condition', 'good'))
+  );
+
+  v_ship := public.create_pp_shipment(v_tenant_id, 'Cargo Bill Flight', v_cargo_group_id);
+  v_ship_id := (v_ship ->> 'id')::bigint;
+  PERFORM public.add_pp_shipment_lines(
+    v_tenant_id, v_ship_id, jsonb_build_array(jsonb_build_object('order_line_id', v_line1_id, 'qty', 4))
+  );
+
+  v_cargo_res := public.create_pp_cargo_bill_from_shipment(v_tenant_id, v_ship_id, 55, 'GBP', 'Flight freight');
+  v_cargo_bill_id := (v_cargo_res ->> 'bill_id')::bigint;
+
+  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_cargo_bill_id) <> 55 THEN
+    RAISE EXCEPTION 'expected cargo AP bill total 55';
+  END IF;
+
+  PERFORM public.update_pp_cargo_bill_draft(v_tenant_id, v_ship_id, 71, 'GBP', 'Updated freight');
+  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_cargo_bill_id) <> 71 THEN
+    RAISE EXCEPTION 'expected updated cargo AP bill total 71';
+  END IF;
+
+  PERFORM public.delete_pp_cargo_bill_draft(v_tenant_id, v_ship_id);
+  IF (SELECT s.cargo_bill_id FROM public.pp_shipment s WHERE s.id = v_ship_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'expected shipment.cargo_bill_id cleared after cargo bill draft delete';
+  END IF;
+END $$;
+
+SELECT ok(true, 'AP billing, cargo AP bills, and void_pp_store_ap_bill invariants passed');
+
+SELECT has_function('public', 'create_pp_ap_bill_from_lines', ARRAY['bigint', 'bigint[]', 'text', 'text', 'jsonb', 'jsonb', 'numeric', 'numeric', 'numeric', 'uuid']);
+SELECT has_function('public', 'update_pp_ap_bill_draft', ARRAY['bigint', 'bigint', 'bigint[]', 'text', 'text', 'date', 'jsonb', 'jsonb', 'numeric', 'numeric', 'numeric', 'uuid']);
+SELECT has_function('public', 'create_pp_cargo_bill_from_shipment', ARRAY['bigint', 'bigint', 'numeric', 'text', 'text']);
+SELECT has_function('public', 'void_pp_store_ap_bill', ARRAY['bigint', 'bigint']);
+SELECT has_function('public', '_pp_order_line_ap_billable_qty', ARRAY['bigint', 'bigint']);
+
+SELECT finish();
+ROLLBACK;

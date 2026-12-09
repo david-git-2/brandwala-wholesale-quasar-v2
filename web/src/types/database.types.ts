@@ -4580,6 +4580,14 @@ isOneToOne: false
                         Relationships: [
                     
                   ]
+                },"v_kernel_bill_summaries": {
+                  Row: {
+                    "bill_id": number | null,"currency_code": string | null,"document_kind": Database["public"]['Enums']["bill_document_kind"] | null,"due_date": string | null,"from_profile_id": number | null,"invoice_date": string | null,"invoice_no": string | null,"invoice_type": Database["public"]['Enums']["global_invoice_type"] | null,"issued_by_tenant_id": number | null,"lifecycle_status": string | null,"open_books": number | null,"open_txn": number | null,"parent_bill_id": number | null,"payment_status": string | null,"profile_id": number | null,"settlement_status": string | null,"source_id": string | null,"source_key": string | null,"source_type": string | null,"tenant_id": number | null,"to_profile_id": number | null,"total_amount": number | null,"txn_currency_code": string | null,"txn_total_amount": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
                 },"v_pot_balances": {
                   Row: {
                     "amount": number | null,"cash_location_id": number | null,"cashbook_id": number | null,"created_at": string | null,"currency_code": string | null,"email": string | null,"entity_name": string | null,"is_default_lot": boolean | null,"phone": string | null,"point_code": string | null,"point_name": string | null,"pot_id": number | null,"pots_in_account": number | null,"profile_id": number | null,"profile_type": Database["public"]['Enums']["profile_party_type"] | null,"tenant_id": number | null,"updated_at": string | null
@@ -4826,6 +4834,61 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "pays"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"_kernel_dropship_return_credit_note":
+{ Args: { "p_lines"?: Json,"p_parent_bill_id": number,"p_reason": string,"p_return_charge": number,"p_return_credit": number }; Returns: {
+              "ap_kind": string | null,
+"ap_shipment_id": number | null,
+"books_exchange_rate": number | null,
+"channel_meta": Json | null,
+"charges_amount": number | null,
+"collection_source": Database["public"]['Enums']["collection_source_type"] | null,
+"created_at": string | null,
+"created_by": string | null,
+"currency_code": string | null,
+"discount_amount": number | null,
+"document_kind": Database["public"]['Enums']["bill_document_kind"] | null,
+"due_amount": number | null,
+"due_date": string | null,
+"from_profile_id": number | null,
+"id": number | null,
+"invoice_date": string | null,
+"invoice_no": string | null,
+"invoice_status": Database["public"]['Enums']["global_invoice_status"] | null,
+"invoice_type": Database["public"]['Enums']["global_invoice_type"] | null,
+"issued_by_tenant_id": number | null,
+"note": string | null,
+"paid_amount": number | null,
+"parent_bill_id": number | null,
+"payment_status": string | null,
+"print_charge": number | null,
+"profile_id": number | null,
+"recipient_address": string | null,
+"recipient_name": string | null,
+"recipient_phone": string | null,
+"recipient_profile_id": number | null,
+"retail_billing_mode": Database["public"]['Enums']["retail_billing_mode"] | null,
+"settlement_kind": Database["public"]['Enums']["bill_settlement_kind"] | null,
+"shipping_charge": number | null,
+"shop_order_id": number | null,
+"source_id": string | null,
+"source_key": string | null,
+"source_type": string | null,
+"subtotal_amount": number | null,
+"tenant_id": number | null,
+"to_profile_id": number | null,
+"total_amount": number | null,
+"txn_currency_code": string | null,
+"txn_total_amount": number | null,
+"updated_at": string | null,
+"wrapping_charge": number | null,
+"written_off_amount": number | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "bills"
         isOneToOne: true
         isSetofReturn: false
       } },
@@ -5081,6 +5144,61 @@ isOneToOne: false
 "_kernel_update_compose_draft_json":
 { Args: { "p_invoice_id": number,"p_payload": Json,"p_tenant_id": number }; Returns: Json
                            },
+"_kernel_upsert_compose_draft":
+{ Args: { "p_payload": Json }; Returns: {
+              "ap_kind": string | null,
+"ap_shipment_id": number | null,
+"books_exchange_rate": number | null,
+"channel_meta": Json | null,
+"charges_amount": number | null,
+"collection_source": Database["public"]['Enums']["collection_source_type"] | null,
+"created_at": string | null,
+"created_by": string | null,
+"currency_code": string | null,
+"discount_amount": number | null,
+"document_kind": Database["public"]['Enums']["bill_document_kind"] | null,
+"due_amount": number | null,
+"due_date": string | null,
+"from_profile_id": number | null,
+"id": number | null,
+"invoice_date": string | null,
+"invoice_no": string | null,
+"invoice_status": Database["public"]['Enums']["global_invoice_status"] | null,
+"invoice_type": Database["public"]['Enums']["global_invoice_type"] | null,
+"issued_by_tenant_id": number | null,
+"note": string | null,
+"paid_amount": number | null,
+"parent_bill_id": number | null,
+"payment_status": string | null,
+"print_charge": number | null,
+"profile_id": number | null,
+"recipient_address": string | null,
+"recipient_name": string | null,
+"recipient_phone": string | null,
+"recipient_profile_id": number | null,
+"retail_billing_mode": Database["public"]['Enums']["retail_billing_mode"] | null,
+"settlement_kind": Database["public"]['Enums']["bill_settlement_kind"] | null,
+"shipping_charge": number | null,
+"shop_order_id": number | null,
+"source_id": string | null,
+"source_key": string | null,
+"source_type": string | null,
+"subtotal_amount": number | null,
+"tenant_id": number | null,
+"to_profile_id": number | null,
+"total_amount": number | null,
+"txn_currency_code": string | null,
+"txn_total_amount": number | null,
+"updated_at": string | null,
+"wrapping_charge": number | null,
+"written_off_amount": number | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "bills"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "_kernel_upsert_compose_draft_json":
 { Args: { "p_payload": Json }; Returns: Json
                            },
@@ -5090,6 +5208,61 @@ isOneToOne: false
 "_kernel_upsert_dropship_courier_ar":
 { Args: { "p_keep_as_draft"?: boolean,"p_order_id": number }; Returns: Json
                            },
+"_kernel_upsert_shop_order_draft":
+{ Args: { "p_payload": Json }; Returns: {
+              "ap_kind": string | null,
+"ap_shipment_id": number | null,
+"books_exchange_rate": number | null,
+"channel_meta": Json | null,
+"charges_amount": number | null,
+"collection_source": Database["public"]['Enums']["collection_source_type"] | null,
+"created_at": string | null,
+"created_by": string | null,
+"currency_code": string | null,
+"discount_amount": number | null,
+"document_kind": Database["public"]['Enums']["bill_document_kind"] | null,
+"due_amount": number | null,
+"due_date": string | null,
+"from_profile_id": number | null,
+"id": number | null,
+"invoice_date": string | null,
+"invoice_no": string | null,
+"invoice_status": Database["public"]['Enums']["global_invoice_status"] | null,
+"invoice_type": Database["public"]['Enums']["global_invoice_type"] | null,
+"issued_by_tenant_id": number | null,
+"note": string | null,
+"paid_amount": number | null,
+"parent_bill_id": number | null,
+"payment_status": string | null,
+"print_charge": number | null,
+"profile_id": number | null,
+"recipient_address": string | null,
+"recipient_name": string | null,
+"recipient_phone": string | null,
+"recipient_profile_id": number | null,
+"retail_billing_mode": Database["public"]['Enums']["retail_billing_mode"] | null,
+"settlement_kind": Database["public"]['Enums']["bill_settlement_kind"] | null,
+"shipping_charge": number | null,
+"shop_order_id": number | null,
+"source_id": string | null,
+"source_key": string | null,
+"source_type": string | null,
+"subtotal_amount": number | null,
+"tenant_id": number | null,
+"to_profile_id": number | null,
+"total_amount": number | null,
+"txn_currency_code": string | null,
+"txn_total_amount": number | null,
+"updated_at": string | null,
+"wrapping_charge": number | null,
+"written_off_amount": number | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "bills"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "_list_shipment_cost_ap_bills_json":
 { Args: { "p_books_tenant_id": number,"p_include_voided"?: boolean,"p_shipment_id": number }; Returns: Json
                            },
@@ -5335,6 +5508,63 @@ isOneToOne: false
                            },
 "_sync_dropship_courier_ar_bill_details":
 { Args: { "p_allow_line_sync"?: boolean,"p_bill_id": number,"p_order_id": number }; Returns: undefined
+                           },
+"_test_bootstrap_dropship_golden_a":
+{ Args: { "p_ctx": Json }; Returns: Json
+                           },
+"_test_bootstrap_shipment_s45":
+{ Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"_test_bootstrap_shipment_s54":
+{ Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"_test_enable_tenant_module":
+{ Args: { "p_module_key": string,"p_tenant_id": number }; Returns: undefined
+                           },
+"_test_ensure_global_currency":
+{ Args: { "p_code": string,"p_name"?: string,"p_symbol"?: string }; Returns: number
+                           },
+"_test_flush_kernel_pays":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_fund_cashbook_pot":
+{ Args: { "p_amount": number,"p_currency_code"?: string,"p_point_id": number,"p_tenant_id": number }; Returns: undefined
+                           },
+"_test_issue_ar_bill":
+{ Args: { "p_amount": number,"p_customer_profile_id": number,"p_invoice_no"?: string,"p_tenant_id": number }; Returns: number
+                           },
+"_test_kernel_service_role":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_money_kernel_bootstrap":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"_test_pgtap_auth":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_pp_auth":
+{ Args: { "p_email": string,"p_sub"?: string }; Returns: undefined
+                           },
+"_test_pp_auth_customer":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_pp_auth_staff":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_pp_auth_supplier":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_pp_bootstrap":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"_test_set_workspace_tenant":
+{ Args: { "p_tenant_id": number }; Returns: undefined
+                           },
+"_test_shipment_s45_fund_pay_and_credit":
+{ Args: { "p_ctx": Json }; Returns: Json
+                           },
+"_test_shipment_s54_fund_and_pay":
+{ Args: { "p_ctx": Json }; Returns: Json
                            },
 "_undo_wallet_ledger_row_before_delete":
 { Args: { "p_row": Omit<Database["public"]['Tables']["cashbook_entries"]['Row'], Database["public"]['Tables']["cashbook_entries"]['ComputedFields']> }; Returns: undefined
@@ -6731,9 +6961,6 @@ isOneToOne: false
                            },
 "delete_thrift_stocks":
 { Args: { "p_stock_ids": (number)[],"p_tenant_id": number }; Returns: Json
-                           },
-"dispense_middleman_payout_from_tenant":
-{ Args: { "p_amount": number,"p_cashbook_point_id"?: number,"p_cashbook_point_pot_id"?: number,"p_payout_method"?: string,"p_profile_id": number,"p_reference_notes"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "enqueue_notification":
 { Args: { "p_action"?: string,"p_audience": Database["public"]['Enums']["notification_audience"],"p_body"?: string,"p_entity_id"?: string,"p_entity_type"?: string,"p_event_type": string,"p_link_path"?: string,"p_module_key"?: string,"p_operating_tenant_id": number,"p_recipient_user_ids"?: (string)[],"p_tenant_id": number,"p_title": string }; Returns: Json
@@ -9651,8 +9878,6 @@ isOneToOne: false
 { Args: { "p_bill_id": number,"p_currency_code": string,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_other_fee"?: number,"p_quantities"?: Json,"p_request_nonce"?: string,"p_shipping_fee"?: number,"p_tax_fee"?: number,"p_tenant_id": number,"p_web_purchase_prices"?: Json }; Returns: Json
                            },
 "update_pp_ar_bill_draft":
-{ Args: { "p_ap_fee_allocations"?: Json,"p_apply_profit_on_fees"?: boolean,"p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_other_fee"?: number,"p_profit_pct": number,"p_quantities"?: Json,"p_shipping_fee"?: number,"p_tax_fee"?: number,"p_tenant_id": number }; Returns: Json
-                           } |
 { Args: { "p_ap_fee_allocations"?: Json,"p_apply_profit_on_fees"?: boolean,"p_bill_id": number,"p_books_exchange_rate": number,"p_invoice_date"?: string,"p_line_ids": (number)[],"p_note"?: string,"p_other_fee"?: number,"p_profit_pct": number,"p_quantities"?: Json,"p_request_nonce"?: string,"p_shipping_fee"?: number,"p_tax_fee"?: number,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_ar_cargo_bill_draft":
@@ -9919,6 +10144,61 @@ isOneToOne: false
         to: "customer_group_shop_profiles"
         isOneToOne: false
         isSetofReturn: true
+      } },
+"upsert_draft_bill":
+{ Args: { "p_payload": Json }; Returns: {
+              "ap_kind": string | null,
+"ap_shipment_id": number | null,
+"books_exchange_rate": number | null,
+"channel_meta": Json | null,
+"charges_amount": number | null,
+"collection_source": Database["public"]['Enums']["collection_source_type"] | null,
+"created_at": string | null,
+"created_by": string | null,
+"currency_code": string | null,
+"discount_amount": number | null,
+"document_kind": Database["public"]['Enums']["bill_document_kind"] | null,
+"due_amount": number | null,
+"due_date": string | null,
+"from_profile_id": number | null,
+"id": number | null,
+"invoice_date": string | null,
+"invoice_no": string | null,
+"invoice_status": Database["public"]['Enums']["global_invoice_status"] | null,
+"invoice_type": Database["public"]['Enums']["global_invoice_type"] | null,
+"issued_by_tenant_id": number | null,
+"note": string | null,
+"paid_amount": number | null,
+"parent_bill_id": number | null,
+"payment_status": string | null,
+"print_charge": number | null,
+"profile_id": number | null,
+"recipient_address": string | null,
+"recipient_name": string | null,
+"recipient_phone": string | null,
+"recipient_profile_id": number | null,
+"retail_billing_mode": Database["public"]['Enums']["retail_billing_mode"] | null,
+"settlement_kind": Database["public"]['Enums']["bill_settlement_kind"] | null,
+"shipping_charge": number | null,
+"shop_order_id": number | null,
+"source_id": string | null,
+"source_key": string | null,
+"source_type": string | null,
+"subtotal_amount": number | null,
+"tenant_id": number | null,
+"to_profile_id": number | null,
+"total_amount": number | null,
+"txn_currency_code": string | null,
+"txn_total_amount": number | null,
+"updated_at": string | null,
+"wrapping_charge": number | null,
+"written_off_amount": number | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "bills"
+        isOneToOne: true
+        isSetofReturn: false
       } },
 "upsert_dropship_courier_ap_bill":
 { Args: { "p_keep_as_draft"?: boolean,"p_order_id": number }; Returns: Json

@@ -486,8 +486,6 @@ DECLARE
   v_total numeric(18, 4);
   v_paid numeric(18, 4);
   v_written_off numeric(18, 4);
-  v_credits numeric(18, 4);
-  v_debits numeric(18, 4);
   v_due numeric(18, 4);
   v_child record;
   v_child_paid numeric(18, 4);
@@ -515,34 +513,29 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT coalesce(sum(bs.allocated_amount), 0) INTO v_paid
-  FROM money_kernel.bill_settlements bs
-  WHERE bs.bill_id = v_root_id
-    AND bs.settlement_kind = 'pay';
+  SELECT
+    coalesce((
+      SELECT sum(bs.allocated_amount)
+      FROM money_kernel.bill_settlements bs
+      WHERE bs.bill_id = v_root_id
+    ), 0)
+    + coalesce((
+      SELECT sum(pbs.allocated_books_amount)
+      FROM public.bill_settlements pbs
+      WHERE pbs.bill_id = v_root_id
+    ), 0)
+  INTO v_paid;
 
   v_written_off := coalesce(v_bill.written_off_amount, 0);
-
-  SELECT coalesce(sum(total_amount), 0) INTO v_credits
-  FROM money_kernel.bills
-  WHERE parent_bill_id = v_root_id
-    AND kind = 'credit_note'
-    AND status NOT IN ('draft', 'voided');
-
-  SELECT coalesce(sum(total_amount), 0) INTO v_debits
-  FROM money_kernel.bills
-  WHERE parent_bill_id = v_root_id
-    AND kind = 'debit_note'
-    AND status NOT IN ('draft', 'voided');
-
   v_total := coalesce(v_bill.total_amount, 0);
-  v_due := greatest(v_total - v_paid - v_written_off - v_credits + v_debits, 0);
+  v_due := greatest(v_total - v_paid - v_written_off, 0);
 
   UPDATE money_kernel.bills
   SET
     paid_amount = v_paid,
     due_amount = v_due,
     status = CASE
-      WHEN status = 'voided' THEN status
+      WHEN status IN ('draft', 'voided') THEN status
       ELSE money_kernel.derive_bill_status(v_total, v_paid, v_due, v_written_off)
     END,
     updated_at = now()
@@ -554,10 +547,18 @@ BEGIN
     WHERE parent_bill_id = v_root_id
     ORDER BY id
   LOOP
-    SELECT coalesce(sum(bs.allocated_amount), 0) INTO v_child_paid
-    FROM money_kernel.bill_settlements bs
-    WHERE bs.bill_id = v_child.id
-      AND bs.settlement_kind = 'pay';
+    SELECT
+      coalesce((
+        SELECT sum(bs.allocated_amount)
+        FROM money_kernel.bill_settlements bs
+        WHERE bs.bill_id = v_child.id
+      ), 0)
+      + coalesce((
+        SELECT sum(pbs.allocated_books_amount)
+        FROM public.bill_settlements pbs
+        WHERE pbs.bill_id = v_child.id
+      ), 0)
+    INTO v_child_paid;
 
     SELECT coalesce(b.written_off_amount, 0) INTO v_child_written_off
     FROM money_kernel.bills b
@@ -566,23 +567,25 @@ BEGIN
     v_child_total := coalesce(v_child.total_amount, 0);
     v_child_cross := 0;
     IF v_child.kind = 'credit_note' THEN
-      SELECT coalesce(sum(bs.allocated_amount), 0) INTO v_child_cross
-      FROM money_kernel.bill_settlements bs
-      WHERE bs.settlement_kind = 'document'
-        AND bs.source_bill_id = v_child.id;
+      SELECT
+        coalesce((
+          SELECT sum(bs.allocated_amount)
+          FROM money_kernel.bill_settlements bs
+          WHERE bs.settlement_kind = 'document'
+            AND bs.source_bill_id = v_child.id
+        ), 0)
+        + coalesce((
+          SELECT sum(pbs.allocated_books_amount)
+          FROM public.bill_settlements pbs
+          WHERE pbs.allocator_kind = 'credit_note'
+            AND pbs.allocator_id = v_child.id
+        ), 0)
+      INTO v_child_cross;
+      v_child_paid := v_child_paid + v_child_cross;
     END IF;
 
     v_child_status := v_child.status;
-    IF v_child_status IN ('draft', 'voided') THEN
-      v_child_due := 0;
-    ELSIF v_due = 0 AND (v_written_off > 0 OR v_paid > 0) THEN
-      v_child_due := 0;
-    ELSE
-      v_child_due := greatest(
-        v_child_total - v_child_paid - v_child_written_off - v_child_cross,
-        0
-      );
-    END IF;
+    v_child_due := greatest(v_child_total - v_child_paid - v_child_written_off, 0);
 
     UPDATE money_kernel.bills
     SET
@@ -590,7 +593,7 @@ BEGIN
       written_off_amount = v_child_written_off,
       due_amount = v_child_due,
       status = CASE
-        WHEN v_child_status = 'voided' THEN status
+        WHEN v_child_status IN ('draft', 'voided') THEN v_child_status
         WHEN v_child_total <= 0 THEN 'paid'
         ELSE money_kernel.derive_bill_status(
           v_child_total,

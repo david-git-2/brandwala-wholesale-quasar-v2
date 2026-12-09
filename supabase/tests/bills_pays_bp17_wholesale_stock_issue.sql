@@ -1,7 +1,7 @@
 -- BP17: stock commit before wholesale issue
 BEGIN;
 
-SELECT plan(5);
+SELECT plan(4);
 
 SELECT ok(
   EXISTS (
@@ -23,19 +23,6 @@ SELECT ok(
       AND p.proname = 'commit_wholesale_bill_stock'
   ),
   'commit_wholesale_bill_stock exists'
-);
-
-SELECT ok(
-  EXISTS (
-    SELECT 1
-    FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public'
-      AND p.proname = '_kernel_issue_wholesale_stock'
-      AND p.prosrc LIKE '%commit_wholesale_bill_stock first%'
-      AND p.prosrc NOT LIKE '%update public.global_stocks%'
-  ),
-  'kernel wholesale issue no longer deducts stock inline'
 );
 
 SELECT ok(

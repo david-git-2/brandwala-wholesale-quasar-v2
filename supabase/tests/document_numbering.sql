@@ -1,6 +1,6 @@
 BEGIN;
 
-SELECT plan(7);
+SELECT plan(8);
 
 SELECT has_function('public', 'next_document_number', ARRAY['bigint', 'text', 'text', 'timestamp with time zone']);
 SELECT has_function('public', 'peek_document_number', ARRAY['bigint', 'text', 'text', 'timestamp with time zone']);
@@ -16,26 +16,19 @@ SELECT ok(
 )
 FROM new_tenant;
 
-WITH new_tenant AS (
+CREATE TEMP TABLE _doc_peek AS
+WITH ins AS (
   INSERT INTO public.tenants (name, slug, is_active)
   VALUES ('DocNum Peek', 'docpeek-' || substr(md5(random()::text), 1, 8), true)
   RETURNING id
-),
-first_no AS (
-  SELECT public.next_document_number(new_tenant.id, 'shop_order', NULL, now()) AS n1
-  FROM new_tenant
-),
-peek_no AS (
-  SELECT public.peek_document_number(new_tenant.id, 'shop_order', NULL, now()) AS p
-  FROM new_tenant
-),
-second_no AS (
-  SELECT public.next_document_number(new_tenant.id, 'shop_order', NULL, now()) AS n2
-  FROM new_tenant
 )
+SELECT id, public.next_document_number(id, 'shop_order', NULL, now()) AS n1 FROM ins;
+
+UPDATE _doc_peek SET n1 = public.peek_document_number(id, 'shop_order', NULL, now());
+
 SELECT is(
-  (SELECT p FROM peek_no),
-  (SELECT n2 FROM second_no),
+  (SELECT n1 FROM _doc_peek),
+  (SELECT public.next_document_number(id, 'shop_order', NULL, now()) FROM _doc_peek),
   'peek matches the next consumed number'
 );
 
