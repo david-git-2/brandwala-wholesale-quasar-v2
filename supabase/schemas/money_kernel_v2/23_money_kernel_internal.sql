@@ -17,11 +17,12 @@ CREATE OR REPLACE FUNCTION money_kernel.membership_has_money_action(
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = money_kernel, public, pg_temp
+SET search_path = money_kernel, public, auth, pg_temp
 AS $$
 DECLARE
   v_module text;
   v_grant  text;
+  v_email  text;
 BEGIN
   CASE p_action
     WHEN 'deposit' THEN v_module := 'payments'; v_grant := 'collect_payment';
@@ -34,6 +35,15 @@ BEGIN
     WHEN 'bills' THEN v_module := 'global_invoice'; v_grant := 'edit';
     ELSE RETURN false;
   END CASE;
+
+  IF p_uid IS NOT NULL AND p_uid IS DISTINCT FROM auth.uid() THEN
+    SELECT u.email INTO v_email FROM auth.users u WHERE u.id = p_uid;
+    IF v_email IS NULL THEN
+      RETURN false;
+    END IF;
+    RETURN public.membership_has_module_action_for_email(v_email, p_tenant_id, v_module, v_grant);
+  END IF;
+
   RETURN public.membership_has_module_action(p_tenant_id, v_module, v_grant);
 END;
 $$;

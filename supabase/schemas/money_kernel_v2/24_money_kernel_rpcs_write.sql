@@ -76,6 +76,9 @@ BEGIN
         'not_found: lot % valid for profile % in %', p_pot_id, p_profile_id, v_ccy;
     END IF;
     PERFORM 1 FROM money_kernel.cash_bundles WHERE id = v_lot_id FOR UPDATE;
+    IF EXISTS (SELECT 1 FROM money_kernel.cash_bundles WHERE id = v_lot_id AND closed_at IS NOT NULL) THEN
+      RAISE EXCEPTION 'invalid_state: bundle % is closed', v_lot_id;
+    END IF;
   ELSE
   IF v_ccy = 'BDT' THEN
       v_books_rate := 1;
@@ -147,6 +150,7 @@ BEGIN
   END;
 
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
+  PERFORM money_kernel.flush_deferred_pays();
 
   SELECT amount INTO v_balance FROM money_kernel.cash_bundles WHERE id = v_lot_id;
 
@@ -155,6 +159,7 @@ BEGIN
     'pot_id', v_lot_id, 'cash_bundle_id', v_lot_id,
     'amount', v_pays.amount, 'currency_code', v_pays.currency_code,
     'books_amount', v_pays.books_amount, 'balance_after', v_balance,
+    'to_balance_after', v_balance,
     'payment_date', v_pays.payment_date, 'status', v_pays.status,
     'idempotent', false
   );
@@ -234,7 +239,8 @@ BEGIN
       FROM money_kernel.cashbooks a
       JOIN money_kernel.cash_locations    pt ON pt.cashbook_id = a.id
       JOIN money_kernel.cash_bundles pp ON pp.cash_location_id = pt.id
-     WHERE a.tenant_id = p_tenant_id AND a.profile_id = p_profile_id AND pp.currency_code = p_currency_code
+     WHERE a.tenant_id = p_tenant_id AND a.profile_id = p_profile_id
+       AND pp.currency_code = p_currency_code AND pp.closed_at IS NULL
      ORDER BY (a.default_cash_bundle_id = pp.id) DESC, pp.id ASC
      LIMIT 1;
     IF v_lot_id IS NULL THEN
@@ -245,6 +251,9 @@ BEGIN
   -- Lock + balance check (only withdraw needs this)
   SELECT amount INTO v_balance
     FROM money_kernel.cash_bundles WHERE id = v_lot_id FOR UPDATE;
+  IF EXISTS (SELECT 1 FROM money_kernel.cash_bundles WHERE id = v_lot_id AND closed_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'invalid_state: bundle % is closed', v_lot_id;
+  END IF;
   IF v_balance < p_amount THEN
     RAISE EXCEPTION
       'insufficient_balance: pot % has %, withdrawal is %', v_lot_id, v_balance, p_amount;
@@ -292,6 +301,7 @@ BEGIN
     'pays_id', v_pays.id, 'kind', 'withdrawal', 'pot_id', v_lot_id,
     'amount', v_pays.amount, 'currency_code', v_pays.currency_code,
     'books_amount', v_pays.books_amount, 'balance_after', v_balance,
+    'from_balance_after', v_balance,
     'payment_date', v_pays.payment_date, 'status', v_pays.status,
     'idempotent', false
   );
@@ -333,7 +343,13 @@ BEGIN
     p_tenant_id,
     COALESCE((SELECT currency_code FROM money_kernel.cash_bundles WHERE id = p_from_pot_id), 'BDT')
   );
-  PERFORM public.assert_kernel_money_access(p_tenant_id, 'withdraw');
+  SELECT cb.profile_id INTO v_from_profile
+    FROM money_kernel.cash_bundles b
+    JOIN money_kernel.cash_locations loc ON loc.id = b.cash_location_id
+    JOIN money_kernel.cashbooks cb ON cb.id = loc.cashbook_id
+   WHERE b.id = p_from_pot_id AND b.tenant_id = p_tenant_id;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'transfer', v_from_profile);
 
   IF p_amount <= 0 THEN RAISE EXCEPTION 'invalid_amount'; END IF;
   IF v_exchange_rate <= 0 THEN RAISE EXCEPTION 'invalid_rate: exchange_rate'; END IF;
@@ -397,6 +413,13 @@ BEGIN
     RAISE EXCEPTION
       'invalid_arguments: pots belong to different profiles (% vs %); use rpc_transfer_p2p',
       v_from_profile, v_to_profile;
+  END IF;
+
+  IF v_from_lot.closed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid_state: bundle % is closed', p_from_pot_id;
+  END IF;
+  IF v_to_lot.closed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid_state: bundle % is closed', p_to_pot_id;
   END IF;
 
   IF v_from_lot.currency_code = v_to_lot.currency_code AND v_exchange_rate <> 1 THEN
@@ -487,6 +510,7 @@ v_pays money_kernel.pays;
   v_to_bal   numeric(18,4);
   v_to_amount numeric(18,4);
   v_books    numeric(18,4);
+  v_from_profile bigint;
 BEGIN
 
   v_exchange_rate := money_kernel.fn_resolve_transfer_rate(
@@ -497,7 +521,13 @@ BEGIN
     p_tenant_id,
     COALESCE((SELECT currency_code FROM money_kernel.cash_bundles WHERE id = p_from_pot_id), 'BDT')
   );
-  PERFORM public.assert_kernel_money_access(p_tenant_id, 'withdraw');
+  SELECT cb.profile_id INTO v_from_profile
+    FROM money_kernel.cash_bundles b
+    JOIN money_kernel.cash_locations loc ON loc.id = b.cash_location_id
+    JOIN money_kernel.cashbooks cb ON cb.id = loc.cashbook_id
+   WHERE b.id = p_from_pot_id AND b.tenant_id = p_tenant_id;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'transfer', v_from_profile);
 
   IF p_amount <= 0 THEN RAISE EXCEPTION 'invalid_amount'; END IF;
   IF v_exchange_rate <= 0 THEN RAISE EXCEPTION 'invalid_rate: exchange_rate'; END IF;
@@ -537,6 +567,13 @@ BEGIN
   IF v_to_lot.id IS NULL   THEN RAISE EXCEPTION 'not_found: to_lot %', p_to_pot_id;     END IF;
   IF v_from_lot.tenant_id <> p_tenant_id OR v_to_lot.tenant_id <> p_tenant_id THEN
     RAISE EXCEPTION 'invalid_arguments: both pots must belong to tenant %', p_tenant_id;
+  END IF;
+
+  IF v_from_lot.closed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid_state: bundle % is closed', p_from_pot_id;
+  END IF;
+  IF v_to_lot.closed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid_state: bundle % is closed', p_to_pot_id;
   END IF;
 
   IF v_from_lot.currency_code = v_to_lot.currency_code AND v_exchange_rate <> 1 THEN
@@ -755,6 +792,9 @@ BEGIN
   IF v_from_lot.id IS NULL THEN
     RAISE EXCEPTION 'not_found: from bundle %', p_from_pot_id;
   END IF;
+  IF v_from_lot.closed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'invalid_state: bundle % is closed', p_from_pot_id;
+  END IF;
 
   IF v_to_lot_id IS NOT NULL THEN
     IF p_from_pot_id = v_to_lot_id THEN
@@ -770,6 +810,9 @@ BEGIN
     END IF;
     IF v_to_lot.id IS NULL THEN
       RAISE EXCEPTION 'not_found: to bundle %', v_to_lot_id;
+    END IF;
+    IF v_to_lot.closed_at IS NOT NULL THEN
+      RAISE EXCEPTION 'invalid_state: bundle % is closed', v_to_lot_id;
     END IF;
     IF v_to_lot.tenant_id <> p_tenant_id THEN
       RAISE EXCEPTION 'invalid_arguments: to bundle must belong to tenant %', p_tenant_id;
@@ -903,6 +946,7 @@ BEGIN
     );
   END IF;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
+  PERFORM money_kernel.flush_deferred_pays();
 
   v_alloc_i := 0;
   FOR v_alloc IN SELECT * FROM jsonb_array_elements(p_allocations) LOOP
@@ -1252,6 +1296,18 @@ BEGIN
          updated_at = now(),
          meta = COALESCE(meta, '{}'::jsonb)
                 || jsonb_build_object('void_reason', p_reason)
+                || CASE
+                     WHEN EXISTS (
+                       SELECT 1
+                         FROM money_kernel.pay_bundle_lines pll
+                         JOIN money_kernel.cash_bundles cb ON cb.id = pll.cash_bundle_id
+                        WHERE pll.tenant_id = p_tenant_id
+                          AND pll.pay_id = p_pays_id
+                          AND pll.direction = 'debit'
+                          AND cb.closed_at IS NOT NULL
+                     ) THEN jsonb_build_object('reopened_by_pay_id', p_pays_id)
+                     ELSE '{}'::jsonb
+                   END
    WHERE id = p_pays_id;
 
   SELECT COALESCE(
@@ -1502,8 +1558,17 @@ v_old       pays;
   v_lot_ids   bigint[];
   v_bill_ids  bigint[];
   v_new_refs  jsonb;
+  v_from_profile_id bigint;
 BEGIN
-  PERFORM public.assert_kernel_money_access(p_tenant_id);
+  IF p_from_pot_id IS NOT NULL THEN
+    SELECT cb.profile_id INTO v_from_profile_id
+      FROM money_kernel.cash_bundles b
+      JOIN money_kernel.cash_locations loc ON loc.id = b.cash_location_id
+      JOIN money_kernel.cashbooks cb ON cb.id = loc.cashbook_id
+     WHERE b.id = p_from_pot_id AND b.tenant_id = p_tenant_id;
+  END IF;
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'void');
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'pay', v_from_profile_id);
 
   -- Idempotency before locks
   IF p_idempotency_key IS NOT NULL THEN
@@ -2529,7 +2594,10 @@ DECLARE
 BEGIN
   v_ccy := upper(btrim(coalesce(p_currency_code, 'BDT')));
 
-  PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'deposit');
+  IF p_books_rate IS NOT NULL THEN
+    PERFORM public.assert_kernel_money_access(p_tenant_id, 'fx_override');
+  END IF;
 
   v_account_id := public.fn_provision_kernel_cashbook_for_profile_row(p_tenant_id, p_profile_id);
   IF v_account_id IS NULL THEN

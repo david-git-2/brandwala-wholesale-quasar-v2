@@ -326,9 +326,7 @@ DECLARE
   v_summary jsonb;
   v_bills   jsonb;
 BEGIN
-  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
-    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
-  END IF;
+  PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
 
   SELECT * INTO v_bundle
   FROM money_kernel.bill_bundles bb
@@ -415,9 +413,7 @@ AS $$
 DECLARE
   v_limit integer := greatest(1, least(COALESCE(p_limit, 100), 500));
 BEGIN
-  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
-    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
-  END IF;
+  PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
 
   RETURN (
     SELECT COALESCE(jsonb_agg(q.row_json ORDER BY q.id DESC), '[]'::jsonb)

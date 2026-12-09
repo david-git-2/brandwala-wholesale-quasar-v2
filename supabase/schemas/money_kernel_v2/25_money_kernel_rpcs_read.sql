@@ -197,6 +197,7 @@ BEGIN
   IF p_tenant_id IS NULL THEN
     RAISE EXCEPTION 'invalid_arguments: tenant_id required';
   END IF;
+  PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
   IF p_limit < 1 OR p_limit > 500 THEN
     RAISE EXCEPTION 'invalid_arguments: limit must be 1..500';
   END IF;
@@ -491,6 +492,7 @@ BEGIN
   IF p_tenant_id IS NULL THEN
     RAISE EXCEPTION 'invalid_arguments: tenant_id required';
   END IF;
+  PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
 
   PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
 
@@ -571,6 +573,7 @@ BEGIN
   IF p_tenant_id IS NULL THEN
     RAISE EXCEPTION 'invalid_arguments: tenant_id required';
   END IF;
+  PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
 
   PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
 
@@ -619,6 +622,7 @@ BEGIN
     RAISE EXCEPTION 'invalid_arguments: tenant_id and profile_id required';
   END IF;
 
+  PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
   PERFORM public.money_kernel_assert_profile_in_tenant(p_tenant_id, p_profile_id);
   PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
 
@@ -698,6 +702,7 @@ BEGIN
     END IF;
   END IF;
 
+  PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
   PERFORM public.money_kernel_assert_profile_in_tenant(p_tenant_id, p_profile_id);
 
   WITH my_pots AS (

@@ -109,6 +109,10 @@ BEGIN
       RAISE EXCEPTION 'not_found: lot %', v_lot_id;
     END IF;
 
+    IF v_lot.closed_at IS NOT NULL THEN
+      RAISE EXCEPTION 'invalid_state: bundle % is closed', v_lot_id;
+    END IF;
+
     IF p_currency_code IS NOT NULL
        AND upper(btrim(v_lot.currency_code)) <> upper(btrim(p_currency_code)) THEN
       RAISE EXCEPTION 'invalid_arguments: debit lot % currency % must match %',

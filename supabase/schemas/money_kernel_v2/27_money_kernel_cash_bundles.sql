@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS money_kernel.cash_bundles (
   updated_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT chk_bundle_amount_non_negative CHECK (amount >= 0),
   CONSTRAINT chk_bundle_books_rate_positive CHECK (books_rate > 0),
+  CONSTRAINT chk_cash_bundles_closed_zero_amount CHECK (closed_at IS NULL OR amount = 0),
   CONSTRAINT uq_cash_bundles_tenant_id UNIQUE (tenant_id, id)
 );
 
@@ -40,7 +41,8 @@ CREATE TABLE IF NOT EXISTS money_kernel.pay_bundle_lines (
   cash_bundle_id       bigint NOT NULL,
   amount       numeric(18, 4) NOT NULL CHECK (amount > 0),
   books_rate   numeric(15, 6) NOT NULL CHECK (books_rate > 0),
-  books_amount numeric(18, 4) NOT NULL CHECK (books_amount >= 0),
+  books_amount numeric(18, 4) NOT NULL CHECK (books_amount > 0),
+  balance_after numeric(18, 4),
   created_at   timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT uq_pay_bundle_lines_tenant_id UNIQUE (tenant_id, id),
   CONSTRAINT fk_pay_bundle_lines_pay
