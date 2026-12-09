@@ -48,6 +48,21 @@
           round
           dense
           color="primary"
+          icon="ph ph-arrows-clockwise"
+          class="flex-shrink-0"
+          :ripple="false"
+          :loading="orderLinesQuery.isFetching.value"
+          aria-label="Refresh order lines"
+          @click="refreshOrderLines"
+        >
+          <q-tooltip>Refresh</q-tooltip>
+        </q-btn>
+        <q-btn
+          v-if="activeTab === 'lines'"
+          flat
+          round
+          dense
+          color="primary"
           icon="ph ph-faders"
           class="flex-shrink-0"
           :ripple="false"
@@ -223,9 +238,9 @@
             @delete-selected="confirmDeleteSelected"
             @bulk-update="onBulkUpdate"
             @bulk-order-parcel="onBulkOrderParcel"
+            @mark-selected-arrived="onMarkSelectedArrived"
             @create-bill="onCreateBillFromSelection"
             @create-ar-bill="onCreateArBillFromSelection"
-            @open-complaints="complaintsDrawerOpen = true"
           />
         </div>
       </template>
@@ -482,6 +497,11 @@ const orderLines = computed(() =>
   filterPpOrderLines(orderLinesQuery.data.value ?? [], appliedLineFilters.value),
 );
 
+const refreshOrderLines = () => {
+  void orderLinesQuery.refetch();
+  void lineFilterOptionsQuery.refetch();
+};
+
 const activeLineFilterCount = computed(() => countActivePpAppOrderLineFilters(appliedLineFilters.value));
 
 const filteredRequestId = computed(() => appliedLineFilters.value.purchase_request_id);
@@ -560,13 +580,15 @@ const {
   updateLines,
   deleteLines,
   bulkAddOrderAndParcel,
+  receiveParcels,
 } = usePpStaffOrderLineMutations();
 
 const bulkLinePending = computed(
   () =>
     updateLines.isPending.value ||
     deleteLines.isPending.value ||
-    bulkAddOrderAndParcel.isPending.value,
+    bulkAddOrderAndParcel.isPending.value ||
+    receiveParcels.isPending.value,
 );
 
 const showAddItemDialog = ref(false);
@@ -680,6 +702,19 @@ const onBulkOrderParcel = async (payload: {
 }) => {
   if (payload.lines.length === 0) return;
   await bulkAddOrderAndParcel.mutateAsync(payload);
+  orderLineListRef.value?.clearSelection();
+};
+
+const onMarkSelectedArrived = async (
+  payloads: Array<{
+    parcelId: number;
+    batchId: number;
+    receivedQty: number;
+    itemCondition: 'good';
+  }>,
+) => {
+  if (payloads.length === 0) return;
+  await receiveParcels.mutateAsync(payloads);
   orderLineListRef.value?.clearSelection();
 };
 

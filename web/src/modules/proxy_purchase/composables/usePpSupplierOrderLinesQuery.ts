@@ -28,6 +28,7 @@ export function usePpSupplierOrderLinesQuery(
         peopleGroupMemberId.value,
         ppSupplierListExcludePlacementsCacheKey(),
         serializePpSupplierOrderLineListFilters(toValue(appliedFilters)),
+        true,
       ),
     ),
     queryFn: async () => {
@@ -38,6 +39,7 @@ export function usePpSupplierOrderLinesQuery(
       const lines = await ppPurchaseRequestRepository.listLinesForSupplier(tid, memberId, {
         excludePlacementStatuses: PP_SUPPLIER_LIST_EXCLUDE_PLACEMENT_STATUSES,
         placementStatuses: filters.placement_statuses,
+        onlyOrdered: true,
       });
       const groupId = supplierGroupId.value;
       if (groupId == null) return lines;

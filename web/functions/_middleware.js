@@ -1,6 +1,8 @@
 /**
- * Cloudflare Pages middleware: inject Open Graph tags for login URLs when link-preview crawlers visit.
+ * Cloudflare Pages middleware: inject Open Graph tags when link-preview crawlers visit.
+ * Login paths use LOGIN_OG_COPY; every other HTML page uses SITE_OG_COPY.
  * Copy strings: keep in sync with web/src/modules/workspace/submodules/auth/loginOgMeta.ts
+ * and web/src/modules/workspace/submodules/landing/content.ts landingSeo.
  */
 
 /** @typedef {'platform' | 'app' | 'shop' | 'investor' | 'proxy'} LoginOgKind */
@@ -33,6 +35,13 @@ const BOT_UA =
   /facebookexternalhit|facebot|twitterbot|slackbot|whatsapp|linkedinbot|discordbot|telegrambot|applebot|bingpreview/i;
 
 const OG_IMAGE_PATH = '/brand/og-login.png';
+
+/** Default share card (homepage and any non-login HTML). Keep in sync with landingSeo. */
+const SITE_OG_COPY = {
+  title: 'TradeFlow BD — Shipments, warehouse, billing and shop in one system',
+  description:
+    'TradeFlow BD tracks inbound shipments, warehouse stock, wholesale bills, shop and dropship, then records payments in a cashbook.',
+};
 
 /**
  * @param {string} pathname
@@ -94,6 +103,16 @@ function injectOgIntoHtml(html, meta) {
     'meta[name="twitter:card"]',
     `<meta name="twitter:card" content="summary_large_image">`,
   );
+  out = upsertMetaInHtml(
+    out,
+    'meta[name="twitter:image"]',
+    `<meta name="twitter:image" content="${escapeAttr(meta.imageUrl)}">`,
+  );
+  out = upsertMetaInHtml(
+    out,
+    'meta[property="og:image:secure_url"]',
+    `<meta property="og:image:secure_url" content="${escapeAttr(meta.imageUrl)}">`,
+  );
 
   return out;
 }
@@ -148,11 +167,7 @@ export async function onRequest(context) {
   const kind = matchLoginKind(url.pathname);
   const userAgent = request.headers.get('User-Agent') || '';
 
-  const acceptsHtml =
-    request.method === 'GET' &&
-    (request.headers.get('Accept') || '').includes('text/html');
-
-  if (!kind || !BOT_UA.test(userAgent) || !acceptsHtml) {
+  if (request.method !== 'GET' || !BOT_UA.test(userAgent)) {
     return next();
   }
 
@@ -163,7 +178,7 @@ export async function onRequest(context) {
     return response;
   }
 
-  const copy = LOGIN_OG_COPY[kind];
+  const copy = kind ? LOGIN_OG_COPY[kind] : SITE_OG_COPY;
   const html = await response.text();
   const pageUrl = `${url.origin}${url.pathname}`;
   const imageUrl = `${url.origin}${OG_IMAGE_PATH}`;

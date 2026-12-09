@@ -1,4 +1,12 @@
 import type { PpOrderLine, PpOrderLinePlacementStatus } from '../types/ppPurchaseRequest';
+import {
+  type PpShipmentStatus,
+  ppFurthestShipmentAllocationStatus,
+  ppLineLabelFromShipmentStatus,
+} from '../types/ppShipment';
+import {
+  computePpOrderLineStageQuantities,
+} from './ppOrderLineStageQuantities';
 
 export type PpQuantityStatusTone = 'neutral' | 'info' | 'warning' | 'success' | 'error';
 
@@ -15,18 +23,52 @@ const n = (v: number | null | undefined): number => {
   return Number.isFinite(num) && num > 0 ? num : 0;
 };
 
+const SHIPMENT_STATUS_TO_PLACEMENT: Record<
+  Exclude<PpShipmentStatus, 'cancelled'>,
+  PpOrderLinePlacementStatus
+> = {
+  draft: 'processing',
+  cargo_warehouse: 'cargo_warehouse',
+  in_flight: 'in_flight',
+  local_warehouse: 'local_warehouse',
+  delivered: 'delivered',
+};
+
+function lineQuantityStatusFromShipments(
+  line: PpOrderLine,
+  description: string,
+  warnings: string[],
+): PpLineQuantityStatus | null {
+  const furthest = ppFurthestShipmentAllocationStatus(line.shipment_allocations ?? []);
+  if (!furthest || furthest === 'cancelled') return null;
+  const tone: PpQuantityStatusTone =
+    furthest === 'cargo_warehouse' || furthest === 'delivered'
+      ? 'success'
+      : furthest === 'draft'
+        ? 'info'
+        : 'info';
+  return {
+    statusKey: SHIPMENT_STATUS_TO_PLACEMENT[furthest],
+    label: ppLineLabelFromShipmentStatus(furthest),
+    tone,
+    description,
+    warnings,
+  };
+}
+
 /**
  * Derive a quantity-based status label (supporting partial states),
  * a human-readable stage breakdown, and non-blocking mismatch warnings.
  */
 export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantityStatus {
-  const needed = n(line.needed_qty);
+  const stages = computePpOrderLineStageQuantities(line);
+  const needed = stages.needed_qty;
   const cart = n(line.cart_qty);
-  const placed = n(line.placed_qty);
-  const ukRecv = n(line.received_qty);
-  const ukRefund = n(line.uk_refund_qty);
-  const ukLost = n(line.uk_lost_qty);
-  const inFlight = n(line.in_flight_qty);
+  const placed = stages.placed_sum;
+  const ukRecv = stages.uk_good;
+  const ukRefund = stages.uk_refund;
+  const ukLost = stages.uk_lost;
+  const inFlight = stages.in_flight > 0 ? stages.in_flight : n(line.in_flight_qty);
   const localWh = n(line.local_warehouse_qty);
   const delivered = n(line.delivered_qty);
   const localLost = n(line.local_lost_qty);
@@ -39,23 +81,22 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
   const warnings: string[] = [];
   if (placed > 0 && ukAccounted > placed) {
     warnings.push(
-      `UK received + refund + lost (${ukAccounted}) exceeds ordered (${placed})`,
+      `UK warehouse + refund + lost (${ukAccounted}) exceeds ordered (${placed})`,
     );
   }
   if (ukRecv > 0 && inFlight + localWh + localTerminal > ukRecv) {
     warnings.push(
-      `Transit + local + delivered (${inFlight + localWh + localTerminal}) exceeds UK received (${ukRecv})`,
+      `Transit + local + delivered (${inFlight + localWh + localTerminal}) exceeds UK warehouse (${ukRecv})`,
     );
   }
   if (ukRecv === 0 && (inFlight > 0 || localWh > 0 || localTerminal > 0)) {
-    warnings.push('Transit/local/delivered quantities entered before UK received qty');
+    warnings.push('Transit/local/delivered quantities entered before UK warehouse qty');
   }
-
   const parts: string[] = [];
   if (delivered > 0) parts.push(`${delivered} delivered`);
   if (localWh > 0) parts.push(`${localWh} local WH`);
   if (inFlight > 0) parts.push(`${inFlight} in flight`);
-  if (ukRecv > 0) parts.push(`${ukRecv} UK recv`);
+  if (ukRecv > 0) parts.push(`${ukRecv} UK warehouse`);
   if (ukRefund > 0) parts.push(`${ukRefund} UK refund`);
   if (ukLost > 0) parts.push(`${ukLost} UK lost`);
   if (localLost > 0) parts.push(`${localLost} local lost`);
@@ -71,6 +112,9 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
   if (line.status === 'draft' || line.placement_status === 'draft') {
     return { statusKey: 'draft', label: 'Draft', tone: 'neutral', description, warnings };
   }
+
+  const fromShipments = lineQuantityStatusFromShipments(line, description, warnings);
+  if (fromShipments) return fromShipments;
 
   const allAccountedDelivered =
     delivered > 0 && ukRefund + ukLost + localTerminal >= effectiveTarget;
@@ -100,12 +144,26 @@ export function derivePpLineQuantityStatus(line: PpOrderLine): PpLineQuantitySta
         : `Partially in flight (${inFlight}/${effectiveTarget})`;
     return { statusKey: 'in_flight', label, tone: 'info', description, warnings };
   }
+  if (stages.uk_ready > 0) {
+    const label =
+      stages.uk_ready >= effectiveTarget
+        ? 'UK warehouse'
+        : `Partially UK warehouse (${stages.uk_ready}/${effectiveTarget})`;
+    return { statusKey: 'cargo_warehouse', label, tone: 'success', description, warnings };
+  }
   if (ukRecv > 0) {
     const label =
       ukAccounted >= effectiveTarget
-        ? 'UK received'
-        : `Partially UK received (${ukRecv}/${effectiveTarget})`;
+        ? 'UK warehouse'
+        : `Partially UK warehouse (${ukRecv}/${effectiveTarget})`;
     return { statusKey: 'cargo_warehouse', label, tone: 'warning', description, warnings };
+  }
+  if (stages.uk_pending > 0 && placed > 0) {
+    const label =
+      stages.uk_pending >= placed
+        ? 'UK ordered'
+        : `Partially UK ordered (${stages.uk_pending}/${placed})`;
+    return { statusKey: 'order_placed', label, tone: 'info', description, warnings };
   }
   if (ukRefund + ukLost > 0 && ukRefund + ukLost >= effectiveTarget) {
     return {
@@ -139,20 +197,24 @@ export function derivePpOrderQuantitySummary(lines: readonly PpOrderLine[]): PpL
       warnings: [],
     };
   }
-  const totals = lines.reduce(
-    (acc, l) => ({
-      needed: acc.needed + n(l.needed_qty),
-      cart: acc.cart + n(l.cart_qty),
-      placed: acc.placed + n(l.placed_qty),
-      ukRecv: acc.ukRecv + n(l.received_qty),
-      ukRefund: acc.ukRefund + n(l.uk_refund_qty),
-      ukLost: acc.ukLost + n(l.uk_lost_qty),
-      inFlight: acc.inFlight + n(l.in_flight_qty),
-      localWh: acc.localWh + n(l.local_warehouse_qty),
-      delivered: acc.delivered + n(l.delivered_qty),
-      localLost: acc.localLost + n(l.local_lost_qty),
-      localDmg: acc.localDmg + n(l.local_damaged_qty),
-    }),
+  const merged = lines.reduce(
+    (acc, l) => {
+      const s = computePpOrderLineStageQuantities(l);
+      return {
+        needed: acc.needed + s.needed_qty,
+        cart: acc.cart + n(l.cart_qty),
+        placed: acc.placed + s.placed_sum,
+        ukRecv: acc.ukRecv + s.uk_good,
+        ukRefund: acc.ukRefund + s.uk_refund,
+        ukLost: acc.ukLost + s.uk_lost,
+        inFlight: acc.inFlight + (s.in_flight > 0 ? s.in_flight : n(l.in_flight_qty)),
+        localWh: acc.localWh + n(l.local_warehouse_qty),
+        delivered: acc.delivered + n(l.delivered_qty),
+        localLost: acc.localLost + s.local_lost,
+        localDmg: acc.localDmg + s.local_damaged,
+        purchase_batches: [...(acc.purchase_batches ?? []), ...(l.purchase_batches ?? [])],
+      };
+    },
     {
       needed: 0,
       cart: 0,
@@ -165,22 +227,21 @@ export function derivePpOrderQuantitySummary(lines: readonly PpOrderLine[]): PpL
       delivered: 0,
       localLost: 0,
       localDmg: 0,
+      purchase_batches: [] as PpOrderLine['purchase_batches'],
     },
   );
 
   const synthetic: PpOrderLine = {
     ...lines[0]!,
-    needed_qty: totals.needed,
-    cart_qty: totals.cart,
-    placed_qty: totals.placed,
-    received_qty: totals.ukRecv,
-    uk_refund_qty: totals.ukRefund,
-    uk_lost_qty: totals.ukLost,
-    in_flight_qty: totals.inFlight,
-    local_warehouse_qty: totals.localWh,
-    delivered_qty: totals.delivered,
-    local_lost_qty: totals.localLost,
-    local_damaged_qty: totals.localDmg,
+    needed_qty: merged.needed,
+    cart_qty: merged.cart,
+    placed_qty: merged.placed,
+    in_flight_qty: merged.inFlight,
+    local_warehouse_qty: merged.localWh,
+    delivered_qty: merged.delivered,
+    local_lost_qty: merged.localLost,
+    local_damaged_qty: merged.localDmg,
+    purchase_batches: merged.purchase_batches,
     status: lines.every((l) => l.status === 'cancelled') ? 'cancelled' : 'processing',
     placement_status: lines.every((l) => l.placement_status === 'cancelled')
       ? 'cancelled'

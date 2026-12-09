@@ -223,9 +223,6 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "placed_qty" numeric,
     "origin_order_number" "text",
     "payment_ref" "text",
-    "received_qty" numeric,
-    "uk_refund_qty" numeric DEFAULT 0 NOT NULL,
-    "uk_lost_qty" numeric DEFAULT 0 NOT NULL,
     "in_flight_qty" numeric DEFAULT 0 NOT NULL,
     "local_warehouse_qty" numeric DEFAULT 0 NOT NULL,
     "delivered_qty" numeric DEFAULT 0 NOT NULL,
@@ -241,10 +238,6 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     CONSTRAINT "pp_order_lines_needed_qty_positive" CHECK (("needed_qty" > (0)::numeric)),
     CONSTRAINT "pp_order_lines_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'requested'::"text", 'processing'::"text", 'done'::"text", 'cancelled'::"text"]))),
     CONSTRAINT "pp_order_lines_placement_status_check" CHECK (("placement_status" = ANY (ARRAY['none'::"text", 'draft'::"text", 'requested'::"text", 'processing'::"text", 'cancelled'::"text", 'added_to_cart'::"text", 'order_placed'::"text", 'cargo_warehouse'::"text", 'in_flight'::"text", 'local_warehouse'::"text", 'delivered'::"text", 'lost'::"text"]))),
-    CONSTRAINT "pp_order_lines_received_qty_nonneg" CHECK (("received_qty" IS NULL OR "received_qty" >= (0)::numeric)),
-    CONSTRAINT "pp_order_lines_uk_refund_qty_nonneg" CHECK (("uk_refund_qty" >= (0)::numeric)),
-    CONSTRAINT "pp_order_lines_uk_lost_qty_nonneg" CHECK (("uk_lost_qty" >= (0)::numeric)),
-    CONSTRAINT "pp_order_lines_uk_qty_cap" CHECK (("uk_refund_qty" + "uk_lost_qty" <= "needed_qty")),
     CONSTRAINT "pp_order_lines_web_purchase_price_nonneg" CHECK (("web_purchase_price" IS NULL OR "web_purchase_price" >= (0)::numeric))
 );
 

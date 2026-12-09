@@ -17,6 +17,7 @@ export const ppPurchaseQueryKeys = {
     peopleGroupMemberId: number | null | undefined,
     excludePlacementsKey: string | null | undefined,
     filtersKey: string | null | undefined,
+    onlyOrdered?: boolean,
   ) =>
     [
       'pp-purchase-supplier-order-lines',
@@ -24,6 +25,7 @@ export const ppPurchaseQueryKeys = {
       peopleGroupMemberId,
       excludePlacementsKey ?? '',
       filtersKey ?? '',
+      onlyOrdered === true ? 'ordered' : 'all',
     ] as const,
   staffRequests: (tenantId: number | null | undefined) =>
     ['pp-purchase-staff-requests', tenantId] as const,

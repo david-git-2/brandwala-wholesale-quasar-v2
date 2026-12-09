@@ -29,8 +29,8 @@ export const PP_APP_ORDER_LINE_STAGE_OPTIONS: Array<{
   { value: 'unplaced', label: 'Unplaced' },
   { value: 'in_cart', label: 'In cart' },
   { value: 'no_parcel', label: 'No parcel' },
-  { value: 'uk_pending', label: 'UK Pending' },
-  { value: 'uk_ready', label: 'UK Ready' },
+  { value: 'uk_pending', label: 'UK Ordered' },
+  { value: 'uk_ready', label: 'UK Warehouse' },
   { value: 'in_flight', label: 'In Flight' },
   { value: 'local_warehouse', label: 'Local Warehouse' },
   { value: 'delivered', label: 'Delivered' },
@@ -132,62 +132,17 @@ export function countActivePpAppOrderLineFilters(filters: PpAppOrderLineListFilt
   return count;
 }
 
-const matchesStageFilter = (line: PpOrderLine, stage: PpAppOrderLineStageFilter): boolean => {
-  const n = (v: number | null | undefined) => Number(v ?? 0);
-  const batches = line.purchase_batches ?? [];
-  switch (stage) {
-    case 'unassigned_supplier':
-      return line.pp_supplier_group_id == null;
-    case 'unplaced':
-      return n(line.unplaced_open_qty) > 0;
-    case 'in_cart':
-      return n(line.cart_qty) > 0 && n(line.placed_qty) < n(line.needed_qty);
-    case 'no_parcel':
-      return batches.length > 0 && batches.some((b) => !(b.parcels && b.parcels.length > 0));
-    case 'uk_pending':
-      return n(line.uk_pending_qty) > 0;
-    case 'uk_ready':
-      return n(line.uk_ready_qty) > 0;
-    case 'in_flight':
-      return n(line.in_flight_qty) > 0;
-    case 'local_warehouse':
-      return n(line.local_warehouse_qty) > 0;
-    case 'delivered':
-      return n(line.delivered_qty) > 0;
-    case 'open_complaint':
-      return n(line.open_complaint_qty) > 0;
-    case 'refunded_lost':
-      return (
-        n(line.uk_refund_qty) > 0 ||
-        n(line.uk_lost_qty) > 0 ||
-        n(line.local_lost_qty) > 0 ||
-        n(line.local_damaged_qty) > 0
-      );
-    case 'cancelled':
-      return n(line.cancelled_qty) > 0 || line.status === 'cancelled';
-  }
-};
-
 export function filterPpOrderLines(
   lines: PpOrderLine[],
   filters: PpAppOrderLineListFilters,
 ): PpOrderLine[] {
   const orderNeedle = filters.order_number.trim().toLowerCase();
   const trackingNeedle = filters.tracking_number.trim().toLowerCase();
-  const hasStages = filters.stages.length > 0;
-  const hasStatuses = filters.statuses.length > 0;
-  if (!hasStages && !hasStatuses && !orderNeedle && !trackingNeedle) {
+  if (!orderNeedle && !trackingNeedle) {
     return lines;
   }
-  const statusSet = hasStatuses ? new Set(filters.statuses) : null;
 
   return lines.filter((line) => {
-    if (statusSet && !statusSet.has(line.status)) {
-      return false;
-    }
-    if (hasStages && !filters.stages.some((stage) => matchesStageFilter(line, stage))) {
-      return false;
-    }
     if (orderNeedle) {
       const batchMatch = (line.purchase_batches ?? []).some((b) =>
         b.origin_order_number.toLowerCase().includes(orderNeedle),

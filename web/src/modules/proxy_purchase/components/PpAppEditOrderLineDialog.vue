@@ -301,6 +301,9 @@
       @save-parcel="onSaveParcel"
       @delete-parcel="onDeleteParcel"
       @receive-parcel="onReceiveParcel"
+      @receive-parcels="onReceiveParcels"
+      @unreceive-parcel="onUnreceiveParcel"
+      @mark-parcel-lost="onMarkParcelLost"
     />
 
     <template #footer>
@@ -494,6 +497,9 @@ const {
   upsertParcel,
   deleteParcel,
   receiveParcel,
+  receiveParcels,
+  unreceiveParcel,
+  markParcelLost,
 } = usePpStaffOrderLineMutations();
 
 const batchSaving = computed(
@@ -502,7 +508,10 @@ const batchSaving = computed(
     deleteBatch.isPending.value ||
     upsertParcel.isPending.value ||
     deleteParcel.isPending.value ||
-    receiveParcel.isPending.value,
+    receiveParcel.isPending.value ||
+    receiveParcels.isPending.value ||
+    unreceiveParcel.isPending.value ||
+    markParcelLost.isPending.value,
 );
 
 const totalPlaced = computed(() =>
@@ -569,8 +578,31 @@ const onSaveParcel = async (payload: {
   trackingUrl?: string | null;
   dispatchedAt?: string | null;
   estimatedArrivalAt?: string | null;
+  allocatedQty?: number | null;
 }) => {
   localBatches.value = await upsertParcel.mutateAsync(payload);
+};
+
+const onMarkParcelLost = async (parcelId: number) => {
+  await markParcelLost.mutateAsync(parcelId);
+};
+
+const onUnreceiveParcel = async (parcelId: number) => {
+  await unreceiveParcel.mutateAsync(parcelId);
+  localBatches.value = localBatches.value.map((b) => {
+    const parcel = (b.parcels ?? []).find((p) => p.id === parcelId);
+    if (!parcel) return b;
+    const nextGood = Math.max(0, b.uk_good_received - (parcel.received_qty ?? 0));
+    return {
+      ...b,
+      uk_good_received: nextGood,
+      parcels: (b.parcels ?? []).map((p) =>
+        p.id === parcelId
+          ? { ...p, status: 'pending' as const, received_qty: 0, received_at: null }
+          : p,
+      ),
+    };
+  });
 };
 
 const onDeleteParcel = async (parcelId: number) => {
@@ -599,6 +631,35 @@ const onReceiveParcel = async (payload: {
           ? { ...p, status: 'received' as const, received_qty: payload.receivedQty }
           : p,
       ),
+    };
+  });
+};
+
+const onReceiveParcels = async (
+  payloads: Array<{
+    parcelId: number;
+    batchId: number;
+    receivedQty: number;
+    itemCondition: 'good' | 'damaged' | 'wrong_item';
+  }>,
+) => {
+  await receiveParcels.mutateAsync(payloads);
+  const byId = new Map(payloads.map((p) => [p.parcelId, p]));
+  localBatches.value = localBatches.value.map((b) => {
+    const hits = payloads.filter((p) => p.batchId === b.id);
+    if (!hits.length) return b;
+    const extraGood = hits
+      .filter((p) => p.itemCondition === 'good')
+      .reduce((s, p) => s + p.receivedQty, 0);
+    return {
+      ...b,
+      uk_good_received: b.uk_good_received + extraGood,
+      parcels: (b.parcels ?? []).map((p) => {
+        const hit = byId.get(p.id);
+        return hit
+          ? { ...p, status: 'received' as const, received_qty: hit.receivedQty }
+          : p;
+      }),
     };
   });
 };

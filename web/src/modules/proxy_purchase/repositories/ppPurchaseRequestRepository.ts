@@ -178,9 +178,6 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     origin_order_number:
       typeof row.origin_order_number === 'string' ? row.origin_order_number : null,
     payment_ref: typeof row.payment_ref === 'string' ? row.payment_ref : null,
-    received_qty: row.received_qty == null ? null : Number(row.received_qty),
-    uk_refund_qty: row.uk_refund_qty == null ? 0 : Number(row.uk_refund_qty),
-    uk_lost_qty: row.uk_lost_qty == null ? 0 : Number(row.uk_lost_qty),
     in_flight_qty: row.in_flight_qty == null ? 0 : Number(row.in_flight_qty),
     local_warehouse_qty: row.local_warehouse_qty == null ? 0 : Number(row.local_warehouse_qty),
     delivered_qty: row.delivered_qty == null ? 0 : Number(row.delivered_qty),
@@ -194,6 +191,7 @@ export function parseLineRow(row: Record<string, unknown>): PpOrderLine | null {
     ar_bills: parsePpOrderLineBillRefs(row.ar_bills),
     shipment_allocations: parsePpShipmentAllocations(row.shipment_allocations),
     shipped_qty: row.shipped_qty == null ? null : Number(row.shipped_qty),
+    uk_ready_qty: row.uk_ready_qty == null ? undefined : Number(row.uk_ready_qty),
     ap_billed_qty: row.ap_billed_qty == null ? null : Number(row.ap_billed_qty),
     ar_billed_qty: row.ar_billed_qty == null ? null : Number(row.ar_billed_qty),
     status: typeof row.status === 'string' ? (row.status as PpOrderLine['status']) : 'draft',
@@ -255,7 +253,13 @@ function parseBatchParcels(raw: unknown): PpBatchParcel[] {
         id,
         tracking_number: typeof p.tracking_number === 'string' ? p.tracking_number : '',
         tracking_url: typeof p.tracking_url === 'string' ? p.tracking_url : null,
-        status: p.status === 'received' ? 'received' : 'pending',
+        status:
+          p.status === 'received'
+            ? 'received'
+            : p.status === 'lost'
+              ? 'lost'
+              : 'pending',
+        allocated_qty: Number(p.allocated_qty ?? 0),
         dispatched_at: typeof p.dispatched_at === 'string' ? p.dispatched_at : null,
         estimated_arrival_at:
           typeof p.estimated_arrival_at === 'string' ? p.estimated_arrival_at : null,
@@ -353,6 +357,7 @@ export const ppPurchaseRequestRepository = {
     options?: {
       excludePlacementStatuses?: readonly PpOrderLinePlacementStatus[];
       placementStatuses?: readonly PpOrderLinePlacementStatus[];
+      onlyOrdered?: boolean;
     },
   ): Promise<PpOrderLine[]> {
     const { data, error } = await supabase.rpc('list_pp_order_lines_for_supplier', {
@@ -364,6 +369,7 @@ export const ppPurchaseRequestRepository = {
       p_placement_statuses: options?.placementStatuses?.length
         ? [...options.placementStatuses]
         : undefined,
+      p_only_ordered: options?.onlyOrdered === true ? true : undefined,
     });
     if (error) throw error;
     return parseLines(data);
@@ -414,6 +420,8 @@ export const ppPurchaseRequestRepository = {
       p_url_hosts: filters?.url_hosts?.length ? filters.url_hosts : undefined,
       p_unbilled_ap: filters?.unbilled_ap ? true : undefined,
       p_unbilled_ar: filters?.unbilled_ar ? true : undefined,
+      p_stages: filters?.stages?.length ? filters.stages : undefined,
+      p_statuses: filters?.statuses?.length ? filters.statuses : undefined,
     });
     if (error) throw error;
     return parseLines(data);
@@ -490,12 +498,6 @@ export const ppPurchaseRequestRepository = {
     if (patch.set_placed_qty_from_needed) {
       pPatch.set_placed_qty_from_needed = true;
     }
-    if (patch.uk_refund_qty !== undefined) {
-      pPatch.uk_refund_qty = patch.uk_refund_qty;
-    }
-    if (patch.uk_lost_qty !== undefined) {
-      pPatch.uk_lost_qty = patch.uk_lost_qty;
-    }
     if (patch.currency_code !== undefined) {
       pPatch.currency_code = patch.currency_code;
     }
@@ -551,11 +553,8 @@ export const ppPurchaseRequestRepository = {
       addField('placement_status', 'p_placement_status', payload.placement_status);
     }
     if ('placed_qty' in payload) addField('placed_qty', 'p_placed_qty', payload.placed_qty ?? null);
-    if ('received_qty' in payload) addField('received_qty', 'p_received_qty', payload.received_qty ?? null);
     if ('cart_qty' in payload) addField('cart_qty', 'p_cart_qty', payload.cart_qty ?? null);
     if ('currency_code' in payload) addField('currency_code', 'p_currency_code', payload.currency_code ?? null);
-    if ('uk_refund_qty' in payload) addField('uk_refund_qty', 'p_uk_refund_qty', payload.uk_refund_qty ?? null);
-    if ('uk_lost_qty' in payload) addField('uk_lost_qty', 'p_uk_lost_qty', payload.uk_lost_qty ?? null);
     if ('in_flight_qty' in payload) addField('in_flight_qty', 'p_in_flight_qty', payload.in_flight_qty ?? null);
     if ('local_warehouse_qty' in payload) {
       addField('local_warehouse_qty', 'p_local_warehouse_qty', payload.local_warehouse_qty ?? null);
@@ -837,6 +836,7 @@ export const ppPurchaseRequestRepository = {
       dispatchedAt?: string | null;
       estimatedArrivalAt?: string | null;
       parcelId?: number | null;
+      allocatedQty?: number | null;
       peopleGroupMemberId?: number | null;
     },
   ): Promise<PpPurchaseBatch[]> {
@@ -853,9 +853,27 @@ export const ppPurchaseRequestRepository = {
       p_estimated_arrival_at: input.estimatedArrivalAt ?? null,
       p_parcel_id: input.parcelId ?? null,
       p_people_group_member_id: input.peopleGroupMemberId ?? null,
+      p_allocated_qty: input.allocatedQty ?? undefined,
     });
     if (error) throw error;
     return parsePurchaseBatches(data);
+  },
+
+  async markBatchParcelLost(
+    tenantId: number,
+    parcelId: number,
+    comment?: string | null,
+  ): Promise<void> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { error } = await rpc('mark_pp_batch_parcel_lost', {
+      p_tenant_id: tenantId,
+      p_parcel_id: parcelId,
+      p_comment: comment ?? null,
+    });
+    if (error) throw error;
   },
 
   async deleteBatchParcel(
@@ -1075,6 +1093,18 @@ export const ppPurchaseRequestRepository = {
     });
     if (error) throw error;
     return data;
+  },
+
+  async unreceiveOriginParcel(tenantId: number, parcelId: number): Promise<void> {
+    const rpc = supabase.rpc.bind(supabase) as unknown as (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: Error | null }>;
+    const { error } = await rpc('unreceive_pp_origin_parcel', {
+      p_tenant_id: tenantId,
+      p_parcel_id: parcelId,
+    });
+    if (error) throw error;
   },
 
   async cancelOrderLineUnplacedQty(

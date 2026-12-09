@@ -1,8 +1,8 @@
 {
   "name": "web",
   "version": "1.4.5",
-  "description": "A Quasar Project",
-  "productName": "TradeflowBD",
+  "description": "TradeFlow BD tracks inbound shipments, warehouse stock, wholesale bills, shop and dropship, then records payments in a cashbook.",
+  "productName": "TradeFlow BD",
   "author": "marceldavidbaroi <marceldavidbaroi@gmail.com>",
   "type": "module",
   "private": true,

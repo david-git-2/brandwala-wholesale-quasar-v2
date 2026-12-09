@@ -30,7 +30,6 @@ function makeOrderLine(overrides: Partial<PpOrderLine>): PpOrderLine {
     added_to_cart_at: null,
     placement_status: 'order_placed',
     placed_qty: 5,
-    received_qty: 0,
     status: 'processing',
     created_at: '2026-12-01T00:00:00Z',
     ...overrides,

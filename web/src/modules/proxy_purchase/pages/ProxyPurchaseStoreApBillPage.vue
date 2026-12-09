@@ -369,7 +369,6 @@
                 <th class="text-left">Item</th>
                 <th class="text-right">Price</th>
                 <th class="text-center">Ordered</th>
-                <th class="text-center">UK (Recv / Ref / Lost)</th>
                 <th class="text-left">Status</th>
               </tr>
             </thead>
@@ -427,52 +426,6 @@
                       aria-label="Ordered qty"
                       @update:model-value="(v) => setLineQtyDraft(line.id, 'placed_qty', v)"
                       @blur="saveLineQty(line, 'placed_qty')"
-                      @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-                    />
-                  </div>
-                </td>
-                <td class="text-center">
-                  <div class="row items-center justify-center no-wrap q-gutter-xs">
-                    <q-input
-                      :model-value="line.received_qty ?? 0"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      type="number"
-                      min="0"
-                      label="Recv"
-                      class="pp-store-ap-bill__qty-input"
-                      aria-label="UK received qty"
-                      @update:model-value="(v) => setLineQtyDraft(line.id, 'received_qty', v)"
-                      @blur="saveLineQty(line, 'received_qty')"
-                      @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-                    />
-                    <q-input
-                      :model-value="line.uk_refund_qty ?? 0"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      type="number"
-                      min="0"
-                      label="Ref"
-                      class="pp-store-ap-bill__qty-input"
-                      aria-label="UK refund qty"
-                      @update:model-value="(v) => setLineQtyDraft(line.id, 'uk_refund_qty', v)"
-                      @blur="saveLineQty(line, 'uk_refund_qty')"
-                      @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-                    />
-                    <q-input
-                      :model-value="line.uk_lost_qty ?? 0"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      type="number"
-                      min="0"
-                      label="Lost"
-                      class="pp-store-ap-bill__qty-input"
-                      aria-label="UK lost qty"
-                      @update:model-value="(v) => setLineQtyDraft(line.id, 'uk_lost_qty', v)"
-                      @blur="saveLineQty(line, 'uk_lost_qty')"
                       @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
                     />
                   </div>
@@ -649,9 +602,6 @@ type OrderGroup = {
 type QtyFieldKey =
   | 'cart_qty'
   | 'placed_qty'
-  | 'received_qty'
-  | 'uk_refund_qty'
-  | 'uk_lost_qty'
   | 'in_flight_qty'
   | 'local_warehouse_qty'
   | 'delivered_qty'
@@ -1231,7 +1181,7 @@ const saveDraftBillMutation = useMutation({
     }
 
     // 1. Flush any dirty inline quantity edits to order lines first.
-    const qtyFields: QtyFieldKey[] = ['placed_qty', 'received_qty', 'uk_refund_qty', 'uk_lost_qty'];
+    const qtyFields: QtyFieldKey[] = ['placed_qty'];
     for (const line of group.lines) {
       const draft = qtyDrafts[line.id];
       if (!draft) continue;

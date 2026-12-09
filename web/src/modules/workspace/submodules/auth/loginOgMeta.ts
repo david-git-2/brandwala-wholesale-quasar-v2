@@ -72,6 +72,7 @@ export const LOGIN_OG_IMAGE_PATH = '/brand/og-login.png';
 
 export function applyLoginOgMeta(meta: LoginOgMeta, pageUrl?: string): void {
   const url = pageUrl ?? `${window.location.origin}${window.location.pathname}`;
+  const imageUrl = `${window.location.origin}${LOGIN_OG_IMAGE_PATH}`;
 
   document.title = meta.title;
   upsertMeta('meta[name="description"]', { name: 'description', content: meta.description });
@@ -82,14 +83,16 @@ export function applyLoginOgMeta(meta: LoginOgMeta, pageUrl?: string): void {
   });
   upsertMeta('meta[property="og:type"]', { property: 'og:type', content: 'website' });
   upsertMeta('meta[property="og:url"]', { property: 'og:url', content: url });
-  upsertMeta('meta[property="og:image"]', {
-    property: 'og:image',
-    content: `${window.location.origin}${LOGIN_OG_IMAGE_PATH}`,
+  upsertMeta('meta[property="og:image"]', { property: 'og:image', content: imageUrl });
+  upsertMeta('meta[property="og:image:secure_url"]', {
+    property: 'og:image:secure_url',
+    content: imageUrl,
   });
   upsertMeta('meta[name="twitter:card"]', {
     name: 'twitter:card',
     content: 'summary_large_image',
   });
+  upsertMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: imageUrl });
 }
 
 const META_IDS: Record<string, string> = {
@@ -99,7 +102,9 @@ const META_IDS: Record<string, string> = {
   'meta[property="og:type"]': 'tf-meta-og-type',
   'meta[property="og:url"]': 'tf-meta-og-url',
   'meta[property="og:image"]': 'tf-meta-og-image',
+  'meta[property="og:image:secure_url"]': 'tf-meta-og-image-secure',
   'meta[name="twitter:card"]': 'tf-meta-twitter-card',
+  'meta[name="twitter:image"]': 'tf-meta-twitter-image',
 };
 
 function upsertMeta(selector: string, attrs: Record<string, string>) {

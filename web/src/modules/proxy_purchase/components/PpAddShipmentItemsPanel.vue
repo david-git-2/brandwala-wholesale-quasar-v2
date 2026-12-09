@@ -32,7 +32,7 @@
         outlined
         dense
         clearable
-        placeholder="Search processing items by product, request #, customer, or URL..."
+        placeholder="Search UK warehouse items by product, request #, customer, or URL..."
         aria-label="Search eligible items"
       >
         <template #prepend>
@@ -49,7 +49,7 @@
       title="No eligible items"
       :message="
         mergedLines.length === 0
-          ? 'No processing items have remaining quantity to ship.'
+          ? 'No UK warehouse items have remaining quantity to ship.'
           : 'No items match your search.'
       "
       class="q-py-md"
@@ -95,7 +95,7 @@
         <q-item-section side>
           <div class="row items-center no-wrap q-gutter-sm">
             <span class="text-caption pp-add-shipment-items__muted font-mono">
-              Max {{ maxQtyForLine(line) }}
+              UK {{ maxQtyForLine(line) }}
             </span>
             <q-input
               :model-value="getQty(line)"
@@ -107,7 +107,7 @@
               :min="0"
               :max="maxQtyForLine(line)"
               step="any"
-              aria-label="Quantity in shipment"
+              aria-label="Quantity to pack on this shipment"
               @update:model-value="(val) => setQty(line, val)"
             />
           </div>
@@ -127,7 +127,7 @@ import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import {
   ppOrderLineAllocatableCap,
   ppOrderLineQtyOnShipment,
-  ppOrderLineRemainingShipQty,
+  ppOrderLineRemainingUkReadyQty,
   ppOrderLineShippedQty,
 } from '../utils/ppShipmentAllocations';
 
@@ -184,12 +184,12 @@ const mergedLines = computed(() => {
 
 const maxQtyForLine = (line: PpOrderLine): number => {
   const onThis = ppOrderLineQtyOnShipment(line, props.shipmentId);
-  return onThis + ppOrderLineRemainingShipQty(line);
+  return onThis + ppOrderLineRemainingUkReadyQty(line);
 };
 
 const defaultQtyForLine = (line: PpOrderLine): number => {
   const onThis = ppOrderLineQtyOnShipment(line, props.shipmentId);
-  return onThis > 0 ? onThis : ppOrderLineRemainingShipQty(line);
+  return onThis > 0 ? onThis : ppOrderLineRemainingUkReadyQty(line);
 };
 
 watch(
@@ -204,8 +204,9 @@ watch(
 
     const nextQty = { ...qtyByLineId.value };
     for (const line of mergedLines.value) {
-      if (nextQty[line.id] == null) {
-        nextQty[line.id] = defaultQtyForLine(line);
+      const fallback = defaultQtyForLine(line);
+      if (nextQty[line.id] == null || (nextQty[line.id] === 0 && fallback > 0)) {
+        nextQty[line.id] = fallback;
       }
     }
     qtyByLineId.value = nextQty;
@@ -272,15 +273,22 @@ const someVisibleSelected = computed(
 );
 
 const toggleSelectAllVisible = () => {
-  const visibleIds = filteredLines.value.map((l) => l.id);
+  const visible = filteredLines.value;
   if (allVisibleSelected.value) {
-    const visibleSet = new Set(visibleIds);
+    const visibleSet = new Set(visible.map((l) => l.id));
     selectedIds.value = selectedIds.value.filter((id) => !visibleSet.has(id));
-  } else {
-    const next = new Set(selectedIds.value);
-    for (const id of visibleIds) next.add(id);
-    selectedIds.value = Array.from(next);
+    return;
   }
+  const next = new Set(selectedIds.value);
+  const nextQty = { ...qtyByLineId.value };
+  for (const line of visible) {
+    next.add(line.id);
+    if (nextQty[line.id] == null || nextQty[line.id]! <= 0) {
+      nextQty[line.id] = defaultQtyForLine(line);
+    }
+  }
+  selectedIds.value = Array.from(next);
+  qtyByLineId.value = nextQty;
 };
 
 const getQty = (line: PpOrderLine): number =>

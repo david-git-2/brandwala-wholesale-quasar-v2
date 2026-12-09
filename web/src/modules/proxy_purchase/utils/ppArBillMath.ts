@@ -16,7 +16,7 @@ export function ppArBillableQty(
   const hasAllocations = (line.shipment_allocations?.length ?? 0) > 0;
   const localReceived = hasAllocations
     ? Math.max(0, ppOrderLineLocalReceivedSum(line) - ppOrderLineLocalLostSum(line))
-    : (line.received_qty ?? 0);
+    : 0;
   const cap = Math.max(localReceived, line.local_warehouse_qty ?? 0);
   return Math.max(0, cap - billed);
 }

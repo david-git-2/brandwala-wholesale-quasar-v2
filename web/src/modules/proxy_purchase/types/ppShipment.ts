@@ -32,6 +32,18 @@ export const PP_SHIPMENT_STATUS_LABELS: Record<PpShipmentStatus, string> = {
   cancelled: 'Cancelled',
 };
 
+/** Order-line badge when status follows an active shipment allocation (draft flight → added, not flight draft). */
+export const PP_LINE_SHIPMENT_STATUS_LABELS: Record<
+  Exclude<PpShipmentStatus, 'cancelled'>,
+  string
+> = {
+  draft: 'Added to shipment',
+  cargo_warehouse: 'Cargo warehouse',
+  in_flight: 'In flight',
+  local_warehouse: 'Local warehouse',
+  delivered: 'Delivered',
+};
+
 export type PpShipmentSelectOption = {
   value: number | null;
   label: string;
@@ -86,4 +98,27 @@ export function ppShipmentStatusAtLeast(
 ): boolean {
   if (status === 'cancelled' || min === 'cancelled') return false;
   return PP_SHIPMENT_STATUS_RANK[status] >= PP_SHIPMENT_STATUS_RANK[min];
+}
+
+export function ppFurthestShipmentAllocationStatus(
+  allocations: ReadonlyArray<{ status: string | null | undefined }>,
+): PpShipmentStatus | null {
+  let best: PpShipmentStatus | null = null;
+  let bestRank = -1;
+  for (const a of allocations) {
+    if (!a.status || a.status === 'cancelled') continue;
+    const st = a.status as PpShipmentStatus;
+    const rank = PP_SHIPMENT_STATUS_RANK[st];
+    if (rank == null || rank < 0) continue;
+    if (rank > bestRank) {
+      bestRank = rank;
+      best = st;
+    }
+  }
+  return best;
+}
+
+export function ppLineLabelFromShipmentStatus(status: PpShipmentStatus): string {
+  if (status === 'cancelled') return PP_SHIPMENT_STATUS_LABELS.cancelled;
+  return PP_LINE_SHIPMENT_STATUS_LABELS[status];
 }

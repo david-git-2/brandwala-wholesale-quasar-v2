@@ -11,11 +11,10 @@
             <span class="pp-supplier-order-line-table__head-product">Product</span>
             <span class="pp-supplier-order-line-table__head-text">Description</span>
             <span class="text-center">Store</span>
-            <span class="text-center">Quantity</span>
-            <span class="text-center">Price</span>
-            <span class="text-center">Checkout</span>
-            <span class="text-center">Tracking</span>
-            <span class="text-center">Fulfillment</span>
+            <span class="text-center">Orders &amp; Parcels</span>
+            <span class="text-center">Cust Price</span>
+            <span class="text-center">Web Price</span>
+            <span class="text-center">Status</span>
           </div>
           <template v-for="block in lineBlocks" :key="block.key">
             <div class="pp-supplier-order-line-table__group-head">
@@ -50,6 +49,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import '../../styles/ppOrderLinePlacementTones.css';
+import '../../styles/ppSupplierOrderLineGrid.css';
 import ExcelTableScrollFooter from 'src/components/ui/ExcelTableScrollFooter.vue';
 import type { PpOrderLine, PpSupplierOrderLineUpdatePayload } from '../../types/ppPurchaseRequest';
 import { groupPpOrderLinesByStoreHost } from '../../utils/ppOrderLineGrouping';
@@ -119,35 +119,17 @@ watch(
 
 .pp-supplier-order-line-table__card {
   flex: 1 1 0%;
+  min-width: 0;
   min-height: 0;
   border: 1px solid var(--tf-neutral-border);
   border-radius: 10px;
   background: var(--tf-neutral-surface);
 }
 
-.pp-supplier-order-line-table__sheet {
-  min-width: 1320px;
-}
-
 .pp-supplier-order-line-table__scroll-footer {
   flex-shrink: 0;
   border-top: 1px solid var(--tf-neutral-border);
   border-radius: 0 0 10px 10px;
-}
-
-.pp-supplier-order-line-table__grid {
-  display: grid;
-  grid-template-columns:
-    2.5rem
-    minmax(15rem, 2.4fr)
-    minmax(11rem, 1.2fr)
-    minmax(6.5rem, 0.65fr)
-    minmax(11rem, 1.25fr)
-    4.25rem
-    minmax(12.5rem, 1.2fr)
-    minmax(8.5rem, 0.85fr)
-    minmax(6.75rem, 0.75fr);
-  align-items: stretch;
 }
 
 .pp-supplier-order-line-table__head {

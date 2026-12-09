@@ -196,7 +196,7 @@
           "
           icon="ph ph-list-dashes"
         />
-        <div v-else class="column col min-h-0 q-gutter-y-sm">
+        <div v-else class="column no-wrap col min-h-0 min-width-0 q-gutter-y-sm">
           <div
             v-if="selectedSupplierLineIds.size > 0"
             class="row items-center q-gutter-sm"
@@ -551,6 +551,7 @@ const onConfirmDeleteRequest = async () => {
 
 .proxy-dashboard-page__inner--supplier {
   flex: 1 1 0%;
+  min-width: 0;
   min-height: 0;
   width: 100%;
   max-width: none;
@@ -559,6 +560,7 @@ const onConfirmDeleteRequest = async () => {
 }
 
 .proxy-dashboard-page__supplier-table {
+  min-width: 0;
   min-height: 0;
   flex: 1 1 0%;
 }

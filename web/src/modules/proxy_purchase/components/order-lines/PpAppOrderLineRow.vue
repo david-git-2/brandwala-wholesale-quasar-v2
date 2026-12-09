@@ -207,65 +207,9 @@
             @save-parcel="onSaveParcel"
             @delete-parcel="onDeleteParcel"
             @receive-parcel="onReceiveParcel"
-          />
-        </div>
-      </div>
-
-      <div
-        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center"
-        @click.stop
-      >
-        <div class="row items-center justify-center no-wrap q-gutter-xs full-width">
-          <q-input
-            :model-value="receivedQtyDraft ?? 0"
-            type="number"
-            min="0"
-            step="1"
-            dense
-            outlined
-            hide-bottom-space
-            label="Recv"
-            input-class="font-mono text-center"
-            class="pp-app-order-line-row__uk-qty-input"
-            :disable="updating"
-            aria-label="UK received quantity"
-            @update:model-value="(v) => (receivedQtyDraft = parseOptionalQty(v))"
-            @blur="saveUkQty('received_qty')"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-          />
-          <q-input
-            :model-value="ukRefundQtyDraft ?? 0"
-            type="number"
-            min="0"
-            step="1"
-            dense
-            outlined
-            hide-bottom-space
-            label="Ref"
-            input-class="font-mono text-center"
-            class="pp-app-order-line-row__uk-qty-input"
-            :disable="updating"
-            aria-label="UK refund quantity"
-            @update:model-value="(v) => (ukRefundQtyDraft = parseOptionalQty(v))"
-            @blur="saveUkQty('uk_refund_qty')"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
-          />
-          <q-input
-            :model-value="ukLostQtyDraft ?? 0"
-            type="number"
-            min="0"
-            step="1"
-            dense
-            outlined
-            hide-bottom-space
-            label="Lost"
-            input-class="font-mono text-center"
-            class="pp-app-order-line-row__uk-qty-input"
-            :disable="updating"
-            aria-label="UK lost quantity"
-            @update:model-value="(v) => (ukLostQtyDraft = parseOptionalQty(v))"
-            @blur="saveUkQty('uk_lost_qty')"
-            @keydown.enter="(e) => (e.target as HTMLInputElement).blur()"
+            @receive-parcels="onReceiveParcels"
+            @unreceive-parcel="onUnreceiveParcel"
+            @mark-parcel-lost="onMarkParcelLost"
           />
         </div>
       </div>
@@ -360,35 +304,19 @@
         :class="ppPlacementCellClass(quantityStatus.statusKey)"
         @click.stop
       >
-        <div class="column items-center q-gutter-xs q-pa-xs full-width">
-          <div class="row items-center justify-center q-gutter-xs no-wrap">
-            <TfStatusBadge
-              :status="quantityStatus.statusKey"
-              :label="quantityStatus.label"
-            />
-            <q-icon
-              v-if="quantityStatus.warnings.length"
-              name="ph ph-warning"
-              color="warning"
-              size="14px"
-            >
-              <q-tooltip>{{ quantityStatus.warnings.join(' | ') }}</q-tooltip>
-            </q-icon>
-          </div>
-          <PpOrderLineStageBreakdown
-            :tenant-id="Number(authStore.tenantId ?? 0)"
-            :order-line-id="line.id"
-            :needed-qty="line.needed_qty"
-            :unplaced-open-qty="stageBreakdownProps.unplacedOpenQty"
-            :uk-pending-qty="stageBreakdownProps.ukPendingQty"
-            :uk-ready-qty="stageBreakdownProps.ukReadyQty"
-            :in-flight-qty="stageBreakdownProps.inFlightQty"
-            :open-complaint-qty="stageBreakdownProps.openComplaintQty"
-            :cancelled-qty="stageBreakdownProps.cancelledQty"
-            :uk-refund-qty="stageBreakdownProps.ukRefundQty"
-            :uk-lost-qty="stageBreakdownProps.ukLostQty"
-            @open-complaints="emit('open-complaints')"
+        <div class="row items-center justify-center q-gutter-xs no-wrap">
+          <TfStatusBadge
+            :status="quantityStatus.statusKey"
+            :label="quantityStatus.label"
           />
+          <q-icon
+            v-if="quantityStatus.warnings.length"
+            name="ph ph-warning"
+            color="warning"
+            size="14px"
+          >
+            <q-tooltip>{{ quantityStatus.warnings.join(' | ') }}</q-tooltip>
+          </q-icon>
         </div>
       </div>
 
@@ -431,10 +359,8 @@
 import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
-import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { usePpStaffOrderLineMutations } from '../../composables/usePpStaffOrderLineMutations';
 import PpOrderLineBatchesCell from './PpOrderLineBatchesCell.vue';
-import PpOrderLineStageBreakdown from './PpOrderLineStageBreakdown.vue';
 import { derivePpLineQuantityStatus } from '../../utils/ppOrderLineQuantityStatus';
 import {
   openPpOrderLineUrl,
@@ -477,10 +403,7 @@ const emit = defineEmits<{
   edit: [line: PpOrderLine];
   patch: [payload: PpStaffOrderLineUpdatePayload];
   'toggle-select': [lineId: number, selected: boolean];
-  'open-complaints': [];
 }>();
-
-const authStore = useAuthStore();
 
 const openEdit = () => {
   emit('edit', props.line);
@@ -545,41 +468,24 @@ const requestInstructionDisplays = computed(() =>
 
 const quantityStatus = computed(() => derivePpLineQuantityStatus(props.line));
 
-const stageBreakdownProps = computed(() => {
-  const l = props.line;
-  const needed = Number(l.needed_qty ?? 0);
-  const placed = Number(l.placed_qty ?? 0);
-  const received = Number(l.received_qty ?? 0);
-  const inFlight = Number(l.in_flight_qty ?? 0);
-  const cancelled = Number(l.cancelled_qty ?? 0);
-  const ukRefund = Number(l.uk_refund_qty ?? 0);
-  const ukLost = Number(l.uk_lost_qty ?? 0);
-  const openComplaint = Number(l.open_complaint_qty ?? 0);
-  return {
-    unplacedOpenQty: l.unplaced_open_qty ?? Math.max(0, needed - placed - cancelled),
-    ukPendingQty:
-      l.uk_pending_qty ?? Math.max(0, placed - received - openComplaint - ukRefund - ukLost),
-    ukReadyQty: l.uk_ready_qty ?? Math.max(0, received - inFlight),
-    inFlightQty: inFlight,
-    openComplaintQty: openComplaint,
-    cancelledQty: cancelled,
-    ukRefundQty: ukRefund,
-    ukLostQty: ukLost,
-  };
-});
 const neededQtyDraft = ref<number | null>(props.line.needed_qty);
 const cartQtyDraft = ref<number | null>(props.line.cart_qty ?? 0);
-const receivedQtyDraft = ref<number | null>(props.line.received_qty ?? 0);
-const ukRefundQtyDraft = ref<number | null>(props.line.uk_refund_qty ?? 0);
-const ukLostQtyDraft = ref<number | null>(props.line.uk_lost_qty ?? 0);
 const resolvedWebPrice = computed(() =>
   parseLineUnitPrice(ppOrderLineCheckoutWebPrice(props.line)),
 );
 const unitPriceDraft = ref<number | null>(parseLineUnitPrice(props.line.unit_price));
 const webPriceDraft = ref<number | null>(resolvedWebPrice.value);
 
-const { upsertBatch, deleteBatch, upsertParcel, deleteParcel, receiveParcel } =
-  usePpStaffOrderLineMutations();
+const {
+  upsertBatch,
+  deleteBatch,
+  upsertParcel,
+  deleteParcel,
+  receiveParcel,
+  receiveParcels,
+  unreceiveParcel,
+  markParcelLost,
+} = usePpStaffOrderLineMutations();
 const lineBatches = computed(() => props.line.purchase_batches ?? []);
 const batchSaving = computed(
   () =>
@@ -587,7 +493,10 @@ const batchSaving = computed(
     deleteBatch.isPending.value ||
     upsertParcel.isPending.value ||
     deleteParcel.isPending.value ||
-    receiveParcel.isPending.value,
+    receiveParcel.isPending.value ||
+    receiveParcels.isPending.value ||
+    unreceiveParcel.isPending.value ||
+    markParcelLost.isPending.value,
 );
 const onSaveBatch = (payload: {
   batchId?: number | null;
@@ -617,6 +526,7 @@ const onSaveParcel = (payload: {
   trackingUrl?: string | null;
   dispatchedAt?: string | null;
   estimatedArrivalAt?: string | null;
+  allocatedQty?: number | null;
 }) => {
   upsertParcel.mutate(payload);
 };
@@ -632,6 +542,22 @@ const onReceiveParcel = (payload: {
 }) => {
   receiveParcel.mutate(payload);
 };
+const onReceiveParcels = (
+  payloads: Array<{
+    parcelId: number;
+    batchId: number;
+    receivedQty: number;
+    itemCondition: 'good' | 'damaged' | 'wrong_item';
+  }>,
+) => {
+  receiveParcels.mutate(payloads);
+};
+const onMarkParcelLost = (parcelId: number) => {
+  markParcelLost.mutate(parcelId);
+};
+const onUnreceiveParcel = (parcelId: number) => {
+  unreceiveParcel.mutate(parcelId);
+};
 
 watch(
   () => props.line.needed_qty,
@@ -643,24 +569,6 @@ watch(
   () => props.line.cart_qty,
   (value) => {
     cartQtyDraft.value = value ?? 0;
-  },
-);
-watch(
-  () => props.line.received_qty,
-  (value) => {
-    receivedQtyDraft.value = value ?? 0;
-  },
-);
-watch(
-  () => props.line.uk_refund_qty,
-  (value) => {
-    ukRefundQtyDraft.value = value ?? 0;
-  },
-);
-watch(
-  () => props.line.uk_lost_qty,
-  (value) => {
-    ukLostQtyDraft.value = value ?? 0;
   },
 );
 watch(
@@ -721,23 +629,6 @@ const saveCartQty = () => {
   }
   if (next === (props.line.cart_qty ?? 0)) return;
   emit('patch', buildPpStaffOrderLineUpdate(props.line, { cart_qty: next }));
-};
-
-const saveUkQty = (field: 'received_qty' | 'uk_refund_qty' | 'uk_lost_qty') => {
-  const draftRef =
-    field === 'received_qty'
-      ? receivedQtyDraft
-      : field === 'uk_refund_qty'
-        ? ukRefundQtyDraft
-        : ukLostQtyDraft;
-  const prev = Number(props.line[field] ?? 0);
-  const next = draftRef.value ?? 0;
-  if (!Number.isFinite(next) || next < 0) {
-    draftRef.value = prev;
-    return;
-  }
-  if (next === prev) return;
-  emit('patch', buildPpStaffOrderLineUpdate(props.line, { [field]: next }));
 };
 
 const saveUnitPrice = () => {
@@ -828,7 +719,6 @@ const onCurrencyChange = (value: string | null) => {
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
-    minmax(13.5rem, 1.25fr)
     5.25rem
     5.25rem
     minmax(3.5rem, 0.5fr)
@@ -843,11 +733,6 @@ const onCurrencyChange = (value: string | null) => {
   padding: 2px 4px;
   border-radius: 4px;
   background: var(--tf-disabled-bg);
-}
-
-.pp-app-order-line-row__uk-qty-input {
-  flex: 1 1 0;
-  min-width: 3.5rem;
 }
 
 .pp-app-order-line-row__order-tracking-divider {
