@@ -163,6 +163,31 @@ BEGIN
     (SELECT b.id FROM money_kernel.bills b WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.meta->>'pp_origin_order_number' = 'ZARA-202' LIMIT 1)
   );
 
+  -- Re-create AP bill for v_line1_id (uses source_entity = 'public.pp_purchase_batches')
+  -- and verify _pp_order_line_billed_qty / _pp_order_line_ap_billable_qty prevent duplicate billing.
+  v_ap_bill_id := (public.create_pp_ap_bill_from_lines(
+    v_tenant_id,
+    ARRAY[v_line1_id],
+    'GBP'
+  )->>'bill_id')::bigint;
+  IF public._pp_order_line_billed_qty(v_tenant_id, v_line1_id, 'proxy_purchase_ap') <> 4 THEN
+    RAISE EXCEPTION 'expected ap_billed_qty = 4 for pp_purchase_batches bill line, got %',
+      public._pp_order_line_billed_qty(v_tenant_id, v_line1_id, 'proxy_purchase_ap');
+  END IF;
+  IF public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id) <> 0 THEN
+    RAISE EXCEPTION 'expected ap_billable_qty = 0 after create_pp_ap_bill_from_lines, got %',
+      public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id);
+  END IF;
+  BEGIN
+    PERFORM public.create_pp_ap_bill_from_lines(v_tenant_id, ARRAY[v_line1_id], 'GBP');
+    RAISE EXCEPTION 'expected duplicate create_pp_ap_bill_from_lines to fail';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM NOT LIKE '%has no remaining billable quantity%' THEN
+      RAISE EXCEPTION 'unexpected error on duplicate AP bill: %', SQLERRM;
+    END IF;
+  END;
+  PERFORM public.delete_pp_ap_bill_draft(v_tenant_id, v_ap_bill_id);
+
   -- =========================================================================
   -- 2. Store AP bill creation guards (mixed supplier / mixed store host)
   -- =========================================================================
@@ -244,6 +269,74 @@ BEGIN
   IF (SELECT s.cargo_bill_id FROM public.pp_shipment s WHERE s.id = v_ship_id) IS NOT NULL THEN
     RAISE EXCEPTION 'expected shipment.cargo_bill_id cleared after cargo bill draft delete';
   END IF;
+
+  -- =========================================================================
+  -- 5. Auto-draft AP bill Option A: separate per store host & requires web_purchase_price > 0
+  -- =========================================================================
+  DECLARE
+    v_req2_id bigint;
+    v_zara_shared_id bigint;
+    v_asos_shared_id bigint;
+    v_zara_draft_id bigint;
+    v_asos_draft_id bigint;
+  BEGIN
+    PERFORM public._test_pp_auth_customer();
+    v_req2_id := (public.create_pp_purchase_request_draft(v_tenant_id) ->> 'id')::bigint;
+    v_zara_shared_id := (public.add_pp_order_line(v_tenant_id, v_req2_id, 'https://zara.com/uk/bag', 1, 'Bag') ->> 'id')::bigint;
+    v_asos_shared_id := (public.add_pp_order_line(v_tenant_id, v_req2_id, 'https://asos.com/uk/shoes', 1, 'Shoes') ->> 'id')::bigint;
+    PERFORM public.post_pp_purchase_request(v_tenant_id, v_req2_id);
+
+    PERFORM public._test_pp_auth_staff();
+    PERFORM public.update_pp_order_line_staff(
+      p_tenant_id => v_tenant_id, p_line_id => v_zara_shared_id, p_unit_price => 20,
+      p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+      p_cart_qty => 1, p_currency_code => 'GBP',
+      p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+    );
+    PERFORM public.update_pp_order_line_staff(
+      p_tenant_id => v_tenant_id, p_line_id => v_asos_shared_id, p_unit_price => 30,
+      p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+      p_cart_qty => 1, p_currency_code => 'GBP',
+      p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+    );
+
+    -- web_purchase_price = 0 should NOT auto-create a draft bill (Option A)
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_zara_shared_id,
+      p_origin_order_number => 'SHARED-999', p_placed_qty => 1, p_payment_ref => 'CARD-9', p_web_purchase_price => 0
+    );
+    IF EXISTS (
+      SELECT 1 FROM money_kernel.bills b
+      WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.meta->>'pp_origin_order_number' = 'SHARED-999'
+    ) THEN
+      RAISE EXCEPTION 'expected no auto-draft AP bill when web_purchase_price = 0';
+    END IF;
+
+    -- Setting web_purchase_price > 0 on that batch creates the draft for zara.com
+    UPDATE public.pp_purchase_batches
+    SET web_purchase_price = 25
+    WHERE tenant_id = v_tenant_id
+      AND order_line_id = v_zara_shared_id
+      AND deleted_at IS NULL;
+    -- Same origin_order_number on asos.com creates a separate draft for asos.com
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_asos_shared_id,
+      p_origin_order_number => 'SHARED-999', p_placed_qty => 1, p_payment_ref => 'CARD-9', p_web_purchase_price => 35
+    );
+
+    SELECT b.id INTO v_zara_draft_id
+    FROM money_kernel.bills b
+    WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.status = 'draft'
+      AND b.meta->>'pp_origin_order_number' = 'SHARED-999' AND b.meta->>'pp_store_host' = 'zara.com';
+    SELECT b.id INTO v_asos_draft_id
+    FROM money_kernel.bills b
+    WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.status = 'draft'
+      AND b.meta->>'pp_origin_order_number' = 'SHARED-999' AND b.meta->>'pp_store_host' = 'asos.com';
+
+    IF v_zara_draft_id IS NULL OR v_asos_draft_id IS NULL OR v_zara_draft_id = v_asos_draft_id THEN
+      RAISE EXCEPTION 'expected two distinct draft AP bills for SHARED-999 across zara.com and asos.com';
+    END IF;
+  END;
 END $$;
 
 SELECT ok(true, 'AP billing, cargo AP bills, and void_pp_store_ap_bill invariants passed');

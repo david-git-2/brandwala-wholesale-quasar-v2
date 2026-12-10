@@ -1374,6 +1374,7 @@ import {
   type PpArBillableLine,
   type PpArCreditNoteSummary,
 } from '../repositories/ppBillsRepository';
+import { sumBundleBoxWeightKg } from '../utils/bundleWeight';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
 import { gatePpArBillSelection, normalizePpOrderNumber } from '../utils/ppArBillSelection';
@@ -1742,6 +1743,14 @@ const selectBillForEdit = (billId: number) => {
 const createSelectedIds = ref<number[]>([]);
 const createBillQty = reactive<Record<number, number>>({});
 const createProfitPct = ref<number>(0);
+
+watch(
+  selectedCustomer,
+  (cust) => {
+    createProfitPct.value = Number(cust?.profit_rate ?? 8);
+  },
+  { immediate: true },
+);
 const createRate = ref<number>(1);
 const createNote = ref('');
 const createTargetBundleId = ref<number | null>(null);
@@ -2308,13 +2317,27 @@ const cargoCurrency = ref('BDT');
 const cargoExchangeRate = ref<number>(1);
 const cargoNote = ref('');
 
-const openCreateCargoDialog = () => {
+const openCreateCargoDialog = async () => {
   cargoWeightKg.value = 0;
   cargoRatePerKg.value = 0;
   cargoCurrency.value = 'BDT';
   cargoExchangeRate.value = 1;
   cargoNote.value = '';
   showCreateCargoDialog.value = true;
+
+  const id = tenantId.value;
+  const bndId = selectedBundleId.value;
+  if (id == null || bndId == null) return;
+  try {
+    const status = bundleDetail.value?.status === 'closed' ? 'closed' : 'open';
+    const snapshot = await ppBillsRepository.loadBundleBoxesForUi(id, bndId, status);
+    const totalBoxWeight = sumBundleBoxWeightKg(snapshot.boxes);
+    if (totalBoxWeight > 0) {
+      cargoWeightKg.value = totalBoxWeight;
+    }
+  } catch {
+    // Keep 0 if box weights cannot be loaded; user can enter weight manually.
+  }
 };
 
 const cargoEffectiveRate = computed(() =>

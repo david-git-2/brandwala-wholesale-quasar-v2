@@ -26,7 +26,7 @@
       v-if="!selectedStore"
       class="col"
       title="Select a store"
-      message="Choose a store from the dropdown above to view its order numbers, generate AP bills, and update quantities."
+      message="Choose a store from the dropdown above to view its order numbers, edit AP bills, and update quantities."
       icon="ph ph-storefront"
     />
 
@@ -109,17 +109,12 @@
                 <div class="text-caption text-grey-7 q-mt-xs ellipsis">
                   {{ group.summary.description }}
                 </div>
-                <div class="row items-center justify-end q-gutter-xs q-mt-xs" @click.stop>
+                <div
+                  v-if="group.bill"
+                  class="row items-center justify-end q-gutter-xs q-mt-xs"
+                  @click.stop
+                >
                   <TfBtn
-                    v-if="!group.bill && group.orderNo"
-                    variant="primary"
-                    size="sm"
-                    icon="ph ph-plus"
-                    label="Generate"
-                    @click="openGenerateDialog(group)"
-                  />
-                  <TfBtn
-                    v-else-if="group.bill"
                     variant="ghost"
                     size="sm"
                     icon="ph ph-arrow-right"
@@ -172,79 +167,6 @@
               </div>
 
               <div class="row items-center q-gutter-xs wrap">
-                <template v-if="!selectedGroup.bill && selectedGroup.orderNo">
-                  <q-select
-                    v-model="inlineSupplierId"
-                    class="pp-store-ap-bill__inline-supplier"
-                    dense
-                    outlined
-                    hide-bottom-space
-                    options-dense
-                    emit-value
-                    map-options
-                    clearable
-                    label="Supplier"
-                    :options="supplierOptions"
-                    :loading="suppliersQuery.isPending.value"
-                  />
-                  <q-select
-                    v-model="inlineCurrency"
-                    class="pp-store-ap-bill__inline-currency"
-                    dense
-                    outlined
-                    hide-bottom-space
-                    options-dense
-                    emit-value
-                    map-options
-                    label="Currency"
-                    :options="currencyOptions"
-                  />
-                  <q-input
-                    v-model.number="inlineShippingFee"
-                    type="number"
-                    class="pp-store-ap-bill__fee-input"
-                    dense
-                    outlined
-                    hide-bottom-space
-                    :min="0"
-                    step="any"
-                    input-class="text-right font-mono"
-                    label="Shipping fee"
-                  />
-                  <q-input
-                    v-model.number="inlineTaxFee"
-                    type="number"
-                    class="pp-store-ap-bill__fee-input"
-                    dense
-                    outlined
-                    hide-bottom-space
-                    :min="0"
-                    step="any"
-                    input-class="text-right font-mono"
-                    label="Tax / VAT"
-                  />
-                  <q-input
-                    v-model.number="inlineOtherFee"
-                    type="number"
-                    class="pp-store-ap-bill__fee-input"
-                    dense
-                    outlined
-                    hide-bottom-space
-                    :min="0"
-                    step="any"
-                    input-class="text-right font-mono"
-                    label="Other fee"
-                  />
-                  <TfBtn
-                    variant="primary"
-                    size="sm"
-                    icon="ph ph-plus"
-                    label="Generate bill"
-                    :disable="inlineSupplierId == null"
-                    :loading="generateBillMutation.isPending.value"
-                    @click="generateInlineBill(selectedGroup)"
-                  />
-                </template>
                 <template v-if="selectedGroup.bill">
                   <span class="font-mono text-caption text-weight-medium q-mr-xs">
                     {{ selectedGroup.bill.invoice_no || `#${selectedGroup.bill.bill_id}` }} ·
@@ -458,98 +380,6 @@
       </div>
     </div>
 
-    <!-- Generate Bill: Supplier Picker Dialog -->
-    <q-dialog v-model="generateDialogOpen">
-      <q-card class="pp-store-ap-bill__dialog">
-        <q-card-section class="row items-center q-pb-none">
-          <div class="text-subtitle1 text-weight-bold">
-            Generate AP bill — Order #{{ generateTarget?.orderNo }}
-          </div>
-          <q-space />
-          <TfBtn variant="icon" size="sm" icon="ph ph-x" @click="generateDialogOpen = false" />
-        </q-card-section>
-        <q-card-section class="column q-gutter-sm">
-          <p class="text-caption text-grey-7 q-ma-none">
-            Select the supplier for this order. It will be applied to all
-            {{ generateTarget?.lines.length ?? 0 }} item(s) in Order #{{ generateTarget?.orderNo }}.
-          </p>
-          <q-select
-            v-model="generateSupplierId"
-            outlined
-            dense
-            hide-bottom-space
-            emit-value
-            map-options
-            label="Supplier"
-            :options="supplierOptions"
-            :loading="suppliersQuery.isPending.value"
-          />
-          <q-select
-            v-model="generateCurrency"
-            outlined
-            dense
-            hide-bottom-space
-            emit-value
-            map-options
-            label="Bill currency"
-            :options="currencyOptions"
-          />
-          <div class="row q-col-gutter-xs">
-            <div class="col-4">
-              <q-input
-                v-model.number="generateShippingFee"
-                type="number"
-                outlined
-                dense
-                hide-bottom-space
-                :min="0"
-                step="any"
-                input-class="text-right font-mono"
-                label="Shipping fee"
-              />
-            </div>
-            <div class="col-4">
-              <q-input
-                v-model.number="generateTaxFee"
-                type="number"
-                outlined
-                dense
-                hide-bottom-space
-                :min="0"
-                step="any"
-                input-class="text-right font-mono"
-                label="Tax / VAT"
-              />
-            </div>
-            <div class="col-4">
-              <q-input
-                v-model.number="generateOtherFee"
-                type="number"
-                outlined
-                dense
-                hide-bottom-space
-                :min="0"
-                step="any"
-                input-class="text-right font-mono"
-                label="Other fee"
-              />
-            </div>
-          </div>
-        </q-card-section>
-        <q-card-actions align="right" class="q-px-md q-pb-md">
-          <TfBtn variant="tertiary" size="md" label="Cancel" @click="generateDialogOpen = false" />
-          <TfBtn
-            variant="primary"
-            size="md"
-            label="Generate draft bill"
-            :disable="generateSupplierId == null"
-            :loading="generateBillMutation.isPending.value"
-            @click="onConfirmGenerateBill"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
-
     <TfConfirmDialog
       v-model="deleteConfirmOpen"
       title="Delete draft AP bill"
@@ -573,12 +403,10 @@ import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
-import { usePpPeopleGroupsQuery } from '../composables/usePpPeopleGroupsQuery';
 import { ppBillsRepository, type PpKernelBillListRow } from '../repositories/ppBillsRepository';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
-import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../utils/ppOrderLineCurrencies';
 import {
   derivePpLineQuantityStatus,
   derivePpOrderQuantitySummary,
@@ -690,13 +518,6 @@ const onFilterStores = (val: string, update: (fn: () => void) => void) => {
     storeSearch.value = val;
   });
 };
-
-const supplierType = ref<'supplier'>('supplier');
-const suppliersQuery = usePpPeopleGroupsQuery(supplierType);
-const supplierOptions = computed(() =>
-  (suppliersQuery.data.value ?? []).map((g) => ({ label: g.name, value: g.id })),
-);
-const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
 
 const billsQuery = useQuery({
   queryKey: computed(() => ppPurchaseQueryKeys.configApBills(tenantId.value, 'all', 'ap')),
@@ -951,70 +772,9 @@ const saveLineQty = (line: PpOrderLine, field: QtyFieldKey) => {
   updateLineMutation.mutate({ line, field, value: draft });
 };
 
-// Generate bill (inline supplier or dialog)
-const inlineSupplierId = ref<number | null>(null);
-const inlineCurrency = ref('');
-const inlineShippingFee = ref<number | null>(0);
-const inlineTaxFee = ref<number | null>(0);
-const inlineOtherFee = ref<number | null>(0);
-const generateDialogOpen = ref(false);
-const generateTarget = ref<OrderGroup | null>(null);
-const generateSupplierId = ref<number | null>(null);
-const generateCurrency = ref('');
-const generateShippingFee = ref<number | null>(0);
-const generateTaxFee = ref<number | null>(0);
-const generateOtherFee = ref<number | null>(0);
-
 const normalizeFee = (val: number | null | undefined): number => {
   const n = Number(val ?? 0);
   return Number.isFinite(n) && n >= 0 ? n : 0;
-};
-
-watch(
-  selectedGroup,
-  (group) => {
-    if (!group) {
-      inlineSupplierId.value = null;
-      inlineCurrency.value = '';
-      inlineShippingFee.value = 0;
-      inlineTaxFee.value = 0;
-      inlineOtherFee.value = 0;
-      return;
-    }
-    const existingSupplier = group.lines.find((l) => l.pp_supplier_group_id != null)
-      ?.pp_supplier_group_id;
-    inlineSupplierId.value = existingSupplier ?? null;
-    inlineCurrency.value =
-      group.lines.find((l) => l.currency_code)?.currency_code ?? '';
-    inlineShippingFee.value = 0;
-    inlineTaxFee.value = 0;
-    inlineOtherFee.value = 0;
-  },
-  { immediate: true },
-);
-
-const generateInlineBill = (group: OrderGroup) => {
-  if (inlineSupplierId.value == null) return;
-  generateTarget.value = group;
-  generateSupplierId.value = inlineSupplierId.value;
-  generateCurrency.value = inlineCurrency.value;
-  generateShippingFee.value = normalizeFee(inlineShippingFee.value);
-  generateTaxFee.value = normalizeFee(inlineTaxFee.value);
-  generateOtherFee.value = normalizeFee(inlineOtherFee.value);
-  generateBillMutation.mutate();
-};
-
-const openGenerateDialog = (group: OrderGroup) => {
-  generateTarget.value = group;
-  const existingSupplier = group.lines.find((l) => l.pp_supplier_group_id != null)
-    ?.pp_supplier_group_id;
-  generateSupplierId.value = existingSupplier ?? null;
-  generateCurrency.value =
-    group.lines.find((l) => l.currency_code)?.currency_code ?? '';
-  generateShippingFee.value = 0;
-  generateTaxFee.value = 0;
-  generateOtherFee.value = 0;
-  generateDialogOpen.value = true;
 };
 
 const invalidateStoreQueries = async () => {
@@ -1025,69 +785,6 @@ const invalidateStoreQueries = async () => {
     queryClient.invalidateQueries({ queryKey: ['pp-store-ap-bill-store-lines'] }),
     queryClient.invalidateQueries({ queryKey: ['pp-store-ap-bill-processing-lines'] }),
   ]);
-};
-
-const generateBillMutation = useMutation({
-  mutationFn: async () => {
-    const id = tenantId.value;
-    const group = generateTarget.value;
-    const supplierId = generateSupplierId.value;
-    if (id == null || !group || !group.orderNo || supplierId == null) {
-      throw new Error('Missing order or supplier');
-    }
-    const missingPrice = group.lines.some(
-      (l) => (ppOrderLineCheckoutWebPrice(l) ?? 0) <= 0,
-    );
-    if (missingPrice) {
-      throw new Error('MISSING_PRICE');
-    }
-    const quantities: Record<string, number> = {};
-    for (const l of group.lines) {
-      const rawPlaced = Number(qtyDrafts[l.id]?.placed_qty ?? l.placed_qty ?? 0);
-      quantities[String(l.id)] = rawPlaced > 0 ? rawPlaced : l.needed_qty;
-    }
-    return ppBillsRepository.createApBillFromLines(
-      id,
-      group.lines.map((l) => l.id),
-      generateCurrency.value,
-      null,
-      quantities,
-      null,
-      normalizeFee(generateShippingFee.value),
-      normalizeFee(generateTaxFee.value),
-      normalizeFee(generateOtherFee.value),
-    );
-  },
-  onSuccess: async () => {
-    generateDialogOpen.value = false;
-    await invalidateStoreQueries();
-    Notify.create({ type: 'positive', message: 'Draft AP bill generated' });
-  },
-  onError: (err: unknown) => {
-    if (err instanceof Error && err.message === 'MISSING_PRICE' && selectedStore.value) {
-      generateDialogOpen.value = false;
-      void router.push({
-        name: 'proxy-purchase-store-ap-bill-create-page',
-        query: {
-          store: selectedStore.value,
-          ...(generateTarget.value?.key ? { order: generateTarget.value.key } : {}),
-        },
-      });
-      Notify.create({
-        type: 'warning',
-        message: 'Some items have no price; please enter prices on the create page.',
-      });
-      return;
-    }
-    Notify.create({
-      type: 'negative',
-      message: err instanceof Error ? err.message : 'Failed to generate bill',
-    });
-  },
-});
-
-const onConfirmGenerateBill = () => {
-  generateBillMutation.mutate();
 };
 
 // Draft bill extra fees (shipping / tax / other)
@@ -1118,7 +815,6 @@ const selectedGroupCurrency = computed(() => {
   const group = selectedGroup.value;
   if (!group) return '';
   if (group.bill?.currency_code) return group.bill.currency_code;
-  if (!group.bill && group.orderNo && inlineCurrency.value) return inlineCurrency.value;
   return group.lines.find((l) => l.currency_code)?.currency_code ?? '';
 });
 
@@ -1141,12 +837,7 @@ const selectedGroupTotal = computed(() => {
   const group = selectedGroup.value;
   if (!group) return 0;
   if (!group.bill) {
-    const fees = group.orderNo
-      ? normalizeFee(inlineShippingFee.value) +
-        normalizeFee(inlineTaxFee.value) +
-        normalizeFee(inlineOtherFee.value)
-      : 0;
-    return roundMoney(selectedGroupSubtotal.value + fees);
+    return roundMoney(selectedGroupSubtotal.value);
   }
   if (group.bill.status === 'draft') {
     if (selectedDraftBillQuery.isPending.value) {

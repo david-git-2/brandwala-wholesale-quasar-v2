@@ -79,7 +79,7 @@
               class="task-list-row items-stretch"
               @click="openEditDrawer(item)"
             >
-              <q-item-section side top class="q-pr-sm">
+              <q-item-section side top class="q-pr-sm q-py-sm">
                 <TaskEntrySignifier
                   :entry-type="item.entry_type"
                   :status="item.status"
@@ -88,7 +88,7 @@
                 />
               </q-item-section>
 
-              <q-item-section class="task-row-main">
+              <q-item-section class="task-row-main q-py-sm">
                 <q-item-label
                   class="text-body2 text-weight-medium task-row-title"
                   :class="{ 'task-title-done': item.entry_type === 'task' && item.status === 'done' }"
@@ -385,6 +385,8 @@ function openEditDrawer(item: TaskItem) {
 
 .task-list-row {
   max-width: 100%;
+  padding-top: 0;
+  padding-bottom: 0;
   padding-right: 0;
 }
 
@@ -401,6 +403,7 @@ function openEditDrawer(item: TaskItem) {
 .task-row-squares-section {
   padding: 0 !important;
   align-self: stretch;
+  flex-shrink: 0;
 }
 
 .task-row-meta {
@@ -428,6 +431,7 @@ function openEditDrawer(item: TaskItem) {
   border: 0;
   background: transparent;
   cursor: pointer;
+  min-width: 0;
   max-width: 100%;
 }
 

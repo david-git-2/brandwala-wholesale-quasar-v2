@@ -182,16 +182,6 @@
                   label="Edit Bill"
                   @click="openBillEditor(order.billId)"
                 />
-                <TfBtn
-                  v-else
-                  variant="primary"
-                  size="sm"
-                  icon="ph ph-receipt"
-                  label="Generate Bill"
-                  :loading="generatingOrderKey === `${store.storeHost}::${order.orderNumber}`"
-                  :disable="generatingOrderKey !== null"
-                  @click="generateBill(order)"
-                />
               </td>
             </tr>
           </tbody>
@@ -202,7 +192,7 @@
 </template>
 
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useQuery } from '@tanstack/vue-query';
 import { Notify } from 'quasar';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -223,14 +213,12 @@ import {
   buildPpStoreExcelWorkbook,
   groupPpCustomerLinesByStoreAndOrder,
   PP_ORDER_EXCEL_STATUS_OPTIONS,
-  type PpExcelOrderGroup,
   type PpExcelStoreGroup,
   type PpOrderBillCharges,
   type PpOrderExcelStatus,
 } from '../utils/buildPpCustomerOrderExcel';
 
 const router = useRouter();
-const queryClient = useQueryClient();
 const authStore = useAuthStore();
 const tenantId = computed(() => authStore.tenantId);
 
@@ -240,7 +228,6 @@ const customerSearch = ref('');
 
 const exportingAll = ref(false);
 const exportingStoreHost = ref<string | null>(null);
-const generatingOrderKey = ref<string | null>(null);
 
 const filterOptionsQuery = usePpStaffOrderLineFilterOptionsQuery(computed(() => true));
 const customerGroupsQuery = usePpPeopleGroupsQuery(computed(() => 'customer' as const));
@@ -479,65 +466,6 @@ function openBillEditor(billId: number) {
   if (!popup) {
     void router.push(billDetailRoute(billId, slug));
   }
-}
-
-const generateBillMutation = useMutation({
-  mutationFn: async (order: PpExcelOrderGroup) => {
-    const tid = tenantId.value;
-    if (tid == null) throw new Error('Tenant not ready.');
-
-    const missingPrice = order.items.some((item) => item.webPrice <= 0);
-    if (missingPrice) {
-      throw new Error('MISSING_PRICE');
-    }
-
-    const quantities: Record<string, number> = {};
-    for (const item of order.items) {
-      quantities[String(item.lineId)] = (quantities[String(item.lineId)] ?? 0) + item.quantity;
-    }
-
-    return ppBillsRepository.createApBillFromLines(
-      tid,
-      order.lineIds,
-      order.currencyCode,
-      null,
-      quantities,
-      null,
-      0,
-      0,
-      0,
-    );
-  },
-  onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: ['pp-excel-ap-bills', tenantId.value] });
-    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines', tenantId.value] });
-    Notify.create({ type: 'positive', message: 'Draft Store AP bill generated' });
-  },
-  onError: (err: unknown, order: PpExcelOrderGroup) => {
-    if (err instanceof Error && err.message === 'MISSING_PRICE') {
-      void router.push({
-        name: 'proxy-purchase-store-ap-bill-create-page',
-        query: { store: order.storeHost },
-      });
-      Notify.create({
-        type: 'warning',
-        message: 'Some items have no web price; please enter prices on the create page.',
-      });
-      return;
-    }
-    Notify.create({
-      type: 'negative',
-      message: err instanceof Error ? err.message : 'Failed to create Store AP bill.',
-    });
-  },
-  onSettled: () => {
-    generatingOrderKey.value = null;
-  },
-});
-
-function generateBill(order: PpExcelOrderGroup) {
-  generatingOrderKey.value = `${order.storeHost}::${order.orderNumber}`;
-  generateBillMutation.mutate(order);
 }
 
 async function refreshAll() {

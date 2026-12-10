@@ -151,30 +151,32 @@
             </div>
           </div>
 
-          <q-btn
-            flat
-            round
-            dense
-            icon="ph ph-arrows-clockwise"
-            class="shops-toolbar-icon-btn text-grey-7"
-            :loading="isRefreshing"
-            :aria-label="$t('common.refresh', 'Refresh')"
-            data-test="shops-refresh-desktop"
-            @click="refresh()"
-          >
-            <q-tooltip :delay="400">{{ $t('common.refresh', 'Refresh') }}</q-tooltip>
-          </q-btn>
+          <div class="shops-toolbar__actions row items-center no-wrap q-gutter-x-xs">
+            <q-btn
+              flat
+              round
+              dense
+              icon="ph ph-arrows-clockwise"
+              class="shops-toolbar-icon-btn text-grey-7"
+              :loading="isRefreshing"
+              :aria-label="$t('common.refresh', 'Refresh')"
+              data-test="shops-refresh-desktop"
+              @click="refresh()"
+            >
+              <q-tooltip :delay="400">{{ $t('common.refresh', 'Refresh') }}</q-tooltip>
+            </q-btn>
 
-          <q-btn
-            color="primary"
-            unelevated
-            no-caps
-            class="shops-toolbar__create shops-create-btn text-weight-bold"
-            icon="ph ph-plus"
-            :label="$t('shop_admin.new_shop')"
-            data-test="shops-create-desktop"
-            @click="openCreate"
-          />
+            <q-btn
+              color="primary"
+              unelevated
+              no-caps
+              class="shops-toolbar__create shops-create-btn text-weight-bold"
+              icon="ph ph-plus"
+              :label="$t('shop_admin.new_shop')"
+              data-test="shops-create-desktop"
+              @click="openCreate"
+            />
+          </div>
         </div>
       </q-card>
 
@@ -732,8 +734,13 @@ const shopVendorCatalogLines = (shop: Shop): VendorCatalogLine[] => {
   scrollbar-width: thin;
 }
 
-.shops-toolbar__create {
+.shops-toolbar__actions {
   grid-area: create;
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.shops-toolbar__create {
   width: 100%;
 }
 
@@ -768,9 +775,13 @@ const shopVendorCatalogLines = (shop: Shop): VendorCatalogLine[] => {
       'filters filters';
   }
 
-  .shops-toolbar__create {
+  .shops-toolbar__actions {
     width: auto;
     justify-self: end;
+  }
+
+  .shops-toolbar__create {
+    width: auto;
   }
 }
 
