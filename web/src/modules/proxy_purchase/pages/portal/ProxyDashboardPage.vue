@@ -66,6 +66,7 @@
               <template #meta>
                 <span>{{ formatDate(row.created_at) }}</span>
                 <span v-if="row.line_count > 0"> · {{ row.line_count }} item{{ row.line_count === 1 ? '' : 's' }}</span>
+                <span v-if="progressMeta(row)"> · {{ progressMeta(row) }}</span>
               </template>
               <template #aside>
                 <div class="row items-center no-wrap q-gutter-xs">
@@ -78,7 +79,7 @@
                     :loading="deleteDraft.isPending.value && draftRequestId === row.id"
                     @click.stop="confirmDeleteRequest(row.id)"
                   />
-                  <TfStatusBadge :status="row.status" :label="statusLabel(row.status)" />
+                  <TfStatusBadge :status="displayStatus(row)" :label="statusLabel(displayStatus(row))" />
                 </div>
               </template>
             </TfEntityListRow>
@@ -312,7 +313,7 @@ import { usePpSupplierOrderLineMutations } from '../../composables/usePpSupplier
 import { usePpPurchaseRequestMutations } from '../../composables/usePpPurchaseRequestMutations';
 import type {
   PpPurchaseRequestListItem,
-  PpPurchaseRequestStatus,
+  PpPurchaseRequestProgressStatus,
   PpSupplierOrderLineUpdatePayload,
 } from '../../types/ppPurchaseRequest';
 import {
@@ -468,8 +469,32 @@ const { createDraft, deleteDraft } = usePpPurchaseRequestMutations(draftRequestI
 const requestLabel = (row: PpPurchaseRequestListItem) =>
   row.request_number?.trim() || `Request #${row.id}`;
 
-const statusLabel = (status: PpPurchaseRequestStatus) =>
-  status === 'requested' ? 'Requested' : 'Draft';
+const displayStatus = (row: PpPurchaseRequestListItem): PpPurchaseRequestProgressStatus =>
+  row.progress_status ?? row.status;
+
+const statusLabel = (status: PpPurchaseRequestProgressStatus) => {
+  switch (status) {
+    case 'requested':
+      return 'Requested';
+    case 'processing':
+      return 'Processing';
+    case 'done':
+      return 'Done';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return 'Draft';
+  }
+};
+
+const progressMeta = (row: PpPurchaseRequestListItem): string => {
+  const s = row.line_summary;
+  if (!s || row.line_count <= 0) return '';
+  if (s.done > 0) return `${s.done}/${row.line_count} done`;
+  if (s.processing > 0) return `${s.processing}/${row.line_count} in progress`;
+  if (s.cancelled > 0) return `${s.cancelled}/${row.line_count} cancelled`;
+  return '';
+};
 
 const formatDate = (value: string) => date.formatDate(value, 'D MMM YYYY');
 

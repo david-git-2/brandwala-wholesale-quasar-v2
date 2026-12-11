@@ -2,6 +2,28 @@ import type { PpBucketInstruction } from '../utils/ppBucketInstructions';
 
 export type PpPurchaseRequestStatus = 'draft' | 'requested';
 
+export type PpPurchaseRequestProgressStatus =
+  | 'draft'
+  | 'requested'
+  | 'processing'
+  | 'done'
+  | 'cancelled';
+
+export interface PpPurchaseRequestLineSummary {
+  requested: number;
+  processing: number;
+  done: number;
+  cancelled: number;
+}
+
+export interface PpPurchaseRequestQtySummary {
+  needed: number;
+  placed: number;
+  local_warehouse: number;
+  delivered: number;
+  cancelled: number;
+}
+
 export type PpOrderLineStatus = 'draft' | 'requested' | 'processing' | 'done' | 'cancelled';
 
 /** Stored as `placement_status`; staff UI labels this Fulfillment. */
@@ -23,9 +45,12 @@ export interface PpPurchaseRequestListItem {
   id: number;
   request_number: string | null;
   status: PpPurchaseRequestStatus;
+  progress_status?: PpPurchaseRequestProgressStatus;
   created_at: string;
   updated_at: string;
   line_count: number;
+  line_summary?: PpPurchaseRequestLineSummary;
+  qty_summary?: PpPurchaseRequestQtySummary;
 }
 
 export interface PpPurchaseRequestStaffListItem extends PpPurchaseRequestListItem {
