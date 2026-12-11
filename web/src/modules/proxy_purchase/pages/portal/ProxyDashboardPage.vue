@@ -34,15 +34,53 @@
           </div>
         </header>
 
+        <div class="proxy-dashboard-page__filters row items-center justify-between q-mb-sm q-gutter-sm">
+          <q-input
+            v-model="activeSearch"
+            dense
+            outlined
+            clearable
+            debounce="250"
+            :placeholder="activeSearchPlaceholder"
+            aria-label="Search customer portal items"
+            class="proxy-dashboard-page__search"
+            data-testid="customer-portal-search"
+          >
+            <template #prepend>
+              <q-icon name="ph ph-magnifying-glass" size="16px" />
+            </template>
+          </q-input>
+          <TfSegmented
+            v-model="activeStatusFilter"
+            :options="activeStatusOptions"
+            aria-label="Filter by status"
+            data-testid="customer-portal-status-filter"
+          />
+        </div>
+
         <template v-if="activeTab === 'requests'">
           <TfSkeletonRows v-if="requestsQuery.isPending.value" :rows="6" :cols="1" />
           <TfEmptyState
             v-else-if="!requests.length"
-            title="No requests yet"
-            message="Create a purchase request and add product links for your admin to review."
+            :title="hasActiveCustomerFilter ? 'No matching requests' : 'No requests yet'"
+            :message="
+              hasActiveCustomerFilter
+                ? 'Try changing or clearing your search or status filter.'
+                : 'Create a purchase request and add product links for your admin to review.'
+            "
             icon="ph ph-folder"
           >
             <TfBtn
+              v-if="hasActiveCustomerFilter"
+              variant="secondary"
+              size="md"
+              label="Clear filters"
+              class="q-mt-sm"
+              data-testid="customer-portal-clear-filters"
+              @click="clearActiveCustomerFilters"
+            />
+            <TfBtn
+              v-else
               variant="primary"
               size="md"
               label="Add request"
@@ -52,90 +90,166 @@
               @click="onAddRequest"
             />
           </TfEmptyState>
-          <TfEntityListShell v-else>
-            <TfEntityListRow
-              v-for="row in requests"
-              :key="row.id"
-              clickable
-              show-chevron
-              @click="openRequest(row.id)"
-            >
-              <template #title>
-                <span class="text-weight-medium">{{ requestLabel(row) }}</span>
-              </template>
-              <template #meta>
-                <span>{{ formatDate(row.created_at) }}</span>
-                <span v-if="row.line_count > 0"> · {{ row.line_count }} item{{ row.line_count === 1 ? '' : 's' }}</span>
-                <span v-if="progressMeta(row)"> · {{ progressMeta(row) }}</span>
-              </template>
-              <template #aside>
-                <div class="row items-center no-wrap q-gutter-xs">
-                  <TfBtn
-                    v-if="row.status === 'draft'"
-                    variant="icon"
-                    icon="ph ph-trash"
-                    color="negative"
-                    aria-label="Delete draft request"
-                    :loading="deleteDraft.isPending.value && draftRequestId === row.id"
-                    @click.stop="confirmDeleteRequest(row.id)"
-                  />
-                  <TfStatusBadge :status="displayStatus(row)" :label="statusLabel(displayStatus(row))" />
-                </div>
-              </template>
-            </TfEntityListRow>
-          </TfEntityListShell>
+          <q-infinite-scroll
+            v-else
+            :key="`req-${requestsSearch.trim()}-${requestsStatus}`"
+            :offset="250"
+            :disable="!requestsQuery.hasNextPage.value || requestsQuery.isFetchingNextPage.value"
+            @load="(index, done) => onCustomerLoadMore('requests', index, done)"
+          >
+            <TfEntityListShell>
+              <TfEntityListRow
+                v-for="row in requests"
+                :key="row.id"
+                clickable
+                show-chevron
+                @click="openRequest(row.id)"
+              >
+                <template #title>
+                  <span class="text-weight-medium">{{ requestLabel(row) }}</span>
+                </template>
+                <template #meta>
+                  <span>{{ formatDate(row.created_at) }}</span>
+                  <span v-if="row.line_count > 0"> · {{ row.line_count }} item{{ row.line_count === 1 ? '' : 's' }}</span>
+                  <span v-if="progressMeta(row)"> · {{ progressMeta(row) }}</span>
+                </template>
+                <template #aside>
+                  <div class="row items-center no-wrap q-gutter-xs">
+                    <TfBtn
+                      v-if="row.status === 'draft'"
+                      variant="icon"
+                      icon="ph ph-trash"
+                      color="negative"
+                      aria-label="Delete draft request"
+                      :loading="deleteDraft.isPending.value && draftRequestId === row.id"
+                      @click.stop="confirmDeleteRequest(row.id)"
+                    />
+                    <TfStatusBadge :status="displayStatus(row)" :label="statusLabel(displayStatus(row))" />
+                  </div>
+                </template>
+              </TfEntityListRow>
+            </TfEntityListShell>
+            <template v-if="requestsQuery.hasNextPage.value" #loading>
+              <div class="row justify-center q-py-sm">
+                <q-spinner color="primary" size="24px" />
+              </div>
+            </template>
+          </q-infinite-scroll>
         </template>
 
         <template v-else-if="activeTab === 'lines'">
           <TfSkeletonRows v-if="orderLinesQuery.isPending.value" :rows="6" :cols="1" />
           <TfEmptyState
             v-else-if="!orderLines.length"
-            title="No order lines"
-            message="Add items to a purchase request to see them here."
+            :title="hasActiveCustomerFilter ? 'No matching order lines' : 'No order lines'"
+            :message="
+              hasActiveCustomerFilter
+                ? 'Try changing or clearing your search or status filter.'
+                : 'Add items to a purchase request to see them here.'
+            "
             icon="ph ph-link"
-          />
-          <PpCustomerOrderLineList v-else :lines="orderLines" />
+          >
+            <TfBtn
+              v-if="hasActiveCustomerFilter"
+              variant="secondary"
+              size="md"
+              label="Clear filters"
+              class="q-mt-sm"
+              data-testid="customer-portal-clear-filters"
+              @click="clearActiveCustomerFilters"
+            />
+          </TfEmptyState>
+          <q-infinite-scroll
+            v-else
+            :key="`lines-${linesSearch.trim()}-${linesStatus}`"
+            :offset="250"
+            :disable="!orderLinesQuery.hasNextPage.value || orderLinesQuery.isFetchingNextPage.value"
+            @load="(index, done) => onCustomerLoadMore('lines', index, done)"
+          >
+            <PpCustomerOrderLineList :lines="orderLines" />
+            <template v-if="orderLinesQuery.hasNextPage.value" #loading>
+              <div class="row justify-center q-py-sm">
+                <q-spinner color="primary" size="24px" />
+              </div>
+            </template>
+          </q-infinite-scroll>
         </template>
 
         <template v-else>
           <TfSkeletonRows v-if="customerArBillsQuery.isPending.value" :rows="6" :cols="1" />
           <TfEmptyState
             v-else-if="!customerArBills.length"
-            title="No bundles or bills yet"
-            message="Your packed bundles and AR bills will appear here once your items arrive and are billed."
+            :title="hasActiveCustomerFilter ? 'No matching bills' : 'No bundles or bills yet'"
+            :message="
+              hasActiveCustomerFilter
+                ? 'Try changing or clearing your search or status filter.'
+                : 'Your packed bundles and AR bills will appear here once your items arrive and are billed.'
+            "
             icon="ph ph-receipt"
-          />
-          <TfEntityListShell v-else>
-            <TfEntityListRow
-              v-for="bill in customerArBills"
-              :key="bill.bill_id"
-            >
-              <template #title>
-                <span class="text-weight-medium">
-                  {{ bill.invoice_no || `Bill #${bill.bill_id}` }}
-                </span>
-                <span v-if="bill.kind === 'proxy_purchase_ar_cargo'" class="text-caption text-grey-7 q-ml-xs">
-                  (Cargo)
-                </span>
-              </template>
-              <template #meta>
-                <span v-if="bill.invoice_date">{{ formatDate(bill.invoice_date) }}</span>
-                <span v-if="bill.pp_store_host"> · {{ bill.pp_store_host }}</span>
-                <span v-if="bill.pp_origin_order_number"> · #{{ bill.pp_origin_order_number }}</span>
-                <span v-if="bill.bundles.length">
-                  · Bundle: {{ bill.bundles.map((b) => b.bundle_no || `#${b.bundle_id}`).join(', ') }}
-                </span>
-              </template>
-              <template #aside>
-                <div class="row items-center no-wrap q-gutter-xs">
+          >
+            <TfBtn
+              v-if="hasActiveCustomerFilter"
+              variant="secondary"
+              size="md"
+              label="Clear filters"
+              class="q-mt-sm"
+              data-testid="customer-portal-clear-filters"
+              @click="clearActiveCustomerFilters"
+            />
+          </TfEmptyState>
+          <q-infinite-scroll
+            v-else
+            :key="`bills-${billsSearch.trim()}-${billsStatus}`"
+            :offset="250"
+            :disable="!customerArBillsQuery.hasNextPage.value || customerArBillsQuery.isFetchingNextPage.value"
+            @load="(index, done) => onCustomerLoadMore('bills', index, done)"
+          >
+            <TfEntityListShell>
+              <TfEntityListRow
+                v-for="bill in customerArBills"
+                :key="bill.bill_id"
+                clickable
+                @click="openArBillPrint(bill.bill_id)"
+              >
+                <template #title>
                   <span class="text-weight-medium">
-                    {{ bill.currency_code }} {{ Number(bill.total_amount ?? 0).toLocaleString() }}
+                    {{ bill.invoice_no || `Bill #${bill.bill_id}` }}
                   </span>
-                  <TfStatusBadge :status="bill.status" :label="bill.status" />
-                </div>
-              </template>
-            </TfEntityListRow>
-          </TfEntityListShell>
+                  <span v-if="bill.kind === 'proxy_purchase_ar_cargo'" class="text-caption text-grey-7 q-ml-xs">
+                    (Cargo)
+                  </span>
+                </template>
+                <template #meta>
+                  <span v-if="bill.invoice_date">{{ formatDate(bill.invoice_date) }}</span>
+                  <span v-if="bill.pp_store_host"> · {{ bill.pp_store_host }}</span>
+                  <span v-if="bill.pp_origin_order_number"> · #{{ bill.pp_origin_order_number }}</span>
+                  <span v-if="bill.bundles.length">
+                    · Bundle: {{ bill.bundles.map((b) => b.bundle_no || `#${b.bundle_id}`).join(', ') }}
+                  </span>
+                </template>
+                <template #aside>
+                  <div class="row items-center no-wrap q-gutter-xs">
+                    <span class="text-weight-medium">
+                      {{ bill.currency_code }} {{ Number(bill.total_amount ?? 0).toLocaleString() }}
+                    </span>
+                    <TfStatusBadge :status="bill.status" :label="bill.status" />
+                    <TfBtn
+                      variant="icon"
+                      icon="ph ph-printer"
+                      aria-label="Print bill"
+                      data-testid="customer-bill-print-btn"
+                      @click.stop="openArBillPrint(bill.bill_id)"
+                    />
+                  </div>
+                </template>
+              </TfEntityListRow>
+            </TfEntityListShell>
+            <template v-if="customerArBillsQuery.hasNextPage.value" #loading>
+              <div class="row justify-center q-py-sm">
+                <q-spinner color="primary" size="24px" />
+              </div>
+            </template>
+          </q-infinite-scroll>
         </template>
       </template>
 
@@ -287,7 +401,6 @@
 </template>
 
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query';
 import { date } from 'quasar';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -296,6 +409,7 @@ import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfEntityListRow from 'src/components/ui/TfEntityListRow.vue';
 import TfEntityListShell from 'src/components/ui/TfEntityListShell.vue';
+import TfSegmented, { type TfSegmentedOption } from 'src/components/ui/TfSegmented.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
@@ -304,14 +418,16 @@ import PpCustomerOrderLineList from '../../components/order-lines/PpCustomerOrde
 import PpOriginParcelsPanel from '../../components/PpOriginParcelsPanel.vue';
 import PpSupplierOrderLineFilterDrawer from '../../components/order-lines/PpSupplierOrderLineFilterDrawer.vue';
 import PpSupplierOrderLineList from '../../components/order-lines/PpSupplierOrderLineList.vue';
-import { ppBillsRepository } from '../../repositories/ppBillsRepository';
-import { ppPurchaseQueryKeys } from '../../shared/queryKeys/ppPurchaseQueryKeys';
+import type { PpApBillStatusFilter } from '../../repositories/ppBillsRepository';
+import { usePpCustomerArBillsQuery } from '../../composables/usePpCustomerArBillsQuery';
 import { usePpCustomerDashboardQuery } from '../../composables/usePpCustomerDashboardQuery';
 import { usePpCustomerOrderLinesQuery } from '../../composables/usePpCustomerOrderLinesQuery';
 import { usePpSupplierOrderLinesQuery } from '../../composables/usePpSupplierOrderLinesQuery';
 import { usePpSupplierOrderLineMutations } from '../../composables/usePpSupplierOrderLineMutations';
 import { usePpPurchaseRequestMutations } from '../../composables/usePpPurchaseRequestMutations';
 import type {
+  PpCustomerOrderLineStatusFilter,
+  PpCustomerRequestStatusFilter,
   PpPurchaseRequestListItem,
   PpPurchaseRequestProgressStatus,
   PpSupplierOrderLineUpdatePayload,
@@ -449,6 +565,90 @@ const onSupplierPatchLine = async (payload: PpSupplierOrderLineUpdatePayload) =>
   }
 };
 
+const requestsSearch = ref('');
+const requestsStatus = ref<PpCustomerRequestStatusFilter>('all');
+const linesSearch = ref('');
+const linesStatus = ref<PpCustomerOrderLineStatusFilter>('all');
+const billsSearch = ref('');
+const billsStatus = ref<PpApBillStatusFilter>('all');
+
+const requestStatusOptions: TfSegmentedOption[] = [
+  { label: 'All', value: 'all' },
+  { label: 'Draft', value: 'draft' },
+  { label: 'Requested', value: 'requested' },
+  { label: 'Processing', value: 'processing' },
+  { label: 'Done', value: 'done' },
+  { label: 'Cancelled', value: 'cancelled' },
+];
+
+const lineStatusOptions: TfSegmentedOption[] = [
+  { label: 'All', value: 'all' },
+  { label: 'Draft', value: 'draft' },
+  { label: 'Requested', value: 'requested' },
+  { label: 'Processing', value: 'processing' },
+  { label: 'Done', value: 'done' },
+  { label: 'Cancelled', value: 'cancelled' },
+];
+
+const billStatusOptions: TfSegmentedOption[] = [
+  { label: 'All', value: 'all' },
+  { label: 'Draft', value: 'draft' },
+  { label: 'Issued', value: 'issued' },
+  { label: 'Paid', value: 'paid' },
+];
+
+const activeSearch = computed<string>({
+  get: () => {
+    if (activeTab.value === 'requests') return requestsSearch.value;
+    if (activeTab.value === 'lines') return linesSearch.value;
+    return billsSearch.value;
+  },
+  set: (val) => {
+    const next = val ?? '';
+    if (activeTab.value === 'requests') requestsSearch.value = next;
+    else if (activeTab.value === 'lines') linesSearch.value = next;
+    else billsSearch.value = next;
+  },
+});
+
+const activeStatusFilter = computed<string>({
+  get: () => {
+    if (activeTab.value === 'requests') return requestsStatus.value;
+    if (activeTab.value === 'lines') return linesStatus.value;
+    return billsStatus.value;
+  },
+  set: (val) => {
+    if (activeTab.value === 'requests') {
+      requestsStatus.value = val as PpCustomerRequestStatusFilter;
+    } else if (activeTab.value === 'lines') {
+      linesStatus.value = val as PpCustomerOrderLineStatusFilter;
+    } else {
+      billsStatus.value = val as PpApBillStatusFilter;
+    }
+  },
+});
+
+const activeStatusOptions = computed<TfSegmentedOption[]>(() => {
+  if (activeTab.value === 'requests') return requestStatusOptions;
+  if (activeTab.value === 'lines') return lineStatusOptions;
+  return billStatusOptions;
+});
+
+const activeSearchPlaceholder = computed(() => {
+  if (activeTab.value === 'requests') return 'Search request # or product link...';
+  if (activeTab.value === 'lines') return 'Search product link or request #...';
+  return 'Search bill #, order #, store, or bundle...';
+});
+
+const hasActiveCustomerFilter = computed(
+  () => activeSearch.value.trim().length > 0 || activeStatusFilter.value !== 'all',
+);
+
+const clearActiveCustomerFilters = () => {
+  activeSearch.value = '';
+  activeStatusFilter.value = 'all';
+};
+
 const customerRequestsQueryEnabled = computed(
   () => isCustomerRole.value && activeTab.value === 'requests',
 );
@@ -457,11 +657,23 @@ const customerOrderLinesQueryEnabled = computed(
   () => isCustomerRole.value && activeTab.value === 'lines',
 );
 
-const requestsQuery = usePpCustomerDashboardQuery(customerRequestsQueryEnabled);
-const requests = computed(() => requestsQuery.data.value ?? []);
+const customerArBillsQueryEnabled = computed(
+  () => isCustomerRole.value && activeTab.value === 'bills',
+);
 
-const orderLinesQuery = usePpCustomerOrderLinesQuery(customerOrderLinesQueryEnabled);
-const orderLines = computed(() => orderLinesQuery.data.value ?? []);
+const requestsQuery = usePpCustomerDashboardQuery(
+  customerRequestsQueryEnabled,
+  requestsSearch,
+  requestsStatus,
+);
+const requests = computed(() => requestsQuery.items.value);
+
+const orderLinesQuery = usePpCustomerOrderLinesQuery(
+  customerOrderLinesQueryEnabled,
+  linesSearch,
+  linesStatus,
+);
+const orderLines = computed(() => orderLinesQuery.items.value);
 
 const draftRequestId = ref<number | null>(null);
 const { createDraft, deleteDraft } = usePpPurchaseRequestMutations(draftRequestId);
@@ -498,19 +710,35 @@ const progressMeta = (row: PpPurchaseRequestListItem): string => {
 
 const formatDate = (value: string) => date.formatDate(value, 'D MMM YYYY');
 
-const customerArBillsQuery = useQuery({
-  queryKey: computed(() =>
-    ppPurchaseQueryKeys.arBillsList(authStore.tenantId, null, 'all'),
-  ),
-  queryFn: async () => {
-    const tid = authStore.tenantId;
-    if (tid == null) return [];
-    return ppBillsRepository.listArBills(tid, null, null, 'all');
-  },
-  enabled: computed(() => isCustomerRole.value && activeTab.value === 'bills' && authStore.tenantId != null),
-});
+const customerArBillsQuery = usePpCustomerArBillsQuery(
+  customerArBillsQueryEnabled,
+  billsSearch,
+  billsStatus,
+);
 
-const customerArBills = computed(() => customerArBillsQuery.data.value ?? []);
+const customerArBills = computed(() => customerArBillsQuery.items.value);
+
+const onCustomerLoadMore = async (
+  tab: DashboardTab,
+  _index: number,
+  done: (stop?: boolean) => void,
+) => {
+  const query =
+    tab === 'requests'
+      ? requestsQuery
+      : tab === 'lines'
+        ? orderLinesQuery
+        : customerArBillsQuery;
+  if (!query.hasNextPage.value) {
+    done(true);
+    return;
+  }
+  try {
+    await query.fetchNextPage();
+  } finally {
+    done(!query.hasNextPage.value);
+  }
+};
 
 const onAddRequest = async () => {
   const created = await createDraft.mutateAsync();
@@ -526,6 +754,14 @@ const openRequest = (requestId: number) => {
   void router.push({
     name: 'proxy-purchase-request-page',
     params: { tenantSlug, requestId: String(requestId) },
+  });
+};
+
+const openArBillPrint = (billId: number) => {
+  const tenantSlug = typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : '';
+  void router.push({
+    name: 'proxy-portal-ar-bill-print-page',
+    params: { tenantSlug, billId: String(billId) },
   });
 };
 
@@ -572,6 +808,16 @@ const onConfirmDeleteRequest = async () => {
 .proxy-dashboard-page__head {
   flex-wrap: wrap;
   flex-shrink: 0;
+}
+
+.proxy-dashboard-page__filters {
+  flex-wrap: wrap;
+}
+
+.proxy-dashboard-page__search {
+  min-width: min(260px, 100%);
+  flex: 1 1 260px;
+  max-width: 380px;
 }
 
 .proxy-dashboard-page__inner--supplier {

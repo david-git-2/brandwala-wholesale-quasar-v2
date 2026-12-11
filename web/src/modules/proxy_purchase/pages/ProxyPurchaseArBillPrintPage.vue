@@ -252,18 +252,30 @@ const authStore = useAuthStore();
 const tenantId = computed(() => authStore.tenantId ?? null);
 const tenantName = computed(() => authStore.tenant?.name || 'Proxy Purchase');
 
+const isCustomerPortalPrint = computed(() => {
+  if (route.name === 'proxy-portal-ar-bill-print-page') return true;
+  const role = authStore.matchedRole;
+  return role === 'proxy_customer_admin' || role === 'proxy_customer_staff';
+});
+
 const billId = computed<number | null>(() => {
   const n = Number(route.params.billId);
   return Number.isFinite(n) && n > 0 ? n : null;
 });
 
 const bundleQuery = useQuery({
-  queryKey: computed(() => ppPurchaseQueryKeys.editArBill(tenantId.value, billId.value)),
+  queryKey: computed(() =>
+    isCustomerPortalPrint.value
+      ? ppPurchaseQueryKeys.customerArBillPrint(tenantId.value, billId.value)
+      : ppPurchaseQueryKeys.editArBill(tenantId.value, billId.value),
+  ),
   queryFn: async () => {
     const tId = tenantId.value;
     const bId = billId.value;
     if (tId == null || bId == null) throw new Error('Missing bill ID');
-    return ppBillsRepository.getArBill(tId, bId);
+    return isCustomerPortalPrint.value
+      ? ppBillsRepository.getArBillForCustomerPrint(tId, bId)
+      : ppBillsRepository.getArBill(tId, bId);
   },
   enabled: computed(() => tenantId.value != null && billId.value != null),
 });
@@ -424,6 +436,12 @@ function onPrint() {
 function onBack() {
   if (window.history.length > 1) {
     router.back();
+  } else if (isCustomerPortalPrint.value) {
+    const tenantSlug = typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : '';
+    void router.push({
+      name: 'proxy-dashboard-page',
+      params: tenantSlug ? { tenantSlug } : undefined,
+    });
   } else {
     void router.push({ name: 'proxy-purchase-ar-bills-page' });
   }

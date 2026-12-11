@@ -2,6 +2,8 @@ import { supabase } from 'src/boot/supabase';
 import type {
   PpBucketInstruction,
   PpBatchParcel,
+  PpCreatedAtIdCursor,
+  PpCursorPage,
   PpOrderLine,
   PpOrderLineShipmentAllocation,
   PpOrderLinePlacementStatus,
@@ -347,6 +349,30 @@ function parseStaffOrderLineFilterOptions(data: unknown): PpAppOrderLineStaffFil
   };
 }
 
+function parseCreatedAtIdCursor(raw: unknown): PpCreatedAtIdCursor {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const createdAt = typeof r.created_at === 'string' ? r.created_at : '';
+  const id = typeof r.id === 'number' ? r.id : Number(r.id);
+  if (!createdAt || !Number.isFinite(id)) return null;
+  return { created_at: createdAt, id };
+}
+
+function parseCreatedAtIdPage<T>(
+  data: unknown,
+  parseRows: (rows: unknown) => T[],
+): PpCursorPage<T, PpCreatedAtIdCursor> {
+  const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  const meta = (obj.meta && typeof obj.meta === 'object' ? obj.meta : {}) as Record<string, unknown>;
+  return {
+    data: parseRows(obj.data),
+    meta: {
+      has_more: Boolean(meta.has_more),
+      next_cursor: parseCreatedAtIdCursor(meta.next_cursor),
+    },
+  };
+}
+
 export const ppPurchaseRequestRepository = {
   async listLinesForCustomer(tenantId: number): Promise<PpOrderLine[]> {
     const { data, error } = await supabase.rpc('list_pp_order_lines_for_customer', {
@@ -354,6 +380,29 @@ export const ppPurchaseRequestRepository = {
     });
     if (error) throw error;
     return parseLines(data);
+  },
+
+  async listLinesForCustomerPage(
+    tenantId: number,
+    options?: {
+      search?: string | null;
+      status?: string | null;
+      limit?: number;
+      cursor?: PpCreatedAtIdCursor;
+    },
+  ): Promise<PpCursorPage<PpOrderLine, PpCreatedAtIdCursor>> {
+    const search = options?.search?.trim() || null;
+    const status = options?.status && options.status !== 'all' ? options.status : null;
+    const { data, error } = await supabase.rpc('list_pp_order_lines_for_customer_page', {
+      p_tenant_id: tenantId,
+      p_search: search ?? undefined,
+      p_status: status ?? undefined,
+      p_limit: options?.limit ?? 25,
+      p_cursor_created_at: options?.cursor?.created_at ?? undefined,
+      p_cursor_id: options?.cursor?.id ?? undefined,
+    });
+    if (error) throw error;
+    return parseCreatedAtIdPage(data, parseLines);
   },
 
   async listLinesForSupplier(
@@ -386,6 +435,29 @@ export const ppPurchaseRequestRepository = {
     });
     if (error) throw error;
     return parseRequestList(data);
+  },
+
+  async listForCustomerPage(
+    tenantId: number,
+    options?: {
+      search?: string | null;
+      status?: string | null;
+      limit?: number;
+      cursor?: PpCreatedAtIdCursor;
+    },
+  ): Promise<PpCursorPage<PpPurchaseRequestListItem, PpCreatedAtIdCursor>> {
+    const search = options?.search?.trim() || null;
+    const status = options?.status && options.status !== 'all' ? options.status : null;
+    const { data, error } = await supabase.rpc('list_pp_purchase_requests_for_customer_page', {
+      p_tenant_id: tenantId,
+      p_search: search ?? undefined,
+      p_status: status ?? undefined,
+      p_limit: options?.limit ?? 25,
+      p_cursor_created_at: options?.cursor?.created_at ?? undefined,
+      p_cursor_id: options?.cursor?.id ?? undefined,
+    });
+    if (error) throw error;
+    return parseCreatedAtIdPage(data, parseRequestList);
   },
 
   async listForStaff(tenantId: number): Promise<PpPurchaseRequestStaffListItem[]> {

@@ -9,6 +9,22 @@ export type PpPurchaseRequestProgressStatus =
   | 'done'
   | 'cancelled';
 
+export type PpCustomerRequestStatusFilter = 'all' | PpPurchaseRequestProgressStatus;
+export type PpCustomerOrderLineStatusFilter = 'all' | PpOrderLineStatus;
+
+export type PpCreatedAtIdCursor = {
+  created_at: string;
+  id: number;
+} | null;
+
+export type PpCursorPage<T, C> = {
+  data: T[];
+  meta: {
+    has_more: boolean;
+    next_cursor: C;
+  };
+};
+
 export interface PpPurchaseRequestLineSummary {
   requested: number;
   processing: number;

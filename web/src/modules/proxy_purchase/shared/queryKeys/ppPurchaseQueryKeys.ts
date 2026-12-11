@@ -6,12 +6,22 @@ export const ppSupplierListExcludePlacementsCacheKey = () =>
 export const ppPurchaseQueryKeys = {
   customerRequests: (tenantId: number | null | undefined) =>
     ['pp-purchase-customer-requests', tenantId] as const,
+  customerRequestsPage: (
+    tenantId: number | null | undefined,
+    search?: string | null,
+    status?: string | null,
+  ) => ['pp-purchase-customer-requests', tenantId, 'page', search ?? '', status ?? 'all'] as const,
   request: (tenantId: number | null | undefined, requestId: number | null | undefined) =>
     ['pp-purchase-request', tenantId, requestId] as const,
   requestLines: (tenantId: number | null | undefined, requestId: number | null | undefined) =>
     ['pp-purchase-request-lines', tenantId, requestId] as const,
   customerOrderLines: (tenantId: number | null | undefined) =>
     ['pp-purchase-customer-order-lines', tenantId] as const,
+  customerOrderLinesPage: (
+    tenantId: number | null | undefined,
+    search?: string | null,
+    status?: string | null,
+  ) => ['pp-purchase-customer-order-lines', tenantId, 'page', search ?? '', status ?? 'all'] as const,
   supplierOrderLines: (
     tenantId: number | null | undefined,
     peopleGroupMemberId: number | null | undefined,
@@ -44,6 +54,8 @@ export const ppPurchaseQueryKeys = {
     ['pp-purchase-edit-ap-bill', tenantId, billId] as const,
   editArBill: (tenantId: number | null | undefined, billId: number | null | undefined) =>
     ['pp-purchase-edit-ar-bill', tenantId, billId] as const,
+  customerArBillPrint: (tenantId: number | null | undefined, billId: number | null | undefined) =>
+    ['pp-purchase-customer-ar-bill-print', tenantId, billId] as const,
   createApBillLines: (tenantId: number | null | undefined, lineIdsKey: string) =>
     ['pp-purchase-create-ap-bill-lines', tenantId, lineIdsKey] as const,
   createArBillLines: (tenantId: number | null | undefined, lineIdsKey: string) =>
@@ -53,6 +65,12 @@ export const ppPurchaseQueryKeys = {
     customerGroupId: number | null | undefined,
     kind: string,
   ) => ['pp-purchase-ar-bills-list', tenantId, customerGroupId ?? 'all', kind] as const,
+  customerArBillsPage: (
+    tenantId: number | null | undefined,
+    search?: string | null,
+    statusBucket?: string | null,
+  ) =>
+    ['pp-purchase-ar-bills-list', tenantId, 'customer-page', search ?? '', statusBucket ?? 'all'] as const,
   arBillableLines: (
     tenantId: number | null | undefined,
     customerGroupId: number | null | undefined,

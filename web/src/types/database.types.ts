@@ -7407,6 +7407,9 @@ isOneToOne: false
 "get_pp_ar_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"get_pp_ar_bill_for_customer_print":
+{ Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "get_pp_ar_cargo_bill":
 { Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: Json
                            },
@@ -8287,6 +8290,9 @@ isOneToOne: false
 "list_pp_ar_bills":
 { Args: { "p_customer_group_id"?: number,"p_kind"?: string,"p_limit"?: number,"p_status_bucket"?: string,"p_tenant_id": number }; Returns: Json
                            },
+"list_pp_ar_bills_for_customer_page":
+{ Args: { "p_cursor_id"?: number,"p_kind"?: string,"p_limit"?: number,"p_search"?: string,"p_status_bucket"?: string,"p_tenant_id": number }; Returns: Json
+                           },
 "list_pp_ar_credit_notes":
 { Args: { "p_parent_bill_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
@@ -8298,6 +8304,9 @@ isOneToOne: false
                            },
 "list_pp_order_lines_for_customer":
 { Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_order_lines_for_customer_page":
+{ Args: { "p_cursor_created_at"?: string,"p_cursor_id"?: number,"p_limit"?: number,"p_search"?: string,"p_status"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_order_lines_for_request":
 { Args: { "p_request_id": number,"p_tenant_id": number }; Returns: Json
@@ -8328,6 +8337,9 @@ isOneToOne: false
                            },
 "list_pp_purchase_requests_for_customer":
 { Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_purchase_requests_for_customer_page":
+{ Args: { "p_cursor_created_at"?: string,"p_cursor_id"?: number,"p_limit"?: number,"p_search"?: string,"p_status"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_shipments":
 { Args: { "p_tenant_id": number }; Returns: Json
