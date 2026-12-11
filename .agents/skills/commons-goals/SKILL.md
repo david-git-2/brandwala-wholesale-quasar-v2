@@ -74,10 +74,12 @@ Workflow against `.commons/`:
   - `DELETE $THE_COMMONS_API_URL/dod/{dodId}`
 - **Create task:**
   `POST $THE_COMMONS_API_URL/goals/3/tasks`
+  (`tag` defaults to `"feature"` and can also be updated via `PATCH /tasks/{taskId}`)
   ```json
   {
     "module_id": 0,
     "title": "...",
+    "tag": "feature|bug|test|refactor|perf|docs|chore|design|research",
     "description": "...",
     "acceptance_note": "...",
     "estimated_minutes": 60
