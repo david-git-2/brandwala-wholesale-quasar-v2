@@ -60,9 +60,25 @@
               />
             </div>
             <q-separator />
-            <div v-if="customerProfileId == null" class="q-pa-sm text-caption tf-ar-bills__muted">
-              Customer group has no linked finance profile.
-            </div>
+            <q-banner
+              v-if="selectedCustomer != null && !selectedCustomerProfileGate.ok"
+              dense
+              rounded
+              class="q-ma-sm tf-ar-bills__warn-banner"
+            >
+              <template #avatar>
+                <q-icon name="ph ph-warning" color="warning" size="18px" />
+              </template>
+              <div class="text-caption">{{ selectedCustomerProfileGate.reason }}</div>
+              <template #action>
+                <TfBtn
+                  variant="tertiary"
+                  size="sm"
+                  label="Open People & Profiles"
+                  @click="router.push({ name: 'app-people' })"
+                />
+              </template>
+            </q-banner>
             <TfSkeletonRows v-else-if="bundlesQuery.isPending.value" :rows="2" :cols="1" class="q-pa-xs" />
             <q-list v-else-if="bundles.length > 0" separator dense>
               <q-item
@@ -304,6 +320,26 @@
             <q-separator />
 
             <div class="q-pt-sm column q-gutter-sm">
+              <!-- MISSING FINANCE PROFILE GUARDRAIL -->
+              <q-banner
+                v-if="selectedCustomer != null && !selectedCustomerProfileGate.ok && selectableLinesForGroup(selectedOrderGroup).length > 0"
+                dense
+                rounded
+                class="tf-ar-bills__warn-banner"
+              >
+                <template #avatar>
+                  <q-icon name="ph ph-warning" color="warning" size="20px" />
+                </template>
+                <div class="text-caption">{{ selectedCustomerProfileGate.reason }}</div>
+                <template #action>
+                  <TfBtn
+                    variant="tertiary"
+                    size="sm"
+                    label="Open People & Profiles"
+                    @click="router.push({ name: 'app-people' })"
+                  />
+                </template>
+              </q-banner>
               <!-- NO ORDER # HELPER BANNER -->
               <q-banner
                 v-if="selectedOrderGroup.orderNo === 'NO_ORDER' && selectableLinesForGroup(selectedOrderGroup).length > 0"
@@ -1184,6 +1220,25 @@
             </span>
             <span v-else class="text-negative">No profile linked</span>
           </div>
+          <q-banner
+            v-if="selectedBundleCustomer && !selectedBundleCustomerProfileGate.ok"
+            dense
+            rounded
+            class="tf-ar-bills__warn-banner"
+          >
+            <template #avatar>
+              <q-icon name="ph ph-warning" color="warning" size="18px" />
+            </template>
+            <div class="text-caption">{{ selectedBundleCustomerProfileGate.reason }}</div>
+            <template #action>
+              <TfBtn
+                variant="tertiary"
+                size="sm"
+                label="Open People & Profiles"
+                @click="router.push({ name: 'app-people' })"
+              />
+            </template>
+          </q-banner>
           <q-input
             v-model="newBundleTitle"
             dense
@@ -1205,7 +1260,7 @@
           <TfBtn
             variant="primary"
             label="Create bundle"
-            :disable="newBundleCustomerId == null"
+            :disable="newBundleCustomerId == null || !selectedBundleCustomerProfileGate.ok"
             :loading="createBundleMutation.isPending.value"
             @click="createBundleMutation.mutate()"
           />
@@ -1378,6 +1433,7 @@ import { sumBundleBoxWeightKg } from '../utils/bundleWeight';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
 import { gatePpArBillSelection, normalizePpOrderNumber } from '../utils/ppArBillSelection';
+import { gateCustomerFinanceProfile } from '../utils/ppArProfileGuardrail';
 import { derivePpLineQuantityStatus } from '../utils/ppOrderLineQuantityStatus';
 import { ppPlacementCellClass } from '../utils/ppOrderLineSelectTones';
 import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
@@ -1520,6 +1576,7 @@ const selectedCustomer = computed(
   () => customerGroups.value.find((g) => g.id === selectedCustomerId.value) ?? null,
 );
 const customerProfileId = computed(() => selectedCustomer.value?.profile_id ?? null);
+const selectedCustomerProfileGate = computed(() => gateCustomerFinanceProfile(selectedCustomer.value));
 const selectedCustomerName = computed(() => selectedCustomer.value?.name ?? null);
 
 const allCustomerOptions = computed(() =>
@@ -1988,6 +2045,7 @@ const canCreateSubmit = computed(
   () =>
     tenantId.value != null &&
     selectedCustomerId.value != null &&
+    selectedCustomerProfileGate.value.ok &&
     createSelectedLines.value.length > 0 &&
     createGate.value.ok &&
     createEffectiveRate.value > 0 &&
@@ -2264,6 +2322,9 @@ const newBundleTitle = ref('');
 const newBundleNote = ref('');
 const selectedBundleCustomer = computed(
   () => customerGroups.value.find((g) => g.id === newBundleCustomerId.value) ?? null,
+);
+const selectedBundleCustomerProfileGate = computed(() =>
+  gateCustomerFinanceProfile(selectedBundleCustomer.value),
 );
 
 const openCreateBundleDialog = () => {

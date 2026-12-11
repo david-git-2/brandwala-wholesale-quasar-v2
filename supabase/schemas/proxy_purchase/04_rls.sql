@@ -111,11 +111,13 @@ GRANT ALL ON FUNCTION "public"."list_pp_purchase_requests_for_customer"(bigint) 
 GRANT ALL ON FUNCTION "public"."list_pp_purchase_requests_for_customer_page"(bigint, text, text, integer, timestamp with time zone, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_request"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines"(bigint, bigint, bigint, bigint, bigint, text[], text[], boolean, boolean, text[], text[]) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."list_pp_order_lines_page"(bigint, bigint, bigint, bigint, bigint, text[], text[], boolean, boolean, text[], text[], integer, timestamp with time zone, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_staff_filter_options"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_order_line_url_host"(text) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_customer"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_customer_page"(bigint, text, text, integer, timestamp with time zone, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_supplier"(bigint, bigint, text[], text[], boolean) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_supplier_page"(bigint, bigint, text[], text[], boolean, integer, timestamp with time zone, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_resolve_proxy_supplier_member"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_order_line_primary_shipment_meta"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_order_line_to_json"("public"."pp_order_lines", bigint, "text") TO "anon", "authenticated", "service_role";

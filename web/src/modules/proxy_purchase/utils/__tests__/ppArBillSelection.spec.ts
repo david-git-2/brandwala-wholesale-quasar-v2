@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { gatePpArBillSelection, normalizePpOrderNumber } from '../ppArBillSelection';
+import {
+  gatePpArBillSelection,
+  getMissingFinanceProfileMessage,
+  hasLinkedFinanceProfile,
+  normalizePpOrderNumber,
+} from '../ppArBillSelection';
 import { makeOrderLine, makeShipmentAllocation } from './fixtures';
 
 describe('ppArBillSelection', () => {
@@ -86,5 +91,16 @@ describe('ppArBillSelection', () => {
         { allowArBillId: 50 },
       ),
     ).toEqual({ ok: false, reason: 'One or more lines belong to a different AR bill.' });
+  });
+
+  it('checks linked finance profile presence and builds actionable message', () => {
+    expect(hasLinkedFinanceProfile(null)).toBe(false);
+    expect(hasLinkedFinanceProfile(undefined)).toBe(false);
+    expect(hasLinkedFinanceProfile({ profile_id: null })).toBe(false);
+    expect(hasLinkedFinanceProfile({ profile_id: 42 })).toBe(true);
+
+    expect(getMissingFinanceProfileMessage('Acme Corp')).toContain('Customer group "Acme Corp"');
+    expect(getMissingFinanceProfileMessage('Acme Corp')).toContain('People & Profiles');
+    expect(getMissingFinanceProfileMessage(null)).toContain('This customer group has no linked finance profile');
   });
 });

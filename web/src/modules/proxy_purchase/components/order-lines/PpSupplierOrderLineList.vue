@@ -35,6 +35,13 @@
               />
             </div>
           </template>
+          <div
+            v-if="hasMore || loadingMore"
+            ref="loadMoreSentinelRef"
+            class="row items-center justify-center q-py-sm"
+          >
+            <q-spinner-dots v-if="loadingMore" size="24px" color="primary" />
+          </div>
         </div>
       </div>
       <ExcelTableScrollFooter
@@ -47,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import '../../styles/ppOrderLinePlacementTones.css';
 import '../../styles/ppSupplierOrderLineGrid.css';
 import ExcelTableScrollFooter from 'src/components/ui/ExcelTableScrollFooter.vue';
@@ -55,15 +62,25 @@ import type { PpOrderLine, PpSupplierOrderLineUpdatePayload } from '../../types/
 import { groupPpOrderLinesByStoreHost } from '../../utils/ppOrderLineGrouping';
 import PpSupplierOrderLineRow from './PpSupplierOrderLineRow.vue';
 
-const props = defineProps<{
-  lines: PpOrderLine[];
-  updatingLineId?: number | null;
-  selectedLineIds: ReadonlySet<number>;
-}>();
+const props = withDefaults(
+  defineProps<{
+    lines: PpOrderLine[];
+    updatingLineId?: number | null;
+    selectedLineIds: ReadonlySet<number>;
+    hasMore?: boolean;
+    loadingMore?: boolean;
+  }>(),
+  {
+    updatingLineId: null,
+    hasMore: false,
+    loadingMore: false,
+  },
+);
 
 const emit = defineEmits<{
   patch: [payload: PpSupplierOrderLineUpdatePayload];
   'update:selectedLineIds': [value: Set<number>];
+  'load-more': [];
 }>();
 
 const onToggleSelect = (lineId: number, selected: boolean) => {
@@ -79,6 +96,37 @@ const tableScrollRef = ref<HTMLElement | null>(null);
 const scrollFooterRef = ref<InstanceType<typeof ExcelTableScrollFooter> | null>(null);
 
 const getTableScrollContainer = () => tableScrollRef.value;
+
+const loadMoreSentinelRef = ref<HTMLElement | null>(null);
+let scrollObserver: IntersectionObserver | null = null;
+
+function setupScrollObserver() {
+  scrollObserver?.disconnect();
+  scrollObserver = null;
+  if (!loadMoreSentinelRef.value || typeof IntersectionObserver === 'undefined') return;
+  scrollObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting) && props.hasMore && !props.loadingMore) {
+        emit('load-more');
+      }
+    },
+    { root: tableScrollRef.value, rootMargin: '200px' },
+  );
+  scrollObserver.observe(loadMoreSentinelRef.value);
+}
+
+watch(
+  [loadMoreSentinelRef, () => props.hasMore],
+  () => {
+    setupScrollObserver();
+  },
+  { flush: 'post' },
+);
+
+onBeforeUnmount(() => {
+  scrollObserver?.disconnect();
+  scrollObserver = null;
+});
 
 watch(
   () => props.lines.map((line) => line.id).join(','),

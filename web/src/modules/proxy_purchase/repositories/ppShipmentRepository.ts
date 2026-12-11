@@ -1,5 +1,11 @@
 import { supabase } from 'src/boot/supabase';
-import type { PpShipment, PpShipmentStatus } from '../types/ppShipment';
+import type {
+  PpShipment,
+  PpShipmentCursor,
+  PpShipmentPageParams,
+  PpShipmentPageResult,
+  PpShipmentStatus,
+} from '../types/ppShipment';
 
 const VALID_STATUSES = new Set<string>([
   'draft',
@@ -88,6 +94,40 @@ const listShipments = async (tenantId: number): Promise<PpShipment[]> => {
   });
   if (error) throw error;
   return parseShipments(data);
+};
+
+function parseShipmentCursor(raw: unknown): PpShipmentCursor {
+  if (raw == null || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.created_at !== 'string' || typeof r.id !== 'number') return null;
+  return { created_at: r.created_at, id: r.id };
+}
+
+const listShipmentsPage = async (
+  tenantId: number,
+  params: PpShipmentPageParams = {},
+): Promise<PpShipmentPageResult> => {
+  const { data, error } = await supabase.rpc(
+    'list_pp_shipments_page' as never,
+    {
+      p_tenant_id: tenantId,
+      p_search: params.search?.trim() || null,
+      p_status: params.status && params.status !== 'all' ? params.status : null,
+      p_limit: params.limit ?? 25,
+      p_cursor_created_at: params.cursor?.created_at ?? null,
+      p_cursor_id: params.cursor?.id ?? null,
+    } as never,
+  );
+  if (error) throw error;
+  const obj = (data ?? {}) as Record<string, unknown>;
+  const meta = (obj.meta ?? {}) as Record<string, unknown>;
+  return {
+    data: parseShipments(obj.data),
+    meta: {
+      has_more: Boolean(meta.has_more),
+      next_cursor: parseShipmentCursor(meta.next_cursor),
+    },
+  };
 };
 
 const createShipment = async (
@@ -333,6 +373,7 @@ const removeShipmentLine = async (
 export const ppShipmentRepository = {
   getShipment,
   listShipments,
+  listShipmentsPage,
   createShipment,
   updateShipment,
   deleteShipment,

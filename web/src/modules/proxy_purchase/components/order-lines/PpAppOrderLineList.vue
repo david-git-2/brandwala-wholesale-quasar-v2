@@ -149,6 +149,13 @@
               />
             </div>
           </template>
+          <div
+            v-if="hasMore || loadingMore"
+            ref="loadMoreSentinelRef"
+            class="row items-center justify-center q-py-sm"
+          >
+            <q-spinner-dots v-if="loadingMore" size="24px" color="primary" />
+          </div>
         </div>
       </div>
       <ExcelTableScrollFooter
@@ -161,7 +168,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import '../../styles/ppOrderLinePlacementTones.css';
 import ExcelTableScrollFooter from 'src/components/ui/ExcelTableScrollFooter.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -185,11 +192,15 @@ const props = withDefaults(
     updatingLineId?: number | null;
     groupBy?: PpAppOrderLineGroupBy;
     bulkPending?: boolean;
+    hasMore?: boolean;
+    loadingMore?: boolean;
   }>(),
   {
     updatingLineId: null,
     groupBy: 'none',
     bulkPending: false,
+    hasMore: false,
+    loadingMore: false,
   },
 );
 
@@ -241,7 +252,39 @@ const emit = defineEmits<{
       itemCondition: 'good';
     }>,
   ];
+  'load-more': [];
 }>();
+
+const loadMoreSentinelRef = ref<HTMLElement | null>(null);
+let scrollObserver: IntersectionObserver | null = null;
+
+function setupScrollObserver() {
+  scrollObserver?.disconnect();
+  scrollObserver = null;
+  if (!loadMoreSentinelRef.value || typeof IntersectionObserver === 'undefined') return;
+  scrollObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((e) => e.isIntersecting) && props.hasMore && !props.loadingMore) {
+        emit('load-more');
+      }
+    },
+    { root: tableScrollRef.value, rootMargin: '200px' },
+  );
+  scrollObserver.observe(loadMoreSentinelRef.value);
+}
+
+watch(
+  [loadMoreSentinelRef, () => props.hasMore],
+  () => {
+    setupScrollObserver();
+  },
+  { flush: 'post' },
+);
+
+onBeforeUnmount(() => {
+  scrollObserver?.disconnect();
+  scrollObserver = null;
+});
 
 const selectedIds = ref<number[]>([]);
 const bulkSupplierDraft = ref<number | null>(null);

@@ -226,6 +226,9 @@
             :group-by="lineGroupBy"
             :updating-line-id="updatingLineId"
             :bulk-pending="bulkLinePending"
+            :has-more="orderLinesQuery.hasNextPage.value"
+            :loading-more="orderLinesQuery.isFetchingNextPage.value"
+            @load-more="onLoadMoreOrderLines"
             @edit="startEditLine"
             @patch="onPatchLine"
             @delete-selected="confirmDeleteSelected"
@@ -487,8 +490,14 @@ const lineFilterOptionsQuery = usePpStaffOrderLineFilterOptionsQuery(lineFilterO
 
 const orderLinesQuery = usePpStaffOrderLinesQuery(staffOrderLinesQueryEnabled, appliedLineFilters);
 const orderLines = computed(() =>
-  filterPpOrderLines(orderLinesQuery.data.value ?? [], appliedLineFilters.value),
+  filterPpOrderLines(orderLinesQuery.items.value, appliedLineFilters.value),
 );
+
+function onLoadMoreOrderLines() {
+  if (orderLinesQuery.hasNextPage.value && !orderLinesQuery.isFetchingNextPage.value) {
+    void orderLinesQuery.fetchNextPage();
+  }
+}
 
 const refreshOrderLines = () => {
   void orderLinesQuery.refetch();

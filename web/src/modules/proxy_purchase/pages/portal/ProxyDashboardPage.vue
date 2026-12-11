@@ -331,8 +331,11 @@
             :lines="supplierOrderLines"
             :updating-line-id="supplierUpdatingLineId"
             :selected-line-ids="selectedSupplierLineIds"
+            :has-more="supplierOrderLinesQuery.hasNextPage.value"
+            :loading-more="supplierOrderLinesQuery.isFetchingNextPage.value"
             @update:selected-line-ids="selectedSupplierLineIds = $event"
             @patch="onSupplierPatchLine"
+            @load-more="onLoadMoreSupplierOrderLines"
           />
         </div>
         <q-dialog v-model="showBulkPlaceDialog">
@@ -502,7 +505,16 @@ const supplierOrderLinesQuery = usePpSupplierOrderLinesQuery(
   supplierOrderLinesQueryEnabled,
   appliedSupplierLineFilters,
 );
-const supplierOrderLines = computed(() => supplierOrderLinesQuery.data.value ?? []);
+const supplierOrderLines = computed(() => supplierOrderLinesQuery.items.value);
+
+function onLoadMoreSupplierOrderLines() {
+  if (
+    supplierOrderLinesQuery.hasNextPage.value
+    && !supplierOrderLinesQuery.isFetchingNextPage.value
+  ) {
+    void supplierOrderLinesQuery.fetchNextPage();
+  }
+}
 
 const supplierGroupName = computed(() => authStore.customerGroup?.name?.trim() || null);
 

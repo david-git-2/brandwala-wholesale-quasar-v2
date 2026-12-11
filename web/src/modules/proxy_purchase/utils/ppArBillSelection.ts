@@ -69,3 +69,15 @@ export function gatePpArBillSelection(
   }
   return { ok: true };
 }
+
+export function hasLinkedFinanceProfile(
+  customer: { profile_id?: number | null } | null | undefined,
+): boolean {
+  return customer?.profile_id != null;
+}
+
+export function getMissingFinanceProfileMessage(customerName?: string | null): string {
+  const name = customerName?.trim();
+  const label = name ? `Customer group "${name}"` : 'This customer group';
+  return `${label} has no linked finance profile. Link a finance profile in People & Profiles before creating bundles or Customer AR Bills.`;
+}

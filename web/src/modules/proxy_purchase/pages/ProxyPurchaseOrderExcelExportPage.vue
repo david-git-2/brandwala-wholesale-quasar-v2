@@ -291,7 +291,7 @@ const apBillsQuery = useQuery({
 
 const baseStoreGroups = computed(() =>
   groupPpCustomerLinesByStoreAndOrder(
-    linesQuery.data.value ?? [],
+    linesQuery.items.value,
     selectedStatus.value,
     new Map(),
   ),
@@ -355,7 +355,7 @@ const billBundlesQuery = useQuery({
 
 const storeGroups = computed(() =>
   groupPpCustomerLinesByStoreAndOrder(
-    linesQuery.data.value ?? [],
+    linesQuery.items.value,
     selectedStatus.value,
     billBundlesQuery.data.value ?? new Map(),
   ),

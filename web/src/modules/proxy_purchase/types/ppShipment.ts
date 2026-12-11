@@ -6,6 +6,28 @@ export type PpShipmentStatus =
   | 'local_warehouse'
   | 'cancelled';
 
+export type PpShipmentStatusFilter = 'all' | PpShipmentStatus;
+
+export type PpShipmentCursor = {
+  created_at: string;
+  id: number;
+} | null;
+
+export type PpShipmentPageParams = {
+  search?: string | null;
+  status?: PpShipmentStatusFilter | null;
+  limit?: number;
+  cursor?: PpShipmentCursor;
+};
+
+export type PpShipmentPageResult = {
+  data: PpShipment[];
+  meta: {
+    has_more: boolean;
+    next_cursor: PpShipmentCursor;
+  };
+};
+
 export type PpShipment = {
   id: number;
   tenant_id: number;

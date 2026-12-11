@@ -429,6 +429,35 @@ export const ppPurchaseRequestRepository = {
     return parseLines(data);
   },
 
+  async listLinesForSupplierPage(
+    tenantId: number,
+    peopleGroupMemberId: number,
+    options?: {
+      excludePlacementStatuses?: readonly PpOrderLinePlacementStatus[];
+      placementStatuses?: readonly PpOrderLinePlacementStatus[];
+      onlyOrdered?: boolean;
+      limit?: number;
+      cursor?: PpCreatedAtIdCursor;
+    },
+  ): Promise<PpCursorPage<PpOrderLine, PpCreatedAtIdCursor>> {
+    const { data, error } = await supabase.rpc('list_pp_order_lines_for_supplier_page', {
+      p_tenant_id: tenantId,
+      p_people_group_member_id: peopleGroupMemberId,
+      p_exclude_placement_statuses: options?.excludePlacementStatuses?.length
+        ? [...options.excludePlacementStatuses]
+        : undefined,
+      p_placement_statuses: options?.placementStatuses?.length
+        ? [...options.placementStatuses]
+        : undefined,
+      p_only_ordered: options?.onlyOrdered === true ? true : undefined,
+      p_limit: options?.limit ?? 25,
+      p_cursor_created_at: options?.cursor?.created_at ?? undefined,
+      p_cursor_id: options?.cursor?.id ?? undefined,
+    });
+    if (error) throw error;
+    return parseCreatedAtIdPage(data, parseLines);
+  },
+
   async listForCustomer(tenantId: number): Promise<PpPurchaseRequestListItem[]> {
     const { data, error } = await supabase.rpc('list_pp_purchase_requests_for_customer', {
       p_tenant_id: tenantId,
@@ -502,6 +531,36 @@ export const ppPurchaseRequestRepository = {
     });
     if (error) throw error;
     return parseLines(data);
+  },
+
+  async listLinesForStaffPage(
+    tenantId: number,
+    options?: {
+      filters?: PpAppOrderLineListFilters;
+      limit?: number;
+      cursor?: PpCreatedAtIdCursor;
+    },
+  ): Promise<PpCursorPage<PpOrderLine, PpCreatedAtIdCursor>> {
+    const filters = options?.filters;
+    const { data, error } = await supabase.rpc('list_pp_order_lines_page', {
+      p_tenant_id: tenantId,
+      p_pp_customer_group_id: filters?.pp_customer_group_id ?? undefined,
+      p_pp_supplier_group_id: filters?.pp_supplier_group_id ?? undefined,
+      p_shipment_id: filters?.shipment_id ?? undefined,
+      p_purchase_request_id: filters?.purchase_request_id ?? undefined,
+      p_placement_statuses:
+        filters?.placement_statuses?.length ? filters.placement_statuses : undefined,
+      p_url_hosts: filters?.url_hosts?.length ? filters.url_hosts : undefined,
+      p_unbilled_ap: filters?.unbilled_ap ? true : undefined,
+      p_unbilled_ar: filters?.unbilled_ar ? true : undefined,
+      p_stages: filters?.stages?.length ? filters.stages : undefined,
+      p_statuses: filters?.statuses?.length ? filters.statuses : undefined,
+      p_limit: options?.limit ?? 25,
+      p_cursor_created_at: options?.cursor?.created_at ?? undefined,
+      p_cursor_id: options?.cursor?.id ?? undefined,
+    });
+    if (error) throw error;
+    return parseCreatedAtIdPage(data, parseLines);
   },
 
   async listStaffOrderLineFilterOptions(

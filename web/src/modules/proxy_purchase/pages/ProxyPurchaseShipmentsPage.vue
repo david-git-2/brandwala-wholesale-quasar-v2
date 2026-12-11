@@ -29,49 +29,89 @@
               @click="openCreateShipmentDialog"
             />
           </div>
+          <div class="q-pb-sm column q-gutter-xs">
+            <q-input
+              v-model="searchInput"
+              dense
+              outlined
+              clearable
+              debounce="250"
+              placeholder="Search code or name..."
+            >
+              <template #prepend>
+                <q-icon name="ph ph-magnifying-glass" size="16px" />
+              </template>
+            </q-input>
+            <q-select
+              v-model="statusFilter"
+              dense
+              outlined
+              emit-value
+              map-options
+              options-dense
+              label="Status"
+              :options="shipmentStatusFilterOptions"
+            />
+          </div>
           <q-separator />
 
           <TfSkeletonRows v-if="shipmentsQuery.isPending.value" :rows="6" :cols="1" class="q-py-sm" />
 
-          <q-list
+          <div
             v-else-if="shipments.length > 0"
-            separator
             class="col overflow-auto"
           >
-            <q-item
-              v-for="s in shipments"
-              :key="s.id"
-              clickable
-              :active="selectedShipmentId === s.id"
-              active-class="tf-cargo-ap-bill__row--active"
-              @click="selectedShipmentId = s.id"
+            <q-infinite-scroll
+              :offset="120"
+              :disable="!shipmentsQuery.hasNextPage.value || shipmentsQuery.isFetchingNextPage.value"
+              @load="onLoadMoreShipments"
             >
-              <q-item-section>
-                <q-item-label class="text-weight-medium">
-                  {{ s.shipment_code }} — {{ s.name }}
-                </q-item-label>
-                <q-item-label caption class="tf-cargo-ap-bill__muted">
-                  {{ PP_SHIPMENT_STATUS_LABELS[s.status] ?? s.status }}
-                  <span v-if="s.total_weight_kg != null">
-                    · {{ s.total_weight_kg }} kg
-                  </span>
-                </q-item-label>
-              </q-item-section>
-              <q-item-section side>
-                <TfStatusBadge
-                  v-if="s.cargo_bill_id != null"
-                  status="completed"
-                  label="Billed"
-                />
-              </q-item-section>
-            </q-item>
-          </q-list>
+              <q-list separator>
+                <q-item
+                  v-for="s in shipments"
+                  :key="s.id"
+                  clickable
+                  :active="selectedShipmentId === s.id"
+                  active-class="tf-cargo-ap-bill__row--active"
+                  @click="selectedShipmentId = s.id"
+                >
+                  <q-item-section>
+                    <q-item-label class="text-weight-medium">
+                      {{ s.shipment_code }} — {{ s.name }}
+                    </q-item-label>
+                    <q-item-label caption class="tf-cargo-ap-bill__muted">
+                      {{ PP_SHIPMENT_STATUS_LABELS[s.status] ?? s.status }}
+                      <span v-if="s.total_weight_kg != null">
+                        · {{ s.total_weight_kg }} kg
+                      </span>
+                    </q-item-label>
+                  </q-item-section>
+                  <q-item-section side>
+                    <TfStatusBadge
+                      v-if="s.cargo_bill_id != null"
+                      status="completed"
+                      label="Billed"
+                    />
+                  </q-item-section>
+                </q-item>
+              </q-list>
+              <template #loading>
+                <div class="row justify-center q-py-sm">
+                  <q-spinner-dots color="primary" size="24px" />
+                </div>
+              </template>
+            </q-infinite-scroll>
+          </div>
 
           <TfEmptyState
             v-else
             icon="ph ph-package"
-            title="No shipments yet"
-            message="Create a shipment to record weight and add a draft cargo AP bill."
+            :title="hasActiveFilters ? 'No matching shipments' : 'No shipments yet'"
+            :message="
+              hasActiveFilters
+                ? 'Try clearing your search or status filter.'
+                : 'Create a shipment to record weight and add a draft cargo AP bill.'
+            "
             class="q-py-lg"
           />
         </div>
@@ -638,12 +678,15 @@ import { ppBillsRepository } from '../repositories/ppBillsRepository';
 import { ppPeopleRepository } from '../repositories/ppPeopleRepository';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import { ppShipmentRepository, type PpShipmentLineReceivePatch } from '../repositories/ppShipmentRepository';
+import { usePpShipmentsInfiniteQuery } from '../composables/usePpShipmentsQuery';
+import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { emptyPpAppOrderLineListFilters } from '../types/ppAppOrderLineFilters';
 import {
   PP_SHIPMENT_STATUS_LABELS,
   ppLineLabelFromShipmentStatus,
   type PpShipmentStatus,
+  type PpShipmentStatusFilter,
 } from '../types/ppShipment';
 import { derivePpLineQuantityStatus } from '../utils/ppOrderLineQuantityStatus';
 import {
@@ -665,19 +708,37 @@ const tenantId = computed(() => {
   return tenant.parent_id ?? tenant.id;
 });
 
-const shipmentsQuery = useQuery({
-  queryKey: computed(() => ['pp-cargo-ap-bill-shipments', tenantId.value] as const),
-  queryFn: () => {
-    const id = tenantId.value;
-    if (id == null) return Promise.resolve([]);
-    return ppShipmentRepository.listShipments(id);
-  },
-  enabled: computed(() => tenantId.value != null),
-});
+const searchInput = ref('');
+const statusFilter = ref<PpShipmentStatusFilter>('all');
+const hasActiveFilters = computed(
+  () => searchInput.value.trim().length > 0 || statusFilter.value !== 'all',
+);
+const shipmentStatusFilterOptions: Array<{ label: string; value: PpShipmentStatusFilter }> = [
+  { label: 'All statuses', value: 'all' },
+  { label: 'Draft', value: 'draft' },
+  { label: 'Cargo Warehouse', value: 'cargo_warehouse' },
+  { label: 'In Flight', value: 'in_flight' },
+  { label: 'Local Warehouse', value: 'local_warehouse' },
+  { label: 'Cancelled', value: 'cancelled' },
+];
+
+const shipmentsQuery = usePpShipmentsInfiniteQuery(searchInput, statusFilter);
 
 const splitterModel = ref(24);
-const shipments = computed(() => shipmentsQuery.data.value ?? []);
+const shipments = shipmentsQuery.items;
 const selectedShipmentId = ref<number | null>(null);
+
+const onLoadMoreShipments = async (_index: number, done: (stop?: boolean) => void) => {
+  if (!shipmentsQuery.hasNextPage.value) {
+    done(true);
+    return;
+  }
+  try {
+    await shipmentsQuery.fetchNextPage();
+  } finally {
+    done(!shipmentsQuery.hasNextPage.value);
+  }
+};
 
 watch(
   () => route.query.shipmentId,
@@ -743,7 +804,7 @@ const saveWeightMutation = useMutation({
   },
   onSuccess: async () => {
     await queryClient.invalidateQueries({
-      queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+      queryKey: ['pp-shipment'],
     });
     await queryClient.invalidateQueries({
       queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
@@ -794,7 +855,7 @@ const updateStatusMutation = useMutation({
   onSuccess: async () => {
     await Promise.all([
       queryClient.invalidateQueries({
-        queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+        queryKey: ['pp-shipment'],
       }),
       queryClient.invalidateQueries({
         queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
@@ -881,7 +942,7 @@ const createShipmentMutation = useMutation({
   onSuccess: async (created) => {
     createShipmentDialogOpen.value = false;
     await queryClient.invalidateQueries({
-      queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+      queryKey: ['pp-shipment'],
     });
     selectedShipmentId.value = created.id;
     Notify.create({ type: 'positive', message: 'Shipment created' });
@@ -925,7 +986,7 @@ const deleteShipmentMutation = useMutation({
     deleteConfirmOpen.value = false;
     selectedShipmentId.value = null;
     await queryClient.invalidateQueries({
-      queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+      queryKey: ['pp-shipment'],
     });
     Notify.create({ type: 'positive', message: 'Shipment deleted' });
   },
@@ -968,7 +1029,7 @@ const cancelShipmentMutation = useMutation({
   },
   onSuccess: async () => {
     await queryClient.invalidateQueries({
-      queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+      queryKey: ['pp-shipment'],
     });
     await invalidateShipmentItemQueries();
     Notify.create({ type: 'positive', message: 'Flight cancelled; items returned to UK warehouse pool.' });
@@ -1159,7 +1220,7 @@ const saveBillMutation = useMutation({
     createDialogOpen.value = false;
     await Promise.all([
       queryClient.invalidateQueries({
-        queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+        queryKey: ['pp-shipment'],
       }),
       queryClient.invalidateQueries({
         queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
@@ -1207,7 +1268,7 @@ const deleteBillMutation = useMutation({
   onSuccess: async () => {
     deleteBillConfirmOpen.value = false;
     await queryClient.invalidateQueries({
-      queryKey: ['pp-cargo-ap-bill-shipments', tenantId.value],
+      queryKey: ['pp-shipment'],
     });
     await queryClient.invalidateQueries({
       queryKey: ['pp-cargo-ap-bill-shipment-detail', tenantId.value, selectedShipmentId.value],
@@ -1259,7 +1320,7 @@ const invalidateShipmentItemQueries = async () => {
       queryKey: ['pp-cargo-ap-bill-eligible-lines', tid],
     }),
     queryClient.invalidateQueries({
-      queryKey: ['pp-cargo-ap-bill-shipments', tid],
+      queryKey: ['pp-shipment'],
     }),
     queryClient.invalidateQueries({
       queryKey: ['pp-cargo-ap-bill-shipment-detail', tid, selectedShipmentId.value],
