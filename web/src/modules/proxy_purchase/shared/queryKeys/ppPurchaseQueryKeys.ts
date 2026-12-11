@@ -85,6 +85,18 @@ export const ppPurchaseQueryKeys = {
     tenantId: number | null | undefined,
     counterpartyProfileId: number | null | undefined,
   ) => ['pp-purchase-bill-bundles', tenantId, counterpartyProfileId ?? 'all'] as const,
+  arBundlesPage: (
+    tenantId: number | null | undefined,
+    counterpartyProfileId: number | null | undefined,
+  ) => ['pp-purchase-ar-bundles-page', tenantId, counterpartyProfileId ?? null] as const,
+  arStoreOrderGroupsPage: (
+    tenantId: number | null | undefined,
+    customerGroupId: number | null | undefined,
+  ) => ['pp-purchase-ar-store-order-groups-page', tenantId, customerGroupId ?? null] as const,
+  storeApOrderGroupsPage: (
+    tenantId: number | null | undefined,
+    storeHost: string | null | undefined,
+  ) => ['pp-purchase-store-ap-order-groups-page', tenantId, storeHost ?? ''] as const,
   billBundleDetail: (tenantId: number | null | undefined, bundleId: number | null | undefined) =>
     ['pp-purchase-bill-bundle-detail', tenantId, bundleId ?? null] as const,
   billingReport: (tenantId: number | null | undefined) =>

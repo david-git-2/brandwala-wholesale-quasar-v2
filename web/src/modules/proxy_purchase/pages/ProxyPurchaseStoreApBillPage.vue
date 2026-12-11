@@ -58,73 +58,86 @@
           <div class="q-px-sm q-py-xs pp-store-ap-bill__pane-header text-caption text-weight-bold">
             Orders ({{ orderGroups.length }})
           </div>
-          <q-list separator class="col scroll">
-            <q-item
-              v-for="group in orderGroups"
-              :key="group.key"
-              clickable
-              :active="selectedOrderKey === group.key"
-              active-class="pp-store-ap-bill__order-item--active"
-              class="pp-store-ap-bill__order-item q-py-sm"
-              @click="selectedOrderKey = group.key"
+          <div class="col overflow-auto">
+            <q-infinite-scroll
+              :offset="120"
+              :disable="!orderGroupsQuery.hasNextPage.value || orderGroupsQuery.isFetchingNextPage.value"
+              @load="onLoadMoreOrderGroups"
             >
-              <q-item-section>
-                <div class="row items-center justify-between no-wrap q-gutter-xs">
-                  <span class="font-mono text-weight-bold text-body2 ellipsis">
-                    {{ group.orderNo ? `#${group.orderNo}` : 'No Order #' }}
-                  </span>
-                  <q-badge
-                    outline
-                    :color="group.bill ? billBadgeColor(group.bill.status) : 'grey-7'"
-                    :label="
-                      group.bill
-                        ? `${group.bill.invoice_no || `#${group.bill.bill_id}`} · ${group.bill.status}`
-                        : 'No bill'
-                    "
-                  />
-                </div>
-                <div class="row items-center q-gutter-xs q-mt-xs wrap">
-                  <span class="text-caption text-grey-7">
-                    {{ group.lines.length }} item{{ group.lines.length === 1 ? '' : 's' }}
-                  </span>
-                  <q-badge
-                    v-if="group.unbilledCount > 0 && group.bill"
-                    color="warning"
-                    text-color="dark"
-                    :label="`${group.unbilledCount} new`"
-                  />
-                  <TfStatusBadge
-                    :status="group.summary.statusKey"
-                    :label="group.summary.label"
-                  />
-                  <q-icon
-                    v-if="group.summary.warnings.length"
-                    name="ph ph-warning"
-                    color="warning"
-                    size="15px"
-                  >
-                    <q-tooltip>{{ group.summary.warnings.join(' | ') }}</q-tooltip>
-                  </q-icon>
-                </div>
-                <div class="text-caption text-grey-7 q-mt-xs ellipsis">
-                  {{ group.summary.description }}
-                </div>
-                <div
-                  v-if="group.bill"
-                  class="row items-center justify-end q-gutter-xs q-mt-xs"
-                  @click.stop
+              <q-list separator>
+                <q-item
+                  v-for="group in orderGroups"
+                  :key="group.key"
+                  clickable
+                  :active="selectedOrderKey === group.key"
+                  active-class="pp-store-ap-bill__order-item--active"
+                  class="pp-store-ap-bill__order-item q-py-sm"
+                  @click="selectedOrderKey = group.key"
                 >
-                  <TfBtn
-                    variant="ghost"
-                    size="sm"
-                    icon="ph ph-arrow-right"
-                    label="Open"
-                    @click="selectedOrderKey = group.key"
-                  />
+                  <q-item-section>
+                    <div class="row items-center justify-between no-wrap q-gutter-xs">
+                      <span class="font-mono text-weight-bold text-body2 ellipsis">
+                        {{ group.orderNo ? `#${group.orderNo}` : 'No Order #' }}
+                      </span>
+                      <q-badge
+                        outline
+                        :color="group.bill ? billBadgeColor(group.bill.status) : 'grey-7'"
+                        :label="
+                          group.bill
+                            ? `${group.bill.invoice_no || `#${group.bill.bill_id}`} · ${group.bill.status}`
+                            : 'No bill'
+                        "
+                      />
+                    </div>
+                    <div class="row items-center q-gutter-xs q-mt-xs wrap">
+                      <span class="text-caption text-grey-7">
+                        {{ group.lines.length }} item{{ group.lines.length === 1 ? '' : 's' }}
+                      </span>
+                      <q-badge
+                        v-if="group.unbilledCount > 0 && group.bill"
+                        color="warning"
+                        text-color="dark"
+                        :label="`${group.unbilledCount} new`"
+                      />
+                      <TfStatusBadge
+                        :status="group.summary.statusKey"
+                        :label="group.summary.label"
+                      />
+                      <q-icon
+                        v-if="group.summary.warnings.length"
+                        name="ph ph-warning"
+                        color="warning"
+                        size="15px"
+                      >
+                        <q-tooltip>{{ group.summary.warnings.join(' | ') }}</q-tooltip>
+                      </q-icon>
+                    </div>
+                    <div class="text-caption text-grey-7 q-mt-xs ellipsis">
+                      {{ group.summary.description }}
+                    </div>
+                    <div
+                      v-if="group.bill"
+                      class="row items-center justify-end q-gutter-xs q-mt-xs"
+                      @click.stop
+                    >
+                      <TfBtn
+                        variant="ghost"
+                        size="sm"
+                        icon="ph ph-arrow-right"
+                        label="Open"
+                        @click="selectedOrderKey = group.key"
+                      />
+                    </div>
+                  </q-item-section>
+                </q-item>
+              </q-list>
+              <template #loading>
+                <div class="row justify-center q-py-sm">
+                  <q-spinner-dots color="primary" size="24px" />
                 </div>
-              </q-item-section>
-            </q-item>
-          </q-list>
+              </template>
+            </q-infinite-scroll>
+          </div>
         </q-card>
       </div>
 
@@ -403,6 +416,7 @@ import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
+import { usePpStoreApOrderGroupsInfiniteQuery } from '../composables/usePpStoreApBillsQuery';
 import { ppBillsRepository, type PpKernelBillListRow } from '../repositories/ppBillsRepository';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
@@ -435,8 +449,6 @@ type QtyFieldKey =
   | 'delivered_qty'
   | 'local_lost_qty'
   | 'local_damaged_qty';
-
-const UNASSIGNED_ORDER_KEY = '__unassigned__';
 
 const route = useRoute();
 const router = useRouter();
@@ -519,77 +531,30 @@ const onFilterStores = (val: string, update: (fn: () => void) => void) => {
   });
 };
 
-const billsQuery = useQuery({
-  queryKey: computed(() => ppPurchaseQueryKeys.configApBills(tenantId.value, 'all', 'ap')),
-  queryFn: () => {
-    const id = tenantId.value;
-    if (id == null) return Promise.resolve([]);
-    return ppBillsRepository.listProxyPurchaseApBills(id, {
-      limit: 200,
-      statusFilter: 'all',
-      sideFilter: 'ap',
-    });
-  },
-  enabled: computed(() => tenantId.value != null && selectedStore.value != null),
-});
+const orderGroupsQuery = usePpStoreApOrderGroupsInfiniteQuery(tenantId, selectedStore);
 
-const storeLinesQuery = useQuery({
-  queryKey: computed(
-    () => ['pp-store-ap-bill-store-lines', tenantId.value, selectedStore.value] as const,
-  ),
-  queryFn: () => {
-    const id = tenantId.value;
-    const store = selectedStore.value;
-    if (id == null || !store) return Promise.resolve([] as PpOrderLine[]);
-    return ppPurchaseRequestRepository.listLinesForStaff(id, { url_hosts: [store] });
-  },
-  enabled: computed(() => tenantId.value != null && selectedStore.value != null),
-});
-
-const orderGroups = computed<OrderGroup[]>(() => {
-  const store = selectedStore.value?.toLowerCase() ?? '';
-  if (!store) return [];
-  const lines = storeLinesQuery.data.value ?? [];
-  const bills = (billsQuery.data.value ?? []).filter(
-    (b) => (b.store_host ?? '').toLowerCase() === store,
-  );
-
-  const byOrder = new Map<string, PpOrderLine[]>();
-  for (const line of lines) {
-    const orderNo = line.origin_order_number?.trim() || '';
-    const key = orderNo || UNASSIGNED_ORDER_KEY;
-    const bucket = byOrder.get(key) ?? [];
-    bucket.push(line);
-    byOrder.set(key, bucket);
+const onLoadMoreOrderGroups = async (_index: number, done: (stop?: boolean) => void) => {
+  if (!orderGroupsQuery.hasNextPage.value) {
+    done(true);
+    return;
   }
-
-  const out: OrderGroup[] = [];
-  for (const [key, groupLines] of byOrder.entries()) {
-    const orderNo = key === UNASSIGNED_ORDER_KEY ? null : key;
-    const bill =
-      (orderNo
-        ? bills.find((b) => (b.origin_order_number?.trim() || '') === orderNo)
-        : null) ??
-      bills.find((b) => groupLines.some((l) => l.bill_id === b.bill_id)) ??
-      null;
-    const unbilledCount = groupLines.filter((l) => l.bill_id == null).length;
-    out.push({
-      key,
-      orderNo,
-      lines: groupLines,
-      bill,
-      unbilledCount,
-      summary: derivePpOrderQuantitySummary(groupLines),
-    });
+  try {
+    await orderGroupsQuery.fetchNextPage();
+  } finally {
+    done(!orderGroupsQuery.hasNextPage.value);
   }
+};
 
-  out.sort((a, b) => {
-    if (a.orderNo == null && b.orderNo != null) return 1;
-    if (a.orderNo != null && b.orderNo == null) return -1;
-    return (b.orderNo ?? '').localeCompare(a.orderNo ?? '');
-  });
-  return out;
-});
+const orderGroups = computed<OrderGroup[]>(() =>
+  orderGroupsQuery.items.value.map((row) => ({
+    key: row.order_key,
+    orderNo: row.order_no,
+    lines: row.lines,
+    bill: row.bill,
+    unbilledCount: row.lines.filter((l) => l.bill_id == null).length,
+    summary: derivePpOrderQuantitySummary(row.lines),
+  })),
+);
 
 watch(
   orderGroups,
@@ -691,7 +656,7 @@ const saveOrderUrlMutation = useMutation({
   onSuccess: async (_data, variables) => {
     billUrlDraft.value = variables.orderUrl?.trim() ?? '';
     await queryClient.invalidateQueries({
-      queryKey: ['pp-store-ap-bill-store-lines', tenantId.value, selectedStore.value],
+      queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tenantId.value, selectedStore.value),
     });
     Notify.create({ type: 'positive', message: 'Bill URL saved' });
   },
@@ -712,16 +677,11 @@ const saveGroupOrderUrl = () => {
 };
 
 const isLoadingStoreData = computed(
-  () =>
-    !orderGroups.value.length &&
-    (billsQuery.isPending.value ||
-      billsQuery.isFetching.value ||
-      storeLinesQuery.isPending.value ||
-      storeLinesQuery.isFetching.value),
+  () => !orderGroups.value.length && orderGroupsQuery.isPending.value,
 );
 
 const storeDataError = computed(() => {
-  const err = billsQuery.error.value ?? storeLinesQuery.error.value;
+  const err = orderGroupsQuery.error.value;
   if (!err) return null;
   return err instanceof Error ? err.message : 'Failed to load store orders.';
 });
@@ -753,7 +713,7 @@ const updateLineMutation = useMutation({
   },
   onSuccess: async () => {
     await queryClient.invalidateQueries({
-      queryKey: ['pp-store-ap-bill-store-lines', tenantId.value, selectedStore.value],
+      queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tenantId.value, selectedStore.value),
     });
   },
   onError: (err: unknown) => {
@@ -782,7 +742,9 @@ const invalidateStoreQueries = async () => {
     queryClient.invalidateQueries({
       queryKey: ppPurchaseQueryKeys.configApBills(tenantId.value, 'all', 'ap'),
     }),
-    queryClient.invalidateQueries({ queryKey: ['pp-store-ap-bill-store-lines'] }),
+    queryClient.invalidateQueries({
+      queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tenantId.value, selectedStore.value),
+    }),
     queryClient.invalidateQueries({ queryKey: ['pp-store-ap-bill-processing-lines'] }),
   ]);
 };

@@ -8293,8 +8293,14 @@ isOneToOne: false
 "list_pp_ar_bills_for_customer_page":
 { Args: { "p_cursor_id"?: number,"p_kind"?: string,"p_limit"?: number,"p_search"?: string,"p_status_bucket"?: string,"p_tenant_id": number }; Returns: Json
                            },
+"list_pp_ar_bundles_page":
+{ Args: { "p_bundle_kind"?: string,"p_counterparty_profile_id"?: number,"p_cursor_id"?: number,"p_limit"?: number,"p_status"?: string,"p_tenant_id": number }; Returns: Json
+                           },
 "list_pp_ar_credit_notes":
 { Args: { "p_parent_bill_ids": (number)[],"p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_ar_store_order_groups_page":
+{ Args: { "p_cursor_order_no"?: string,"p_cursor_store_host"?: string,"p_customer_group_id": number,"p_limit"?: number,"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_bundle_boxes":
 { Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: Json
@@ -8313,6 +8319,12 @@ isOneToOne: false
                            },
 "list_pp_order_lines_for_supplier":
 { Args: { "p_exclude_placement_statuses"?: (string)[],"p_only_ordered"?: boolean,"p_people_group_member_id"?: number,"p_placement_statuses"?: (string)[],"p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_order_lines_for_supplier_page":
+{ Args: { "p_cursor_created_at"?: string,"p_cursor_id"?: number,"p_exclude_placement_statuses"?: (string)[],"p_limit"?: number,"p_only_ordered"?: boolean,"p_people_group_member_id"?: number,"p_placement_statuses"?: (string)[],"p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_order_lines_page":
+{ Args: { "p_cursor_created_at"?: string,"p_cursor_id"?: number,"p_limit"?: number,"p_placement_statuses"?: (string)[],"p_pp_customer_group_id"?: number,"p_pp_supplier_group_id"?: number,"p_purchase_request_id"?: number,"p_shipment_id"?: number,"p_stages"?: (string)[],"p_statuses"?: (string)[],"p_tenant_id": number,"p_unbilled_ap"?: boolean,"p_unbilled_ar"?: boolean,"p_url_hosts"?: (string)[] }; Returns: Json
                            },
 "list_pp_order_lines_staff_filter_options":
 { Args: { "p_tenant_id": number }; Returns: Json
@@ -8343,6 +8355,12 @@ isOneToOne: false
                            },
 "list_pp_shipments":
 { Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_shipments_page":
+{ Args: { "p_cursor_created_at"?: string,"p_cursor_id"?: number,"p_limit"?: number,"p_search"?: string,"p_status"?: string,"p_tenant_id": number }; Returns: Json
+                           },
+"list_pp_store_ap_order_groups_page":
+{ Args: { "p_cursor_sort_key"?: string,"p_limit"?: number,"p_store_host": string,"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_uk_complaints":
 { Args: { "p_issue_type"?: string,"p_order_line_id"?: number,"p_status"?: string,"p_supplier_group_id"?: number,"p_tenant_id": number }; Returns: Json

@@ -80,45 +80,58 @@
               </template>
             </q-banner>
             <TfSkeletonRows v-else-if="bundlesQuery.isPending.value" :rows="2" :cols="1" class="q-pa-xs" />
-            <q-list v-else-if="bundles.length > 0" separator dense>
-              <q-item
-                v-for="bnd in bundles"
-                :key="bnd.id"
-                clickable
-                :active="activeView === 'bundle' && selectedBundleId === bnd.id"
-                active-class="tf-ar-bills__row--active"
-                @click="selectBundle(bnd.id)"
+            <div v-else-if="bundles.length > 0" class="tf-ar-bills__bundles-scroll overflow-auto">
+              <q-infinite-scroll
+                :offset="80"
+                :disable="!bundlesQuery.hasNextPage.value || bundlesQuery.isFetchingNextPage.value"
+                @load="onLoadMoreBundles"
               >
-                <q-item-section>
-                  <q-item-label class="row items-center q-gutter-xs">
-                    <span class="font-mono text-weight-medium">{{ bnd.bundle_no }}</span>
-                    <span v-if="bnd.title && bnd.title !== bnd.bundle_no" class="text-caption ellipsis">
-                      · {{ bnd.title }}
-                    </span>
-                  </q-item-label>
-                  <q-item-label caption class="tf-ar-bills__muted font-mono">
-                    <span v-if="bnd.meta?.profile_name || bnd.meta?.customer_name" class="q-mr-xs">
-                      {{ String(bnd.meta?.profile_name || bnd.meta?.customer_name) }} ·
-                    </span>
-                    {{ bnd.bill_count }} bill{{ bnd.bill_count === 1 ? '' : 's' }} ·
-                    {{ bnd.currency_code }} {{ bnd.total_amount.toFixed(0) }}
-                    <span v-if="bnd.due_amount > 0">
-                      (Due {{ bnd.due_amount.toFixed(0) }})
-                    </span>
-                  </q-item-label>
-                </q-item-section>
-                <q-item-section side>
-                  <TfStatusBadge :status="bnd.status" :label="bnd.status" />
-                </q-item-section>
-              </q-item>
-            </q-list>
+                <q-list separator dense>
+                  <q-item
+                    v-for="bnd in bundles"
+                    :key="bnd.id"
+                    clickable
+                    :active="activeView === 'bundle' && selectedBundleId === bnd.id"
+                    active-class="tf-ar-bills__row--active"
+                    @click="selectBundle(bnd.id)"
+                  >
+                    <q-item-section>
+                      <q-item-label class="row items-center q-gutter-xs">
+                        <span class="font-mono text-weight-medium">{{ bnd.bundle_no }}</span>
+                        <span v-if="bnd.title && bnd.title !== bnd.bundle_no" class="text-caption ellipsis">
+                          · {{ bnd.title }}
+                        </span>
+                      </q-item-label>
+                      <q-item-label caption class="tf-ar-bills__muted font-mono">
+                        <span v-if="bnd.meta?.profile_name || bnd.meta?.customer_name" class="q-mr-xs">
+                          {{ String(bnd.meta?.profile_name || bnd.meta?.customer_name) }} ·
+                        </span>
+                        {{ bnd.bill_count }} bill{{ bnd.bill_count === 1 ? '' : 's' }} ·
+                        {{ bnd.currency_code }} {{ bnd.total_amount.toFixed(0) }}
+                        <span v-if="bnd.due_amount > 0">
+                          (Due {{ bnd.due_amount.toFixed(0) }})
+                        </span>
+                      </q-item-label>
+                    </q-item-section>
+                    <q-item-section side>
+                      <TfStatusBadge :status="bnd.status" :label="bnd.status" />
+                    </q-item-section>
+                  </q-item>
+                </q-list>
+                <template #loading>
+                  <div class="row justify-center q-py-xs">
+                    <q-spinner-dots color="primary" size="20px" />
+                  </div>
+                </template>
+              </q-infinite-scroll>
+            </div>
             <div v-else class="q-pa-sm text-caption tf-ar-bills__muted">
               No bundles yet. Click "New bundle" to create one.
             </div>
           </q-card>
 
           <!-- STORE ORDERS SECTION -->
-          <q-card flat bordered class="column no-wrap">
+          <q-card flat bordered class="col min-h-0 column no-wrap">
             <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
               <div class="row items-center q-gutter-xs">
                 <q-icon name="ph ph-storefront" size="16px" />
@@ -128,16 +141,18 @@
             </div>
             <q-separator />
             <TfSkeletonRows
-              v-if="
-                billableLinesQuery.isPending.value ||
-                billsQuery.isPending.value ||
-                customerOrderLinesQuery.isPending.value
-              "
+              v-if="storeOrderGroupsQuery.isPending.value"
               :rows="5"
               :cols="1"
               class="q-pa-xs"
             />
-            <q-list v-else-if="ordersByStore.length > 0" class="tf-ar-bills__tree q-py-xs">
+            <div v-else-if="ordersByStore.length > 0" class="col overflow-auto">
+              <q-infinite-scroll
+                :offset="120"
+                :disable="!storeOrderGroupsQuery.hasNextPage.value || storeOrderGroupsQuery.isFetchingNextPage.value"
+                @load="onLoadMoreStoreOrders"
+              >
+                <q-list class="tf-ar-bills__tree q-py-xs">
               <div
                 v-for="store in ordersByStore"
                 :key="store.storeHost"
@@ -270,6 +285,13 @@
                 </div>
               </div>
             </q-list>
+                <template #loading>
+                  <div class="row justify-center q-py-sm">
+                    <q-spinner-dots color="primary" size="24px" />
+                  </div>
+                </template>
+              </q-infinite-scroll>
+            </div>
             <TfEmptyState
               v-else
               icon="ph ph-package"
@@ -1422,6 +1444,10 @@ import { ppPeopleRepository } from '../repositories/ppPeopleRepository';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import {
+  usePpArStoreOrderGroupsInfiniteQuery,
+  usePpCustomerBundlesInfiniteQuery,
+} from '../composables/usePpArBillsPageQuery';
+import {
   ppBillsRepository,
   type PpApExtrasSummaryRow,
   type PpArApFeeAllocation,
@@ -1432,11 +1458,10 @@ import {
 import { sumBundleBoxWeightKg } from '../utils/bundleWeight';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
-import { gatePpArBillSelection, normalizePpOrderNumber } from '../utils/ppArBillSelection';
+import { gatePpArBillSelection } from '../utils/ppArBillSelection';
 import { gateCustomerFinanceProfile } from '../utils/ppArProfileGuardrail';
 import { derivePpLineQuantityStatus } from '../utils/ppOrderLineQuantityStatus';
 import { ppPlacementCellClass } from '../utils/ppOrderLineSelectTones';
-import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
 import '../styles/ppOrderLinePlacementTones.css';
 import {
   ppArAfterProfitSubtotal,
@@ -1469,8 +1494,6 @@ type StoreOrderGroup = {
 
 const uniqueBillStatuses = (bills: PpArBillListRow[]): string[] =>
   [...new Set(bills.map((b) => b.status).filter((s) => s.length > 0))];
-
-const lineQtyStatus = (line: PpOrderLine) => derivePpLineQuantityStatus(line);
 
 const lineQtyStatusForBill = (line: PpArBillWorkingLine) =>
   derivePpLineQuantityStatus({
@@ -1596,26 +1619,21 @@ const onFilterCustomers = (val: string, update: (fn: () => void) => void) => {
 };
 
 // ---------------- QUERIES FOR SELECTED CUSTOMER ----------------
-const bundlesQuery = useQuery({
-  queryKey: computed(() => [
-    'pp-customer-bundles',
-    tenantId.value,
-    customerProfileId.value,
-  ]),
-  queryFn: async () => {
-    const id = tenantId.value;
-    const profId = customerProfileId.value;
-    if (id == null || profId == null) return [];
-    return billBundleRepository.listBundles({
-      tenantId: id,
-      bundleKind: 'proxy_purchase_ar',
-      counterpartyProfileId: profId,
-    });
-  },
-  enabled: computed(() => tenantId.value != null && customerProfileId.value != null),
-});
+const bundlesQuery = usePpCustomerBundlesInfiniteQuery(tenantId, customerProfileId);
 
-const bundles = computed(() => bundlesQuery.data.value ?? []);
+const bundles = bundlesQuery.items;
+const onLoadMoreBundles = async (_index: number, done: (stop?: boolean) => void) => {
+  if (!bundlesQuery.hasNextPage.value) {
+    done(true);
+    return;
+  }
+  try {
+    await bundlesQuery.fetchNextPage();
+  } finally {
+    done(!bundlesQuery.hasNextPage.value);
+  }
+};
+
 const openBundleOptions = computed(() =>
   bundles.value
     .filter((b) => b.status === 'open')
@@ -1625,94 +1643,31 @@ const openBundleOptions = computed(() =>
     })),
 );
 
-const billsQuery = useQuery({
-  queryKey: computed(() =>
-    ppPurchaseQueryKeys.arBillsList(tenantId.value, selectedCustomerId.value, 'proxy_purchase_ar'),
-  ),
-  queryFn: async () => {
-    const id = tenantId.value;
-    if (id == null || selectedCustomerId.value == null) return [];
-    return ppBillsRepository.listArBills(id, selectedCustomerId.value, null, 'proxy_purchase_ar');
-  },
-  enabled: computed(() => tenantId.value != null && selectedCustomerId.value != null),
-});
+const storeOrderGroupsQuery = usePpArStoreOrderGroupsInfiniteQuery(tenantId, selectedCustomerId);
 
-const billableLinesQuery = useQuery({
-  queryKey: computed(() =>
-    ppPurchaseQueryKeys.arBillableLines(tenantId.value, selectedCustomerId.value),
-  ),
-  queryFn: async () => {
-    const id = tenantId.value;
-    if (id == null || selectedCustomerId.value == null) return [];
-    return ppBillsRepository.listArBillableLines(id, selectedCustomerId.value);
-  },
-  enabled: computed(() => tenantId.value != null && selectedCustomerId.value != null),
-});
-
-const customerOrderLinesQuery = useQuery({
-  queryKey: computed(() =>
-    ppPurchaseQueryKeys.arCustomerOrderLines(tenantId.value, selectedCustomerId.value),
-  ),
-  queryFn: async () => {
-    const id = tenantId.value;
-    if (id == null || selectedCustomerId.value == null) return [];
-    return ppPurchaseRequestRepository.listLinesForStaff(id, {
-      pp_customer_group_id: selectedCustomerId.value,
-    });
-  },
-  enabled: computed(() => tenantId.value != null && selectedCustomerId.value != null),
-});
-
-const storeOrderGroups = computed<StoreOrderGroup[]>(() => {
-  const map = new Map<string, StoreOrderGroup>();
-
-  const ensureGroup = (storeHost: string, orderNo: string) => {
-    const key = `${storeHost}::${orderNo}`;
-    let grp = map.get(key);
-    if (!grp) {
-      grp = {
-        key,
-        storeHost,
-        orderNo,
-        orderLines: [],
-        billableLines: [],
-        bills: [],
-        hasChargesBill: false,
-      };
-      map.set(key, grp);
-    }
-    return grp;
-  };
-
-  for (const line of customerOrderLinesQuery.data.value ?? []) {
-    const host = ppOrderLineHostLabel(line.url) || 'unknown';
-    const orderNo = normalizePpOrderNumber(line.origin_order_number);
-    ensureGroup(host, orderNo).orderLines.push(line);
+const onLoadMoreStoreOrders = async (_index: number, done: (stop?: boolean) => void) => {
+  if (!storeOrderGroupsQuery.hasNextPage.value) {
+    done(true);
+    return;
   }
-
-  for (const line of billableLinesQuery.data.value ?? []) {
-    const host = ppOrderLineHostLabel(line.url) || 'unknown';
-    const orderNo = normalizePpOrderNumber(line.origin_order_number);
-    ensureGroup(host, orderNo).billableLines.push(line);
+  try {
+    await storeOrderGroupsQuery.fetchNextPage();
+  } finally {
+    done(!storeOrderGroupsQuery.hasNextPage.value);
   }
+};
 
-  for (const bill of billsQuery.data.value ?? []) {
-    const host = bill.pp_store_host || 'unknown';
-    const orderNo = normalizePpOrderNumber(bill.pp_origin_order_number);
-    const grp = ensureGroup(host, orderNo);
-    grp.bills.push(bill);
-    if (bill.pp_is_group_charges_bill) {
-      grp.hasChargesBill = true;
-    }
-  }
-
-  return [...map.values()].sort((a, b) => {
-    if (a.orderNo === 'NO_ORDER' && b.orderNo !== 'NO_ORDER') return 1;
-    if (b.orderNo === 'NO_ORDER' && a.orderNo !== 'NO_ORDER') return -1;
-    const hostCmp = a.storeHost.localeCompare(b.storeHost);
-    return hostCmp !== 0 ? hostCmp : a.orderNo.localeCompare(b.orderNo);
-  });
-});
+const storeOrderGroups = computed<StoreOrderGroup[]>(() =>
+  storeOrderGroupsQuery.items.value.map((row) => ({
+    key: row.key,
+    storeHost: row.store_host,
+    orderNo: row.order_no,
+    orderLines: row.order_lines,
+    billableLines: row.billable_lines,
+    bills: row.bills,
+    hasChargesBill: row.has_charges_bill,
+  })),
+);
 
 const ordersByStore = computed(() => {
   const byStore = new Map<string, StoreOrderGroup[]>();
@@ -2069,6 +2024,12 @@ const invalidateCustomerQueries = async () => {
     queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
     queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId.value] }),
     queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId.value] }),
+    queryClient.invalidateQueries({
+      queryKey: ppPurchaseQueryKeys.arBundlesPage(tenantId.value, customerProfileId.value),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tenantId.value, selectedCustomerId.value),
+    }),
     queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tenantId.value] }),
     queryClient.invalidateQueries({ queryKey: ['pp-bundle-boxes', tenantId.value] }),
   ]);
@@ -2482,9 +2443,15 @@ const editBillQuery = useQuery({
 });
 
 const editBillHeader = computed(() => editBillQuery.data.value?.bill ?? null);
-const editBillListRow = computed(
-  () => (billsQuery.data.value ?? []).find((b) => b.bill_id === selectedBillId.value) ?? null,
-);
+const editBillListRow = computed(() => {
+  const id = selectedBillId.value;
+  if (id == null) return null;
+  for (const grp of storeOrderGroups.value) {
+    const found = grp.bills.find((b) => b.bill_id === id);
+    if (found) return found;
+  }
+  return null;
+});
 
 watch(
   () => editBillQuery.data.value,
@@ -2664,8 +2631,12 @@ const updateBillMutation = useMutation({
 }
 
 .tf-ar-bills__list-pane {
-  overflow: auto;
+  overflow: hidden;
   gap: 8px;
+}
+
+.tf-ar-bills__bundles-scroll {
+  max-height: 240px;
 }
 
 .tf-ar-bills__detail-pane {

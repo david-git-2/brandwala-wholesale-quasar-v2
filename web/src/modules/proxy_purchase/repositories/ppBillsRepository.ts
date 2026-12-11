@@ -2,6 +2,10 @@ import { supabase } from 'src/boot/supabase';
 import { parseLines } from './ppPurchaseRequestRepository';
 import type { PpCursorPage, PpOrderLine } from '../types/ppPurchaseRequest';
 import type { PpBillQuantitiesMap } from '../utils/ppBillQuantities';
+import type {
+  BillBundleStatus,
+  KernelBillBundleListItem,
+} from 'src/modules/finance/submodules/bills_pays/repositories/billBundleRepository';
 
 export type PpApBillStatusFilter = 'all' | 'draft' | 'issued' | 'paid';
 export type PpBillSideFilter = 'all' | 'ap' | 'ar' | 'cargo';
@@ -189,6 +193,29 @@ export type PpArCargoBillMutationResult = CreatePpApBillResult & {
 
 export type PpArBillableLine = PpOrderLine & {
   ar_billable_qty: number;
+};
+
+export type PpStoreApOrderGroupRow = {
+  sort_key: string;
+  order_key: string;
+  order_no: string | null;
+  lines: PpOrderLine[];
+  bill: PpKernelBillListRow | null;
+};
+
+export type PpArStoreOrderGroupCursor = {
+  store_host: string;
+  order_no: string;
+} | null;
+
+export type PpArStoreOrderGroupRow = {
+  key: string;
+  store_host: string;
+  order_no: string;
+  order_lines: PpOrderLine[];
+  billable_lines: PpArBillableLine[];
+  bills: PpArBillListRow[];
+  has_charges_bill: boolean;
 };
 
 export type UpdatePpApBillDraftResult = CreatePpApBillResult & {
@@ -648,6 +675,53 @@ export const ppBillsRepository = {
       .filter((r): r is PpKernelBillListRow => r != null);
   },
 
+  async listStoreApOrderGroupsPage(
+    tenantId: number,
+    options: {
+      storeHost: string;
+      limit?: number;
+      cursorSortKey?: string | null;
+    },
+  ): Promise<PpCursorPage<PpStoreApOrderGroupRow, string | null>> {
+    const { data, error } = await supabase.rpc('list_pp_store_ap_order_groups_page', {
+      p_tenant_id: tenantId,
+      p_store_host: options.storeHost,
+      p_limit: options.limit ?? 25,
+      p_cursor_sort_key: options.cursorSortKey ?? undefined,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const meta = (obj.meta && typeof obj.meta === 'object' ? obj.meta : {}) as Record<string, unknown>;
+    const rawRows = Array.isArray(obj.data) ? obj.data : [];
+    const parsed: PpStoreApOrderGroupRow[] = [];
+    for (const item of rawRows) {
+      if (item == null || typeof item !== 'object') continue;
+      const r = item as Record<string, unknown>;
+      const orderKey = typeof r.order_key === 'string' ? r.order_key : '__UNASSIGNED__';
+      const sortKey = typeof r.sort_key === 'string' ? r.sort_key : '';
+      const orderNo = typeof r.order_no === 'string' && r.order_no.trim() ? r.order_no : null;
+      const lines = parseLines(r.lines);
+      const bill =
+        r.bill != null && typeof r.bill === 'object'
+          ? parseKernelBillRow(r.bill as Record<string, unknown>)
+          : null;
+      parsed.push({
+        sort_key: sortKey,
+        order_key: orderKey,
+        order_no: orderNo,
+        lines,
+        bill,
+      });
+    }
+    return {
+      data: parsed,
+      meta: {
+        has_more: Boolean(meta.has_more),
+        next_cursor: typeof meta.next_cursor === 'string' ? meta.next_cursor : null,
+      },
+    };
+  },
+
   async getOrderLinesByIds(tenantId: number, lineIds: number[]): Promise<PpOrderLine[]> {
     const { data, error } = await supabase.rpc('get_pp_order_lines_by_ids', {
       p_tenant_id: tenantId,
@@ -1022,6 +1096,129 @@ export const ppBillsRepository = {
         ar_billable_qty: Number(raw.ar_billable_qty ?? 0),
       };
     });
+  },
+
+  async listArBundlesPage(
+    tenantId: number,
+    options?: {
+      bundleKind?: string | null;
+      counterpartyProfileId?: number | null;
+      status?: BillBundleStatus | null;
+      limit?: number;
+      cursorId?: number | null;
+    },
+  ): Promise<PpCursorPage<KernelBillBundleListItem, number | null>> {
+    const { data, error } = await supabase.rpc('list_pp_ar_bundles_page', {
+      p_tenant_id: tenantId,
+      p_bundle_kind: options?.bundleKind ?? 'proxy_purchase_ar',
+      p_counterparty_profile_id: options?.counterpartyProfileId ?? undefined,
+      p_status: options?.status ?? undefined,
+      p_limit: options?.limit ?? 25,
+      p_cursor_id: options?.cursorId ?? undefined,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const meta = (obj.meta && typeof obj.meta === 'object' ? obj.meta : {}) as Record<string, unknown>;
+    const rawRows = Array.isArray(obj.data) ? obj.data : [];
+    const parsed: KernelBillBundleListItem[] = [];
+    for (const item of rawRows) {
+      if (item == null || typeof item !== 'object') continue;
+      const r = item as Record<string, unknown>;
+      const id = Number(r.id);
+      if (!Number.isFinite(id)) continue;
+      parsed.push({
+        id,
+        bundle_no: typeof r.bundle_no === 'string' ? r.bundle_no : null,
+        bundle_kind: typeof r.bundle_kind === 'string' ? r.bundle_kind : 'proxy_purchase_ar',
+        title: typeof r.title === 'string' ? r.title : null,
+        status: (typeof r.status === 'string' ? r.status : 'open') as BillBundleStatus,
+        counterparty_profile_id:
+          r.counterparty_profile_id == null ? null : Number(r.counterparty_profile_id),
+        currency_code: typeof r.currency_code === 'string' ? r.currency_code : 'BDT',
+        meta: (r.meta && typeof r.meta === 'object' ? r.meta : {}) as Record<string, unknown>,
+        note: typeof r.note === 'string' ? r.note : null,
+        created_at: typeof r.created_at === 'string' ? r.created_at : '',
+        updated_at: typeof r.updated_at === 'string' ? r.updated_at : '',
+        bill_count: Number(r.bill_count ?? 0),
+        total_amount: Number(r.total_amount ?? 0),
+        paid_amount: Number(r.paid_amount ?? 0),
+        due_amount: Number(r.due_amount ?? 0),
+        written_off_amount: Number(r.written_off_amount ?? 0),
+      });
+    }
+    const rawCursor = meta.next_cursor;
+    const nextCursor =
+      rawCursor != null && Number.isFinite(Number(rawCursor)) ? Number(rawCursor) : null;
+    return {
+      data: parsed,
+      meta: {
+        has_more: Boolean(meta.has_more),
+        next_cursor: nextCursor,
+      },
+    };
+  },
+
+  async listArStoreOrderGroupsPage(
+    tenantId: number,
+    options: {
+      customerGroupId: number;
+      limit?: number;
+      cursor?: PpArStoreOrderGroupCursor;
+    },
+  ): Promise<PpCursorPage<PpArStoreOrderGroupRow, PpArStoreOrderGroupCursor>> {
+    const { data, error } = await supabase.rpc('list_pp_ar_store_order_groups_page', {
+      p_tenant_id: tenantId,
+      p_customer_group_id: options.customerGroupId,
+      p_limit: options.limit ?? 25,
+      p_cursor_store_host: options.cursor?.store_host ?? undefined,
+      p_cursor_order_no: options.cursor?.order_no ?? undefined,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const meta = (obj.meta && typeof obj.meta === 'object' ? obj.meta : {}) as Record<string, unknown>;
+    const rawRows = Array.isArray(obj.data) ? obj.data : [];
+    const parsed: PpArStoreOrderGroupRow[] = [];
+    for (const item of rawRows) {
+      if (item == null || typeof item !== 'object') continue;
+      const r = item as Record<string, unknown>;
+      const storeHost = typeof r.store_host === 'string' ? r.store_host : 'unknown';
+      const orderNo = typeof r.order_no === 'string' ? r.order_no : 'NO_ORDER';
+      const key = typeof r.key === 'string' ? r.key : `${storeHost}::${orderNo}`;
+      const rawBillable = Array.isArray(r.billable_lines) ? r.billable_lines : [];
+      const parsedBillable = parseLines(rawBillable).map((line, idx) => {
+        const raw = (rawBillable[idx] && typeof rawBillable[idx] === 'object'
+          ? rawBillable[idx]
+          : {}) as Record<string, unknown>;
+        return {
+          ...line,
+          ar_billable_qty: Number(raw.ar_billable_qty ?? 0),
+        };
+      });
+      parsed.push({
+        key,
+        store_host: storeHost,
+        order_no: orderNo,
+        order_lines: parseLines(r.order_lines),
+        billable_lines: parsedBillable,
+        bills: parseArBillRows(r.bills),
+        has_charges_bill: Boolean(r.has_charges_bill),
+      });
+    }
+    const rawCursor = meta.next_cursor;
+    let nextCursor: PpArStoreOrderGroupCursor = null;
+    if (rawCursor && typeof rawCursor === 'object') {
+      const c = rawCursor as Record<string, unknown>;
+      if (typeof c.store_host === 'string' && typeof c.order_no === 'string') {
+        nextCursor = { store_host: c.store_host, order_no: c.order_no };
+      }
+    }
+    return {
+      data: parsed,
+      meta: {
+        has_more: Boolean(meta.has_more),
+        next_cursor: nextCursor,
+      },
+    };
   },
 
   async createArCargoBill(params: {
