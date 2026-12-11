@@ -5,14 +5,23 @@ import { Quasar } from 'quasar';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 
-const { toggleMutateMock, updateMutateMock, fetchNextPageMock, itemsRef, isLoadingRef } =
-  vi.hoisted(() => ({
-    toggleMutateMock: vi.fn(),
-    updateMutateMock: vi.fn(),
-    fetchNextPageMock: vi.fn(),
-    itemsRef: { value: [] as any[] },
-    isLoadingRef: { value: false },
-  }));
+const {
+  toggleMutateMock,
+  updateMutateMock,
+  softDeleteMutateAsyncMock,
+  bulkSoftDeleteMutateAsyncMock,
+  fetchNextPageMock,
+  itemsRef,
+  isLoadingRef,
+} = vi.hoisted(() => ({
+  toggleMutateMock: vi.fn(),
+  updateMutateMock: vi.fn(),
+  softDeleteMutateAsyncMock: vi.fn(),
+  bulkSoftDeleteMutateAsyncMock: vi.fn(),
+  fetchNextPageMock: vi.fn(),
+  itemsRef: { value: [] as any[] },
+  isLoadingRef: { value: false },
+}));
 
 vi.mock('src/boot/supabase', () => ({
   supabase: { rpc: vi.fn(), from: vi.fn() },
@@ -36,6 +45,8 @@ vi.mock('../../composables/useTaskMutations', () => ({
   useTaskMutations: () => ({
     toggleTaskStatus: { mutate: toggleMutateMock, isPending: ref(false) },
     updateTask: { mutate: updateMutateMock, isPending: ref(false) },
+    softDeleteTask: { mutateAsync: softDeleteMutateAsyncMock, isPending: ref(false) },
+    bulkSoftDeleteTasks: { mutateAsync: bulkSoftDeleteMutateAsyncMock, isPending: ref(false) },
   }),
 }));
 
@@ -139,5 +150,50 @@ describe('TasksPage', () => {
       'in_progress',
     );
     expect(updateMutateMock).toHaveBeenCalledWith({ taskId: 12, status: 'in_progress' });
+  });
+
+  it('shows row delete icon only for done tasks and deletes on confirm', async () => {
+    itemsRef.value = [
+      makeTask({ id: 21, status: 'todo', title: 'Todo task' }),
+      makeTask({ id: 22, status: 'done', title: 'Done task' }),
+    ];
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const deleteButtons = wrapper.findAll('[data-test="task-row-delete"]');
+    expect(deleteButtons).toHaveLength(1);
+
+    await deleteButtons[0]!.trigger('click');
+    await wrapper.findComponent({ name: 'TfConfirmDialog' }).vm.$emit('confirm');
+    await flushPromises();
+
+    expect(softDeleteMutateAsyncMock).toHaveBeenCalledWith(22);
+  });
+
+  it('supports multiselect checkboxes and bulk-deletes selected done tasks', async () => {
+    itemsRef.value = [
+      makeTask({ id: 31, status: 'todo', title: 'Open task' }),
+      makeTask({ id: 32, status: 'done', title: 'Done 1' }),
+      makeTask({ id: 33, status: 'done', title: 'Done 2' }),
+    ];
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const checkboxes = wrapper.findAll('[data-test="task-row-checkbox"]');
+    expect(checkboxes).toHaveLength(3);
+
+    await checkboxes[1]!.trigger('click');
+    await checkboxes[2]!.trigger('click');
+    await flushPromises();
+
+    const bulkBtn = wrapper.find('[data-test="tasks-bulk-delete"]');
+    expect(bulkBtn.exists()).toBe(true);
+    expect(bulkBtn.text()).toContain('Delete (2)');
+
+    await bulkBtn.trigger('click');
+    await wrapper.findComponent({ name: 'TfConfirmDialog' }).vm.$emit('confirm');
+    await flushPromises();
+
+    expect(bulkSoftDeleteMutateAsyncMock).toHaveBeenCalledWith([32, 33]);
   });
 });

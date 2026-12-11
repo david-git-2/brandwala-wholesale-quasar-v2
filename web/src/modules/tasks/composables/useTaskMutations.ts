@@ -87,10 +87,34 @@ export function useTaskMutations() {
     },
   });
 
+  const bulkSoftDeleteTasks = useMutation({
+    mutationFn: async (taskIds: number[]) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      if (taskIds.length === 0) return;
+      await Promise.all(
+        taskIds.map((taskId) => tasksRepository.softDeleteTask({ tenantId: tid, taskId })),
+      );
+    },
+    onSuccess: (_data, taskIds) => {
+      if (taskIds.length > 0) {
+        showSuccessNotification(
+          taskIds.length === 1 ? 'Entry deleted.' : `${taskIds.length} entries deleted.`,
+        );
+      }
+      invalidateTasks();
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not delete entries.';
+      showErrorNotification(message);
+    },
+  });
+
   return {
     createTask,
     updateTask,
     toggleTaskStatus,
     softDeleteTask,
+    bulkSoftDeleteTasks,
   };
 }
