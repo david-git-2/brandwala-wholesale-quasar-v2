@@ -5,14 +5,14 @@
   "description": "## Overview\nConnects Main Order Lines and delivered goods to formal financial documents—managing both Supplier Payables (AP Bills) and Customer Receivables (AR Bills) without double-billing or orphaned balances.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance / Billing Admin** | Create, edit, and review Store AP Bills, General AP Bills, and Customer AR Bills; print customer invoices. |\n| **Supplier Partner (Admin)** | Submit or review store-level AP bills for orders they placed. |\n| **Customer Admin** | View and download/print their Customer AR Bills in the portal. |\n\n## Core Relationships\n- **Main Order Line ↔ Supplier Bill (AP):** Store AP Bills and general AP Bills reference specific order lines and billed quantities so every supplier payable traces back to an actual order.\n- **Order Line / Bundle Delivery ↔ Customer Bill (AR):** Customer AR Bills aggregate item purchase costs, Customer Group profit/commission rates, and cargo/weight charges into printable invoices.\n\n## Order Line ↔ Bill Relationship Flow\n```mermaid\nflowchart TD\n  A[Main Order Line: Order Placed] --> B[Calculate Remaining Unbilled Qty]\n  B --> C[Create / Edit Supplier Bill AP]\n  C --> D{Placement Cancelled or Qty Reduced?}\n  D -- Yes --> E[Sync / Prevent Dangling AP Payable]\n  D -- No --> F[AP Bill Validated]\n  A --> G[Received / Packed for Customer]\n  G --> H[Generate Customer Bill AR]\n  H --> I[Printable Customer Invoice]\n```\n\n## Key Business Rules & Invariants\n- **No Double-Billing:** Total billed quantity across all AP bills for an order line cannot exceed its placed/ordered quantity.\n- **No Dangling Payables:** Changes or cancellations on order-line placement automatically synchronize with linked AP bills so unbacked payables cannot remain open.\n- **Traceable AR Invoicing:** Every Customer AR Bill line links back to its underlying order line and Customer Group pricing/profit rules.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T11:36:42.006236+00:00",
+  "updated_at": "2026-12-11T16:29:56.769247+00:00",
   "tasks": [
     {
       "id": 35,
       "module_id": 43,
       "title": "Cursor-Paginated Scroll Load on Store AP Bills & Customer AR Bills Lists",
-      "description": "Add **cursor pagination with scroll-to-load** to both the Store AP Bills left-pane order list and the Customer AR Bills bundles/orders/bills lists so high-volume stores and customers stay responsive.",
-      "acceptance_note": "- [ ] Store order groups and customer bundles/AR bills load incrementally via cursor pagination as the user scrolls.\n- [ ] Selecting an order or bundle preserves scroll position without duplicate or missing records.",
+      "description": "## Summary\nLoad Store AP Bills and Customer AR Bills lists smoothly in pages as operators scroll, so billing screens stay fast even with thousands of orders and bills.\n\n## Implementation Context\n- **Surface & Route:** `app` — `/app/proxy-purchase/store-ap-bill` and `/app/proxy-purchase/ar-bills` (`web/src/modules/proxy_purchase/routes/index.ts`)\n- **Files & Symbols:**\n  - `web/src/modules/proxy_purchase/pages/ProxyPurchaseStoreApBillPage.vue`\n  - `web/src/modules/proxy_purchase/pages/ProxyPurchaseArBillsPage.vue`\n  - `web/src/modules/proxy_purchase/repositories/ppBillsRepository.ts`\n  - `[NEW]` infinite-query composable(s) in `web/src/modules/proxy_purchase/composables/` (e.g., `usePpStoreApBillsQuery.ts`, `usePpCustomerArBillsQuery.ts`)\n- **Pattern to Mirror:** `web/src/modules/proxy_purchase/composables/usePpShipmentsQuery.ts` (`usePpShipmentsInfiniteQuery`) + `web/src/modules/proxy_purchase/pages/ProxyPurchaseShipmentsPage.vue` (`q-infinite-scroll`)\n- **Data / Schema / RPC Impact:** Add/update cursor-paginated list RPCs in `supabase/schemas/proxy_purchase/03_rpcs.sql` + new migration via `pnpm run backend:new-migration` (`ppBillsRepository.ts` already uses `cursorId` / `next_cursor` on `listCustomerArBills` as a reference).",
+      "acceptance_note": "- [ ] Store order groups on `ProxyPurchaseStoreApBillPage.vue` and customer bundles/orders/AR bills on `ProxyPurchaseArBillsPage.vue` load incrementally as the operator scrolls.\n- [ ] Selecting an order or bundle preserves scroll position without duplicate or skipped records.\n- [ ] Verification passes: `pnpm --filter web exec vitest run src/modules/proxy_purchase`, `pnpm run backend:test:proxy_purchase`, and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -24,7 +24,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-11T12:21:58.799154+00:00",
-      "updated_at": "2026-12-11T12:21:58.799154+00:00"
+      "updated_at": "2026-12-11T16:29:57.942198+00:00"
     },
     {
       "id": 36,
@@ -32,24 +32,24 @@
       "title": "Customer Group Finance Profile Link Guardrail in AR Billing",
       "description": "Add a clear validation check and guided action (or automatic finance profile linkage on Customer Group setup) so operators are never blocked mid-billing when creating bundles or Customer AR Bills.",
       "acceptance_note": "- [ ] Operators can link or auto-provision a finance profile when missing, or are blocked with a clear, actionable prompt before creating bundles/bills.",
-      "resolution_note": null,
-      "external_ref": null,
+      "resolution_note": "Verified existing Customer Group Finance Profile Link Guardrail in ProxyPurchaseArBillsPage.vue, ppArProfileGuardrail.ts, and ppArBillSelection.ts. All 3 AR billing unit test files (9 tests) pass.",
+      "external_ref": "develop",
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 60,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 5,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-11T16:29:58.497+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T12:22:00.140118+00:00",
-      "updated_at": "2026-12-11T12:22:00.140118+00:00"
+      "updated_at": "2026-12-11T16:29:58.558643+00:00"
     },
     {
       "id": 37,
       "module_id": 43,
       "title": "Unit Tests for Store AP Bill, Create AP Bill, AR Bills & AR Print Pages",
-      "description": "Add comprehensive frontend unit tests covering Store AP Bill selection and quantity/price updates, General AP Bill creation, Customer AR Bills bundle/cargo billing and voiding flows, and AR Bill Print rendering.",
+      "description": "## Summary\nAdd automated unit tests for the Store AP Bill, Create AP Bill, Customer AR Bills, and AR Bill Print pages so quantity validation, bundle billing, voiding, and invoice printing remain reliable.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] web/src/modules/proxy_purchase/pages/__tests__/ProxyPurchaseStoreApBillPage.spec.ts` -> `ProxyPurchaseStoreApBillPage.vue`\n  - `[NEW] web/src/modules/proxy_purchase/pages/__tests__/ProxyPurchaseStoreApBillCreatePage.spec.ts` -> `ProxyPurchaseStoreApBillCreatePage.vue`\n  - Expand `web/src/modules/proxy_purchase/pages/__tests__/ProxyPurchaseArBillsPage.spec.ts` -> `ProxyPurchaseArBillsPage.vue`\n  - Expand `web/src/modules/proxy_purchase/pages/__tests__/ProxyPurchaseArBillPrintPage.spec.ts` -> `ProxyPurchaseArBillPrintPage.vue`\n- **Out of Scope:** Live Postgres/pgTAP triggers and Playwright browser E2E flows.\n- **Invariant:** AP billed quantities cannot exceed placed quantities, AR bundle/cargo billing math and void reason validation stay enforced, and AR print hides internal supplier/cost details from customers.",
       "acceptance_note": "- [ ] Unit tests cover Store AP Bill creation/editing, General AP Bill creation, AR Bills bundle/cargo/void actions, and AR Print output.\n- [ ] All unit tests pass cleanly in the test suite.",
       "resolution_note": null,
       "external_ref": null,
@@ -62,14 +62,14 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:22:00.803484+00:00",
-      "updated_at": "2026-12-11T12:22:00.803484+00:00"
+      "updated_at": "2026-12-11T16:29:59.273909+00:00"
     },
     {
       "id": 38,
       "module_id": 43,
       "title": "End-to-End Browser Tests for AP & AR Billing, Voiding & Print Flows",
-      "description": "Add automated end-to-end browser tests covering: creating a Store AP Bill from placed order lines (verifying remaining unbilled quantity prevents double-billing), creating a Customer Bundle and AR Bill (including cargo charges), voiding an AR bill with a reason, and opening the printable AR invoice.",
-      "acceptance_note": "- [ ] The full AP billing, anti-double-billing check, AR bundle/bill creation, voiding, and print preview flows pass in automated browser tests.",
+      "description": "## Summary\nAdd automated browser tests for creating supplier AP bills, generating customer AR bills with cargo charges, voiding bills, and opening the printable customer invoice.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] web/e2e/proxy-billing-flows.spec.ts` (mirroring `web/e2e/smoke.spec.ts`)\n  - Exercises `/app/proxy-purchase/store-ap-bill`, `/app/proxy-purchase/store-ap-bill/create`, `/app/proxy-purchase/ar-bills`, and `/app/proxy-purchase/ar-bill/:billId/print` (`ProxyPurchaseStoreApBillPage.vue`, `ProxyPurchaseStoreApBillCreatePage.vue`, `ProxyPurchaseArBillsPage.vue`, `ProxyPurchaseArBillPrintPage.vue`)\n- **Out of Scope:** Report snapshot refresh math (covered in Module 68 E2E task).\n- **Invariant:** Remaining unbilled quantity blocks AP double-billing, AR bills include bundle + cargo charges, voiding requires a reason, and printable invoices render cleanly.",
+      "acceptance_note": "- [ ] AP bill creation, anti-double-billing guardrails, AR bundle/bill creation with cargo charges, voiding with a reason, and AR print preview pass in Playwright.\n- [ ] Verification passes: `pnpm run e2e:test` and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -81,7 +81,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:22:01.420017+00:00",
-      "updated_at": "2026-12-11T12:22:01.420017+00:00"
+      "updated_at": "2026-12-11T16:29:59.909707+00:00"
     }
   ]
 }

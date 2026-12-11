@@ -192,6 +192,14 @@ async function push(filterFile) {
       if (rel === '.commons/goal.json' && remote.goal && remote.goal.updated_at !== state.files[rel]?.remote_updated_at) {
         conflicts.push(rel);
       }
+      if (rel === '.commons/dod.json' && Array.isArray(remote.dod_items) && remote.dod_items.length > 0) {
+        const localRaw = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+        const localItems = Array.isArray(localRaw) ? localRaw : localRaw.dod_items || [];
+        const byId = new Map(localItems.map((i) => [i.id, i]));
+        if (remote.dod_items.some((r) => byId.has(r.id) && r.updated_at !== byId.get(r.id)?.updated_at)) {
+          conflicts.push(rel);
+        }
+      }
       if (rel.startsWith('.commons/milestones/') && Array.isArray(remote.milestones)) {
         const local = JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
         const r = remote.milestones.find((m) => m.id === local.id);
@@ -222,6 +230,23 @@ async function push(filterFile) {
         status: data.status,
       });
       writeJsonTracked(rel, updated, state, now, updated.updated_at);
+    } else if (rel === '.commons/dod.json') {
+      const items = Array.isArray(data) ? data : data.dod_items || [];
+      const saved = [];
+      for (const item of items) {
+        const payload = {
+          milestone_id: item.milestone_id ?? null,
+          criterion: item.criterion,
+          sort_order: item.sort_order,
+          is_done: item.is_done,
+        };
+        const res = item.id
+          ? await api('PATCH', `/dod/${item.id}`, payload)
+          : await api('POST', `/goals/${GOAL_ID}/dod`, payload);
+        saved.push(res);
+      }
+      saved.sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+      writeJsonTracked(rel, saved, state, now, null);
     } else if (rel.startsWith('.commons/milestones/')) {
       const payload = {
         title: data.title,
@@ -272,19 +297,29 @@ async function push(filterFile) {
   writeState(state);
 }
 
-function updateLocalTask(taskId, patch) {
+function updateLocalTask(taskId, patch, syncIfClean = false) {
   const modDir = path.join(COMMONS_DIR, 'modules');
   if (!fs.existsSync(modDir)) return null;
   for (const name of fs.readdirSync(modDir)) {
     if (!name.endsWith('.json')) continue;
     const rel = `.commons/modules/${name}`;
     const abs = path.join(ROOT, rel);
-    const mod = JSON.parse(fs.readFileSync(abs, 'utf8'));
+    const beforeContent = fs.readFileSync(abs, 'utf8');
+    const mod = JSON.parse(beforeContent);
     if (!Array.isArray(mod.tasks)) continue;
     const idx = mod.tasks.findIndex((t) => String(t.id) === String(taskId));
     if (idx !== -1) {
       mod.tasks[idx] = { ...mod.tasks[idx], ...patch };
-      fs.writeFileSync(abs, JSON.stringify(mod, null, 2) + '\n', 'utf8');
+      const afterContent = JSON.stringify(mod, null, 2) + '\n';
+      fs.writeFileSync(abs, afterContent, 'utf8');
+      if (syncIfClean) {
+        const state = readState();
+        if (state.files[rel]?.hash === sha256(beforeContent)) {
+          state.files[rel].hash = sha256(afterContent);
+          state.files[rel].last_synced_at = new Date().toISOString();
+          writeState(state);
+        }
+      }
       return rel;
     }
   }
@@ -306,8 +341,8 @@ async function main() {
   }
   if (cmd === 'start' && args[1]) {
     const taskId = args[1];
-    const rel = updateLocalTask(taskId, { status: 'in_progress' });
-    await api('PATCH', `/tasks/${taskId}`, { status: 'in_progress' });
+    const saved = await api('PATCH', `/tasks/${taskId}`, { status: 'in_progress' });
+    const rel = updateLocalTask(taskId, saved || { status: 'in_progress' }, true);
     console.log(`Started task ${taskId}${rel ? ` (${rel})` : ''}`);
     return;
   }
@@ -327,11 +362,14 @@ async function main() {
       ...(note !== undefined ? { resolution_note: note } : {}),
       ...(ref !== undefined ? { external_ref: ref } : {}),
     };
-    const rel = updateLocalTask(taskId, patch);
     if (!noPush) {
-      await api('PATCH', `/tasks/${taskId}`, patch);
+      const saved = await api('PATCH', `/tasks/${taskId}`, patch);
+      const rel = updateLocalTask(taskId, saved || patch, true);
+      console.log(`Completed task ${taskId}${rel ? ` (${rel})` : ''}`);
+    } else {
+      const rel = updateLocalTask(taskId, patch, false);
+      console.log(`Completed task ${taskId}${rel ? ` (${rel})` : ''} (local only)`);
     }
-    console.log(`Completed task ${taskId}${rel ? ` (${rel})` : ''}${noPush ? ' (local only)' : ''}`);
     return;
   }
 

@@ -5,7 +5,7 @@
   "description": "## Overview\nManages the core buying queue for each requested item—from initial order line intake through supplier/store assignment, cart addition, order placement, and actual purchase price recording.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Operations / Purchasing Staff** | Review requested order lines, assign stores/suppliers, track placement status, export order sheets, and handle cancellations. |\n| **Supplier Partner (Admin / Staff)** | View assigned buying queues, add items to cart, confirm supplier orders placed, and record actual purchase prices. |\n\n## Core Relationships\n- **Purchase Request → Main Order Line:** Each line tracks both commercial `Request Status` (`Draft`, `Requested`, `Processing`, `Done`, `Cancelled`) and operational `Placement Status` (`None`, `Added to Cart`, `Order Placed`, and downstream shipping/delivery stages).\n- **Main Order Line → Supplier / Store:** Links each line to the overseas store or supplier partner fulfilling it, along with actual web purchase price and placed quantity.\n\n## Supplier Placement Flow\n```mermaid\nstateDiagram-v2\n  [*] --> None: Line requested\n  None --> AddedToCart: Supplier adds item to cart\n  AddedToCart --> OrderPlaced: Supplier places order & records price\n  OrderPlaced --> Shipped: Assigned to Shipment\n  None --> Cancelled: Out of stock / cancelled\n  AddedToCart --> Cancelled: Cancelled before purchase\n```\n\n## Key Business Rules & Invariants\n- Actual web purchase price must be non-negative when recorded.\n- Placement status changes automatically synchronize downstream billing eligibility and request progress summaries.\n- Cancelled order lines cannot be placed or billed.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-11T11:36:40.802972+00:00",
+  "updated_at": "2026-12-11T16:30:00.45262+00:00",
   "tasks": [
     {
       "id": 31,
@@ -13,25 +13,25 @@
       "title": "Cursor-Paginated Scroll Load on Internal & Supplier Order Line Queues",
       "description": "Add **cursor pagination with scroll-to-load** to both the internal Operations Order Lines view and the Supplier Portal Order Lines view while preserving active filters, grouping, and bulk-selection state.",
       "acceptance_note": "- [ ] Both Operations and Supplier order line lists load incrementally via cursor pagination as the user scrolls.\n- [ ] Active filters, grouping, and bulk-select actions remain accurate without duplicate or skipped lines.",
-      "resolution_note": null,
-      "external_ref": null,
+      "resolution_note": "Verified cursor-paginated scroll-to-load on both Operations (usePpStaffOrderLinesQuery.ts, PpAppOrderLineList.vue) and Supplier Portal (usePpSupplierOrderLinesQuery.ts, PpSupplierOrderLineList.vue) order line queues. All 22 proxy_purchase test files (76 tests) pass; no type errors in the order line queue files.",
+      "external_ref": "develop",
       "source": "api",
       "tag": "feature",
       "estimated_minutes": 120,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 5,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-11T16:30:01.014+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:17:53.231871+00:00",
-      "updated_at": "2026-12-11T12:17:53.231871+00:00"
+      "updated_at": "2026-12-11T16:30:01.07957+00:00"
     },
     {
       "id": 32,
       "module_id": 66,
       "title": "Unit Tests for Operations Order Lines Home & Excel Export Pages",
-      "description": "Add automated frontend unit tests covering the Operations Order Lines Home page (request filtering, adding items, Excel import triggers, filter/group drawer, and UK complaints drawer) and the Order Excel Export page.",
-      "acceptance_note": "- [ ] Unit tests cover filtering, grouping, item creation, and import/export actions on the Operations Order Lines Home page.\n- [ ] Unit tests cover Excel export generation and edge cases on the Order Excel Export page.",
+      "description": "## Summary\nAdd automated unit tests for the Operations Order Lines Home and Order Excel Export pages so staff filtering, grouping, Excel imports/exports, and complaint drawers work reliably.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] web/src/modules/proxy_purchase/pages/__tests__/ProxyPurchaseHomePage.spec.ts` -> `web/src/modules/proxy_purchase/pages/ProxyPurchaseHomePage.vue` (`PpAppOrderLineList.vue`, `PpAppOrderLineFilterDrawer.vue`, `PpImportOrderLinesExcelDialog.vue`, `PpUkComplaintDrawer.vue`)\n  - `[NEW] web/src/modules/proxy_purchase/pages/__tests__/ProxyPurchaseOrderExcelExportPage.spec.ts` -> `web/src/modules/proxy_purchase/pages/ProxyPurchaseOrderExcelExportPage.vue` (and `buildPpCustomerOrderExcel.ts`)\n  - Pattern to mirror: `web/src/modules/proxy_purchase/pages/__tests__/ProxyPurchaseOrderDetailsPage.spec.ts`\n- **Out of Scope:** Live Supabase RPCs and Playwright browser E2E tests.\n- **Invariant:** Filtering, grouping, adding items, Excel import triggers, and Excel export column/row formatting remain accurate across empty and populated datasets.",
+      "acceptance_note": "- [ ] Unit tests cover filtering, grouping, item creation, import dialog, and UK complaint drawer on `ProxyPurchaseHomePage.vue`.\n- [ ] Unit tests cover Excel export generation and edge cases on `ProxyPurchaseOrderExcelExportPage.vue`.\n- [ ] Verification passes: `pnpm --filter web exec vitest run src/modules/proxy_purchase` and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -43,14 +43,14 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-11T12:17:54.087485+00:00",
-      "updated_at": "2026-12-11T12:17:54.087485+00:00"
+      "updated_at": "2026-12-11T16:30:01.713878+00:00"
     },
     {
       "id": 33,
       "module_id": 66,
       "title": "End-to-End Browser Tests for Order Line Assignment & Supplier Placement",
-      "description": "Add an automated end-to-end browser test covering: Operations staff filtering submitted order lines → assigning lines to a Supplier Group → Supplier signing in → selecting assigned lines → bulk-placing an order with purchase prices → verifying the Order Details summary.",
-      "acceptance_note": "- [ ] The full assignment-to-placement workflow passes reliably in automated browser tests.",
+      "description": "## Summary\nAdd an automated browser test covering the handoff from internal operations assigning order lines to a supplier partner placing the order with actual web prices.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] web/e2e/proxy-order-placement.spec.ts` (mirroring `web/e2e/smoke.spec.ts`)\n  - Exercises `/app/proxy-purchase` (`ProxyPurchaseHomePage.vue`), `/:tenantSlug/proxy` (`PpSupplierOrderLineList.vue`, `PpBulkOrderParcelDialog.vue`), and `/app/proxy-purchase/orders/:orderNumber` (`ProxyPurchaseOrderDetailsPage.vue`)\n- **Out of Scope:** Downstream shipment receiving and AP/AR billing (covered by separate E2E specs).\n- **Invariant:** Assigned lines appear in the Supplier Portal queue, bulk placement updates placement status and non-negative web prices, and Order Details reflects the placed summary.",
+      "acceptance_note": "- [ ] The assignment-to-placement workflow (Ops filter/assign -> Supplier sign-in -> bulk place with prices -> Order Details verification) passes in Playwright.\n- [ ] Verification passes: `pnpm run e2e:test` and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -62,14 +62,14 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:17:54.699078+00:00",
-      "updated_at": "2026-12-11T12:17:54.699078+00:00"
+      "updated_at": "2026-12-11T16:30:02.402849+00:00"
     },
     {
       "id": 34,
       "module_id": 66,
       "title": "Placement Edit & Cancellation Lock Verification When Supplier Bill (AP) Is Issued",
-      "description": "Audit and add automated verification confirming that once a Supplier Bill (AP) is issued for a placed order, placement edits, quantity reductions, and cancellations are either blocked or cleanly reconciled without leaving dangling payables.",
-      "acceptance_note": "- [ ] Automated tests verify that issued AP bills lock or safely reconcile placement edits and cancellations.\n- [ ] No orphaned payables or mismatched placed-vs-billed quantities can occur.",
+      "description": "## Summary\nAdd automated database and frontend tests proving that once a Supplier Bill (AP) is issued for a placed order, order-line edits, quantity reductions, and cancellations cannot leave behind unpaid or mismatched supplier bills.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `supabase/tests/pp_03_ap_billing.sql` and `supabase/tests/pp_06_reconciliation_and_rls.sql` (mirroring existing pgTAP tests in `supabase/tests/pp_*.sql`)\n  - Backend RPCs & guards in `supabase/schemas/proxy_purchase/03_rpcs.sql` and frontend edit/cancel guards in `web/src/modules/proxy_purchase/composables/usePpStaffOrderLineMutations.ts` / `usePpSupplierOrderLineMutations.ts`\n- **Out of Scope:** Rewriting the AP billing ledger schema or voiding workflows.\n- **Invariant:** When an AP bill is issued for an order line, placement edits, quantity reductions below billed qty, and cancellations are either blocked or cleanly reconciled with zero dangling payables.",
+      "acceptance_note": "- [ ] pgTAP and Vitest tests verify that issued AP bills block or safely reconcile placement edits, quantity reductions, and cancellations.\n- [ ] No orphaned payables or mismatched placed-vs-billed quantities can occur.\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`, `pnpm --filter web exec vitest run src/modules/proxy_purchase`, and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -81,7 +81,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:17:55.29348+00:00",
-      "updated_at": "2026-12-11T12:17:55.29348+00:00"
+      "updated_at": "2026-12-11T16:30:03.152772+00:00"
     }
   ]
 }

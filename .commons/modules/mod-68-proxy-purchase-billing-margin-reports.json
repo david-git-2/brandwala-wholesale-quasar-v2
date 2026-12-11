@@ -5,14 +5,14 @@
   "description": "## Overview\nProvides reconciled financial reporting across all proxy-purchase operations—combining customer receivables, supplier payables, cargo costs, and commission margins into auditable snapshots.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance & Operations Leadership** | View billing reports, inspect customer and AP bill snapshots, verify net margins, and audit unsettled balances. |\n\n## Core Relationships\n- **Report Snapshot Meta → Customer Snapshots:** Captures point-in-time summaries of each Customer Group's billed totals, payments, and outstanding receivables.\n- **Report Snapshot Meta → AP Bill Snapshots:** Captures point-in-time summaries of supplier payables alongside billed order-line totals.\n\n## Reconciliation Flow\n```mermaid\nflowchart LR\n  A[Customer AR Bills] --> C[Billing Report Snapshot]\n  B[Supplier AP Bills] --> C\n  D[Cargo & Profit Rates] --> C\n  C --> E[Customer Receivable Summary]\n  C --> F[Supplier Payable Summary]\n  C --> G[Net Margin & Settlement Audit]\n```\n\n## Key Business Rules & Invariants\n- Report snapshots reconcile Customer AR totals against Supplier AP totals and configured group profit rates.\n- Historical snapshots preserve point-in-time auditability even as new orders and bills are created.",
   "sort_order": 4,
   "status": "pending",
-  "updated_at": "2026-12-11T11:36:42.553006+00:00",
+  "updated_at": "2026-12-11T16:30:06.275724+00:00",
   "tasks": [
     {
       "id": 42,
       "module_id": 68,
       "title": "Mark Report Snapshots Stale on Order Line, Shipment & Group Rate Changes",
-      "description": "Ensure that any change to order lines (purchase prices, quantities, cancellations), supplier placements, shipments, or Customer Group profit rates automatically marks the tenant billing report snapshot as stale so the **New changes — click Refresh** indicator is always accurate.",
-      "acceptance_note": "- [ ] Changing an order line price, quantity, or cancellation marks the billing report as stale.\n- [ ] Changing shipment lines or Customer Group profit rates marks the billing report as stale.",
+      "description": "## Summary\nEnsure the billing report always shows the **New changes — click Refresh** warning whenever order-line prices, quantities, cancellations, shipments, or Customer Group profit rates change, so operators never mistake outdated numbers for live totals.\n\n## Implementation Context\n- **Repro / Trigger:** Update an order line's web purchase price, placed quantity, or cancellation status, update a shipment line, or change a Customer Group's profit/commission rate, then open `/app/proxy-purchase/billing-report`.\n- **Actual vs. Expected:** Currently only `money_kernel.bills` (`trg_pp_bills_mark_report_stale`) and `money_kernel.bill_bundles` (`trg_pp_bill_bundles_mark_report_stale`) call `_pp_mark_report_snapshot_stale(tenant_id)` -> `pp_report_snapshot_meta.is_stale` stays `false` after order-line, shipment, or group-rate edits. Expected: `pp_report_snapshot_meta.is_stale` is set to `true` immediately.\n- **Suspected Location:** `supabase/schemas/proxy_purchase/03_rpcs.sql` (`_pp_mark_report_snapshot_stale` around line 8028 and `trg_pp_bills_mark_report_stale` / `trg_pp_bill_bundles_mark_report_stale`); add triggers/calls on `pp_order_line`, `pp_shipment_line` (or `pp_shipment`), and `pp_people_group` via a new migration (`pnpm run backend:new-migration`).",
+      "acceptance_note": "- [ ] Changing an order line price, quantity, or cancellation marks `pp_report_snapshot_meta.is_stale = true`.\n- [ ] Changing shipment lines or Customer Group profit rates marks `pp_report_snapshot_meta.is_stale = true` and shows the refresh banner on `ProxyPurchaseBillingReportPage.vue`.\n- [ ] Verification passes: `pnpm run backend:local`, `pnpm run backend:test:proxy_purchase`, and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -24,14 +24,14 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-11T12:25:42.238465+00:00",
-      "updated_at": "2026-12-11T12:25:42.238465+00:00"
+      "updated_at": "2026-12-11T16:30:06.925202+00:00"
     },
     {
       "id": 43,
       "module_id": 68,
       "title": "Auto-Refresh or Sync Stale Billing Snapshots for Customer & Supplier Portals",
-      "description": "Automatically refresh stale billing snapshots (safely on-demand with concurrency locking) whenever a Customer or Supplier opens their portal billing report, and surface a clear **Last updated** timestamp.",
-      "acceptance_note": "- [ ] Customers and suppliers never see stale billing totals after new bills, payments, or order updates are recorded.\n- [ ] Concurrent portal loads reuse the lock cleanly without errors or duplicate work.",
+      "description": "## Summary\nAutomatically refresh outdated billing snapshots when a Customer or Supplier opens their portal report, and display a clear **Last updated** timestamp so portal users always see current balances.\n\n## Implementation Context\n- **Repro / Trigger:** Record a new bill, payment, or order update that sets `pp_report_snapshot_meta.is_stale = true`, then open `/:tenantSlug/proxy/report` (`ProxyReportPage.vue`) as a Customer or Supplier.\n- **Actual vs. Expected:** Portal billing panels read stale snapshot rows until an internal admin manually clicks Refresh. Expected: stale snapshots are safely refreshed on demand (reusing the advisory lock `pg_advisory_xact_lock` in `refresh_pp_billing_snapshots`) and the UI displays the snapshot's `refreshed_at` **Last updated** timestamp.\n- **Suspected Location:** `supabase/schemas/proxy_purchase/03_rpcs.sql` (`refresh_pp_billing_snapshots` and portal report read RPCs), `web/src/modules/proxy_purchase/repositories/ppBillsRepository.ts`, `web/src/modules/proxy_purchase/components/portal/PpCustomerBillingPanel.vue`, `web/src/modules/proxy_purchase/components/portal/PpSupplierBillingPanel.vue`.",
+      "acceptance_note": "- [ ] Customers and suppliers never see stale billing totals after new bills, payments, or order updates are recorded.\n- [ ] Concurrent portal loads reuse the advisory lock cleanly without errors or duplicate work, and show a **Last updated** timestamp.\n- [ ] Verification passes: `pnpm run backend:local`, `pnpm run backend:test:proxy_purchase`, `pnpm --filter web exec vitest run src/modules/proxy_purchase`, and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -43,14 +43,14 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-11T12:25:42.884514+00:00",
-      "updated_at": "2026-12-11T12:25:42.884514+00:00"
+      "updated_at": "2026-12-11T16:30:07.635114+00:00"
     },
     {
       "id": 44,
       "module_id": 68,
       "title": "Restrict Snapshot Refresh & Stale-Marking Permissions to Authorized Users",
-      "description": "Lock down report snapshot refresh and internal stale-marking permissions so anonymous users cannot invoke them and only authorized tenant members can trigger a report refresh.",
-      "acceptance_note": "- [ ] Anonymous users cannot execute snapshot refresh or stale-marking functions.\n- [ ] Authenticated users can only refresh reports for tenants they belong to and have permission to view.",
+      "description": "## Summary\nLock down billing report refresh and internal stale-marking functions so anonymous visitors cannot call them and signed-in users can only refresh reports for businesses they are authorized to access.\n\n## Implementation Context\n- **Repro / Trigger:** Invoke `refresh_pp_billing_snapshots(p_tenant_id)` or `_pp_mark_report_snapshot_stale(p_tenant_id)` via Supabase RPC as `anon` or as an authenticated user from a different tenant or unauthorized role.\n- **Actual vs. Expected:** Internal helper `_pp_mark_report_snapshot_stale` or `refresh_pp_billing_snapshots` may have overly broad `EXECUTE` grants or missing tenant/role authorization checks. Expected: `REVOKE ALL` from `PUBLIC`/`anon` on internal stale-marking helpers, and `refresh_pp_billing_snapshots` enforces tenant membership + report permission.\n- **Suspected Location:** `supabase/schemas/proxy_purchase/03_rpcs.sql` (around lines 8028 and 8391) and `supabase/schemas/proxy_purchase/04_rls.sql`; verify with pgTAP security tests in `supabase/tests/pp_06_reconciliation_and_rls.sql`.",
+      "acceptance_note": "- [ ] Anonymous users cannot execute `refresh_pp_billing_snapshots` or `_pp_mark_report_snapshot_stale`.\n- [ ] Authenticated users can only refresh reports for tenants they belong to and have permission to view.\n- [ ] Verification passes: `pnpm run backend:local` and `pnpm run backend:test:proxy_purchase`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -62,14 +62,14 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:25:43.755446+00:00",
-      "updated_at": "2026-12-11T12:25:43.755446+00:00"
+      "updated_at": "2026-12-11T16:30:08.509831+00:00"
     },
     {
       "id": 45,
       "module_id": 68,
       "title": "Unit Tests for Internal, Customer & Supplier Billing Report Panels",
-      "description": "Add automated frontend unit tests covering KPI cards, stale-banner display, refresh actions, customer and AP bill drill-down tables, search/filter controls, and role-based access states across all three billing report views.",
-      "acceptance_note": "- [ ] Unit tests cover the internal Billing & Profit Report, Customer Billing Panel, and Supplier Billing Panel.\n- [ ] All unit tests pass cleanly in the test suite.",
+      "description": "## Summary\nAdd automated unit tests for the internal, customer, and supplier billing report panels so KPI cards, stale banners, refresh buttons, drill-down tables, and access controls stay dependable.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] web/src/modules/proxy_purchase/components/__tests__/ProxyPurchaseBillingReportPanel.spec.ts` -> `ProxyPurchaseBillingReportPanel.vue`\n  - `[NEW] web/src/modules/proxy_purchase/components/__tests__/PpCustomerBillingPanel.spec.ts` -> `PpCustomerBillingPanel.vue` (coordinate with Task 29 if shared)\n  - `[NEW] web/src/modules/proxy_purchase/components/__tests__/PpSupplierBillingPanel.spec.ts` -> `PpSupplierBillingPanel.vue`\n  - Pattern to mirror: `web/src/modules/proxy_purchase/pages/__tests__/ProxyPurchaseArBillsPage.spec.ts`\n- **Out of Scope:** Live Postgres snapshot recomputation and Playwright browser tests.\n- **Invariant:** Empty snapshot prompts, stale-banner visibility, Refresh action calls, KPI/drill-down rendering, search/filter controls, and role-scoped visibility behave consistently.",
+      "acceptance_note": "- [ ] Unit tests cover `ProxyPurchaseBillingReportPanel.vue`, `PpCustomerBillingPanel.vue`, and `PpSupplierBillingPanel.vue`.\n- [ ] Verification passes: `pnpm --filter web exec vitest run src/modules/proxy_purchase` and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -81,14 +81,14 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:25:44.623899+00:00",
-      "updated_at": "2026-12-11T12:25:44.623899+00:00"
+      "updated_at": "2026-12-11T16:30:09.254978+00:00"
     },
     {
       "id": 46,
       "module_id": 68,
       "title": "Automated Backend & E2E Verification for Report Snapshot Sync & Margin Math",
-      "description": "Add automated backend and end-to-end browser verification covering: recording AP bills, payments, AR bills, and cargo charges → verifying stale detection → refreshing the snapshot → confirming KPIs, customer due balances, and store extras net profit match expected math.",
-      "acceptance_note": "- [ ] Backend tests verify snapshot refresh math, stale triggers, and multi-currency AP totals.\n- [ ] End-to-end browser tests verify the Refresh Report workflow and updated KPIs in the UI.",
+      "description": "## Summary\nAdd automated database and browser tests verifying that AP bills, payments, AR bills, and cargo charges trigger stale detection, refresh cleanly, and produce accurate customer balances and net profit.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - Backend pgTAP: `supabase/tests/pp_06_reconciliation_and_rls.sql` (or `[NEW] supabase/tests/pp_10_billing_report_snapshots.sql`) testing `refresh_pp_billing_snapshots`, `pp_report_snapshot_meta`, `pp_report_customer_snapshot`, and `pp_report_ap_bill_snapshot`\n  - E2E Playwright: `[NEW] web/e2e/proxy-billing-report.spec.ts` exercising `/app/proxy-purchase/billing-report` (`ProxyPurchaseBillingReportPage.vue` -> `ProxyPurchaseBillingReportPanel.vue`)\n- **Out of Scope:** Unrelated `money_kernel_v2` / `bills_pays` non-proxy reports.\n- **Invariant:** Stale detection triggers on underlying billing/order changes, multi-currency AP totals reconcile accurately, and customer due balances + store extras net profit match expected math.",
+      "acceptance_note": "- [ ] pgTAP tests verify `refresh_pp_billing_snapshots` margin math, stale triggers, and multi-currency AP totals.\n- [ ] Playwright E2E tests verify the Refresh Report workflow and updated KPIs on `ProxyPurchaseBillingReportPage.vue`.\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`, `pnpm run e2e:test`, and `pnpm run frontend:check`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -100,7 +100,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-11T12:25:45.467514+00:00",
-      "updated_at": "2026-12-11T12:25:45.467514+00:00"
+      "updated_at": "2026-12-11T16:30:09.899299+00:00"
     }
   ]
 }
