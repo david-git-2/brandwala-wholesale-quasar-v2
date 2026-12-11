@@ -1,0 +1,14 @@
+{
+  "id": 3,
+  "user_id": "4f311959-344a-447f-b581-db53a4077494",
+  "title": "TradeFlow",
+  "project_key": "tradeflow",
+  "north_star": "Objective:\nDeliver a unified, multi-tenant wholesale and cross-border commerce operating system (TradeFlow BD) that connects global sourcing, landed-costing, warehouse/procurement, ledger-backed billing & wallets, and role-scoped storefronts (Platform, App, and Shop) on a single Quasar + Supabase stack.\n\nWhy:\nWholesale and proxy-purchase operators currently juggle fragmented spreadsheets, scraper scripts, manual costing, and disconnected payment tracking across UK/international suppliers and local buyers. Centralizing sourcing (proxy_purchase, preorder_costing_file, koba, thrift), inventory/WMS (procurement_stock, wms), storefront ordering (shop_order), and an auditable money kernel (money_kernel_v2, bills_pays, wallet) into one multi-tenant platform with strict role-based access eliminates manual reconciliation errors, speeds up order-to-settlement cycles, and scales cleanly across tenants and markets.",
+  "final_outcome": null,
+  "start_date": null,
+  "target_end_date": null,
+  "weekly_hours_budget": null,
+  "status": "draft",
+  "created_at": "2026-12-11T08:54:13.15765+00:00",
+  "updated_at": "2026-12-11T10:35:38.140903+00:00"
+}

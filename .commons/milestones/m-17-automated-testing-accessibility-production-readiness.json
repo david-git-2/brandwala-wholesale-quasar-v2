@@ -1,0 +1,12 @@
+{
+  "id": 17,
+  "goal_id": 3,
+  "title": "Automated Testing, Accessibility & Production Readiness",
+  "sort_order": 9,
+  "start_date": null,
+  "due_date": null,
+  "status": "locked",
+  "passed_at": null,
+  "retrospective_note": null,
+  "updated_at": "2026-12-11T10:56:59.877027+00:00"
+}

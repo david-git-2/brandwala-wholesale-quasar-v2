@@ -3,6 +3,7 @@
 .venv/
 .env
 .env.*
+.commons/.sync-state.json
 
 node_modules
 web/node_modules
