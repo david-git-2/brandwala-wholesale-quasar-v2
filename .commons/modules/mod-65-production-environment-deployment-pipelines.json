@@ -2,9 +2,9 @@
   "id": 65,
   "milestone_id": 17,
   "title": "Production Environment & Deployment Pipelines",
-  "description": "Purpose: Standardizes environment switching, database schema/type generation, and safe production deployments.\nUsers: Release managers and engineers.\nScope: Covers local-to-production environment workflows, migration safety, and frontend/backend deployment scripts.",
+  "description": "- **Purpose:** Standardizes environment switching, database schema/type generation, and safe production deployments.\n- **Users:** Release managers and engineers.\n- **Scope:** Covers local-to-production environment workflows, migration safety, and frontend/backend deployment scripts.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:44.740224+00:00",
+  "updated_at": "2026-12-11T11:20:08.806079+00:00",
   "tasks": []
 }

@@ -2,9 +2,9 @@
   "id": 52,
   "milestone_id": 14,
   "title": "Customer & Vendor Bills and Payments",
-  "description": "Purpose: Manages customer invoices/receivables, vendor bills/payables, and recorded payments.\nUsers: Finance and operations teams.\nScope: Links orders, proxy purchases, and procurement to formal bills and payments while preventing double-billing or unlinked balances.",
+  "description": "- **Purpose:** Manages customer invoices/receivables, vendor bills/payables, and recorded payments.\n- **Users:** Finance and operations teams.\n- **Scope:** Links orders, proxy purchases, and procurement to formal bills and payments while preventing double-billing or unlinked balances.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:37.713144+00:00",
+  "updated_at": "2026-12-11T11:20:03.223507+00:00",
   "tasks": []
 }

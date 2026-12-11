@@ -2,9 +2,9 @@
   "id": 45,
   "milestone_id": 12,
   "title": "Warehouse Management & Physical Counts",
-  "description": "Purpose: Runs day-to-day warehouse operations across one or more storage locations.\nUsers: Warehouse staff and inventory managers.\nScope: Handles receiving, bin/location tracking, stock adjustments, and physical inventory counts to keep system stock aligned with reality.",
+  "description": "- **Purpose:** Runs day-to-day warehouse operations across one or more storage locations.\n- **Users:** Warehouse staff and inventory managers.\n- **Scope:** Handles receiving, bin/location tracking, stock adjustments, and physical inventory counts to keep system stock aligned with reality.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:34.330852+00:00",
+  "updated_at": "2026-12-11T11:19:59.952347+00:00",
   "tasks": []
 }

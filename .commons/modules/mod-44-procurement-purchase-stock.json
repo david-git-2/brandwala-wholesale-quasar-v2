@@ -2,9 +2,9 @@
   "id": 44,
   "milestone_id": 12,
   "title": "Procurement & Purchase Stock",
-  "description": "Purpose: Manages purchase orders, supplier stock commitments, and incoming stock batches.\nUsers: Procurement and inventory teams.\nScope: Connects approved costing/orders to vendor purchases and tracks what has been ordered versus received.",
+  "description": "- **Purpose:** Manages purchase orders, supplier stock commitments, and incoming stock batches.\n- **Users:** Procurement and inventory teams.\n- **Scope:** Connects approved costing/orders to vendor purchases and tracks what has been ordered versus received.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:33.853317+00:00",
+  "updated_at": "2026-12-11T11:19:59.527398+00:00",
   "tasks": []
 }

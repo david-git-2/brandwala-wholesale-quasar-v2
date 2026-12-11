@@ -2,9 +2,9 @@
   "id": 34,
   "milestone_id": 8,
   "title": "Global Reference Data (Currencies, Markets & Units)",
-  "description": "Purpose: Provides shared reference tables used across the entire platform.\nUsers: Platform administrators (maintainers) and all modules (consumers).\nScope: Maintains standardized lists of currencies, countries/markets, measurement units, and exchange-rate baselines so calculations stay consistent.",
+  "description": "- **Purpose:** Provides shared reference tables used across the entire platform.\n- **Users:** Platform administrators (maintainers) and all modules (consumers).\n- **Scope:** Maintains standardized lists of currencies, countries/markets, measurement units, and exchange-rate baselines so calculations stay consistent.",
   "sort_order": 5,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:28.784621+00:00",
+  "updated_at": "2026-12-11T11:19:55.12361+00:00",
   "tasks": []
 }

@@ -2,9 +2,9 @@
   "id": 32,
   "milestone_id": 8,
   "title": "Role-Based Access Control & Permissions",
-  "description": "Purpose: Controls who can view, create, edit, or approve actions inside each portal (Platform, App, Shop, and Investor).\nUsers: Platform admins and tenant security admins.\nScope: Assigns roles and fine-grained permissions per tenant and enforces data isolation between organizations.",
+  "description": "- **Purpose:** Controls who can view, create, edit, or approve actions inside each portal (Platform, App, Shop, and Investor).\n- **Users:** Platform admins and tenant security admins.\n- **Scope:** Assigns roles and fine-grained permissions per tenant and enforces data isolation between organizations.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:27.616365+00:00",
+  "updated_at": "2026-12-11T11:19:54.024324+00:00",
   "tasks": []
 }

@@ -2,9 +2,9 @@
   "id": 29,
   "milestone_id": 8,
   "title": "Authentication & Session Security",
-  "description": "Purpose: Manages user sign-in, sign-up, email verification, password recovery, and session security across all portals.\nUsers: All platform admins, tenant staff, wholesale customers, and investors.\nScope: Enforces login guards, tenant-aware route context, and session isolation so unauthenticated or unauthorized users cannot access protected areas.",
+  "description": "- **Purpose:** Manages user sign-in, sign-up, email verification, password recovery, and session security across all portals.\n- **Users:** All platform admins, tenant staff, wholesale customers, and investors.\n- **Scope:** Enforces login guards, tenant-aware route context, and session isolation so unauthenticated or unauthorized users cannot access protected areas.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:25.945208+00:00",
+  "updated_at": "2026-12-11T11:19:52.539981+00:00",
   "tasks": []
 }

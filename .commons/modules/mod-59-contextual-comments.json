@@ -2,9 +2,9 @@
   "id": 59,
   "milestone_id": 16,
   "title": "Contextual Comments",
-  "description": "Purpose: Allows team members to leave threaded notes and discussions directly on orders, costing files, and operational records.\nUsers: Internal operations, sourcing, and finance staff.\nScope: Keeps decision history attached to the record itself instead of scattered across chat apps.",
+  "description": "- **Purpose:** Allows team members to leave threaded notes and discussions directly on orders, costing files, and operational records.\n- **Users:** Internal operations, sourcing, and finance staff.\n- **Scope:** Keeps decision history attached to the record itself instead of scattered across chat apps.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:41.387753+00:00",
+  "updated_at": "2026-12-11T11:20:06.196284+00:00",
   "tasks": []
 }

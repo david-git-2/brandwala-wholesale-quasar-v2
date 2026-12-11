@@ -27,8 +27,12 @@ Required headers on all requests:
 
 ## Plain, Human-Understandable English (Mandatory)
 
-- Write `north_star`, `final_outcome`, milestone/module/task titles, `description`, `acceptance_note`, `resolution_note`, and DoD criteria in **clear, everyday English** that a **non-technical end user** can read and understand.
+- Write `north_star`, `final_outcome`, milestone/module/task titles, `description`, `acceptance_note`, `resolution_note`, `retrospective_note`, and DoD criteria in **clear, everyday English** that a **non-technical end user** can read and understand.
 - Explain *what* the feature or fix achieves for the user and *why* it matters — avoid developer jargon, raw file paths, function/symbol names, or internal implementation shorthand (put commit SHAs/branches in `external_ref` only).
+
+## GitHub-Flavored Markdown (GFM) Format (Mandatory)
+
+- Write all long-form fields (`description`, `acceptance_note`, `resolution_note`, `retrospective_note`, and module `description`) in clean **GitHub-Flavored Markdown (GFM)** (`## headings`, `- bullets`, `- [ ] checklists`, `` `code` ``, GFM tables) — **never raw HTML** (no `<p>`, `<ul>`, `<div>`, etc.).
 
 ## Local Workspace Cache & File-Wise Sync (`.commons/`)
 

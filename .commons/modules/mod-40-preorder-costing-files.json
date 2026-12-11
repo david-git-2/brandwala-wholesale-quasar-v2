@@ -2,9 +2,9 @@
   "id": 40,
   "milestone_id": 10,
   "title": "Preorder Costing Files",
-  "description": "Purpose: Allows operators to build and review landed-cost spreadsheets and preorder pricing batches before committing capital.\nUsers: Merchandising, costing, and procurement managers.\nScope: Combines supplier prices, shipping, customs/duties, and target margins into shareable preorder costing files.",
+  "description": "- **Purpose:** Allows operators to build and review landed-cost spreadsheets and preorder pricing batches before committing capital.\n- **Users:** Merchandising, costing, and procurement managers.\n- **Scope:** Combines supplier prices, shipping, customs/duties, and target margins into shareable preorder costing files.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:31.904744+00:00",
+  "updated_at": "2026-12-11T11:19:57.789114+00:00",
   "tasks": []
 }

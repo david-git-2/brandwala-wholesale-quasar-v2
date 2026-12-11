@@ -2,9 +2,9 @@
   "id": 60,
   "milestone_id": 16,
   "title": "Notifications & Dispatch Alerts",
-  "description": "Purpose: Alerts users to important events such as order updates, proxy-purchase progress, and system actions.\nUsers: All authenticated users.\nScope: Delivers in-app notifications and dispatches external alerts so teams and buyers stay informed in real time.",
+  "description": "- **Purpose:** Alerts users to important events such as order updates, proxy-purchase progress, and system actions.\n- **Users:** All authenticated users.\n- **Scope:** Delivers in-app notifications and dispatches external alerts so teams and buyers stay informed in real time.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:41.794053+00:00",
+  "updated_at": "2026-12-11T11:20:06.618619+00:00",
   "tasks": []
 }

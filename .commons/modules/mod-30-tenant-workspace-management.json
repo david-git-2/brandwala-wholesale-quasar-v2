@@ -2,9 +2,9 @@
   "id": 30,
   "milestone_id": 8,
   "title": "Tenant & Workspace Management",
-  "description": "Purpose: Creates and configures separate business workspaces (tenants) on the platform.\nUsers: Platform administrators and tenant owners.\nScope: Handles tenant onboarding, workspace switching, tenant branding/slugs, and workspace-level settings so each business operates independently.",
+  "description": "- **Purpose:** Creates and configures separate business workspaces (tenants) on the platform.\n- **Users:** Platform administrators and tenant owners.\n- **Scope:** Handles tenant onboarding, workspace switching, tenant branding/slugs, and workspace-level settings so each business operates independently.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:26.48249+00:00",
+  "updated_at": "2026-12-11T11:19:53.097533+00:00",
   "tasks": []
 }

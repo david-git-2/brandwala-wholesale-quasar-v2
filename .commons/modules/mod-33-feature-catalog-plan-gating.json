@@ -2,9 +2,9 @@
   "id": 33,
   "milestone_id": 8,
   "title": "Feature Catalog & Plan Gating",
-  "description": "Purpose: Defines which platform capabilities and modules are enabled for each tenant.\nUsers: Platform administrators.\nScope: Manages feature flags, subscription or plan entitlements, and module visibility so businesses only see the tools enabled for them.",
+  "description": "- **Purpose:** Defines which platform capabilities and modules are enabled for each tenant.\n- **Users:** Platform administrators.\n- **Scope:** Manages feature flags, subscription or plan entitlements, and module visibility so businesses only see the tools enabled for them.",
   "sort_order": 4,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:28.297941+00:00",
+  "updated_at": "2026-12-11T11:19:54.612198+00:00",
   "tasks": []
 }

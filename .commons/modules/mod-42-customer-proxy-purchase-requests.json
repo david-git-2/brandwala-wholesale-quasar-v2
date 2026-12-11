@@ -2,9 +2,9 @@
   "id": 42,
   "milestone_id": 11,
   "title": "Customer Proxy Purchase Requests",
-  "description": "Purpose: Lets wholesale or proxy-purchase customers submit requests for specific items from external suppliers.\nUsers: Customers (requesters) and customer support/ops teams.\nScope: Captures requested items, quantities, and links, and provides customers with live status and progress summaries.",
+  "description": "- **Purpose:** Lets wholesale or proxy-purchase customers submit requests for specific items from external suppliers.\n- **Users:** Customers (requesters) and customer support/ops teams.\n- **Scope:** Captures requested items, quantities, and links, and provides customers with live status and progress summaries.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:32.920271+00:00",
+  "updated_at": "2026-12-11T11:19:58.607182+00:00",
   "tasks": []
 }

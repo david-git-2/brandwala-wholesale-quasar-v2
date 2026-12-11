@@ -2,9 +2,9 @@
   "id": 54,
   "milestone_id": 14,
   "title": "Treasury & Financial Reporting",
-  "description": "Purpose: Provides financial visibility across cash flow, payables, receivables, and profit/margin performance.\nUsers: Business owners, finance leads, and executives.\nScope: Generates treasury summaries, settlement reports, and financial health views without manual spreadsheet consolidation.",
+  "description": "- **Purpose:** Provides financial visibility across cash flow, payables, receivables, and profit/margin performance.\n- **Users:** Business owners, finance leads, and executives.\n- **Scope:** Generates treasury summaries, settlement reports, and financial health views without manual spreadsheet consolidation.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:38.581406+00:00",
+  "updated_at": "2026-12-11T11:20:04.134875+00:00",
   "tasks": []
 }

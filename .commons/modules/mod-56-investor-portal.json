@@ -2,9 +2,9 @@
   "id": 56,
   "milestone_id": 15,
   "title": "Investor Portal",
-  "description": "Purpose: Provides a dedicated, read-scoped portal for investors to monitor their funds and returns.\nUsers: External investors.\nScope: Displays capital contributions, active allocations, payout history, and performance summaries without exposing unrelated business data.",
+  "description": "- **Purpose:** Provides a dedicated, read-scoped portal for investors to monitor their funds and returns.\n- **Users:** External investors.\n- **Scope:** Displays capital contributions, active allocations, payout history, and performance summaries without exposing unrelated business data.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:39.42687+00:00",
+  "updated_at": "2026-12-11T11:20:04.952671+00:00",
   "tasks": []
 }

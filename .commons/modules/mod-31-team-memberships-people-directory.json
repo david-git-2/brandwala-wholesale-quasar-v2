@@ -2,9 +2,9 @@
   "id": 31,
   "milestone_id": 8,
   "title": "Team Memberships & People Directory",
-  "description": "Purpose: Manages internal team members, invitations, and the shared directory of people linked to a business.\nUsers: Tenant admins and operations managers.\nScope: Tracks staff memberships, active/inactive status, and links people records across vendors, customers, and investors.",
+  "description": "- **Purpose:** Manages internal team members, invitations, and the shared directory of people linked to a business.\n- **Users:** Tenant admins and operations managers.\n- **Scope:** Tracks staff memberships, active/inactive status, and links people records across vendors, customers, and investors.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:27.180915+00:00",
+  "updated_at": "2026-12-11T11:19:53.60638+00:00",
   "tasks": []
 }

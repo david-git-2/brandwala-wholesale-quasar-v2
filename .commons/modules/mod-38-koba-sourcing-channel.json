@@ -2,9 +2,9 @@
   "id": 38,
   "milestone_id": 9,
   "title": "Koba Sourcing Channel",
-  "description": "Purpose: Supports retail and wholesale sourcing workflows specific to the Koba channel.\nUsers: Sourcing and merchandising operators.\nScope: Manages Koba-specific product feeds, pricing rules, and order preparation.",
+  "description": "- **Purpose:** Supports retail and wholesale sourcing workflows specific to the Koba channel.\n- **Users:** Sourcing and merchandising operators.\n- **Scope:** Manages Koba-specific product feeds, pricing rules, and order preparation.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:30.83122+00:00",
+  "updated_at": "2026-12-11T11:19:56.870906+00:00",
   "tasks": []
 }

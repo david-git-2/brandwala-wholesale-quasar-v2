@@ -2,9 +2,9 @@
   "id": 61,
   "milestone_id": 16,
   "title": "Help Center & Operating Manuals",
-  "description": "Purpose: Provides searchable in-app documentation, onboarding guides, and standard operating manuals.\nUsers: New and existing tenant staff and buyers.\nScope: Explains daily workflows directly inside the application to reduce training time.",
+  "description": "- **Purpose:** Provides searchable in-app documentation, onboarding guides, and standard operating manuals.\n- **Users:** New and existing tenant staff and buyers.\n- **Scope:** Explains daily workflows directly inside the application to reduce training time.",
   "sort_order": 4,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:42.202428+00:00",
+  "updated_at": "2026-12-11T11:20:07.100028+00:00",
   "tasks": []
 }

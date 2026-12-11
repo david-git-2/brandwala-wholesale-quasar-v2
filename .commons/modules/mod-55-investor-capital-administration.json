@@ -2,9 +2,9 @@
   "id": 55,
   "milestone_id": 15,
   "title": "Investor Capital Administration",
-  "description": "Purpose: Enables administrators to record and manage external investor capital, profit-sharing terms, and allocations.\nUsers: Finance administrators and business owners.\nScope: Tracks capital inflows, batch/deal allocations, distributions, and settlement schedules.",
+  "description": "- **Purpose:** Enables administrators to record and manage external investor capital, profit-sharing terms, and allocations.\n- **Users:** Finance administrators and business owners.\n- **Scope:** Tracks capital inflows, batch/deal allocations, distributions, and settlement schedules.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:38.996204+00:00",
+  "updated_at": "2026-12-11T11:20:04.541197+00:00",
   "tasks": []
 }

@@ -2,9 +2,9 @@
   "id": 53,
   "milestone_id": 14,
   "title": "Multi-Currency Wallets",
-  "description": "Purpose: Tracks prepaid and settled balances across currencies for customers, vendors, and internal accounts.\nUsers: Customers, finance teams, and treasury operators.\nScope: Supports top-ups, order deductions, refunds, and currency-accurate balance history backed by the accounting ledger.",
+  "description": "- **Purpose:** Tracks prepaid and settled balances across currencies for customers, vendors, and internal accounts.\n- **Users:** Customers, finance teams, and treasury operators.\n- **Scope:** Supports top-ups, order deductions, refunds, and currency-accurate balance history backed by the accounting ledger.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:38.13593+00:00",
+  "updated_at": "2026-12-11T11:20:03.637001+00:00",
   "tasks": []
 }

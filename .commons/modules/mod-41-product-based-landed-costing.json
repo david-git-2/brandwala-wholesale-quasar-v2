@@ -2,9 +2,9 @@
   "id": 41,
   "milestone_id": 10,
   "title": "Product-Based Landed Costing",
-  "description": "Purpose: Calculates per-product landed costs and recommended wholesale/retail prices.\nUsers: Costing analysts and sales managers.\nScope: Breaks down unit cost, currency conversion, freight, and margin rules at the individual product level to prevent underpricing.",
+  "description": "- **Purpose:** Calculates per-product landed costs and recommended wholesale/retail prices.\n- **Users:** Costing analysts and sales managers.\n- **Scope:** Breaks down unit cost, currency conversion, freight, and margin rules at the individual product level to prevent underpricing.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:32.320171+00:00",
+  "updated_at": "2026-12-11T11:19:58.19378+00:00",
   "tasks": []
 }

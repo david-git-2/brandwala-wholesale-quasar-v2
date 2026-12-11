@@ -2,9 +2,9 @@
   "id": 35,
   "milestone_id": 9,
   "title": "Vendor Management",
-  "description": "Purpose: Centralizes supplier profiles, contact details, payment terms, and vendor-specific sourcing rules.\nUsers: Procurement, sourcing, and finance teams.\nScope: Tracks overseas and local suppliers, links them to product feeds, and supports vendor billing and payables.",
+  "description": "- **Purpose:** Centralizes supplier profiles, contact details, payment terms, and vendor-specific sourcing rules.\n- **Users:** Procurement, sourcing, and finance teams.\n- **Scope:** Tracks overseas and local suppliers, links them to product feeds, and supports vendor billing and payables.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:29.29459+00:00",
+  "updated_at": "2026-12-11T11:19:55.574098+00:00",
   "tasks": []
 }

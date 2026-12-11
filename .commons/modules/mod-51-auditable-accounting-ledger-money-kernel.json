@@ -2,9 +2,9 @@
   "id": 51,
   "milestone_id": 14,
   "title": "Auditable Accounting Ledger (Money Kernel)",
-  "description": "Purpose: Acts as the single, tamper-evident double-entry accounting engine for every financial movement on the platform.\nUsers: Finance controllers (reviewers) and all billing/wallet modules (writers).\nScope: Guarantees balanced debits and credits, concurrency-safe balance updates, and full auditability across all accounts.",
+  "description": "- **Purpose:** Acts as the single, tamper-evident double-entry accounting engine for every financial movement on the platform.\n- **Users:** Finance controllers (reviewers) and all billing/wallet modules (writers).\n- **Scope:** Guarantees balanced debits and credits, concurrency-safe balance updates, and full auditability across all accounts.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T11:05:37.297301+00:00",
+  "updated_at": "2026-12-11T11:20:02.754708+00:00",
   "tasks": []
 }
