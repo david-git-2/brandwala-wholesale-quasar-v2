@@ -1,6 +1,6 @@
 {
   "name": "web",
-  "version": "1.4.5",
+  "version": "1.4.7",
   "description": "TradeFlow BD tracks inbound shipments, warehouse stock, wholesale bills, shop and dropship, then records payments in a cashbook.",
   "productName": "TradeFlow BD",
   "author": "marceldavidbaroi <marceldavidbaroi@gmail.com>",

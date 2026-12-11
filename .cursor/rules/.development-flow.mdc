@@ -16,7 +16,7 @@ alwaysApply: false
 ## Naming
 
 - Vue: PascalCase. Stores: `<module>Store.ts`. Repos/services: `<entity>Repository|Service.ts`.
-- SQL: snake_case; migrations `YYYYMMDDHHMMSS_description.sql`.
+- SQL: snake_case; migrations `YYYYMMDDHHMMSS_description.sql` — prefix must be unique (`backend:new-migration`; see `supabase-migrations.mdc`).
 - RPCs: `verb_noun_for_scope`. Routes: scope-prefixed.
 
 ## Locked business

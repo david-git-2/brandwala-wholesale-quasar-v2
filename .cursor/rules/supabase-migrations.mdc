@@ -16,6 +16,15 @@ Local `pnpm run backend:reset` replays **`00000000000000_baseline.sql`** plus an
 
 Prod applies migrations once on top of existing objects. **`backend:reset` does not.** Filename timestamp = apply order. If migration `20260822_*` uses a type created in `20260902_*`, prod may work and local reset fails.
 
+## Unique version (required)
+
+Supabase PK is the **14-digit filename prefix** (`schema_migrations.version`). Two files with the same prefix → `duplicate key … schema_migrations_pkey`.
+
+- Create files with `pnpm run backend:new-migration -- <name>` (clock stamp). **Never** copy another file’s prefix (`20261209271000_…` + a new suffix is still a collision).
+- Before writing a hand-named file: list `supabase/migrations/<prefix>*.sql`. If any match, bump the prefix (next unused 14 digits **after** dependencies).
+- Do not reuse round buckets (`…263000`, `…271000`) across parallel bug-fix files.
+- Rename **unapplied local** files only. Never change a version already recorded on prod.
+
 ## Before writing SQL
 
 1. Every table / type / enum / column / function you reference must exist in an **earlier** `YYYYMMDDHHMMSS_*.sql` file.
@@ -43,6 +52,7 @@ Prod applies migrations once on top of existing objects. **`backend:reset` does 
 - Duplicating RLS policies in an early prerequisites file and again in scaffold
 - Backfills (`INSERT INTO new_table`) timestamped **before** `new_table` is created
 - Copying RPC bodies from old `supabase/migrations/` instead of `supabase/schemas/`
+- Two `supabase/migrations/*.sql` files sharing the same 14-digit prefix
 
 ## Out-of-order fix (exceptional)
 

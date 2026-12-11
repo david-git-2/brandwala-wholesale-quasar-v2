@@ -24,7 +24,7 @@ Read **`.cursor/rules/supabase-migrations.mdc`** first. This skill adds the work
 
 ### 1. Timestamp sanity
 
-New file timestamp must be **after** every dependency it references.
+New file timestamp must be **after** every dependency it references **and unique** among all `supabase/migrations/*.sql` prefixes (PK `schema_migrations.version`). Prefer `pnpm run backend:new-migration -- <name>`. Never copy an existing 14-digit prefix.
 
 | You need… | Must appear in an earlier migration |
 |-----------|-------------------------------------|
