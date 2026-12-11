@@ -30,9 +30,11 @@ Required headers on all requests:
 - Write `north_star`, `final_outcome`, milestone/module/task titles, `description`, `acceptance_note`, `resolution_note`, `retrospective_note`, and DoD criteria in **clear, everyday English** that a **non-technical end user** can read and understand.
 - Explain *what* the feature or fix achieves for the user and *why* it matters — avoid developer jargon, raw file paths, function/symbol names, or internal implementation shorthand (put commit SHAs/branches in `external_ref` only).
 
-## GitHub-Flavored Markdown (GFM) Format (Mandatory)
+## GitHub-Flavored Markdown (GFM) & Mermaid Format (Mandatory)
 
-- Write all long-form fields (`description`, `acceptance_note`, `resolution_note`, `retrospective_note`, and module `description`) in clean **GitHub-Flavored Markdown (GFM)** (`## headings`, `- bullets`, `- [ ] checklists`, `` `code` ``, GFM tables) — **never raw HTML** (no `<p>`, `<ul>`, `<div>`, etc.).
+- Write all long-form fields (`goals.north_star`, `goals.final_outcome`, `milestones.retrospective_note`, `modules.description`, `dod_items.criterion`, and `tasks.{description, acceptance_note, resolution_note}`) in clean **GitHub-Flavored Markdown (GFM)** (`## headings`, `- bullets`, `- [ ] checklists`, `` `code` ``, GFM tables, blockquotes) — **never raw HTML** (no `<p>`, `<ul>`, `<div>`, etc.).
+- Use fenced ```` ```mermaid ```` blocks (`flowchart`, `sequenceDiagram`, `stateDiagram-v2`) inside `modules.description` or other Markdown fields to document business logic, state transitions, and workflows.
+- Scope Milestone Definition of Done items by setting `milestone_id` on `dod_items` (or `null` for Goal-level DoD).
 
 ## Local Workspace Cache & File-Wise Sync (`.commons/`)
 

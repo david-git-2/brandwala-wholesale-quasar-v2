@@ -1,0 +1,10 @@
+{
+  "id": 42,
+  "milestone_id": 11,
+  "title": "Customer Portal & Purchase Requests",
+  "description": "## Overview\nProvides a dedicated portal where wholesale and proxy-purchase customers create, submit, and monitor their purchase requests without seeing internal supplier details.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Customer Admin** | Manage their Customer Group's members, create/edit draft requests, submit requests, and view all group requests, progress summaries, and customer bills. |\n| **Customer Staff** | Create draft requests, add product lines (URLs, quantities, target prices), submit requests, and track progress for their group. |\n| **Operations Team** | Review submitted requests, move lines into processing, and communicate status or cancellations. |\n\n## Core Relationships\n- **Customer Group → Members:** Every customer belongs to a Customer Group (with `Admin` or `Staff` role) and a configured profit/commission rate.\n- **Purchase Request → Main Order Lines:** One Purchase Request (`Draft` → `Requested`, assigned a request number) contains one or more Main Order Lines.\n- **Portal Visibility:** Customers see live progress summaries per request and order line, plus their Customer Bills (AR).\n\n## End-to-End Customer Request Flow\n```mermaid\nflowchart TD\n  A[Customer creates Draft Request] --> B[Add Main Order Lines: URL, Qty, Target Price]\n  B --> C{Submit Request?}\n  C -- Keep editing --> B\n  C -- Submit --> D[Request Status: Requested]\n  D --> E[Operations reviews & starts Processing]\n  E --> F[Live Progress Summary visible in Portal]\n  F --> G[Delivered / Done or Cancelled]\n```\n\n## Key Business Rules & Invariants\n- Every order line requires a non-blank product URL and a positive needed quantity.\n- Customers only access their own Customer Group's requests, progress summaries, and bills.\n- Draft requests can be edited before submission; once submitted, fulfillment is controlled by Operations.",
+  "sort_order": 0,
+  "status": "pending",
+  "updated_at": "2026-12-11T11:36:40.114274+00:00",
+  "tasks": []
+}

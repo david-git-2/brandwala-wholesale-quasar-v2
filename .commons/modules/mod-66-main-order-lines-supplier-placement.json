@@ -1,0 +1,10 @@
+{
+  "id": 66,
+  "milestone_id": 11,
+  "title": "Main Order Lines & Supplier Placement",
+  "description": "## Overview\nManages the core buying queue for each requested item—from initial order line intake through supplier/store assignment, cart addition, order placement, and actual purchase price recording.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Operations / Purchasing Staff** | Review requested order lines, assign stores/suppliers, track placement status, export order sheets, and handle cancellations. |\n| **Supplier Partner (Admin / Staff)** | View assigned buying queues, add items to cart, confirm supplier orders placed, and record actual purchase prices. |\n\n## Core Relationships\n- **Purchase Request → Main Order Line:** Each line tracks both commercial `Request Status` (`Draft`, `Requested`, `Processing`, `Done`, `Cancelled`) and operational `Placement Status` (`None`, `Added to Cart`, `Order Placed`, and downstream shipping/delivery stages).\n- **Main Order Line → Supplier / Store:** Links each line to the overseas store or supplier partner fulfilling it, along with actual web purchase price and placed quantity.\n\n## Supplier Placement Flow\n```mermaid\nstateDiagram-v2\n  [*] --> None: Line requested\n  None --> AddedToCart: Supplier adds item to cart\n  AddedToCart --> OrderPlaced: Supplier places order & records price\n  OrderPlaced --> Shipped: Assigned to Shipment\n  None --> Cancelled: Out of stock / cancelled\n  AddedToCart --> Cancelled: Cancelled before purchase\n```\n\n## Key Business Rules & Invariants\n- Actual web purchase price must be non-negative when recorded.\n- Placement status changes automatically synchronize downstream billing eligibility and request progress summaries.\n- Cancelled order lines cannot be placed or billed.",
+  "sort_order": 2,
+  "status": "pending",
+  "updated_at": "2026-12-11T11:36:40.802972+00:00",
+  "tasks": []
+}

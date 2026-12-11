@@ -1,0 +1,10 @@
+{
+  "id": 67,
+  "milestone_id": 11,
+  "title": "Shipments, Receiving & Bundle Delivery",
+  "description": "## Overview\nTracks physical goods from overseas supplier order placement through international cargo transit, local warehouse receiving, bundle box packing, and final customer delivery.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Operations Staff** | Create shipments, assign placed order lines to shipment lines, pack received goods into bundle boxes, and mark customer deliveries. |\n| **Cargo / Logistics Partner (Admin / Staff)** | Receive items at the overseas cargo warehouse, move shipments in flight, and confirm arrival at the local warehouse. |\n\n## Core Relationships\n- **Shipment → Shipment Lines:** A Shipment (`Draft` → `Cargo Warehouse` → `In Flight` → `Local Warehouse` or `Cancelled`) groups one or more Shipment Lines linked to Main Order Lines.\n- **Shipment Line → Bundle Box Lines:** Locally received quantities are packed into numbered **Bundle Boxes** (with box weight in kg) for customer handover.\n\n## Logistics & Receiving Flow\n```mermaid\nflowchart LR\n  A[Placed Order Line] --> B[Assign to Shipment: Draft]\n  B --> C[Cargo Warehouse Received]\n  C --> D[In Flight]\n  D --> E[Local Warehouse: Good + Damaged Qty]\n  E --> F[Pack into Bundle Boxes]\n  F --> G[Deliver to Customer]\n```\n\n## Key Business Rules & Invariants\n- **Strict Receiving Ladder:** Local received + local damaged quantity cannot exceed cargo received quantity, which cannot exceed the shipped quantity.\n- **Box Packing & Delivery Bounds:** Every Bundle Box has a positive box number and non-negative weight; delivered quantity cannot exceed packed quantity.\n- **Lost / Damaged Tracking:** Damaged or lost quantities are recorded explicitly so billing and customer claims stay accurate.",
+  "sort_order": 3,
+  "status": "pending",
+  "updated_at": "2026-12-11T11:36:41.485718+00:00",
+  "tasks": []
+}

@@ -1,0 +1,10 @@
+{
+  "id": 68,
+  "milestone_id": 11,
+  "title": "Proxy Purchase Billing & Margin Reports",
+  "description": "## Overview\nProvides reconciled financial reporting across all proxy-purchase operations—combining customer receivables, supplier payables, cargo costs, and commission margins into auditable snapshots.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance & Operations Leadership** | View billing reports, inspect customer and AP bill snapshots, verify net margins, and audit unsettled balances. |\n\n## Core Relationships\n- **Report Snapshot Meta → Customer Snapshots:** Captures point-in-time summaries of each Customer Group's billed totals, payments, and outstanding receivables.\n- **Report Snapshot Meta → AP Bill Snapshots:** Captures point-in-time summaries of supplier payables alongside billed order-line totals.\n\n## Reconciliation Flow\n```mermaid\nflowchart LR\n  A[Customer AR Bills] --> C[Billing Report Snapshot]\n  B[Supplier AP Bills] --> C\n  D[Cargo & Profit Rates] --> C\n  C --> E[Customer Receivable Summary]\n  C --> F[Supplier Payable Summary]\n  C --> G[Net Margin & Settlement Audit]\n```\n\n## Key Business Rules & Invariants\n- Report snapshots reconcile Customer AR totals against Supplier AP totals and configured group profit rates.\n- Historical snapshots preserve point-in-time auditability even as new orders and bills are created.",
+  "sort_order": 4,
+  "status": "pending",
+  "updated_at": "2026-12-11T11:36:42.553006+00:00",
+  "tasks": []
+}
