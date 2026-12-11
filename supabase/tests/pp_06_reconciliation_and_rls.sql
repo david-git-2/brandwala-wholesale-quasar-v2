@@ -2,7 +2,7 @@
 
 BEGIN;
 
-SELECT plan(6);
+SELECT plan(10);
 
 DO $$
 DECLARE
@@ -102,6 +102,25 @@ BEGIN
     RAISE EXCEPTION 'expected snapshot meta.is_stale = false after refresh';
   END IF;
 
+  -- Updating order line marks snapshot stale
+  UPDATE public.pp_order_lines SET updated_at = now() WHERE id = v_line1_id;
+  IF NOT (SELECT is_stale FROM public.pp_report_snapshot_meta WHERE tenant_id = v_tenant_id) THEN
+    RAISE EXCEPTION 'expected snapshot is_stale = true after pp_order_lines update';
+  END IF;
+
+  PERFORM public.refresh_pp_billing_snapshots(v_tenant_id);
+  IF (SELECT is_stale FROM public.pp_report_snapshot_meta WHERE tenant_id = v_tenant_id) THEN
+    RAISE EXCEPTION 'expected snapshot is_stale = false after refresh';
+  END IF;
+
+  -- Updating customer group marks snapshot stale
+  UPDATE public.pp_people_group SET updated_at = now() WHERE id = v_cust_group_id;
+  IF NOT (SELECT is_stale FROM public.pp_report_snapshot_meta WHERE tenant_id = v_tenant_id) THEN
+    RAISE EXCEPTION 'expected snapshot is_stale = true after pp_people_group update';
+  END IF;
+
+  PERFORM public.refresh_pp_billing_snapshots(v_tenant_id);
+
   SELECT elem INTO v_cust_row
   FROM jsonb_array_elements(v_report -> 'by_customer') elem
   WHERE (elem ->> 'pp_customer_group_id')::bigint = v_cust_group_id;
@@ -162,6 +181,63 @@ BEGIN
   EXCEPTION
     WHEN SQLSTATE '42501' THEN NULL;
   END;
+
+  -- =========================================================================
+  -- 4. Snapshot refresh & stale-marking permission checks
+  -- =========================================================================
+  -- Customer cannot refresh billing snapshots
+  PERFORM public._test_pp_auth_customer();
+  BEGIN
+    PERFORM public.refresh_pp_billing_snapshots(v_tenant_id);
+    RAISE EXCEPTION 'customer should not refresh billing snapshots';
+  EXCEPTION
+    WHEN SQLSTATE '42501' OR SQLSTATE 'P0001' THEN NULL;
+  END;
+
+  -- Supplier cannot refresh billing snapshots
+  PERFORM public._test_pp_auth_supplier();
+  BEGIN
+    PERFORM public.refresh_pp_billing_snapshots(v_tenant_id);
+    RAISE EXCEPTION 'supplier should not refresh billing snapshots';
+  EXCEPTION
+    WHEN SQLSTATE '42501' OR SQLSTATE 'P0001' THEN NULL;
+  END;
+
+  -- Staff cannot refresh billing snapshots for a different tenant
+  PERFORM public._test_pp_auth_staff();
+  BEGIN
+    PERFORM public.refresh_pp_billing_snapshots(v_tenant_id + 999999);
+    RAISE EXCEPTION 'staff should not refresh billing snapshots for another tenant';
+  EXCEPTION
+    WHEN SQLSTATE '42501' THEN NULL;
+  END;
+
+  -- Authenticated role cannot directly execute internal _pp_mark_report_snapshot_stale
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    PERFORM public._pp_mark_report_snapshot_stale(v_tenant_id);
+    RAISE EXCEPTION 'authenticated should not execute _pp_mark_report_snapshot_stale';
+  EXCEPTION
+    WHEN SQLSTATE '42501' THEN NULL;
+  END;
+  RESET ROLE;
+
+  -- Anon role cannot execute refresh_pp_billing_snapshots or _pp_mark_report_snapshot_stale
+  PERFORM set_config('request.jwt.claims', '{}', true);
+  SET LOCAL ROLE anon;
+  BEGIN
+    PERFORM public.refresh_pp_billing_snapshots(v_tenant_id);
+    RAISE EXCEPTION 'anon should not execute refresh_pp_billing_snapshots';
+  EXCEPTION
+    WHEN SQLSTATE '42501' THEN NULL;
+  END;
+  BEGIN
+    PERFORM public._pp_mark_report_snapshot_stale(v_tenant_id);
+    RAISE EXCEPTION 'anon should not execute _pp_mark_report_snapshot_stale';
+  EXCEPTION
+    WHEN SQLSTATE '42501' THEN NULL;
+  END;
+  RESET ROLE;
 END $$;
 
 SELECT ok(true, 'Billing snapshots, reconciliation report, portal summaries & RLS isolation passed');
@@ -170,6 +246,22 @@ SELECT has_function('public', 'refresh_pp_billing_snapshots', ARRAY['bigint']);
 SELECT has_function('public', 'get_pp_billing_reconciliation_report', ARRAY['bigint']);
 SELECT has_function('public', 'get_pp_customer_billing_summary', ARRAY['bigint']);
 SELECT has_function('public', 'get_pp_supplier_billing_summary', ARRAY['bigint']);
+SELECT ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public.refresh_pp_billing_snapshots(bigint)', 'EXECUTE'),
+  'anon cannot execute refresh_pp_billing_snapshots'
+);
+SELECT ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public._pp_mark_report_snapshot_stale(bigint)', 'EXECUTE'),
+  'anon cannot execute _pp_mark_report_snapshot_stale'
+);
+SELECT ok(
+  NOT pg_catalog.has_function_privilege('authenticated', 'public._pp_mark_report_snapshot_stale(bigint)', 'EXECUTE'),
+  'authenticated cannot execute _pp_mark_report_snapshot_stale'
+);
+SELECT ok(
+  pg_catalog.has_function_privilege('authenticated', 'public.refresh_pp_billing_snapshots(bigint)', 'EXECUTE'),
+  'authenticated can execute refresh_pp_billing_snapshots'
+);
 SELECT ok(
   (SELECT relrowsecurity FROM pg_class WHERE relname = 'pp_purchase_requests'),
   'RLS is enabled on pp_purchase_requests'

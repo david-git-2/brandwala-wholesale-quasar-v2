@@ -37,6 +37,7 @@ Dominant cost: **tool results** / repeated exploration, not reply length.
 | RPC/column | Grep types or `schemas/<domain>/` | Full `database.types.ts` / `public.sql` |
 
 - Batch independent tool calls. Never re-read unchanged files.
+- Search: prefer `git grep` (or `grep --exclude-dir={.temp,dist,node_modules,.dumps}`) when `rg` is unavailable; never run bare `grep -r` over `supabase/` or `web/`.
 - Path given → start there. Error string → grep it first.
 - No full test/lint suite for trivial edits; no dev server unless asked.
 - Stop when done.
