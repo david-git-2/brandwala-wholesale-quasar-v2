@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /investor
+Disallow: /shop
+Disallow: /platform
+Disallow: /auth
+Disallow: /dev

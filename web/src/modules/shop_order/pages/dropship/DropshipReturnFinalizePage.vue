@@ -482,7 +482,7 @@ function buildRows(): ReturnRowInput[] {
 }
 
 async function onFinalizeReturn() {
-  if (!authStore.tenantId || !orderData.value) return;
+  if (!authStore.tenantId || !orderData.value || isSubmitting.value) return;
 
   if (returnCostAmount.value > 0 && !returnReasonNote.value.trim()) {
     showErrorNotification('Return reason is required when return cost is greater than zero.');

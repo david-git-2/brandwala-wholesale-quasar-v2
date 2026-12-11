@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_people_group" (
     "type" "text" NOT NULL,
     "profile_id" bigint,
     "profit_rate" numeric DEFAULT 8 NOT NULL,
+    "is_active" boolean DEFAULT true NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "deleted_at" timestamp with time zone,
@@ -116,7 +117,7 @@ CREATE TABLE IF NOT EXISTS "public"."pp_shipment" (
     "deleted_at" timestamp with time zone,
     CONSTRAINT "pp_shipment_name_not_blank" CHECK (("length"(TRIM(BOTH FROM "name")) > 0)),
     CONSTRAINT "pp_shipment_code_not_blank" CHECK (("length"(TRIM(BOTH FROM "shipment_code")) > 0)),
-    CONSTRAINT "pp_shipment_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'cargo_warehouse'::"text", 'in_flight'::"text", 'local_warehouse'::"text", 'delivered'::"text", 'cancelled'::"text"])))
+    CONSTRAINT "pp_shipment_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'cargo_warehouse'::"text", 'in_flight'::"text", 'local_warehouse'::"text", 'cancelled'::"text"])))
 );
 
 ALTER TABLE "public"."pp_shipment" OWNER TO "postgres";
@@ -223,9 +224,6 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     "placed_qty" numeric,
     "origin_order_number" "text",
     "payment_ref" "text",
-    "received_qty" numeric,
-    "uk_refund_qty" numeric DEFAULT 0 NOT NULL,
-    "uk_lost_qty" numeric DEFAULT 0 NOT NULL,
     "in_flight_qty" numeric DEFAULT 0 NOT NULL,
     "local_warehouse_qty" numeric DEFAULT 0 NOT NULL,
     "delivered_qty" numeric DEFAULT 0 NOT NULL,
@@ -241,10 +239,6 @@ CREATE TABLE IF NOT EXISTS "public"."pp_order_lines" (
     CONSTRAINT "pp_order_lines_needed_qty_positive" CHECK (("needed_qty" > (0)::numeric)),
     CONSTRAINT "pp_order_lines_status_check" CHECK (("status" = ANY (ARRAY['draft'::"text", 'requested'::"text", 'processing'::"text", 'done'::"text", 'cancelled'::"text"]))),
     CONSTRAINT "pp_order_lines_placement_status_check" CHECK (("placement_status" = ANY (ARRAY['none'::"text", 'draft'::"text", 'requested'::"text", 'processing'::"text", 'cancelled'::"text", 'added_to_cart'::"text", 'order_placed'::"text", 'cargo_warehouse'::"text", 'in_flight'::"text", 'local_warehouse'::"text", 'delivered'::"text", 'lost'::"text"]))),
-    CONSTRAINT "pp_order_lines_received_qty_nonneg" CHECK (("received_qty" IS NULL OR "received_qty" >= (0)::numeric)),
-    CONSTRAINT "pp_order_lines_uk_refund_qty_nonneg" CHECK (("uk_refund_qty" >= (0)::numeric)),
-    CONSTRAINT "pp_order_lines_uk_lost_qty_nonneg" CHECK (("uk_lost_qty" >= (0)::numeric)),
-    CONSTRAINT "pp_order_lines_uk_qty_cap" CHECK (("uk_refund_qty" + "uk_lost_qty" <= "needed_qty")),
     CONSTRAINT "pp_order_lines_web_purchase_price_nonneg" CHECK (("web_purchase_price" IS NULL OR "web_purchase_price" >= (0)::numeric))
 );
 
@@ -430,3 +424,82 @@ ALTER TABLE "public"."pp_report_ap_bill_snapshot" OWNER TO "postgres";
 
 CREATE INDEX IF NOT EXISTS "pp_report_ap_bill_snapshot_supplier_idx"
     ON "public"."pp_report_ap_bill_snapshot" ("tenant_id", "pp_supplier_group_id");
+
+-- Child physical boxes under a bill bundle (BND); contents = billed AR order lines only.
+DROP TRIGGER IF EXISTS "trg_bill_bundle_shipment_lines_qty" ON "public"."bill_bundle_shipment_lines";
+DROP TABLE IF EXISTS "public"."bill_bundle_shipment_lines";
+
+CREATE TABLE IF NOT EXISTS "public"."pp_bundle_boxes" (
+    "id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    "tenant_id" bigint NOT NULL REFERENCES "public"."tenants"("id") ON DELETE CASCADE,
+    "bundle_id" bigint NOT NULL,
+    "box_no" integer NOT NULL,
+    "weight_kg" numeric(12, 3),
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    CONSTRAINT "pp_bundle_boxes_weight_nonneg" CHECK (("weight_kg" IS NULL OR "weight_kg" >= (0)::numeric)),
+    CONSTRAINT "pp_bundle_boxes_box_no_positive" CHECK (("box_no" > 0)),
+    CONSTRAINT "pp_bundle_boxes_bundle_fkey"
+        FOREIGN KEY ("tenant_id", "bundle_id")
+        REFERENCES "money_kernel"."bill_bundles"("tenant_id", "id") ON DELETE CASCADE
+);
+
+ALTER TABLE "public"."pp_bundle_boxes" OWNER TO "postgres";
+
+CREATE UNIQUE INDEX IF NOT EXISTS "pp_bundle_boxes_uidx"
+    ON "public"."pp_bundle_boxes" ("tenant_id", "bundle_id", "box_no")
+    WHERE ("deleted_at" IS NULL);
+
+CREATE INDEX IF NOT EXISTS "pp_bundle_boxes_bundle_idx"
+    ON "public"."pp_bundle_boxes" ("tenant_id", "bundle_id")
+    WHERE ("deleted_at" IS NULL);
+
+CREATE OR REPLACE TRIGGER "trg_pp_bundle_boxes_updated_at"
+    BEFORE UPDATE ON "public"."pp_bundle_boxes"
+    FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+ALTER TABLE "public"."pp_bundle_boxes" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "pp_bundle_boxes_select" ON "public"."pp_bundle_boxes"
+    FOR SELECT TO "authenticated"
+    USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+CREATE TABLE IF NOT EXISTS "public"."pp_bundle_box_lines" (
+    "id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    "tenant_id" bigint NOT NULL REFERENCES "public"."tenants"("id") ON DELETE CASCADE,
+    "box_id" bigint NOT NULL REFERENCES "public"."pp_bundle_boxes"("id") ON DELETE CASCADE,
+    "order_line_id" bigint NOT NULL REFERENCES "public"."pp_order_lines"("id") ON DELETE CASCADE,
+    "packed_qty" numeric NOT NULL,
+    "delivered_qty" numeric DEFAULT 0 NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "deleted_at" timestamp with time zone,
+    CONSTRAINT "pp_bundle_box_lines_packed_qty_positive" CHECK (("packed_qty" > (0)::numeric)),
+    CONSTRAINT "pp_bundle_box_lines_delivered_qty_bounds" CHECK (
+        ("delivered_qty" >= (0)::numeric) AND ("delivered_qty" <= "packed_qty")
+    )
+);
+
+ALTER TABLE "public"."pp_bundle_box_lines" OWNER TO "postgres";
+
+CREATE UNIQUE INDEX IF NOT EXISTS "pp_bundle_box_lines_uidx"
+    ON "public"."pp_bundle_box_lines" ("tenant_id", "box_id", "order_line_id")
+    WHERE ("deleted_at" IS NULL);
+
+CREATE INDEX IF NOT EXISTS "pp_bundle_box_lines_order_line_idx"
+    ON "public"."pp_bundle_box_lines" ("tenant_id", "order_line_id")
+    WHERE ("deleted_at" IS NULL);
+
+CREATE OR REPLACE TRIGGER "trg_pp_bundle_box_lines_updated_at"
+    BEFORE UPDATE ON "public"."pp_bundle_box_lines"
+    FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+ALTER TABLE "public"."pp_bundle_box_lines" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "pp_bundle_box_lines_select" ON "public"."pp_bundle_box_lines"
+    FOR SELECT TO "authenticated"
+    USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+GRANT ALL ON TABLE "public"."pp_bundle_boxes" TO "anon", "authenticated", "service_role";
+GRANT ALL ON TABLE "public"."pp_bundle_box_lines" TO "anon", "authenticated", "service_role";

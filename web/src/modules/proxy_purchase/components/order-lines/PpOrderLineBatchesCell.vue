@@ -11,7 +11,9 @@
         class="pp-order-line-batches-cell__branch"
       >
         <div
-          class="pp-order-line-batches-cell__order-col row items-center no-wrap q-gutter-x-xs cursor-pointer"
+          class="pp-order-line-batches-cell__order-col row items-center no-wrap q-gutter-x-xs"
+          :class="{ 'cursor-pointer': !readonly || Boolean(batchOrderUrl(batch)) }"
+          @click="readonly ? onReadonlyOrderColClick(batch) : undefined"
         >
           <q-icon
             v-if="batch.has_issued_ap_bill"
@@ -36,7 +38,7 @@
           />
           <q-badge color="grey-7" outline :label="`${batch.placed_qty}`" class="font-mono shrink-0" />
 
-          <q-menu auto-close>
+          <q-menu v-if="!readonly" auto-close>
             <q-list dense style="min-width: 185px">
               <q-item clickable @click="openOrderDetailsPage(batch)">
                 <q-item-section avatar style="min-width: 28px">
@@ -68,8 +70,9 @@
 
         <div
           v-if="showTrackers"
-          class="pp-order-line-batches-cell__trackers-col column q-gutter-y-xs cursor-pointer"
-          @click="openParcelsDialog(batch)"
+          class="pp-order-line-batches-cell__trackers-col column q-gutter-y-xs"
+          :class="{ 'cursor-pointer': !readonly }"
+          @click="readonly ? undefined : openParcelsDialog(batch)"
         >
           <div
             v-for="parcel in batch.parcels ?? []"
@@ -82,7 +85,15 @@
               size="13px"
               class="shrink-0"
             />
-            <span class="font-mono text-caption ellipsis">{{ parcel.tracking_number }}</span>
+            <TfBtn
+              v-if="parcel.tracking_url?.trim()"
+              variant="link"
+              size="sm"
+              class="font-mono text-caption ellipsis pp-order-line-batches-cell__tracking-link"
+              :label="parcel.tracking_number"
+              @click.stop="openPpOrderLineUrl(parcel.tracking_url!)"
+            />
+            <span v-else class="font-mono text-caption ellipsis">{{ parcel.tracking_number }}</span>
             <span v-if="parcel.estimated_arrival_at" class="text-caption text-grey-6 shrink-0">
               · ETA {{ formatShortDate(parcel.estimated_arrival_at) }}
             </span>
@@ -97,7 +108,7 @@
       </div>
 
       <TfBtn
-        v-if="canAddMore"
+        v-if="canAddMore && !readonly"
         variant="tertiary"
         size="sm"
         icon="ph ph-plus"
@@ -109,6 +120,7 @@
     </template>
 
     <PpOrderBatchDialog
+      v-if="!readonly"
       v-model="orderDialogOpen"
       :batch="activeOrderBatch"
       :needed-qty="neededQty"
@@ -124,6 +136,7 @@
     />
 
     <PpOrderOverviewDialog
+      v-if="!readonly"
       v-model="overviewDialogOpen"
       :origin-order-number="overviewOrderNumber"
       :primary-batch-id="overviewBatchId"
@@ -131,6 +144,7 @@
     />
 
     <PpBatchParcelsDialog
+      v-if="!readonly"
       v-model="parcelsDialogOpen"
       :batch="activeParcelsBatch"
       :can-receive="canReceive"
@@ -138,6 +152,9 @@
       @save-parcel="(p) => emit('save-parcel', p)"
       @delete-parcel="(id) => emit('delete-parcel', id)"
       @receive-parcel="(p) => emit('receive-parcel', p)"
+      @receive-parcels="(p) => emit('receive-parcels', p)"
+      @unreceive-parcel="(id) => emit('unreceive-parcel', id)"
+      @mark-parcel-lost="(id) => emit('mark-parcel-lost', id)"
     />
   </div>
 </template>
@@ -164,6 +181,7 @@ const props = withDefaults(
     saving?: boolean;
     showTrackers?: boolean;
     canReceive?: boolean;
+    readonly?: boolean;
   }>(),
   {
     supplierGroupId: null,
@@ -173,10 +191,19 @@ const props = withDefaults(
     saving: false,
     showTrackers: false,
     canReceive: false,
+    readonly: false,
   },
 );
 
 const router = useRouter();
+
+const batchOrderUrl = (batch: PpPurchaseBatch) => batch.order_url?.trim() ?? '';
+
+const onReadonlyOrderColClick = (batch: PpPurchaseBatch) => {
+  const url = batchOrderUrl(batch);
+  if (!url) return;
+  openPpOrderLineUrl(url);
+};
 
 const openOrderDetailsPage = (batch: PpPurchaseBatch) => {
   const orderNumber = batch.origin_order_number?.trim();
@@ -207,9 +234,12 @@ const emit = defineEmits<{
       trackingUrl?: string | null;
       dispatchedAt?: string | null;
       estimatedArrivalAt?: string | null;
+      allocatedQty?: number | null;
     },
   ];
   'delete-parcel': [parcelId: number];
+  'mark-parcel-lost': [parcelId: number];
+  'unreceive-parcel': [parcelId: number];
   'receive-parcel': [
     payload: {
       parcelId: number;
@@ -218,6 +248,14 @@ const emit = defineEmits<{
       itemCondition: 'good' | 'damaged' | 'wrong_item';
       comment?: string;
     },
+  ];
+  'receive-parcels': [
+    payloads: Array<{
+      parcelId: number;
+      batchId: number;
+      receivedQty: number;
+      itemCondition: 'good' | 'damaged' | 'wrong_item';
+    }>,
   ];
 }>();
 

@@ -49,6 +49,7 @@ import {
 } from 'src/modules/workspace/submodules/auth/utils/proxyPeopleGroupSession';
 import {
   getProxyDashboardRouteLocation,
+  getProxyLoginRouteLocation,
   getTenantSlugFromRoute,
 } from 'src/modules/tenant/utils/tenantRouteContext';
 import { showErrorNotification } from 'src/utils/appFeedback';
@@ -78,8 +79,8 @@ const loadGroups = async () => {
   const email = authStore.user?.email;
   const tenantId = authStore.tenantId;
   if (!email || tenantId == null) {
-    errorMessage.value = 'Sign in again to continue.';
     loading.value = false;
+    await router.replace(getProxyLoginRouteLocation(route));
     return;
   }
 
@@ -117,6 +118,8 @@ const selectGroup = async (group: ProxyLoginGroupRow) => {
 
     if (!snapshot) {
       showErrorNotification('Could not open that group.');
+      authStore.clearAccess();
+      await router.replace(getProxyLoginRouteLocation(route));
       return;
     }
 
@@ -128,7 +131,19 @@ const selectGroup = async (group: ProxyLoginGroupRow) => {
 
     const redirectPath =
       typeof route.query.redirect === 'string' ? route.query.redirect.trim() : '';
-    if (redirectPath) {
+    const proxySlugMatch = redirectPath.match(/^\/([^/]+)\/proxy/);
+    const redirectTargetsOtherTenant =
+      Boolean(proxySlugMatch?.[1]) &&
+      Boolean(snapshot.tenant?.slug) &&
+      proxySlugMatch![1] !== snapshot.tenant!.slug;
+    if (
+      redirectPath.startsWith('/') &&
+      !redirectPath.startsWith('//') &&
+      !redirectTargetsOtherTenant &&
+      !redirectPath.includes('/login') &&
+      !redirectPath.includes('/select-group') &&
+      !redirectPath.includes('/auth/callback')
+    ) {
       await router.replace(redirectPath);
       return;
     }
@@ -139,6 +154,8 @@ const selectGroup = async (group: ProxyLoginGroupRow) => {
   } catch (error) {
     console.error('[proxy] Bootstrap failed', error);
     showErrorNotification('Could not open that group.');
+    authStore.clearAccess();
+    await router.replace(getProxyLoginRouteLocation(route));
   } finally {
     savingMemberId.value = null;
   }

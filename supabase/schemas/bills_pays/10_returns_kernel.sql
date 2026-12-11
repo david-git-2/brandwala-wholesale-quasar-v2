@@ -366,7 +366,13 @@ declare
   v_return_credit_total numeric(12,2) := 0.00;
   v_line_credit numeric(12,2);
   v_cn_lines jsonb := '[]'::jsonb;
+  v_remaining_qty numeric := 0;
+  v_is_partial_return boolean := false;
+  v_return_ratio numeric := 1.0;
 begin
+  if coalesce(p_actual_return_charge, 0) < 0 then
+    raise exception 'Return charge cannot be negative';
+  end if;
   select * into v_order from public.shop_orders where id = p_order_id for update;
   if v_order.id is null then
     raise exception 'Shop order #% not found', p_order_id;
@@ -386,7 +392,7 @@ begin
       where m.tenant_id = v_order.tenant_id
         and lower(trim(m.email)) = public.current_user_email()
         and m.is_active = true
-        and m.role in ('admin', 'staff')
+        and m.role in ('owner', 'manager', 'staff', 'admin')
     )
   ) then
     raise exception 'Permission denied: Staff or Admin role required';
@@ -525,9 +531,7 @@ begin
             v_returned_qty, 0.00, coalesce(p_override_reason, 'Dropship return finalization')
           );
 
-          update public.global_invoice_items
-          set return_quantity = coalesce(return_quantity, 0) + v_returned_qty, updated_at = now()
-          where id = v_invoice_item.id;
+          -- Note: money_kernel.bill_lines is immutable once issued; return_quantity is tracked in global_return_items and shop_order_items.
 
           v_line_credit := round(
             v_returned_qty * coalesce(v_invoice_item.sell_price_amount, 0),
@@ -549,6 +553,16 @@ begin
         end if;
       end if;
     end loop;
+  end if;
+
+  select coalesce(sum(greatest(coalesce(confirmed_quantity, quantity) - coalesce(returned_quantity, 0), 0)), 0)
+  into v_remaining_qty
+  from public.shop_order_items
+  where order_id = p_order_id;
+
+  v_is_partial_return := (v_remaining_qty > 0) and (p_items is not null and jsonb_array_length(p_items) > 0);
+  if v_is_partial_return and coalesce(v_invoice.total_amount, 0) > 0 and v_return_credit_total > 0 then
+    v_return_ratio := least(greatest(v_return_credit_total / v_invoice.total_amount, 0), 1);
   end if;
 
   if v_invoice.id is not null and v_return_credit_total > 0 then
@@ -782,8 +796,9 @@ begin
     end if;
   end if;
 
-  -- Leg 2: Claw back profit on customer (unified billing-profile wallet)
+  -- Leg 2: Claw back profit on customer (proportional for partial returns)
   if v_profile_id is not null and v_has_profit
+     and not v_is_partial_return
      and not exists (
        select 1 from public.cashbook_entries
        where source_type = 'shop_order' and source_id = p_order_id::text
@@ -811,8 +826,9 @@ begin
     );
   end if;
 
-  -- Leg 3: Reverse tenant revenue
+  -- Leg 3: Reverse tenant revenue (full return only; partial return uses CN)
   if v_revenue > 0
+     and not v_is_partial_return
      and not exists (
        select 1 from public.cashbook_entries
        where source_type = 'shop_order' and source_id = p_order_id::text
@@ -840,8 +856,8 @@ begin
     );
   end if;
 
-  -- Leg 4: Reverse remittance cash + courier fee if remitted
-  if v_is_remitted then
+  -- Leg 4: Reverse remittance cash + courier fee if remitted (full return only)
+  if v_is_remitted and not v_is_partial_return then
     if coalesce(v_remit_net, 0) > 0
        and not exists (
          select 1 from public.cashbook_entries
@@ -936,10 +952,10 @@ begin
 
   update public.shop_orders
   set
-    status = 'returned'::public.shop_order_status,
-    return_sub_state = 'return_finalized',
+    status = case when v_is_partial_return then status else 'returned'::public.shop_order_status end,
+    return_sub_state = case when v_is_partial_return then 'return_requested' else 'return_finalized' end,
     returned_at = coalesce(returned_at, now()),
-    return_charge_amount = p_actual_return_charge,
+    return_charge_amount = coalesce(return_charge_amount, 0) + coalesce(p_actual_return_charge, 0),
     deduct_return_charge_from_middle_man = p_deduct_from_middle_man,
     return_override_reason = coalesce(p_override_reason, return_override_reason),
     return_ref = v_ref,
@@ -949,8 +965,10 @@ begin
   return jsonb_build_object(
     'success', true,
     'order_id', p_order_id,
-    'status', 'returned',
-    'return_sub_state', 'return_finalized',
+    'status', case when v_is_partial_return then v_order.status::text else 'returned' end,
+    'return_sub_state', case when v_is_partial_return then 'return_requested' else 'return_finalized' end,
+    'is_partial', v_is_partial_return,
+    'remaining_qty', v_remaining_qty,
     'return_ref', v_ref
   );
 end;

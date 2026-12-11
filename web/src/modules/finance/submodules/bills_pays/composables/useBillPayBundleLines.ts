@@ -58,12 +58,13 @@ export function useBillPayBundleLines(options: {
       && lines.value.length < options.bundleOptions.value.length,
   );
 
-  const totalAmount = computed(() =>
-    lines.value.reduce((sum, line) => {
+  const totalAmount = computed(() => {
+    const raw = lines.value.reduce((sum, line) => {
       const amt = Number(line.amount);
       return sum + (Number.isFinite(amt) && amt > 0 ? amt : 0);
-    }, 0),
-  );
+    }, 0);
+    return Math.round(raw * 100) / 100;
+  });
 
   function seedFromPrefill() {
     if (!options.enabled.value) return;

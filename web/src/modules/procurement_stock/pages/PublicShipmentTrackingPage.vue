@@ -50,9 +50,9 @@
 
         <!-- Progress timeline -->
         <q-card-section class="q-pt-md">
-          <div v-if="shipment.progress_tags.length" class="progress-timeline">
+          <div v-if="sortedProgressTags.length" class="progress-timeline">
             <div
-              v-for="(tag, idx) in shipment.progress_tags"
+              v-for="(tag, idx) in sortedProgressTags"
               :key="tag.id"
               class="timeline-step"
               :class="{
@@ -62,7 +62,7 @@
               }"
             >
               <!-- Connector line -->
-              <div v-if="idx < shipment.progress_tags.length - 1" class="timeline-line" />
+              <div v-if="idx < sortedProgressTags.length - 1" class="timeline-line" />
 
               <!-- Dot -->
               <div class="timeline-dot-wrap">
@@ -112,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import {
   publicShipmentTrackingRepository,
@@ -125,6 +125,12 @@ const route = useRoute();
 
 const loading = ref(true);
 const shipment = ref<PublicShipmentStatus | null>(null);
+
+const sortedProgressTags = computed(() =>
+  [...(shipment.value?.progress_tags ?? [])].sort(
+    (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0),
+  ),
+);
 
 function formatStatus(status: string): string {
   switch (status) {

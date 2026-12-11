@@ -18,31 +18,11 @@ export function parsePpOrderLineBillRefs(raw: unknown): PpOrderLineBillRef[] {
 }
 
 export function ppOrderLineApBills(line: PpOrderLine): PpOrderLineBillRef[] {
-  const linked = line.ap_bills ?? [];
-  if (linked.length > 0) return linked;
-  if (line.bill_id != null) {
-    return [
-      {
-        bill_id: line.bill_id,
-        invoice_no: line.invoice_no ?? null,
-      },
-    ];
-  }
-  return [];
+  return line.ap_bills ?? [];
 }
 
 export function ppOrderLineArBills(line: PpOrderLine): PpOrderLineBillRef[] {
-  const linked = line.ar_bills ?? [];
-  if (linked.length > 0) return linked;
-  if (line.ar_bill_id != null) {
-    return [
-      {
-        bill_id: line.ar_bill_id,
-        invoice_no: line.ar_invoice_no ?? null,
-      },
-    ];
-  }
-  return [];
+  return line.ar_bills ?? [];
 }
 
 export function ppOrderLineBillLabel(ref: PpOrderLineBillRef): string {

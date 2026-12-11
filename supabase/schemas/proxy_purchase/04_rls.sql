@@ -78,11 +78,13 @@ GRANT ALL ON FUNCTION "public"."create_pp_shipment"("p_tenant_id" bigint, "p_nam
 GRANT ALL ON FUNCTION "public"."create_pp_shipment"("p_tenant_id" bigint, "p_name" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."create_pp_shipment"("p_tenant_id" bigint, "p_name" "text") TO "service_role";
 
-GRANT ALL ON FUNCTION "public"."check_proxy_login_access"("p_email" "text", "p_tenant_id" bigint) TO "anon";
+REVOKE ALL ON FUNCTION "public"."check_proxy_login_access"("p_email" "text", "p_tenant_id" bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."check_proxy_login_access"("p_email" "text", "p_tenant_id" bigint) FROM "anon";
 GRANT ALL ON FUNCTION "public"."check_proxy_login_access"("p_email" "text", "p_tenant_id" bigint) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."check_proxy_login_access"("p_email" "text", "p_tenant_id" bigint) TO "service_role";
 
-GRANT ALL ON FUNCTION "public"."get_proxy_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_people_group_member_id" bigint) TO "anon";
+REVOKE ALL ON FUNCTION "public"."get_proxy_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_people_group_member_id" bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."get_proxy_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_people_group_member_id" bigint) FROM "anon";
 GRANT ALL ON FUNCTION "public"."get_proxy_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_people_group_member_id" bigint) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."get_proxy_bootstrap_context"("p_email" "text", "p_tenant_id" bigint, "p_people_group_member_id" bigint) TO "service_role";
 
@@ -107,21 +109,21 @@ GRANT ALL ON FUNCTION "public"."get_pp_purchase_request"(bigint, bigint) TO "ano
 GRANT ALL ON FUNCTION "public"."list_pp_purchase_requests"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_purchase_requests_for_customer"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_request"(bigint, bigint) TO "anon", "authenticated", "service_role";
-GRANT ALL ON FUNCTION "public"."list_pp_order_lines"(bigint, bigint, bigint, bigint, bigint, text[], text[], boolean, boolean) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."list_pp_order_lines"(bigint, bigint, bigint, bigint, bigint, text[], text[], boolean, boolean, text[], text[]) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_staff_filter_options"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_order_line_url_host"(text) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_customer"(bigint) TO "anon", "authenticated", "service_role";
-GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_supplier"(bigint, bigint, text[], text[]) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_supplier"(bigint, bigint, text[], text[], boolean) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_resolve_proxy_supplier_member"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_order_line_primary_shipment_meta"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_order_line_to_json"("public"."pp_order_lines", bigint, "text") TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."add_pp_order_line"(bigint, bigint, text, numeric, text) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."update_pp_order_line"(bigint, bigint, bigint, text, numeric, text) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."delete_pp_order_line"(bigint, bigint, bigint) TO "anon", "authenticated", "service_role";
-GRANT ALL ON FUNCTION "public"."update_pp_order_line_staff"(bigint, bigint, text, numeric, text, text, text, text, numeric, bigint, bigint, boolean, text, numeric, numeric) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."update_pp_order_line_staff"(bigint, bigint, text, numeric, text, text, text, text, numeric, bigint, boolean, text, numeric, text, text[], text, numeric, numeric, numeric, numeric, numeric, numeric, text, text[], text[]) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."update_pp_order_line_supplier"(bigint, bigint, bigint, numeric, text, text, text) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."bulk_place_pp_order_lines_supplier"(bigint, bigint, bigint[], text, text, numeric) TO "anon", "authenticated", "service_role";
-GRANT ALL ON FUNCTION "public"."add_pp_order_line_staff"(bigint, bigint, text, numeric, text, text, text, text, numeric, bigint, bigint, boolean, text, numeric, numeric) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."add_pp_order_line_staff"(bigint, bigint, text, numeric, text, text, text, text, numeric, bigint, boolean, text, numeric, text[], text) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."delete_pp_order_line_staff"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."_pp_normalize_bucket_instructions"(jsonb) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."update_pp_purchase_request_instructions"(bigint, bigint, jsonb) TO "anon", "authenticated", "service_role";
@@ -153,3 +155,13 @@ GRANT ALL ON FUNCTION "public"."refresh_pp_billing_snapshots"(bigint) TO "anon",
 GRANT ALL ON FUNCTION "public"."get_pp_billing_reconciliation_report"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_customer_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_supplier_billing_summary"(bigint) TO "anon", "authenticated", "service_role";
+
+GRANT ALL ON FUNCTION "public"."_pp_bill_line_order_line_id"(bigint, text, text, jsonb) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."_pp_bundle_billed_items_agg"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."list_pp_bundle_boxes"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."ensure_pp_bundle_default_box"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."sync_pp_bundle_boxes_to_billed"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."create_pp_bundle_box"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."save_pp_bundle_box_lines"(bigint, bigint, jsonb) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."set_pp_bundle_box_weight"(bigint, bigint, numeric) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."handover_pp_bundle_box"(bigint, bigint) TO "anon", "authenticated", "service_role";

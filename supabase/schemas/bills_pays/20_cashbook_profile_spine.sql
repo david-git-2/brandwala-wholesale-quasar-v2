@@ -327,7 +327,7 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT array_agg(DISTINCT upper(btrim(pp.currency_code)) ORDER BY 1)
+  SELECT array_agg(DISTINCT upper(btrim(pp.currency_code)) ORDER BY upper(btrim(pp.currency_code)))
   INTO v_desired
   FROM money_kernel.cash_bundles pp
   WHERE pp.cash_location_id = v_location_id

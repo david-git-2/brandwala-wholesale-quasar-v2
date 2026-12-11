@@ -25,7 +25,7 @@ SET search_path = money_kernel, pg_temp
 AS $$
 BEGIN
   IF p_due = 0 THEN
-    IF p_paid = 0 AND p_written_off > 0 THEN
+    IF p_written_off > 0 THEN
       RETURN 'written_off';
     END IF;
     RETURN 'paid';
@@ -317,7 +317,7 @@ BEGIN
       (OLD.status = 'issued' AND NEW.status IN ('partial', 'paid', 'written_off', 'voided')) OR
       (OLD.status = 'partial' AND NEW.status IN ('issued', 'paid', 'written_off', 'voided')) OR
       (OLD.status = 'paid' AND NEW.status IN ('partial', 'issued', 'voided')) OR
-      (OLD.status = 'written_off' AND NEW.status = 'voided')
+      (OLD.status = 'written_off' AND NEW.status IN ('partial', 'issued', 'voided'))
     ) THEN
       RAISE EXCEPTION
         'illegal status transition for bill %: % → %', OLD.id, OLD.status, NEW.status;
@@ -433,7 +433,6 @@ BEGIN
       INSERT INTO money_kernel.money_outbox
         (tenant_id, event_type, payload, bill_id)
       VALUES (NEW.tenant_id, v_event_type, v_payload, NEW.id);
-      RETURN NEW;
     END IF;
 
     IF NEW.written_off_amount IS DISTINCT FROM OLD.written_off_amount THEN
@@ -450,7 +449,6 @@ BEGIN
       INSERT INTO money_kernel.money_outbox
         (tenant_id, event_type, payload, bill_id)
       VALUES (NEW.tenant_id, v_event_type, v_payload, NEW.id);
-      RETURN NEW;
     END IF;
 
     IF NEW.status <> OLD.status AND NEW.status = 'issued' THEN
@@ -884,28 +882,37 @@ LANGUAGE plpgsql
 SET search_path = money_kernel, pg_temp
 AS $$
 DECLARE
-  v_alloc numeric(18, 4);
-  v_books numeric(18, 4);
+  v_alloc_amt   numeric(18, 4);
+  v_alloc_books numeric(18, 4);
+  v_pay_amt     numeric(18, 4);
+  v_pay_books   numeric(18, 4);
 BEGIN
   IF NEW.settlement_kind <> 'pay' OR NEW.pays_id IS NULL THEN
     RETURN NEW;
   END IF;
 
-  SELECT COALESCE(SUM(allocated_books_amount), 0)
-    INTO v_alloc
+  SELECT COALESCE(SUM(allocated_amount), 0),
+         COALESCE(SUM(allocated_books_amount), 0)
+    INTO v_alloc_amt, v_alloc_books
     FROM money_kernel.bill_settlements
    WHERE pays_id = NEW.pays_id
      AND settlement_kind = 'pay';
 
-  SELECT books_amount
-    INTO v_books
+  SELECT amount, books_amount
+    INTO v_pay_amt, v_pay_books
     FROM money_kernel.pays
    WHERE id = NEW.pays_id;
 
-  IF v_alloc > v_books + 0.01 THEN
+  IF v_alloc_amt > v_pay_amt THEN
+    RAISE EXCEPTION
+      'over-allocated pays %: allocated % > pays amount %',
+      NEW.pays_id, v_alloc_amt, v_pay_amt;
+  END IF;
+
+  IF v_alloc_books > v_pay_books + 0.0001 THEN
     RAISE EXCEPTION
       'over-allocated pays %: books-allocated % > books-amount %',
-      NEW.pays_id, v_alloc, v_books;
+      NEW.pays_id, v_alloc_books, v_pay_books;
   END IF;
 
   RETURN NEW;

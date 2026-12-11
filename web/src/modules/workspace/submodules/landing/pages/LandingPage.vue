@@ -42,6 +42,18 @@ onMounted(() => {
     content: landingSeo.description,
   });
   upsertMeta('meta[property="og:type"]', { property: 'og:type', content: 'website' });
+  upsertMeta('meta[property="og:url"]', {
+    property: 'og:url',
+    content: `${window.location.origin}${window.location.pathname}`,
+  });
+  const ogImage = `${window.location.origin}/brand/og-login.png`;
+  upsertMeta('meta[property="og:image"]', { property: 'og:image', content: ogImage });
+  upsertMeta('meta[property="og:image:secure_url"]', {
+    property: 'og:image:secure_url',
+    content: ogImage,
+  });
+  upsertMeta('meta[name="twitter:card"]', { name: 'twitter:card', content: 'summary_large_image' });
+  upsertMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: ogImage });
 });
 
 onUnmounted(() => {

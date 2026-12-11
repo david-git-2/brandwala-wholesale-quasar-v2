@@ -117,7 +117,7 @@
                     outlined
                     dense
                     class="soft-input"
-                    :rules="[(val) => !!val || 'Name is required']"
+                    :rules="[(val) => (typeof val === 'string' && val.trim().length > 0) || 'Name is required']"
                   >
                     <template #prepend>
                       <q-icon name="ph ph-clipboard-text" />
@@ -668,11 +668,12 @@ const cleanNumber = (val: number | string | null | undefined): number | null => 
 };
 
 const onSave = async () => {
-  if (!product.value) return;
+  if (!product.value || updating.value) return;
   if (formRef.value) {
     const isValid = await formRef.value.validate();
     if (!isValid) return;
   }
+  if (!form.name.trim()) return;
 
   updating.value = true;
   error.value = null;

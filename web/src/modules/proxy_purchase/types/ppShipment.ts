@@ -1,9 +1,9 @@
+/** Cargo flight only. Ends at local warehouse. Line `delivered` is packing/handoff, not a shipment status. */
 export type PpShipmentStatus =
   | 'draft'
   | 'cargo_warehouse'
   | 'in_flight'
   | 'local_warehouse'
-  | 'delivered'
   | 'cancelled';
 
 export type PpShipment = {
@@ -28,8 +28,18 @@ export const PP_SHIPMENT_STATUS_LABELS: Record<PpShipmentStatus, string> = {
   cargo_warehouse: 'Cargo warehouse',
   in_flight: 'In flight',
   local_warehouse: 'Local warehouse',
-  delivered: 'Delivered',
   cancelled: 'Cancelled',
+};
+
+/** Order-line badge when status follows an active shipment allocation (draft flight → added, not flight draft). */
+export const PP_LINE_SHIPMENT_STATUS_LABELS: Record<
+  Exclude<PpShipmentStatus, 'cancelled'>,
+  string
+> = {
+  draft: 'Added to shipment',
+  cargo_warehouse: 'Cargo warehouse',
+  in_flight: 'In flight',
+  local_warehouse: 'Local warehouse',
 };
 
 export type PpShipmentSelectOption = {
@@ -76,7 +86,6 @@ const PP_SHIPMENT_STATUS_RANK: Record<PpShipmentStatus, number> = {
   cargo_warehouse: 1,
   in_flight: 2,
   local_warehouse: 3,
-  delivered: 4,
   cancelled: -1,
 };
 
@@ -86,4 +95,27 @@ export function ppShipmentStatusAtLeast(
 ): boolean {
   if (status === 'cancelled' || min === 'cancelled') return false;
   return PP_SHIPMENT_STATUS_RANK[status] >= PP_SHIPMENT_STATUS_RANK[min];
+}
+
+export function ppFurthestShipmentAllocationStatus(
+  allocations: ReadonlyArray<{ status: string | null | undefined }>,
+): PpShipmentStatus | null {
+  let best: PpShipmentStatus | null = null;
+  let bestRank = -1;
+  for (const a of allocations) {
+    if (!a.status || a.status === 'cancelled') continue;
+    const st = (a.status === 'delivered' ? 'local_warehouse' : a.status) as PpShipmentStatus;
+    const rank = PP_SHIPMENT_STATUS_RANK[st];
+    if (rank == null || rank < 0) continue;
+    if (rank > bestRank) {
+      bestRank = rank;
+      best = st;
+    }
+  }
+  return best;
+}
+
+export function ppLineLabelFromShipmentStatus(status: PpShipmentStatus): string {
+  if (status === 'cancelled') return PP_SHIPMENT_STATUS_LABELS.cancelled;
+  return PP_LINE_SHIPMENT_STATUS_LABELS[status];
 }

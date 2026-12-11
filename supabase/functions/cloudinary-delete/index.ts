@@ -171,25 +171,9 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: 'imageUrl is required' }, 400)
   }
 
-  const publicId = parseCloudinaryPublicId(imageUrl)
+  const publicId = parseCloudinaryPublicId(imageUrl, cloudName)
   if (!publicId || !isThriftPublicId(publicId)) {
     return jsonResponse({ error: 'Invalid or disallowed Cloudinary image URL' }, 400)
-  }
-
-  const urlCloudName = (() => {
-    try {
-      const match = new URL(imageUrl).pathname.match(/^\/([^/]+)\/image\/upload\//)
-      return match?.[1] ?? null
-    } catch {
-      return null
-    }
-  })()
-
-  if (urlCloudName && urlCloudName !== cloudName) {
-    console.warn(
-      'Cloudinary URL cloud name differs from server config; using server cloud for destroy.',
-      { urlCloudName, serverCloudName: cloudName, publicId },
-    )
   }
 
   try {

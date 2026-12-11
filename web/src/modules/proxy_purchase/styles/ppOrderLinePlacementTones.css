@@ -54,6 +54,11 @@
   color: #14532d;
 }
 
+.pp-order-line-tone--placement-billed {
+  background: #4ade80;
+  color: #14532d;
+}
+
 .pp-order-line-tone--placement-lost {
   background: #fca5a5;
   color: #7f1d1d;
@@ -78,11 +83,6 @@
 .pp-order-line-tone--shipment-local_warehouse {
   background: #99f6e4;
   color: #134e4a;
-}
-
-.pp-order-line-tone--shipment-delivered {
-  background: #6ee7b7;
-  color: #064e3b;
 }
 
 .pp-order-line-tone--shipment-cancelled {

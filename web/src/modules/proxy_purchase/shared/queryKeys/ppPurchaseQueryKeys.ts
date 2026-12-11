@@ -17,6 +17,7 @@ export const ppPurchaseQueryKeys = {
     peopleGroupMemberId: number | null | undefined,
     excludePlacementsKey: string | null | undefined,
     filtersKey: string | null | undefined,
+    onlyOrdered?: boolean,
   ) =>
     [
       'pp-purchase-supplier-order-lines',
@@ -24,6 +25,7 @@ export const ppPurchaseQueryKeys = {
       peopleGroupMemberId,
       excludePlacementsKey ?? '',
       filtersKey ?? '',
+      onlyOrdered === true ? 'ordered' : 'all',
     ] as const,
   staffRequests: (tenantId: number | null | undefined) =>
     ['pp-purchase-staff-requests', tenantId] as const,
@@ -55,6 +57,10 @@ export const ppPurchaseQueryKeys = {
     tenantId: number | null | undefined,
     customerGroupId: number | null | undefined,
   ) => ['pp-purchase-ar-billable-lines', tenantId, customerGroupId ?? null] as const,
+  arCustomerOrderLines: (
+    tenantId: number | null | undefined,
+    customerGroupId: number | null | undefined,
+  ) => ['pp', 'ar-customer-order-lines', tenantId, customerGroupId] as const,
   arCargoBill: (tenantId: number | null | undefined, billId: number | null | undefined) =>
     ['pp-purchase-ar-cargo-bill', tenantId, billId ?? null] as const,
   billBundles: (

@@ -29,18 +29,18 @@ CREATE POLICY "tasks_select" ON "public"."tasks"
 CREATE POLICY "tasks_insert" ON "public"."tasks"
     FOR INSERT TO "authenticated"
     WITH CHECK (
-        "public"."has_active_app_tenant_membership"("tenant_id")
+        "public"."can_write_app_tenant_tasks"("tenant_id")
         AND "created_by_user_id" = "auth"."uid"()
     );
 
 CREATE POLICY "tasks_update" ON "public"."tasks"
     FOR UPDATE TO "authenticated"
-    USING ("public"."has_active_app_tenant_membership"("tenant_id"))
-    WITH CHECK ("public"."has_active_app_tenant_membership"("tenant_id"));
+    USING ("public"."can_write_app_tenant_tasks"("tenant_id"))
+    WITH CHECK ("public"."can_write_app_tenant_tasks"("tenant_id"));
 
 CREATE POLICY "tasks_delete" ON "public"."tasks"
     FOR DELETE TO "authenticated"
-    USING ("public"."has_active_app_tenant_membership"("tenant_id"));
+    USING ("public"."can_write_app_tenant_tasks"("tenant_id"));
 
 GRANT ALL ON TABLE "public"."task_projects" TO "anon";
 GRANT ALL ON TABLE "public"."task_projects" TO "authenticated";

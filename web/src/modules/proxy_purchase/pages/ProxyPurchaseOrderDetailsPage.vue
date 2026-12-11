@@ -34,7 +34,7 @@
       />
     </header>
 
-    <TfSkeletonRows v-if="overviewQuery.isPending.value" :rows="6" :cols="4" />
+    <TfSkeletonRows v-if="overviewQuery.isLoading.value" :rows="6" :cols="4" />
 
     <TfEmptyState
       v-else-if="overviewQuery.isError.value"

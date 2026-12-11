@@ -10,10 +10,16 @@ CREATE OR REPLACE FUNCTION "public"."list_comments"(
     SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
+DECLARE
+  v_entity_type "text";
+  v_entity_id "text";
 BEGIN
-  IF NOT "public"."has_active_tenant_membership"("p_tenant_id") THEN
+  IF NOT "public"."has_active_app_tenant_membership"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
   END IF;
+
+  v_entity_type := TRIM(BOTH FROM COALESCE("p_entity_type", ''));
+  v_entity_id := TRIM(BOTH FROM COALESCE("p_entity_id", ''));
 
   RETURN (
     SELECT COALESCE(
@@ -33,8 +39,8 @@ BEGIN
     )
     FROM "public"."comments" "c"
     WHERE "c"."tenant_id" = "p_tenant_id"
-      AND "c"."entity_type" = "p_entity_type"
-      AND "c"."entity_id" = "p_entity_id"
+      AND "c"."entity_type" = v_entity_type
+      AND "c"."entity_id" = v_entity_id
       AND "c"."deleted_at" IS NULL
   );
 END;
@@ -56,7 +62,7 @@ DECLARE
   v_body "text";
   v_row "public"."comments"%ROWTYPE;
 BEGIN
-  IF NOT "public"."has_active_tenant_membership"("p_tenant_id") THEN
+  IF NOT "public"."has_active_app_tenant_membership"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
   END IF;
 
@@ -107,7 +113,7 @@ DECLARE
   v_email "text";
   v_updated integer;
 BEGIN
-  IF NOT "public"."has_active_tenant_membership"("p_tenant_id") THEN
+  IF NOT "public"."has_active_app_tenant_membership"("p_tenant_id") THEN
     RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
   END IF;
 

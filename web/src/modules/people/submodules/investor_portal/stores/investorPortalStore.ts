@@ -26,6 +26,8 @@ export const useInvestorPortalStore = defineStore('investorPortal', {
       this.loading = false;
 
       if (!result.success) {
+        this.portfolio = null;
+        this.investorId = null;
         this.error = result.error ?? 'Failed to load portfolio.';
         return result;
       }
@@ -102,6 +104,9 @@ export const useInvestorPortalStore = defineStore('investorPortal', {
         globalShipmentId,
       );
       this.loading = false;
+      if (!result.success) {
+        this.error = result.error ?? 'Failed to load allocation detail.';
+      }
       return result;
     },
 

@@ -2,6 +2,16 @@
   <q-page class="q-pa-sm page-fixed-layout column no-wrap overflow-hidden">
     <q-card flat bordered class="q-pa-xs flex-shrink-0 list-toolbar-card">
       <div class="row items-center justify-between no-wrap q-gutter-xs">
+        <q-checkbox
+          v-if="items.length"
+          :model-value="allSelected"
+          dense
+          aria-label="Select all entries"
+          data-test="tasks-select-all"
+          @update:model-value="onToggleSelectAll"
+        >
+          <q-tooltip>Select all</q-tooltip>
+        </q-checkbox>
         <div class="col-grow">
           <q-input
             v-model="filters.search"
@@ -36,6 +46,21 @@
             @click="configDialogOpen = true"
           >
             <q-tooltip>Manage Projects</q-tooltip>
+          </TfBtn>
+          <TfBtn
+            v-if="selectedIds.length"
+            variant="danger"
+            size="md"
+            icon="ph ph-trash"
+            :label="selectedDoneIds.length ? `Delete (${selectedDoneIds.length})` : 'Delete'"
+            :disable="selectedDoneIds.length === 0 || isDeleting"
+            :loading="isDeleting"
+            data-test="tasks-bulk-delete"
+            @click="onRequestBulkDelete"
+          >
+            <q-tooltip v-if="selectedDoneIds.length === 0">
+              Only done tasks can be deleted
+            </q-tooltip>
           </TfBtn>
           <TfBtn
             v-if="items.length"
@@ -79,16 +104,25 @@
               class="task-list-row items-stretch"
               @click="openEditDrawer(item)"
             >
-              <q-item-section side top class="q-pr-sm">
-                <TaskEntrySignifier
-                  :entry-type="item.entry_type"
-                  :status="item.status"
-                  :disabled="toggleTaskStatus.isPending.value"
-                  @toggle="onToggleTask(item)"
-                />
+              <q-item-section side class="q-pr-sm q-py-sm">
+                <div class="row items-center no-wrap q-gutter-xs" @click.stop>
+                  <q-checkbox
+                    v-model="selectedIds"
+                    :val="item.id"
+                    dense
+                    :aria-label="`Select ${item.title}`"
+                    data-test="task-row-checkbox"
+                  />
+                  <TaskEntrySignifier
+                    :entry-type="item.entry_type"
+                    :status="item.status"
+                    :disabled="toggleTaskStatus.isPending.value"
+                    @toggle="onToggleTask(item)"
+                  />
+                </div>
               </q-item-section>
 
-              <q-item-section class="task-row-main">
+              <q-item-section class="task-row-main q-py-sm">
                 <q-item-label
                   class="text-body2 text-weight-medium task-row-title"
                   :class="{ 'task-title-done': item.entry_type === 'task' && item.status === 'done' }"
@@ -157,6 +191,26 @@
               </q-item-section>
 
               <q-item-section
+                v-if="isDoneTask(item)"
+                side
+                class="q-py-sm q-pr-xs q-pl-xs"
+                @click.stop
+              >
+                <TfBtn
+                  variant="icon"
+                  size="sm"
+                  color="negative"
+                  icon="ph ph-trash"
+                  :aria-label="`Delete ${item.title}`"
+                  :disable="isDeleting"
+                  data-test="task-row-delete"
+                  @click.stop="onRequestSingleDelete(item)"
+                >
+                  <q-tooltip>Delete</q-tooltip>
+                </TfBtn>
+              </q-item-section>
+
+              <q-item-section
                 v-if="showRowSquares(item)"
                 side
                 class="task-row-squares-section"
@@ -211,6 +265,20 @@
       v-model="configDialogOpen"
       :projects="projects"
     />
+
+    <TfConfirmDialog
+      v-model="confirmDeleteOpen"
+      :title="pendingDeleteIds.length === 1 ? 'Delete Task' : 'Delete Done Tasks'"
+      :message="
+        pendingDeleteIds.length === 1
+          ? 'Are you sure you want to delete this done task?'
+          : `Are you sure you want to delete ${pendingDeleteIds.length} done tasks?`
+      "
+      destructive
+      confirm-label="Delete"
+      :confirm-loading="isDeleting"
+      @confirm="onConfirmDelete"
+    />
   </q-page>
 </template>
 
@@ -218,6 +286,7 @@
 import { computed, ref } from 'vue';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TaskConfigDialog from '../components/TaskConfigDialog.vue';
@@ -252,9 +321,12 @@ const groupBy = ref<TaskGroupBy>('none');
 const drawerOpen = ref(false);
 const selectedTask = ref<TaskItem | null>(null);
 const configDialogOpen = ref(false);
+const selectedIds = ref<number[]>([]);
+const pendingDeleteIds = ref<number[]>([]);
+const confirmDeleteOpen = ref(false);
 
 const { items, isLoading, hasNextPage, isFetchingNextPage, fetchNextPage } = useTasksQuery(filters);
-const { toggleTaskStatus, updateTask } = useTaskMutations();
+const { toggleTaskStatus, updateTask, softDeleteTask, bulkSoftDeleteTasks } = useTaskMutations();
 const { projects } = useTaskProjects();
 const { members } = useAppTenantMembers();
 
@@ -291,6 +363,59 @@ function assigneeLabel(userId: string): string {
 function assigneeInitial(userId: string): string {
   const label = assigneeLabel(userId).trim();
   return (label.charAt(0) || '?').toUpperCase();
+}
+
+function isDoneTask(item: TaskItem): boolean {
+  return item.entry_type === 'task' && item.status === 'done';
+}
+
+const selectedDoneIds = computed(() => {
+  const selectedSet = new Set(selectedIds.value);
+  return items.value
+    .filter((item) => selectedSet.has(item.id) && isDoneTask(item))
+    .map((item) => item.id);
+});
+
+const allSelected = computed<boolean | null>(() => {
+  if (!items.value.length || selectedIds.value.length === 0) return false;
+  const selectedSet = new Set(selectedIds.value);
+  const every = items.value.every((item) => selectedSet.has(item.id));
+  if (every) return true;
+  return items.value.some((item) => selectedSet.has(item.id)) ? null : false;
+});
+
+const isDeleting = computed(
+  () => softDeleteTask.isPending.value || bulkSoftDeleteTasks.isPending.value,
+);
+
+function onToggleSelectAll(val: boolean | null) {
+  selectedIds.value = val ? items.value.map((item) => item.id) : [];
+}
+
+function onRequestSingleDelete(item: TaskItem) {
+  if (!isDoneTask(item)) return;
+  pendingDeleteIds.value = [item.id];
+  confirmDeleteOpen.value = true;
+}
+
+function onRequestBulkDelete() {
+  if (!selectedDoneIds.value.length) return;
+  pendingDeleteIds.value = [...selectedDoneIds.value];
+  confirmDeleteOpen.value = true;
+}
+
+async function onConfirmDelete() {
+  const ids = [...pendingDeleteIds.value];
+  if (!ids.length) return;
+  if (ids.length === 1) {
+    await softDeleteTask.mutateAsync(ids[0]!);
+  } else {
+    await bulkSoftDeleteTasks.mutateAsync(ids);
+  }
+  const deletedSet = new Set(ids);
+  selectedIds.value = selectedIds.value.filter((id) => !deletedSet.has(id));
+  pendingDeleteIds.value = [];
+  confirmDeleteOpen.value = false;
 }
 
 function showRowSquares(item: TaskItem): boolean {
@@ -385,6 +510,8 @@ function openEditDrawer(item: TaskItem) {
 
 .task-list-row {
   max-width: 100%;
+  padding-top: 0;
+  padding-bottom: 0;
   padding-right: 0;
 }
 
@@ -401,6 +528,7 @@ function openEditDrawer(item: TaskItem) {
 .task-row-squares-section {
   padding: 0 !important;
   align-self: stretch;
+  flex-shrink: 0;
 }
 
 .task-row-meta {
@@ -428,6 +556,7 @@ function openEditDrawer(item: TaskItem) {
   border: 0;
   background: transparent;
   cursor: pointer;
+  min-width: 0;
   max-width: 100%;
 }
 

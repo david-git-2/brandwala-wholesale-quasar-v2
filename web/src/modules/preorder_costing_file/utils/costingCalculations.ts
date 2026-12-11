@@ -23,10 +23,10 @@ export const roundGbp = (value: number) => Number(toSafeNumber(value).toFixed(2)
 
 export const roundBdtUpToZeroOrFive = (value: number) => {
   const roundedUp = Math.ceil(toSafeNumber(value));
-  const remainder = roundedUp % 5;
+  const remainder = ((roundedUp % 5) + 5) % 5;
 
   if (remainder === 0) {
-    return roundedUp;
+    return roundedUp === 0 ? 0 : roundedUp;
   }
 
   return roundedUp + (5 - remainder);

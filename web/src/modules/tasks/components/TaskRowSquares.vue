@@ -194,8 +194,7 @@ function onDuePicked(value: string | null) {
 <style scoped lang="scss">
 .task-row-squares {
   align-self: stretch;
-  flex-shrink: 0;
-  height: 100%;
+  flex: 1 0 auto;
   min-height: 44px;
 }
 
@@ -204,11 +203,9 @@ function onDuePicked(value: string | null) {
   align-items: center;
   justify-content: center;
   align-self: stretch;
-  height: 100%;
-  width: auto;
-  min-width: 44px;
-  aspect-ratio: 1;
-  padding: 0 4px;
+  width: 64px;
+  min-width: 64px;
+  padding: 0 6px;
   border: 0;
   cursor: pointer;
   flex-shrink: 0;

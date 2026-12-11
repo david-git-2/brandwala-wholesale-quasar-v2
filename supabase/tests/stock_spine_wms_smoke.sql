@@ -2,16 +2,7 @@
 
 BEGIN;
 
-SELECT plan(8);
-
-SELECT ok(
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public' AND p.proname = 'dispatch_delivery_paper'
-  ),
-  'dispatch_delivery_paper exists'
-);
+SELECT plan(5);
 
 SELECT ok(
   EXISTS (
@@ -20,15 +11,6 @@ SELECT ok(
     WHERE n.nspname = 'public' AND p.proname = 'approve_stock_physical_count'
   ),
   'approve_stock_physical_count exists'
-);
-
-SELECT ok(
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public' AND p.proname = 'record_delivery_paper_short_pick'
-  ),
-  'record_delivery_paper_short_pick exists'
 );
 
 SELECT ok(
@@ -60,17 +42,6 @@ SELECT ok(
       AND p.prosrc LIKE '%vendor_return%'
   ),
   'post_stock_movement handles vendor_return'
-);
-
-SELECT ok(
-  EXISTS (
-    SELECT 1 FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public'
-      AND p.proname = 'commit_sales_bill_stock'
-      AND p.prosrc LIKE '%stock_dispatch_deduct_covers%'
-  ),
-  'commit_sales_bill_stock checks dispatch coverage'
 );
 
 SELECT ok(

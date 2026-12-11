@@ -66,52 +66,65 @@
       </div>
     </q-banner>
 
-    <div class="row items-center q-col-gutter-sm wrap">
+    <div class="row items-center q-gutter-sm wrap">
       <q-input
         :model-value="shippingFee"
         type="number"
-        class="col-auto pp-ar-extras__field"
+        class="pp-ar-extras__field"
         dense
         outlined
+        hide-bottom-space
         :min="0"
         step="any"
         :readonly="readonly"
         input-class="text-right font-mono"
         :label="`Shipping (${sourceCurrency})`"
-        :hint="feeHint(shippingFee)"
         @update:model-value="onUpdateFee('shipping', $event)"
-      />
+      >
+        <template v-if="feeBdt(shippingFee) > 0" #append>
+          <span class="pp-ar-extras__bdt font-mono">{{ feeBdt(shippingFee).toFixed(0) }} BDT</span>
+        </template>
+      </q-input>
       <q-input
         :model-value="taxFee"
         type="number"
-        class="col-auto pp-ar-extras__field"
+        class="pp-ar-extras__field"
         dense
         outlined
+        hide-bottom-space
         :min="0"
         step="any"
         :readonly="readonly"
         input-class="text-right font-mono"
         :label="`Tax / VAT (${sourceCurrency})`"
-        :hint="feeHint(taxFee)"
         @update:model-value="onUpdateFee('tax', $event)"
-      />
+      >
+        <template v-if="feeBdt(taxFee) > 0" #append>
+          <span class="pp-ar-extras__bdt font-mono">{{ feeBdt(taxFee).toFixed(0) }} BDT</span>
+        </template>
+      </q-input>
       <q-input
         :model-value="otherFee"
         type="number"
-        class="col-auto pp-ar-extras__field"
+        class="pp-ar-extras__field"
         dense
         outlined
+        hide-bottom-space
         :min="0"
         step="any"
         :readonly="readonly"
         input-class="text-right font-mono"
         :label="`Other fee (${sourceCurrency})`"
-        :hint="feeHint(otherFee)"
         @update:model-value="onUpdateFee('other', $event)"
-      />
+      >
+        <template v-if="feeBdt(otherFee) > 0" #append>
+          <span class="pp-ar-extras__bdt font-mono">{{ feeBdt(otherFee).toFixed(0) }} BDT</span>
+        </template>
+      </q-input>
       <q-checkbox
         :model-value="applyProfitOnFees"
         dense
+        class="pp-ar-extras__check"
         :disable="readonly"
         label="Apply profit % to store fees"
         @update:model-value="$emit('update:applyProfitOnFees', Boolean($event))"
@@ -171,14 +184,13 @@ const hasRemainingExtras = computed(() =>
   ),
 );
 
-function feeHint(src: number): string {
-  const bdt = ppArFeeTotalBdt(
+function feeBdt(src: number): number {
+  return ppArFeeTotalBdt(
     src,
     props.profitPct,
     props.applyProfitOnFees,
     props.booksExchangeRate,
   );
-  return bdt > 0 ? `= ${bdt.toFixed(0)} BDT` : '';
 }
 
 function buildAllocations(
@@ -256,7 +268,20 @@ function onUpdateFee(kind: 'shipping' | 'tax' | 'other', raw: string | number | 
 }
 
 .pp-ar-extras__field {
-  width: 9.5rem;
-  min-width: 9.5rem;
+  width: 12.5rem;
+}
+
+.pp-ar-extras__bdt {
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--tf-neutral-border, rgba(0, 0, 0, 0.12));
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--tf-neutral-muted, rgba(0, 0, 0, 0.55));
+  white-space: nowrap;
+}
+
+.pp-ar-extras__check {
+  min-height: 40px;
 }
 </style>

@@ -45,12 +45,11 @@ onMounted(() => {
   const appRedirect = route.query.app_redirect;
 
   if (appRedirect === 'thrift') {
-    isRedirectingToApp.value = true;
-
     const code = route.query.code as string | undefined;
     const thriftTenantSlug = (route.query.tenant_slug as string) || 'thrift';
 
     if (code) {
+      isRedirectingToApp.value = true;
       const isAndroid = /Android/i.test(navigator.userAgent);
       if (isAndroid) {
         appRedirectUrl.value = `intent://auth-callback?code=${encodeURIComponent(code)}&scope=app&tenant_slug=${encodeURIComponent(thriftTenantSlug)}#Intent;scheme=com.brandwala.thriftapp;package=com.brandwala.thriftapp;end`;

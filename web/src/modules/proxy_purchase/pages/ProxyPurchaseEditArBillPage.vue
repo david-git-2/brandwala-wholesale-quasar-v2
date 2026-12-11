@@ -500,16 +500,14 @@ const openCreditNoteDetail = (cnBillId: number) => {
   void router.push(billDetailRoute(cnBillId, slug));
 };
 
+watch(billId, () => {
+  bundleHydrated.value = false;
+});
+
 watch(
   () => bundleQuery.data.value,
   (bundle) => {
     if (!bundle || bundleHydrated.value) return;
-    if (bundle.bill.status !== 'draft') {
-      const slug =
-        typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
-      void router.replace(billDetailRoute(bundle.bill.bill_id, slug));
-      return;
-    }
     profitPct.value = bundle.bill.profit_pct ?? 0;
     booksExchangeRate.value = bundle.bill.books_exchange_rate ?? 1;
     note.value = bundle.bill.note ?? '';

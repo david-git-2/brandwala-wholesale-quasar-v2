@@ -398,8 +398,9 @@
                 no-caps
                 :label="$t('shop.place_order')"
                 class="full-width pill-btn text-weight-bold q-py-sm"
-                :loading="orderStore.saving"
+                :loading="isSubmitting || orderStore.saving"
                 :disabled="
+                  isSubmitting ||
                   isPhoneProfileLoading ||
                   (requestDelivery &&
                     (!recipientName.trim() || !/^01[3-9]\d{8}$/.test(recipientPhone.trim()) || !shippingAddress.trim()))
@@ -742,93 +743,99 @@ const onRecipientPhoneBlur = async () => {
 };
 
 const checkoutFormRef = ref<any>(null);
+const isSubmitting = ref(false);
 
 const submitOrder = async () => {
-  if (!cart.value?.id) return;
-
-  if (requestDelivery.value && checkoutFormRef.value) {
-    const valid = await checkoutFormRef.value.validate();
-    if (!valid) {
-      showErrorNotification('Please fix the errors in the form before submitting.');
-      return;
-    }
-  }
-
-  if (shopType.value === 'dropship') {
-    for (const item of items.value) {
-      const minPrice = getCartItemMinSellAmount(item);
-      const sellPrice = getCartItemSellAmount(item);
-      if (minPrice > 0 && sellPrice < minPrice) {
-        showErrorNotification(
-          t('shop.price_below_min', {
-            name: item.name,
-            amount: formatCartPriceAmount(minPrice, item.resell_minimum_price, currencySymbol.value),
-          }),
-        );
+  if (!cart.value?.id || isSubmitting.value) return;
+  isSubmitting.value = true;
+  try {
+    if (requestDelivery.value && checkoutFormRef.value) {
+      const valid = await checkoutFormRef.value.validate();
+      if (!valid) {
+        showErrorNotification('Please fix the errors in the form before submitting.');
         return;
       }
     }
-  } else {
-    for (const item of items.value) {
-      const minQty = resolveShopCartItemMoq(item, shopType.value);
-      if (item.quantity < minQty) {
-        showErrorNotification(
-          `Minimum order quantity for ${item.name} is ${minQty}. Current quantity: ${item.quantity}.`,
-        );
-        return;
+
+    if (shopType.value === 'dropship') {
+      for (const item of items.value) {
+        const minPrice = getCartItemMinSellAmount(item);
+        const sellPrice = getCartItemSellAmount(item);
+        if (minPrice > 0 && sellPrice < minPrice) {
+          showErrorNotification(
+            t('shop.price_below_min', {
+              name: item.name,
+              amount: formatCartPriceAmount(minPrice, item.resell_minimum_price, currencySymbol.value),
+            }),
+          );
+          return;
+        }
+      }
+    } else {
+      for (const item of items.value) {
+        const minQty = resolveShopCartItemMoq(item, shopType.value);
+        if (item.quantity < minQty) {
+          showErrorNotification(
+            `Minimum order quantity for ${item.name} is ${minQty}. Current quantity: ${item.quantity}.`,
+          );
+          return;
+        }
       }
     }
-  }
 
-  const name = requestDelivery.value ? recipientName.value.trim() : '';
-  const phone = requestDelivery.value ? recipientPhone.value.trim() : '';
-  
-  let formattedAddress = requestDelivery.value ? shippingAddress.value.trim() : '';
-  if (requestDelivery.value && (district.value || thana.value || postCode.value)) {
-    const parts = [
-      thana.value ? `Thana: ${thana.value}` : '',
-      district.value ? `District: ${district.value}` : '',
-      postCode.value ? `Post Code: ${postCode.value}` : '',
-    ].filter(Boolean);
-    const locationPart = parts.join(', ');
+    const name = requestDelivery.value ? recipientName.value.trim() : '';
+    const phone = requestDelivery.value ? recipientPhone.value.trim() : '';
+    
+    let formattedAddress = requestDelivery.value ? shippingAddress.value.trim() : '';
+    if (requestDelivery.value && (district.value || thana.value || postCode.value)) {
+      const parts = [
+        thana.value ? `Thana: ${thana.value}` : '',
+        district.value ? `District: ${district.value}` : '',
+        postCode.value ? `Post Code: ${postCode.value}` : '',
+      ].filter(Boolean);
+      const locationPart = parts.join(', ');
 
-    if (formattedAddress && !formattedAddress.toLowerCase().includes(district.value.toLowerCase())) {
-      formattedAddress = `${formattedAddress}\n${locationPart}`;
-    } else if (!formattedAddress) {
-      formattedAddress = locationPart;
+      const districtNeedle = district.value.trim().toLowerCase();
+      if (formattedAddress && (!districtNeedle || !formattedAddress.toLowerCase().includes(districtNeedle))) {
+        formattedAddress = `${formattedAddress}\n${locationPart}`;
+      } else if (!formattedAddress) {
+        formattedAddress = locationPart;
+      }
     }
-  }
 
-  const res = await orderStore.submitOrder(
-    cart.value.id,
-    name,
-    phone,
-    formattedAddress,
-    null,
-    isPrepaid.value,
-    deliveryInstructions.value,
-    codCharge.value,
-    deliveryCharge.value,
-    printCharge.value,
-    packingCharge.value,
-    0,
-    requestDelivery.value ? secondaryPhone.value.trim() || null : null,
-    requestDelivery.value ? district.value || null : null,
-    requestDelivery.value ? thana.value || null : null,
-  );
-  if (res.success && res.data) {
-    if (shopId.value) {
-      void queryClient.invalidateQueries({
-        queryKey: shopOrderQueryKeys.cart(authStore.tenantId ?? 0, shopId.value),
-      });
-    }
-    void queryClient.invalidateQueries({
-      queryKey: shopOrderQueryKeys.activeCarts(authStore.tenantId ?? 0),
-    });
-    const tenantSlug = route.params.tenantSlug ? String(route.params.tenantSlug) : '';
-    void router.push(
-      shopCustomerOrderDetailRoute(tenantSlug, res.data.order_id, shopType.value ?? 'dropship'),
+    const res = await orderStore.submitOrder(
+      cart.value.id,
+      name,
+      phone,
+      formattedAddress,
+      null,
+      isPrepaid.value,
+      deliveryInstructions.value,
+      codCharge.value,
+      deliveryCharge.value,
+      printCharge.value,
+      packingCharge.value,
+      0,
+      requestDelivery.value ? secondaryPhone.value.trim() || null : null,
+      requestDelivery.value ? district.value || null : null,
+      requestDelivery.value ? thana.value || null : null,
     );
+    if (res.success && res.data) {
+      if (shopId.value) {
+        void queryClient.invalidateQueries({
+          queryKey: shopOrderQueryKeys.cart(authStore.tenantId ?? 0, shopId.value),
+        });
+      }
+      void queryClient.invalidateQueries({
+        queryKey: shopOrderQueryKeys.activeCarts(authStore.tenantId ?? 0),
+      });
+      const tenantSlug = route.params.tenantSlug ? String(route.params.tenantSlug) : '';
+      void router.push(
+        shopCustomerOrderDetailRoute(tenantSlug, res.data.order_id, shopType.value ?? 'dropship'),
+      );
+    }
+  } finally {
+    isSubmitting.value = false;
   }
 };
 

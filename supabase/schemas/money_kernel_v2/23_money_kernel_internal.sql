@@ -17,11 +17,12 @@ CREATE OR REPLACE FUNCTION money_kernel.membership_has_money_action(
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = money_kernel, public, pg_temp
+SET search_path = money_kernel, public, auth, pg_temp
 AS $$
 DECLARE
   v_module text;
   v_grant  text;
+  v_email  text;
 BEGIN
   CASE p_action
     WHEN 'deposit' THEN v_module := 'payments'; v_grant := 'collect_payment';
@@ -34,6 +35,15 @@ BEGIN
     WHEN 'bills' THEN v_module := 'global_invoice'; v_grant := 'edit';
     ELSE RETURN false;
   END CASE;
+
+  IF p_uid IS NOT NULL AND p_uid IS DISTINCT FROM auth.uid() THEN
+    SELECT u.email INTO v_email FROM auth.users u WHERE u.id = p_uid;
+    IF v_email IS NULL THEN
+      RETURN false;
+    END IF;
+    RETURN public.membership_has_module_action_for_email(v_email, p_tenant_id, v_module, v_grant);
+  END IF;
+
   RETURN public.membership_has_module_action(p_tenant_id, v_module, v_grant);
 END;
 $$;
@@ -90,6 +100,36 @@ BEGIN
      AND p_action IN ('withdraw', 'transfer', 'pay')
      AND NOT money_kernel.profile_spend_allowed(v_uid, p_tenant_id, p_profile_id) THEN
     RAISE EXCEPTION 'access_denied: profile %', p_profile_id;
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION money_kernel.fn_lock_cash_bundles(
+  p_tenant_id  bigint,
+  p_bundle_ids bigint[]
+) RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = money_kernel, pg_temp
+AS $$
+DECLARE
+  v_sorted bigint[];
+BEGIN
+  IF p_bundle_ids IS NULL OR cardinality(p_bundle_ids) = 0 THEN
+    RETURN;
+  END IF;
+
+  SELECT COALESCE(array_agg(x ORDER BY x), '{}')
+    INTO v_sorted
+    FROM (SELECT DISTINCT x FROM unnest(p_bundle_ids) AS x WHERE x IS NOT NULL) s;
+
+  IF cardinality(v_sorted) > 0 THEN
+    PERFORM 1
+      FROM money_kernel.cash_bundles
+     WHERE tenant_id = p_tenant_id
+       AND id = ANY(v_sorted)
+     ORDER BY id ASC
+     FOR UPDATE;
   END IF;
 END;
 $$;

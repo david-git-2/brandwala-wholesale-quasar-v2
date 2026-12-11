@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS money_kernel.pays (
   books_amount     numeric(18, 4) NOT NULL,
   books_rate       numeric(15, 6) NOT NULL DEFAULT 1,
   exchange_rate    numeric(15, 6) NOT NULL DEFAULT 1,
+  CONSTRAINT chk_pays_positive_amounts_rates
+    CHECK (books_amount > 0 AND books_rate > 0 AND exchange_rate > 0),
   payment_date     date NOT NULL DEFAULT CURRENT_DATE,
   status           text NOT NULL DEFAULT 'posted' CHECK (status IN ('posted', 'voided')),
   voided_at        timestamptz,
@@ -149,6 +151,12 @@ CREATE TABLE IF NOT EXISTS money_kernel.bills (
       status = 'voided'
       OR paid_amount + due_amount + written_off_amount = total_amount
     ),
+  CONSTRAINT chk_bills_draft_amounts
+    CHECK (status <> 'draft' OR (paid_amount = 0 AND written_off_amount = 0)),
+  CONSTRAINT chk_bills_paid_amounts
+    CHECK (status <> 'paid' OR (due_amount = 0 AND paid_amount > 0)),
+  CONSTRAINT chk_bills_written_off_amounts
+    CHECK (status <> 'written_off' OR (due_amount = 0 AND written_off_amount > 0)),
   CONSTRAINT chk_bills_meta_size CHECK (pg_column_size(meta) < 8192),
   CONSTRAINT uq_bills_tenant_id UNIQUE (tenant_id, id)
 );
@@ -367,8 +375,10 @@ CREATE TABLE IF NOT EXISTS money_kernel.money_outbox (
   xid        xid8 NOT NULL DEFAULT pg_current_xact_id(),
   event_type text NOT NULL,
   payload    jsonb NOT NULL,
-  bill_id    bigint,
-  created_at timestamptz NOT NULL DEFAULT now()
+  bill_id      bigint,
+  processed_at timestamptz,
+  attempts     int NOT NULL DEFAULT 0,
+  created_at   timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS ix_outbox_tenant_xid

@@ -97,7 +97,10 @@ const formatLabel = (value: string) =>
     .join(' ');
 
 const handleSaveTransaction = async (payload: InvestorTransactionCreateInput) => {
-  await capitalStore.createTransaction(payload);
+  const result = await capitalStore.createTransaction(payload);
+  if (!result?.success) {
+    return;
+  }
   await refresh();
   await capitalStore.fetchInvestorsByTenant(tenantId.value);
 };

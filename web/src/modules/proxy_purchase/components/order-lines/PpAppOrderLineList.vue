@@ -68,6 +68,20 @@
           :disable="bulkPending"
           @click="bulkOrderParcelOpen = true"
         />
+        <TfBtn
+          variant="primary"
+          size="sm"
+          color="positive"
+          icon="ph ph-check"
+          :label="
+            selectedPendingParcelCount > 0
+              ? `Mark arrived (${selectedPendingParcelCount})`
+              : 'Mark arrived'
+          "
+          :disable="bulkPending || selectedPendingParcelCount === 0"
+          :loading="bulkPending"
+          @click="emit('mark-selected-arrived', selectedPendingReceivePayloads)"
+        />
       </div>
     </div>
 
@@ -101,7 +115,6 @@
             <span class="text-center">Need</span>
             <span class="text-center">Cart</span>
             <span class="text-center">Orders &amp; Parcels</span>
-            <span class="text-center">UK Qty</span>
             <span class="text-center">Cust Price</span>
             <span class="text-center">Web Price</span>
             <span class="text-center">Cur</span>
@@ -133,7 +146,6 @@
                 @edit="emit('edit', $event)"
                 @patch="emit('patch', $event)"
                 @toggle-select="onToggleSelect"
-                @open-complaints="emit('open-complaints')"
               />
             </div>
           </template>
@@ -221,7 +233,14 @@ const emit = defineEmits<{
       estimatedArrivalAt: string | null;
     },
   ];
-  'open-complaints': [];
+  'mark-selected-arrived': [
+    payloads: Array<{
+      parcelId: number;
+      batchId: number;
+      receivedQty: number;
+      itemCondition: 'good';
+    }>,
+  ];
 }>();
 
 const selectedIds = ref<number[]>([]);
@@ -235,6 +254,29 @@ const selectedSet = computed(() => new Set(selectedIds.value));
 const selectedLines = computed(() =>
   props.lines.filter((line) => selectedSet.value.has(line.id)),
 );
+const selectedPendingReceivePayloads = computed(() => {
+  const payloads: Array<{
+    parcelId: number;
+    batchId: number;
+    receivedQty: number;
+    itemCondition: 'good';
+  }> = [];
+  for (const line of selectedLines.value) {
+    for (const batch of line.purchase_batches ?? []) {
+      for (const parcel of batch.parcels ?? []) {
+        if (parcel.status !== 'pending') continue;
+        payloads.push({
+          parcelId: parcel.id,
+          batchId: batch.id,
+          receivedQty: Math.max(1, parcel.allocated_qty || batch.placed_qty || 1),
+          itemCondition: 'good',
+        });
+      }
+    }
+  }
+  return payloads;
+});
+const selectedPendingParcelCount = computed(() => selectedPendingReceivePayloads.value.length);
 const bulkOrderParcelOpen = ref(false);
 const tableScrollRef = ref<HTMLElement | null>(null);
 const scrollFooterRef = ref<InstanceType<typeof ExcelTableScrollFooter> | null>(null);
@@ -434,7 +476,6 @@ defineExpose({
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
-    minmax(13.5rem, 1.25fr)
     5.25rem
     5.25rem
     minmax(3.5rem, 0.5fr)

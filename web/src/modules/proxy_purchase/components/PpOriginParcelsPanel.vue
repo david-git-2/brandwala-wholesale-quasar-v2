@@ -114,7 +114,7 @@
                     Order #{{ batch.origin_order_number || '—' }}
                   </span>
                   <span class="text-caption text-grey-7">
-                    Placed {{ batch.placed_qty }} · UK Good {{ batch.uk_good_received }} · Ready {{ batch.uk_ready_qty }}
+                    Placed {{ batch.placed_qty }} · UK Good {{ batch.uk_good_received }} · Warehouse {{ batch.uk_ready_qty }}
                   </span>
                   <q-badge
                     v-if="batchHasOpenComplaint(batch.purchase_batch_id)"

@@ -1,12 +1,11 @@
 -- BP9: kernel upsert adapters smoke
 BEGIN;
 
-SELECT plan(5);
+SELECT plan(4);
 
 SELECT has_function('public', '_kernel_upsert_compose_draft', ARRAY['jsonb']);
 SELECT has_function('public', '_kernel_update_compose_draft', ARRAY['bigint', 'bigint', 'jsonb']);
 SELECT has_function('public', '_kernel_upsert_dropship_courier_ap', ARRAY['bigint', 'boolean']);
-SELECT has_function('public', '_kernel_issue_wholesale_stock', ARRAY['bigint', 'jsonb']);
 
 SELECT ok(
   (

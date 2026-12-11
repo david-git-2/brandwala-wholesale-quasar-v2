@@ -48,6 +48,11 @@ DECLARE
   v_cur_status   text;
   v_cur_from_bal numeric(18, 4);
   v_cur_to_bal   numeric(18, 4);
+  v_debit_cnt    int;
+  v_credit_cnt   int;
+  v_debit_sum    numeric(18, 4);
+  v_new_bal      numeric(18, 4);
+  v_lock_ids     bigint[];
 BEGIN
   IF TG_OP = 'INSERT' AND NEW.status = 'posted' THEN
     SELECT p.status, p.from_balance_after, p.to_balance_after
@@ -64,49 +69,80 @@ BEGIN
 
     PERFORM set_config('money.bundle_writer', '1', true);
 
-    SELECT count(*)::int INTO v_line_cnt
+    SELECT count(*)::int,
+           count(*) FILTER (WHERE pll.direction = 'debit')::int,
+           count(*) FILTER (WHERE pll.direction = 'credit')::int,
+           COALESCE(sum(pll.amount) FILTER (WHERE pll.direction = 'debit'), 0)
+      INTO v_line_cnt, v_debit_cnt, v_credit_cnt, v_debit_sum
       FROM money_kernel.pay_bundle_lines pll
      WHERE pll.tenant_id = NEW.tenant_id AND pll.pay_id = NEW.id;
 
-    IF v_line_cnt > 0 THEN
-      FOR line IN
-        SELECT pll.direction, pll.cash_bundle_id, pll.amount, pll.tenant_id
-          FROM money_kernel.pay_bundle_lines pll
-         WHERE pll.tenant_id = NEW.tenant_id AND pll.pay_id = NEW.id
-         ORDER BY pll.direction DESC, pll.cash_bundle_id
-      LOOP
-        IF line.direction = 'debit' THEN
-          UPDATE money_kernel.cash_bundles
-             SET amount = amount - line.amount,
-                 updated_at = now()
-           WHERE id = line.cash_bundle_id
-             AND tenant_id = line.tenant_id
-             AND amount >= line.amount;
-          IF NOT FOUND THEN
-            RAISE EXCEPTION
-              'insufficient_balance: lot % cannot cover debit % for pays %',
-              line.cash_bundle_id, line.amount, NEW.id;
-          END IF;
-        ELSE
-          v_to_credit := line.amount;
-          IF NEW.kind = 'transfer'
-             AND NEW.to_cash_bundle_id IS NOT NULL
-             AND line.cash_bundle_id = NEW.to_cash_bundle_id THEN
-            v_to_credit := round(NEW.amount * NEW.exchange_rate, 4);
-          END IF;
-          UPDATE money_kernel.cash_bundles
-             SET amount = amount + v_to_credit,
-                 updated_at = now()
-           WHERE id = line.cash_bundle_id
-             AND tenant_id = line.tenant_id;
-          IF NOT FOUND THEN
-            RAISE EXCEPTION 'not_found: lot % for pays credit', line.cash_bundle_id;
-          END IF;
-        END IF;
-      END LOOP;
-    ELSE
+    IF v_line_cnt = 0 THEN
       RAISE EXCEPTION 'pay_bundle_lines_required: pays % has no lot lines', NEW.id;
     END IF;
+
+    IF NEW.kind = 'deposit' AND (v_debit_cnt > 0 OR v_credit_cnt = 0) THEN
+      RAISE EXCEPTION 'invalid_arguments: deposit pays % requires credit lines only', NEW.id;
+    ELSIF NEW.kind = 'withdrawal' AND (v_credit_cnt > 0 OR v_debit_cnt = 0 OR v_debit_sum <> NEW.amount) THEN
+      RAISE EXCEPTION 'invalid_arguments: withdrawal pays % requires debit lines summing to %', NEW.id, NEW.amount;
+    ELSIF NEW.kind IN ('transfer', 'payment') AND (v_debit_cnt = 0 OR v_debit_sum <> NEW.amount) THEN
+      RAISE EXCEPTION 'invalid_arguments: % pays % requires debit lines summing to %', NEW.kind, NEW.id, NEW.amount;
+    END IF;
+
+    SELECT COALESCE(array_agg(x ORDER BY x), '{}')
+      INTO v_lock_ids
+      FROM (SELECT DISTINCT pll.cash_bundle_id AS x FROM money_kernel.pay_bundle_lines pll WHERE pll.tenant_id = NEW.tenant_id AND pll.pay_id = NEW.id) s;
+    IF cardinality(v_lock_ids) > 0 THEN
+      PERFORM 1 FROM money_kernel.cash_bundles WHERE tenant_id = NEW.tenant_id AND id = ANY(v_lock_ids) ORDER BY id FOR UPDATE;
+    END IF;
+
+    FOR line IN
+      SELECT pll.id AS line_id, pll.direction, pll.cash_bundle_id, pll.amount, pll.tenant_id
+        FROM money_kernel.pay_bundle_lines pll
+       WHERE pll.tenant_id = NEW.tenant_id AND pll.pay_id = NEW.id
+       ORDER BY pll.direction DESC, pll.cash_bundle_id, pll.id
+    LOOP
+      IF line.direction = 'debit' THEN
+        UPDATE money_kernel.cash_bundles
+           SET amount = amount - line.amount,
+               updated_at = now()
+         WHERE id = line.cash_bundle_id
+           AND tenant_id = line.tenant_id
+           AND closed_at IS NULL
+           AND amount >= line.amount
+        RETURNING amount INTO v_new_bal;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION
+            'insufficient_balance: lot % cannot cover debit % for pays %',
+            line.cash_bundle_id, line.amount, NEW.id;
+        END IF;
+      ELSE
+        v_to_credit := line.amount;
+        IF NEW.kind = 'transfer'
+           AND NEW.to_cash_bundle_id IS NOT NULL
+           AND line.cash_bundle_id = NEW.to_cash_bundle_id THEN
+          v_to_credit := COALESCE(
+            nullif(NEW.refs ->> 'exact_to_amount', '')::numeric(18, 4),
+            round(NEW.amount * NEW.exchange_rate, 4)
+          );
+        END IF;
+        UPDATE money_kernel.cash_bundles
+           SET amount = amount + v_to_credit,
+               updated_at = now()
+         WHERE id = line.cash_bundle_id
+           AND tenant_id = line.tenant_id
+           AND closed_at IS NULL
+        RETURNING amount INTO v_new_bal;
+        IF NOT FOUND THEN
+          RAISE EXCEPTION 'not_found: open lot % for pays credit', line.cash_bundle_id;
+        END IF;
+      END IF;
+
+      UPDATE money_kernel.pay_bundle_lines
+         SET balance_after = v_new_bal
+       WHERE id = line.line_id
+         AND balance_after IS NULL;
+    END LOOP;
 
     IF NEW.from_cash_bundle_id IS NOT NULL THEN
       SELECT amount INTO v_from_bal
@@ -131,6 +167,13 @@ BEGIN
      AND OLD.status = 'posted' THEN
     PERFORM set_config('money.bundle_writer', '1', true);
 
+    SELECT COALESCE(array_agg(x ORDER BY x), '{}')
+      INTO v_lock_ids
+      FROM (SELECT DISTINCT pll.cash_bundle_id AS x FROM money_kernel.pay_bundle_lines pll WHERE pll.tenant_id = OLD.tenant_id AND pll.pay_id = OLD.id) s;
+    IF cardinality(v_lock_ids) > 0 THEN
+      PERFORM 1 FROM money_kernel.cash_bundles WHERE tenant_id = OLD.tenant_id AND id = ANY(v_lock_ids) ORDER BY id FOR UPDATE;
+    END IF;
+
     FOR line IN
       SELECT pll.direction, pll.cash_bundle_id, pll.amount, pll.tenant_id
         FROM money_kernel.pay_bundle_lines pll
@@ -140,6 +183,7 @@ BEGIN
       IF line.direction = 'debit' THEN
         UPDATE money_kernel.cash_bundles
            SET amount = amount + line.amount,
+               closed_at = NULL,
                updated_at = now()
          WHERE id = line.cash_bundle_id AND tenant_id = line.tenant_id;
       ELSE
@@ -147,7 +191,10 @@ BEGIN
         IF OLD.kind = 'transfer'
            AND OLD.to_cash_bundle_id IS NOT NULL
            AND line.cash_bundle_id = OLD.to_cash_bundle_id THEN
-          v_to_credit := round(OLD.amount * OLD.exchange_rate, 4);
+          v_to_credit := COALESCE(
+            nullif(OLD.refs ->> 'exact_to_amount', '')::numeric(18, 4),
+            round(OLD.amount * OLD.exchange_rate, 4)
+          );
         END IF;
         UPDATE money_kernel.cash_bundles
            SET amount = amount - v_to_credit,
@@ -213,3 +260,44 @@ CREATE TRIGGER trg_tenant_id_immutable_cash_bundles
   BEFORE UPDATE OF tenant_id ON money_kernel.cash_bundles
   FOR EACH ROW
   EXECUTE FUNCTION money_kernel.fn_tenant_id_immutable();
+
+CREATE OR REPLACE FUNCTION money_kernel.fn_pay_bundle_lines_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = money_kernel, pg_temp
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF current_setting('money.allow_kernel_delete', true) = '1' THEN
+      RETURN OLD;
+    END IF;
+    RAISE EXCEPTION 'immutable: pay_bundle_lines cannot be deleted';
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF current_setting('money.bundle_writer', true) = '1'
+       AND OLD.balance_after IS NULL
+       AND NEW.balance_after IS DISTINCT FROM OLD.balance_after
+       AND NEW.id IS NOT DISTINCT FROM OLD.id
+       AND NEW.tenant_id IS NOT DISTINCT FROM OLD.tenant_id
+       AND NEW.pay_id IS NOT DISTINCT FROM OLD.pay_id
+       AND NEW.direction IS NOT DISTINCT FROM OLD.direction
+       AND NEW.cash_bundle_id IS NOT DISTINCT FROM OLD.cash_bundle_id
+       AND NEW.amount IS NOT DISTINCT FROM OLD.amount
+       AND NEW.books_rate IS NOT DISTINCT FROM OLD.books_rate
+       AND NEW.books_amount IS NOT DISTINCT FROM OLD.books_amount
+       AND NEW.created_at IS NOT DISTINCT FROM OLD.created_at THEN
+      RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'immutable: pay_bundle_lines cannot be updated';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_pay_bundle_lines_immutable ON money_kernel.pay_bundle_lines;
+CREATE TRIGGER trg_pay_bundle_lines_immutable
+  BEFORE UPDATE OR DELETE ON money_kernel.pay_bundle_lines
+  FOR EACH ROW
+  EXECUTE FUNCTION money_kernel.fn_pay_bundle_lines_immutable();

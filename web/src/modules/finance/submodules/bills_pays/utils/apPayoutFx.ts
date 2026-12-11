@@ -73,7 +73,14 @@ export const computePayoutBooksAmount = (
   booksCurrencyCode = 'BDT',
 ): number | null => {
   if (!needsPayoutBooksFx(paymentCurrency, booksCurrencyCode)) return null;
-  if (foreignAmount == null || booksExchangeRate == null || foreignAmount <= 0 || booksExchangeRate <= 0) {
+  if (
+    foreignAmount == null ||
+    booksExchangeRate == null ||
+    !Number.isFinite(foreignAmount) ||
+    !Number.isFinite(booksExchangeRate) ||
+    foreignAmount <= 0 ||
+    booksExchangeRate <= 0
+  ) {
     return null;
   }
   return roundCurrencyAmount(foreignAmount * booksExchangeRate);

@@ -164,11 +164,6 @@ const onCreateShipment = async (payload: { name: string; pp_cargo_group_id?: num
   background: color-mix(in srgb, var(--q-positive) 16%, transparent);
 }
 
-.pp-shipment-status-pill--delivered {
-  color: var(--q-primary);
-  background: color-mix(in srgb, var(--q-primary) 14%, transparent);
-}
-
 .pp-shipment-status-pill--cancelled {
   color: var(--q-negative);
   background: color-mix(in srgb, var(--q-negative) 14%, transparent);

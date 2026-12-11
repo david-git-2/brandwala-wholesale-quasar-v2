@@ -310,10 +310,7 @@ export function useOAuthLogin(
   };
 
   const processPlatformLogin = async (userEmail: string, user: AuthUserSnapshot) => {
-    const { data, error } = await supabase.rpc('check_login_membership', {
-      p_email: userEmail,
-      p_scope: 'platform',
-    });
+    const { data, error } = await supabase.rpc('get_platform_bootstrap_context');
 
     if (error) {
       console.error('[auth:platform] Login access check failed', error);
@@ -321,10 +318,19 @@ export function useOAuthLogin(
       return false;
     }
 
-    const result = Array.isArray(data) ? data[0] : data;
+    const result = data as {
+      authenticated?: boolean;
+      member_id?: number;
+      member_email?: string;
+      matched_role?: string;
+      member_is_active?: boolean;
+      is_admin?: boolean;
+      effective_grants?: Array<{ module_key: string; action: string }>;
+    } | null;
 
     if (
-      !result?.has_match ||
+      !result?.authenticated ||
+      result.member_id === undefined ||
       result.member_id === null ||
       !result.member_email ||
       !result.matched_role
@@ -335,26 +341,26 @@ export function useOAuthLogin(
 
     await saveAndRedirect({
       scope: 'platform',
-      matchedRole: result.matched_role,
+      matchedRole: result.matched_role as AuthAccessSnapshot['matchedRole'],
       user,
       member: {
         id: result.member_id,
         email: result.member_email.trim().toLowerCase(),
-        role: result.matched_role,
+        role: result.matched_role as AuthAccessSnapshot['matchedRole'],
         actorType: 'membership',
         name: null,
-        tenantId: result.member_tenant_id ?? null,
+        tenantId: null,
         customerGroupId: null,
         isActive: Boolean(result.member_is_active),
-        createdAt: result.member_created_at ?? null,
-        updatedAt: result.member_updated_at ?? null,
+        createdAt: null,
+        updatedAt: null,
       },
       tenant: null,
       customerGroup: null,
       activeModuleKeys: [],
-      effectiveGrants: [],
+      effectiveGrants: result.effective_grants ?? [],
       tenantRoleId: null,
-      isAdmin: true,
+      isAdmin: Boolean(result.is_admin),
       permissionVersion: null,
     });
 
@@ -641,6 +647,7 @@ export function useOAuthLogin(
         is_active?: boolean;
       };
       module_keys?: string[];
+      effective_grants?: Array<{ module_key: string; action: string }>;
       permission_version?: number;
     };
 
@@ -673,8 +680,8 @@ export function useOAuthLogin(
       },
       tenant,
       customerGroup: null,
-      activeModuleKeys: normalizeModuleKeys(bootstrap.module_keys ?? ['investor_portal']),
-      effectiveGrants: [{ module_key: 'investor_portal', action: 'view' }],
+      activeModuleKeys: normalizeModuleKeys(bootstrap.module_keys ?? []),
+      effectiveGrants: bootstrap.effective_grants ?? [],
       tenantRoleId: null,
       isAdmin: false,
       permissionVersion: bootstrap.permission_version ?? null,
@@ -799,8 +806,18 @@ export function useOAuthLogin(
   };
 
   const processLoginResult = async () => {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const session = sessionData.session;
+    let session: Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session'] = null;
+    try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) {
+        await sendBackToLogin('Failed to hydrate OAuth session', sessionError);
+        return false;
+      }
+      session = sessionData.session;
+    } catch (error) {
+      await sendBackToLogin('Failed to hydrate OAuth session', error);
+      return false;
+    }
 
     if (!session?.user) {
       await sendBackToLogin('No OAuth session yet on this page', {

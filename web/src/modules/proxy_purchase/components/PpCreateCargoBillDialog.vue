@@ -16,7 +16,10 @@
           emit-value
           map-options
           label="Currency"
+          option-value="code"
+          option-label="label"
           :options="currencyOptions"
+          :loading="loadingCurrencies"
         />
         <q-input v-model="note" outlined dense type="textarea" autogrow label="Note" />
       </q-card-section>
@@ -31,8 +34,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import { useMoneyKernelCurrenciesQuery } from 'src/modules/finance/submodules/bills_pays/composables/useMoneyKernelCurrenciesQuery';
 import type { PpShipment } from '../types/ppShipment';
-import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../utils/ppOrderLineCurrencies';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -49,7 +52,19 @@ const amount = ref<number | null>(null);
 const currencyCode = ref('');
 const note = ref('');
 
-const currencyOptions = PP_ORDER_LINE_CURRENCY_OPTIONS;
+const { data: currencies, isLoading: loadingCurrencies } = useMoneyKernelCurrenciesQuery();
+const currencyOptions = computed(() =>
+  (currencies.value ?? []).map((c) => ({
+    code: c.code,
+    label: `${c.code}${c.symbol ? ` (${c.symbol})` : ''} — ${c.name}`,
+  })),
+);
+
+const defaultCurrencyCode = computed(() => {
+  const opts = currencyOptions.value;
+  const preferred = opts.find((o) => o.code === 'GBP');
+  return preferred?.code ?? opts[0]?.code ?? '';
+});
 
 const shipmentLabel = computed(() => {
   const s = props.shipment;
@@ -62,11 +77,16 @@ watch(
   (open) => {
     if (open) {
       amount.value = null;
-      currencyCode.value = '';
+      currencyCode.value = defaultCurrencyCode.value;
       note.value = '';
     }
   },
 );
+
+watch(defaultCurrencyCode, (code) => {
+  if (!props.modelValue || code.trim() === '' || currencyCode.value.trim() !== '') return;
+  currencyCode.value = code;
+});
 
 const canSubmit = computed(() => {
   const a = amount.value;

@@ -387,209 +387,197 @@ function parseCreateBillResult(data: unknown): CreatePpApBillResult {
   };
 }
 
-export type PpBundlePackableShipmentLine = {
-  shipment_line_id: number;
-  shipment_id: number;
-  shipment_code: string;
-  shipment_name: string;
+export type PpBundleBoxLine = {
   order_line_id: number;
+  packed_qty: number;
+  delivered_qty: number;
   product_name: string | null;
+  image_url: string | null;
   url: string;
-  origin_order_number: string | null;
-  local_received_qty: number;
-  local_lost_qty: number;
-  packed_in_bundle_qty: number;
-  delivered_in_bundle_qty: number;
-  item_weight_kg: number | null;
-  packed_in_other_bundles_qty: number;
-  available_to_pack: number;
-  unpacked_qty: number;
-  ar_billed_qty: number;
-  total_order_line_packed_qty: number;
-  min_packed_in_bundle: number;
 };
 
-export const ppBillsRepository = {
-  async listCustomerBundleShipmentLines(
-    tenantId: number,
-    customerGroupId: number,
-    bundleId: number,
-  ): Promise<PpBundlePackableShipmentLine[]> {
-    const { data: slRows, error: slError } = await supabase
-      .from('pp_shipment_line')
-      .select(
-        'id, shipment_id, order_line_id, local_received_qty, local_lost_qty, pp_shipment!inner(id, shipment_code, name), pp_order_lines!inner(id, pp_customer_group_id, product_name, url, origin_order_number)',
-      )
-      .eq('tenant_id', tenantId)
-      .is('deleted_at', null)
-      .gt('local_received_qty', 0)
-      .eq('pp_order_lines.pp_customer_group_id', customerGroupId)
-      .order('id', { ascending: false });
-    if (slError) throw slError;
+export type PpBundleBox = {
+  id: number;
+  box_no: number;
+  weight_kg: number | null;
+  lines: PpBundleBoxLine[];
+};
 
-    const rawRows = Array.isArray(slRows) ? slRows : [];
-    const slIds = rawRows.map((r) => Number((r as Record<string, unknown>).id)).filter(Number.isFinite);
-    if (!slIds.length) return [];
+export type PpBundleBilledItem = {
+  order_line_id: number;
+  billed_qty: number;
+  boxed_qty: number;
+  product_name: string | null;
+  image_url: string | null;
+  url: string;
+};
 
-    const [{ data: bbslRows, error: bbslError }, { data: staffLinesData, error: staffLinesError }] =
-      await Promise.all([
-        supabase
-          .from('bill_bundle_shipment_lines')
-          .select('bundle_id, shipment_line_id, packed_qty, delivered_qty, item_weight_kg')
-          .eq('tenant_id', tenantId)
-          .is('deleted_at', null)
-          .in('shipment_line_id', slIds),
-        supabase.rpc('get_pp_order_lines_for_staff', {
-          p_tenant_id: tenantId,
-          p_customer_group_id: customerGroupId,
-        }),
-      ]);
-    if (bbslError) throw bbslError;
-    if (staffLinesError) throw staffLinesError;
+export type PpBundleBoxesSnapshot = {
+  bundle_id: number;
+  boxes: PpBundleBox[];
+  billed_items: PpBundleBilledItem[];
+};
 
-    const orderLineStats = new Map<number, { arBilledQty: number; totalPackedQty: number }>();
-    for (const row of Array.isArray(staffLinesData) ? staffLinesData : []) {
-      const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
-      const olId = Number(r.id);
-      if (!Number.isFinite(olId)) continue;
-      orderLineStats.set(olId, {
-        arBilledQty: Number(r.ar_billed_qty ?? 0),
-        totalPackedQty: Number(r.packed_qty ?? 0),
-      });
-    }
+function parseBundleBoxLine(raw: unknown): PpBundleBoxLine | null {
+  if (raw == null || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const orderLineId = Number(r.order_line_id);
+  if (!Number.isFinite(orderLineId)) return null;
+  return {
+    order_line_id: orderLineId,
+    packed_qty: Number(r.packed_qty ?? 0),
+    delivered_qty: Number(r.delivered_qty ?? 0),
+    product_name: typeof r.product_name === 'string' ? r.product_name : null,
+    image_url: typeof r.image_url === 'string' ? r.image_url : null,
+    url: typeof r.url === 'string' ? r.url : '',
+  };
+}
 
-    const byShipmentLine = new Map<
-      number,
-      {
-        inBundlePacked: number;
-        inBundleDelivered: number;
-        inBundleWeight: number | null;
-        otherPacked: number;
-      }
-    >();
-    for (const row of bbslRows ?? []) {
-      const r = row as Record<string, unknown>;
-      const slId = Number(r.shipment_line_id);
-      const bId = Number(r.bundle_id);
-      const packed = Number(r.packed_qty ?? 0);
-      const delivered = Number(r.delivered_qty ?? 0);
-      const weight = r.item_weight_kg == null ? null : Number(r.item_weight_kg);
-      const cur = byShipmentLine.get(slId) ?? {
-        inBundlePacked: 0,
-        inBundleDelivered: 0,
-        inBundleWeight: null,
-        otherPacked: 0,
-      };
-      if (bId === bundleId) {
-        cur.inBundlePacked += packed;
-        cur.inBundleDelivered += delivered;
-        cur.inBundleWeight = weight;
-      } else {
-        cur.otherPacked += packed;
-      }
-      byShipmentLine.set(slId, cur);
-    }
-
-    return rawRows.map((raw) => {
-      const r = raw as Record<string, unknown>;
-      const slId = Number(r.id);
-      const ship = (r.pp_shipment ?? {}) as Record<string, unknown>;
-      const ol = (r.pp_order_lines ?? {}) as Record<string, unknown>;
-      const localReceived = Number(r.local_received_qty ?? 0);
-      const localLost = Number(r.local_lost_qty ?? 0);
-      const alloc = byShipmentLine.get(slId) ?? {
-        inBundlePacked: 0,
-        inBundleDelivered: 0,
-        inBundleWeight: null,
-        otherPacked: 0,
-      };
-      const availableToPack = Math.max(0, localReceived - localLost - alloc.otherPacked);
-      const unpackedQty = Math.max(
-        0,
-        localReceived - localLost - alloc.otherPacked - alloc.inBundlePacked,
-      );
-      const olId = Number(r.order_line_id);
-      const olStat = orderLineStats.get(olId);
-      const arBilledQty = olStat?.arBilledQty ?? 0;
-      const totalOrderLinePacked = olStat?.totalPackedQty ?? alloc.otherPacked + alloc.inBundlePacked;
-      const excessPacked = Math.max(0, totalOrderLinePacked - arBilledQty);
-      const minPackedInBundle = Math.max(0, alloc.inBundlePacked - excessPacked);
+function parseBundleBoxesSnapshot(data: unknown): PpBundleBoxesSnapshot {
+  const root = data != null && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+  const boxesRaw = Array.isArray(root.boxes) ? root.boxes : [];
+  const billedRaw = Array.isArray(root.billed_items) ? root.billed_items : [];
+  const boxes: PpBundleBox[] = boxesRaw
+    .map((bx): PpBundleBox | null => {
+      if (bx == null || typeof bx !== 'object') return null;
+      const b = bx as Record<string, unknown>;
+      const id = Number(b.id);
+      const boxNo = Number(b.box_no);
+      if (!Number.isFinite(id) || !Number.isFinite(boxNo)) return null;
+      const linesRaw = Array.isArray(b.lines) ? b.lines : [];
       return {
-        shipment_line_id: slId,
-        shipment_id: Number(r.shipment_id),
-        shipment_code:
-          typeof ship.shipment_code === 'string'
-            ? ship.shipment_code
-            : `#${String(r.shipment_id)}`,
-        shipment_name: typeof ship.name === 'string' ? ship.name : '',
-        order_line_id: olId,
-        product_name: typeof ol.product_name === 'string' ? ol.product_name : null,
-        url: typeof ol.url === 'string' ? ol.url : '',
-        origin_order_number: typeof ol.origin_order_number === 'string' ? ol.origin_order_number : null,
-        local_received_qty: localReceived,
-        local_lost_qty: localLost,
-        packed_in_bundle_qty: alloc.inBundlePacked,
-        delivered_in_bundle_qty: alloc.inBundleDelivered,
-        item_weight_kg: alloc.inBundleWeight,
-        packed_in_other_bundles_qty: alloc.otherPacked,
-        available_to_pack: availableToPack,
-        unpacked_qty: unpackedQty,
-        ar_billed_qty: arBilledQty,
-        total_order_line_packed_qty: totalOrderLinePacked,
-        min_packed_in_bundle: minPackedInBundle,
+        id,
+        box_no: boxNo,
+        weight_kg: b.weight_kg == null ? null : Number(b.weight_kg),
+        lines: linesRaw
+          .map(parseBundleBoxLine)
+          .filter((line): line is PpBundleBoxLine => line != null),
       };
-    });
-  },
+    })
+    .filter((bx): bx is PpBundleBox => bx != null);
 
-  async packBundleLines(
+  const billed_items: PpBundleBilledItem[] = billedRaw
+    .map((item): PpBundleBilledItem | null => {
+      if (item == null || typeof item !== 'object') return null;
+      const r = item as Record<string, unknown>;
+      const orderLineId = Number(r.order_line_id);
+      if (!Number.isFinite(orderLineId)) return null;
+      return {
+        order_line_id: orderLineId,
+        billed_qty: Number(r.billed_qty ?? 0),
+        boxed_qty: Number(r.boxed_qty ?? 0),
+        product_name: typeof r.product_name === 'string' ? r.product_name : null,
+        image_url: typeof r.image_url === 'string' ? r.image_url : null,
+        url: typeof r.url === 'string' ? r.url : '',
+      };
+    })
+    .filter((item): item is PpBundleBilledItem => item != null);
+
+  return {
+    bundle_id: Number(root.bundle_id ?? 0),
+    boxes,
+    billed_items,
+  };
+}
+
+export const ppBillsRepository = {
+  async ensureBundleDefaultBox(
     tenantId: number,
     bundleId: number,
-    lines: Array<{ shipment_line_id: number; packed_qty: number; item_weight_kg?: number | null }>,
-  ): Promise<unknown> {
-    const rpc = supabase.rpc.bind(supabase) as unknown as (
-      fn: string,
-      args: Record<string, unknown>,
-    ) => Promise<{ data: unknown; error: Error | null }>;
-    const { data, error } = await rpc('pack_pp_bundle_lines', {
+  ): Promise<PpBundleBoxesSnapshot> {
+    const { data, error } = await supabase.rpc('ensure_pp_bundle_default_box', {
       p_tenant_id: tenantId,
       p_bundle_id: bundleId,
+    });
+    if (error) throw error;
+    return parseBundleBoxesSnapshot(data);
+  },
+
+  async syncBundleBoxesToBilled(
+    tenantId: number,
+    bundleId: number,
+  ): Promise<PpBundleBoxesSnapshot> {
+    const { data, error } = await supabase.rpc('sync_pp_bundle_boxes_to_billed', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+    });
+    if (error) throw error;
+    return parseBundleBoxesSnapshot(data);
+  },
+
+  async loadBundleBoxesForUi(
+    tenantId: number,
+    bundleId: number,
+    bundleStatus: string,
+  ): Promise<PpBundleBoxesSnapshot> {
+    const { data: listData, error: listError } = await supabase.rpc('list_pp_bundle_boxes', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+    });
+    if (listError) throw listError;
+    const listed = parseBundleBoxesSnapshot(listData);
+    if (listed.boxes.length === 0 && bundleStatus === 'open') {
+      const { data, error } = await supabase.rpc('ensure_pp_bundle_default_box', {
+        p_tenant_id: tenantId,
+        p_bundle_id: bundleId,
+      });
+      if (error) throw error;
+      return parseBundleBoxesSnapshot(data);
+    }
+    return listed;
+  },
+
+  async listBundleBoxes(tenantId: number, bundleId: number): Promise<PpBundleBoxesSnapshot> {
+    const { data, error } = await supabase.rpc('list_pp_bundle_boxes', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+    });
+    if (error) throw error;
+    return parseBundleBoxesSnapshot(data);
+  },
+
+  async createBundleBox(tenantId: number, bundleId: number): Promise<{ id: number; box_no: number }> {
+    const { data, error } = await supabase.rpc('create_pp_bundle_box', {
+      p_tenant_id: tenantId,
+      p_bundle_id: bundleId,
+    });
+    if (error) throw error;
+    const r = data != null && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+    return { id: Number(r.id), box_no: Number(r.box_no) };
+  },
+
+  async saveBundleBoxLines(
+    tenantId: number,
+    boxId: number,
+    lines: Array<{ order_line_id: number; packed_qty: number }>,
+  ): Promise<unknown> {
+    const { data, error } = await supabase.rpc('save_pp_bundle_box_lines', {
+      p_tenant_id: tenantId,
+      p_box_id: boxId,
       p_lines: lines,
     });
     if (error) throw error;
     return data;
   },
 
-  async setBundleWeight(
+  async setBundleBoxWeight(
     tenantId: number,
-    bundleId: number,
+    boxId: number,
     weightKg: number,
   ): Promise<unknown> {
-    const rpc = supabase.rpc.bind(supabase) as unknown as (
-      fn: string,
-      args: Record<string, unknown>,
-    ) => Promise<{ data: unknown; error: Error | null }>;
-    const { data, error } = await rpc('set_pp_bundle_weight', {
+    const { data, error } = await supabase.rpc('set_pp_bundle_box_weight', {
       p_tenant_id: tenantId,
-      p_bundle_id: bundleId,
+      p_box_id: boxId,
       p_weight_kg: weightKg,
     });
     if (error) throw error;
     return data;
   },
 
-  async handoverBundle(
-    tenantId: number,
-    bundleId: number,
-    deliveries?: Array<{ shipment_line_id: number; delivered_qty: number }> | null,
-  ): Promise<unknown> {
-    const rpc = supabase.rpc.bind(supabase) as unknown as (
-      fn: string,
-      args: Record<string, unknown>,
-    ) => Promise<{ data: unknown; error: Error | null }>;
-    const { data, error } = await rpc('handover_pp_bundle', {
+  async handoverBundleBox(tenantId: number, boxId: number): Promise<unknown> {
+    const { data, error } = await supabase.rpc('handover_pp_bundle_box', {
       p_tenant_id: tenantId,
-      p_bundle_id: bundleId,
-      p_deliveries: deliveries ?? null,
+      p_box_id: boxId,
     });
     if (error) throw error;
     return data;
@@ -853,6 +841,18 @@ export const ppBillsRepository = {
     });
     if (error) throw error;
     return data;
+  },
+
+  async markArBillDelivered(
+    tenantId: number,
+    billId: number,
+  ): Promise<{ ok?: boolean; fulfillment_status?: string; idempotent?: boolean }> {
+    const { data, error } = await supabase.rpc('mark_pp_ar_bill_delivered', {
+      p_tenant_id: tenantId,
+      p_bill_id: billId,
+    });
+    if (error) throw error;
+    return (data ?? {}) as { ok?: boolean; fulfillment_status?: string; idempotent?: boolean };
   },
 
   async createArCreditNote(params: {

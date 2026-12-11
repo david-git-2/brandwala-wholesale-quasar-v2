@@ -80,13 +80,14 @@ async function sendFcmMessage(params: {
             title: params.title,
             body: params.body ?? undefined,
           },
-          webpush: params.linkPath
-            ? {
-                fcmOptions: {
-                  link: params.linkPath,
-                },
-              }
-            : undefined,
+          webpush:
+            params.linkPath && /^https:\/\//i.test(params.linkPath)
+              ? {
+                  fcmOptions: {
+                    link: params.linkPath,
+                  },
+                }
+              : undefined,
           data: {
             link_path: params.linkPath ?? '',
           },

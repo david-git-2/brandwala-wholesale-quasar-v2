@@ -1,7 +1,8 @@
 /** Mirrors `public.shop_padded_display_quantity`. */
 export function shopPaddedDisplayQuantity(real: number, add = 6): number {
   const qty = Math.floor(Number(real) || 0);
-  const pad = Math.max(Number(add) || 6, 0);
+  const parsedAdd = Number(add);
+  const pad = Number.isFinite(parsedAdd) ? Math.max(parsedAdd, 0) : 6;
   if (qty <= 0) return 0;
   if (qty <= 2) return qty;
   return qty + pad;

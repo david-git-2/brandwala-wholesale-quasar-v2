@@ -306,6 +306,7 @@ export function useManualCatalogOrder(options: {
       }
       addProduct(product, line.quantity, {
         sellPrice: line.sell_price_amount,
+        costPrice: line.cost_price_amount,
       });
       added += 1;
     }

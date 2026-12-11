@@ -83,11 +83,11 @@ export function formStateToPreference(
   for (const field of fields) {
     const value = formState[field.key];
 
-    if (value === null || value === undefined || value === '') {
+    if (value === undefined) {
       continue;
     }
 
-    next = setNestedValue(next, field.path, value);
+    next = setNestedValue(next, field.path, value === '' ? null : value);
   }
 
   return next;

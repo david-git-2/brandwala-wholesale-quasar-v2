@@ -104,7 +104,13 @@ watch(
 
 const canSubmit = computed(() => {
   const qty = neededQty.value;
-  return url.value.trim().length > 0 && qty != null && Number.isFinite(qty) && qty > 0;
+  return (
+    url.value.trim().length > 0 &&
+    qty != null &&
+    Number.isFinite(qty) &&
+    Number.isInteger(qty) &&
+    qty >= 1
+  );
 });
 
 const focusQty = () => {

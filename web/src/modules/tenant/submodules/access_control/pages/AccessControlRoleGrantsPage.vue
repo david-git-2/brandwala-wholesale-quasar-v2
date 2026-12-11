@@ -166,6 +166,12 @@ const savingMap = ref<Record<string, boolean>>({});
 const sectionSavingMap = ref<Record<string, boolean>>({});
 
 const loadData = async () => {
+  if (!Number.isFinite(props.id) || props.id <= 0) {
+    pageError.value = 'Invalid role ID.';
+    loading.value = false;
+    return;
+  }
+
   loading.value = true;
   pageError.value = null;
 
@@ -177,6 +183,11 @@ const loadData = async () => {
 
     if (roleError) {
       pageError.value = roleError.message;
+      return;
+    }
+
+    if (!roleData) {
+      pageError.value = 'Role not found.';
       return;
     }
 

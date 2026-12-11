@@ -47,10 +47,13 @@ const getMarketById = async (id: number): Promise<Market | null> => {
 };
 
 const getMarketByCode = async (code: string): Promise<Market | null> => {
+  const normalized = code.trim().toUpperCase();
+  if (!normalized) return null;
+
   const { data, error } = await supabase
     .from('markets')
     .select('*')
-    .eq('code', code.trim().toUpperCase())
+    .eq('code', normalized)
     .maybeSingle();
 
   if (error) throw error;
@@ -62,7 +65,7 @@ const listPaymentMethods = async (): Promise<PaymentMethod[]> => {
   const { data, error } = await supabase.rpc('list_payment_methods');
   if (error) throw error;
   return ((data as PaymentMethod[] | null) ?? []).map((row) => ({
-    id: 0,
+    id: Number(row.id ?? 0),
     code: String(row.code),
     name: String(row.name),
     category: String(row.category),

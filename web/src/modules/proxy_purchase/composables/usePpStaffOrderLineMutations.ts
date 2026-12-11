@@ -238,6 +238,7 @@ export function usePpStaffOrderLineMutations() {
       dispatchedAt?: string | null;
       estimatedArrivalAt?: string | null;
       parcelId?: number | null;
+      allocatedQty?: number | null;
     }) => {
       const tid = tenantId.value;
       if (!tid) throw new Error('Tenant not ready.');
@@ -271,6 +272,40 @@ export function usePpStaffOrderLineMutations() {
     },
   });
 
+  const markParcelLost = useMutation({
+    mutationFn: async (parcelId: number) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      await ppPurchaseRequestRepository.markBatchParcelLost(tid, parcelId);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Parcel marked as lost.');
+      invalidateStaffLines();
+      void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not mark parcel lost.';
+      showErrorNotification(message);
+    },
+  });
+
+  const unreceiveParcel = useMutation({
+    mutationFn: async (parcelId: number) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      await ppPurchaseRequestRepository.unreceiveOriginParcel(tid, parcelId);
+    },
+    onSuccess: () => {
+      showSuccessNotification('Arrival undone.');
+      invalidateStaffLines();
+      void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not undo arrival.';
+      showErrorNotification(message);
+    },
+  });
+
   const receiveParcel = useMutation({
     mutationFn: async (input: {
       parcelId: number;
@@ -298,6 +333,44 @@ export function usePpStaffOrderLineMutations() {
     onError: (error: unknown) => {
       const message = error instanceof Error ? error.message : 'Could not mark parcel arrived.';
       showErrorNotification(message);
+    },
+  });
+
+  const receiveParcels = useMutation({
+    mutationFn: async (
+      inputs: Array<{
+        parcelId: number;
+        batchId: number;
+        receivedQty: number;
+        itemCondition: 'good' | 'damaged' | 'wrong_item';
+        comment?: string;
+      }>,
+    ) => {
+      const tid = tenantId.value;
+      if (!tid) throw new Error('Tenant not ready.');
+      for (const input of inputs) {
+        await ppPurchaseRequestRepository.receiveOriginParcel(tid, input.parcelId, [
+          {
+            purchase_batch_id: input.batchId,
+            received_qty: input.receivedQty,
+            item_condition: input.itemCondition,
+            ...(input.comment ? { comment: input.comment } : {}),
+          },
+        ]);
+      }
+      return inputs.length;
+    },
+    onSuccess: (count) => {
+      showSuccessNotification(
+        count === 1 ? 'Parcel marked as arrived.' : `${count} parcels marked as arrived.`,
+      );
+      invalidateStaffLines();
+      void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
+    },
+    onError: (error: unknown) => {
+      const message = error instanceof Error ? error.message : 'Could not mark parcels arrived.';
+      showErrorNotification(message);
+      invalidateStaffLines();
     },
   });
 
@@ -419,7 +492,10 @@ export function usePpStaffOrderLineMutations() {
     updateBatchTrackers,
     upsertParcel,
     deleteParcel,
+    markParcelLost,
     receiveParcel,
+    receiveParcels,
+    unreceiveParcel,
     bulkAddOrderAndParcel,
   };
 }

@@ -1,7 +1,7 @@
 -- BP10 + BP23 kernel reads smoke
 BEGIN;
 
-SELECT plan(7);
+SELECT plan(6);
 
 SELECT has_function(
   'public',
@@ -22,21 +22,6 @@ SELECT ok(
       AND c.relkind = 'v'
   ),
   'v_kernel_bill_summaries view exists'
-);
-
-SELECT ok(
-  EXISTS (
-    SELECT 1
-    FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public'
-      AND p.proname = 'list_bills_desk_page'
-      AND (
-        p.prosrc LIKE '%v_kernel_bill_summaries%'
-        OR p.prosrc LIKE '%open_books%'
-      )
-  ),
-  'desk list uses kernel bill summaries / open_books'
 );
 
 SELECT ok(

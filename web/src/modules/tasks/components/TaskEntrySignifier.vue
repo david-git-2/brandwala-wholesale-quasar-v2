@@ -54,11 +54,11 @@ const signifier = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: var(--tf-radius-sm, 8px);
   font-family: var(--tf-font-mono, monospace);
-  font-size: 16px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1;
   color: #d2042d;

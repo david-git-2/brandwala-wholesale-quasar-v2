@@ -19,10 +19,7 @@ import {
 import { ceilThriftRetailPrice } from './ceilThriftRetailPrice';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const fixturePath = resolve(
-  __dirname,
-  '../../../../../../doc/v2/thrift/stock/fixtures/compute_thrift_landed_unit_cost.golden.json',
-);
+const fixturePath = resolve(__dirname, './compute_thrift_landed_unit_cost.golden.json');
 
 interface GoldenExpect {
   landed_unit_cost: number;

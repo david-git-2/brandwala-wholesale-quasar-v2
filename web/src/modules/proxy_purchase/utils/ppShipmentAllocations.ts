@@ -1,9 +1,11 @@
 import type { PpOrderLine, PpOrderLineShipmentAllocation } from '../types/ppPurchaseRequest';
 import { PP_SHIPMENT_STATUS_LABELS, type PpShipmentStatus } from '../types/ppShipment';
+import { computePpOrderLineStageQuantities } from './ppOrderLineStageQuantities';
 
 export function ppOrderLineAllocatableCap(line: PpOrderLine): number {
-  const refund = line.uk_refund_qty ?? 0;
-  const lost = line.uk_lost_qty ?? 0;
+  const batches = line.purchase_batches ?? [];
+  const refund = batches.reduce((s, b) => s + (b.uk_refund_qty ?? 0), 0);
+  const lost = batches.reduce((s, b) => s + (b.uk_lost_qty ?? 0), 0);
   return Math.max(0, line.needed_qty - refund - lost);
 }
 
@@ -42,8 +44,12 @@ export function ppOrderLineLocalLostSum(line: PpOrderLine): number {
   return sumAllocationField(line, 'local_lost_qty');
 }
 
-export function ppOrderLineRemainingShipQty(line: PpOrderLine): number {
-  return Math.max(0, ppOrderLineAllocatableCap(line) - ppOrderLineShippedQty(line));
+export function ppOrderLineRemainingUkReadyQty(line: PpOrderLine): number {
+  if (line.uk_ready_qty != null) {
+    const fromRpc = Number(line.uk_ready_qty);
+    if (Number.isFinite(fromRpc)) return Math.max(0, fromRpc);
+  }
+  return computePpOrderLineStageQuantities(line).uk_ready;
 }
 
 function shipmentStatusLabel(status: string | null | undefined): string {

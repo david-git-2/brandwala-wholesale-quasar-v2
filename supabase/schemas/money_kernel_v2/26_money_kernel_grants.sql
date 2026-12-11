@@ -16,53 +16,98 @@ ALTER TABLE money_kernel.bill_bundles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE money_kernel.bill_bundle_items ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS mk_cashbooks_select ON money_kernel.cashbooks;
+DROP POLICY IF EXISTS mk_cashbook_accounts_select ON money_kernel.cashbooks;
 DROP POLICY IF EXISTS mk_cash_locations_select ON money_kernel.cash_locations;
+DROP POLICY IF EXISTS mk_cashbook_points_select ON money_kernel.cash_locations;
 DROP POLICY IF EXISTS mk_cash_bundles_select ON money_kernel.cash_bundles;
 DROP POLICY IF EXISTS mk_bills_select ON money_kernel.bills;
 DROP POLICY IF EXISTS mk_bill_lines_select ON money_kernel.bill_lines;
 DROP POLICY IF EXISTS mk_bill_events_select ON money_kernel.bill_events;
 DROP POLICY IF EXISTS mk_bill_kind_registry_select ON money_kernel.bill_kind_registry;
+DROP POLICY IF EXISTS mk_pays_select ON money_kernel.pays;
+DROP POLICY IF EXISTS mk_bill_settlements_select ON money_kernel.bill_settlements;
 CREATE POLICY mk_cashbooks_select ON money_kernel.cashbooks
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 CREATE POLICY mk_cash_locations_select ON money_kernel.cash_locations
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 CREATE POLICY mk_cash_bundles_select ON money_kernel.cash_bundles
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 CREATE POLICY mk_pay_bundle_lines_select ON money_kernel.pay_bundle_lines
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 CREATE POLICY mk_bills_select ON money_kernel.bills
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 CREATE POLICY mk_bill_lines_select ON money_kernel.bill_lines
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 CREATE POLICY mk_bill_events_select ON money_kernel.bill_events
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 CREATE POLICY mk_bill_kind_registry_select ON money_kernel.bill_kind_registry
   FOR SELECT TO authenticated
   USING (true);
 
+CREATE POLICY mk_pays_select ON money_kernel.pays
+  FOR SELECT TO authenticated
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
+
+CREATE POLICY mk_bill_settlements_select ON money_kernel.bill_settlements
+  FOR SELECT TO authenticated
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
+
 DROP POLICY IF EXISTS mk_bill_bundles_select ON money_kernel.bill_bundles;
 CREATE POLICY mk_bill_bundles_select ON money_kernel.bill_bundles
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 DROP POLICY IF EXISTS mk_bill_bundle_items_select ON money_kernel.bill_bundle_items;
 CREATE POLICY mk_bill_bundle_items_select ON money_kernel.bill_bundle_items
   FOR SELECT TO authenticated
-  USING (tenant_id = (SELECT public.auth_tenant_id()));
+  USING (
+    tenant_id = (SELECT public.auth_tenant_id())
+    AND (SELECT money_kernel.can_read_money_kernel((SELECT public.auth_tenant_id())))
+  );
 
 REVOKE INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA money_kernel FROM authenticated;
 

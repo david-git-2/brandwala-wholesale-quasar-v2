@@ -39,13 +39,16 @@ const isProcurementBlockedOnChildTenant = (
   moduleKey: ModuleKey,
   action: ModuleAction = 'view',
 ): boolean => {
+  if (moduleKey === 'procurement_fulfill') {
+    return action !== 'view';
+  }
+  if (moduleKey === 'inventory') {
+    return false;
+  }
   if (!isProcurementHubModuleKey(moduleKey)) {
     return false;
   }
   if (moduleKey === 'global_stock' && action === 'view') {
-    return false;
-  }
-  if (moduleKey === 'procurement_fulfill' && action === 'view') {
     return false;
   }
   return true;
@@ -348,8 +351,7 @@ export const canAccessModule = ({
   const currentTenant = resolveTenantForModuleAccess(tenantId);
   if (currentTenant?.parent_id != null) {
     const blockedOnChild =
-      (isProcurementHubModuleKey(moduleKey) &&
-        isProcurementBlockedOnChildTenant(moduleKey, action)) ||
+      isProcurementBlockedOnChildTenant(moduleKey, action) ||
       moduleKey === 'investor_capital' ||
       moduleKey === 'investor_profiles' ||
       moduleKey === 'investor_capital_ledger' ||

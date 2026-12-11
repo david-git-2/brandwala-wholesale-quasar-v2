@@ -79,6 +79,7 @@ BEGIN
     FROM public.global_shipment_items gsi
    WHERE gsi.shipment_id = p_shipment_id;
 
+  DROP TABLE IF EXISTS pg_temp._landed_wip;
   CREATE TEMP TABLE _landed_wip ON COMMIT DROP AS
   SELECT
     gsi.id,

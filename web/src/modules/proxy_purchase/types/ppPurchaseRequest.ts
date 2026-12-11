@@ -74,7 +74,8 @@ export interface PpBatchParcel {
   id: number;
   tracking_number: string;
   tracking_url: string | null;
-  status: 'pending' | 'received';
+  status: 'pending' | 'received' | 'lost';
+  allocated_qty: number;
   dispatched_at: string | null;
   estimated_arrival_at: string | null;
   received_at: string | null;
@@ -94,6 +95,9 @@ export interface PpPurchaseBatch {
   uk_good_received: number;
   uk_refund_qty?: number;
   uk_lost_qty?: number;
+  store_delivery_charge?: number;
+  store_tax_amount?: number;
+  store_other_fee?: number;
   has_issued_ap_bill?: boolean;
   ap_bill_invoice_no?: string | null;
   parcels?: PpBatchParcel[];
@@ -126,14 +130,11 @@ export interface PpOrderLine {
   placed_qty: number | null;
   origin_order_number?: string | null;
   payment_ref?: string | null;
-  received_qty: number | null;
   cancelled_qty?: number;
   unplaced_open_qty?: number;
   uk_pending_qty?: number;
   uk_ready_qty?: number;
   open_complaint_qty?: number;
-  uk_refund_qty?: number;
-  uk_lost_qty?: number;
   in_flight_qty?: number;
   local_warehouse_qty?: number;
   delivered_qty?: number;
@@ -149,6 +150,8 @@ export interface PpOrderLine {
   shipped_qty?: number | null;
   ap_billed_qty?: number | null;
   ar_billed_qty?: number | null;
+  /** Qty on the AR bill being viewed (from get_pp_ar_bill). */
+  billed_qty?: number | null;
   status: PpOrderLineStatus;
   created_at: string;
   customer_group_name?: string | null;
@@ -185,10 +188,7 @@ export type PpStaffOrderLineWritePayload = {
   is_added_to_cart: boolean;
   placement_status: PpOrderLinePlacementStatus;
   placed_qty?: number | null;
-  received_qty?: number | null;
   cart_qty?: number | null;
-  uk_refund_qty?: number | null;
-  uk_lost_qty?: number | null;
   in_flight_qty?: number | null;
   local_warehouse_qty?: number | null;
   delivered_qty?: number | null;
@@ -207,6 +207,4 @@ export type PpStaffOrderLineBulkPatch = {
   currency_code?: string | null;
   pp_supplier_group_id?: number | null;
   set_placed_qty_from_needed?: boolean;
-  uk_refund_qty?: number | null;
-  uk_lost_qty?: number | null;
 };

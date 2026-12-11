@@ -139,13 +139,16 @@ const transactionMethodOptions: { label: string; value: InvestorTransactionMetho
   { label: 'Other', value: 'other' },
 ];
 
-const canSave = computed(
-  () =>
+const canSave = computed(() => {
+  const amt = Number(form.amount ?? 0);
+  return (
     form.tenant_id > 0 &&
     form.investor_id > 0 &&
-    Number(form.amount ?? 0) > 0 &&
-    Boolean(form.date),
-);
+    Number.isFinite(amt) &&
+    amt > 0 &&
+    Boolean(form.date)
+  );
+});
 
 watch(
   [() => props.modelValue, () => props.tenantId, () => props.fixedInvestorId],

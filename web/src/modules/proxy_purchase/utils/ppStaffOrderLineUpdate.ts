@@ -25,10 +25,7 @@ export type PpStaffOrderLineFormInput = {
   pp_supplier_group_id?: number | null;
   placement_status: PpOrderLine['placement_status'];
   placed_qty?: number | null;
-  received_qty?: number | null;
   cart_qty?: number | null;
-  uk_refund_qty?: number | null;
-  uk_lost_qty?: number | null;
   in_flight_qty?: number | null;
   local_warehouse_qty?: number | null;
   delivered_qty?: number | null;
@@ -59,10 +56,7 @@ export function buildPpStaffOrderLineWrite(
     pp_supplier_group_id: form.pp_supplier_group_id ?? null,
     placement_status,
     placed_qty: form.placed_qty ?? null,
-    received_qty: form.received_qty ?? null,
     cart_qty: form.cart_qty ?? null,
-    uk_refund_qty: form.uk_refund_qty ?? null,
-    uk_lost_qty: form.uk_lost_qty ?? null,
     in_flight_qty: form.in_flight_qty ?? null,
     local_warehouse_qty: form.local_warehouse_qty ?? null,
     delivered_qty: form.delivered_qty ?? null,
@@ -114,17 +108,8 @@ export function buildPpStaffOrderLineUpdate(
   if ('placed_qty' in patch) {
     out.placed_qty = patch.placed_qty ?? null;
   }
-  if ('received_qty' in patch) {
-    out.received_qty = patch.received_qty ?? null;
-  }
   if ('cart_qty' in patch) {
     out.cart_qty = patch.cart_qty ?? null;
-  }
-  if ('uk_refund_qty' in patch) {
-    out.uk_refund_qty = patch.uk_refund_qty ?? null;
-  }
-  if ('uk_lost_qty' in patch) {
-    out.uk_lost_qty = patch.uk_lost_qty ?? null;
   }
   if ('in_flight_qty' in patch) {
     out.in_flight_qty = patch.in_flight_qty ?? null;

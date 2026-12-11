@@ -68,6 +68,7 @@ onMounted(() => {
 });
 
 const onTogglePush = async (enabled: boolean) => {
+  if (saving.value) return;
   saving.value = true;
   try {
     if (enabled) {
@@ -110,7 +111,11 @@ const onTogglePush = async (enabled: boolean) => {
     showErrorNotification((error as Error).message || 'Failed to update browser alert settings');
   } finally {
     saving.value = false;
-    await loadPreferences();
+    try {
+      await loadPreferences();
+    } catch {
+      // Ignore reload failure after toggle; error already surfaced if mutation failed
+    }
   }
 };
 </script>

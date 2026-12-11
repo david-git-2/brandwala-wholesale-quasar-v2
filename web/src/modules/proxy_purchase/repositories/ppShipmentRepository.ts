@@ -6,13 +6,12 @@ const VALID_STATUSES = new Set<string>([
   'cargo_warehouse',
   'in_flight',
   'local_warehouse',
-  'delivered',
   'cancelled',
 ]);
 
 function normalizeShipmentStatus(value: string): PpShipmentStatus {
   if (value === 'in_transit') return 'in_flight';
-  if (value === 'received') return 'local_warehouse';
+  if (value === 'received' || value === 'delivered') return 'local_warehouse';
   if (VALID_STATUSES.has(value)) return value as PpShipmentStatus;
   return 'draft';
 }

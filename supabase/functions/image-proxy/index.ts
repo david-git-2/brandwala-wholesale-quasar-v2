@@ -5,12 +5,17 @@ const CORS_HEADERS = {
 }
 
 const isPrivateHost = (hostname: string) => {
-  const value = hostname.trim().toLowerCase()
+  const value = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
 
   if (
     value === 'localhost' ||
     value === '127.0.0.1' ||
+    value === '0.0.0.0' ||
     value === '::1' ||
+    value.startsWith('::ffff:') ||
+    value.startsWith('fe80:') ||
+    value.startsWith('fc') ||
+    value.startsWith('fd') ||
     value.endsWith('.local')
   ) {
     return true
@@ -18,6 +23,7 @@ const isPrivateHost = (hostname: string) => {
 
   return (
     value.startsWith('10.') ||
+    value.startsWith('169.254.') ||
     value.startsWith('192.168.') ||
     value.startsWith('172.16.') ||
     value.startsWith('172.17.') ||
@@ -90,6 +96,7 @@ Deno.serve(async (request) => {
 
     const upstream = await fetch(targetUrl.toString(), {
       method: 'GET',
+      signal: AbortSignal.timeout(10_000),
       headers: {
         accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
         'accept-language': 'en-GB,en;q=0.9',
@@ -105,7 +112,14 @@ Deno.serve(async (request) => {
       })
     }
 
-    const contentType = upstream.headers.get('content-type') ?? 'application/octet-stream'
+    const contentType = upstream.headers.get('content-type') ?? ''
+    if (!contentType.toLowerCase().startsWith('image/')) {
+      await upstream.body.cancel()
+      return new Response('Unsupported upstream content type', {
+        status: 415,
+        headers: CORS_HEADERS,
+      })
+    }
 
     return new Response(upstream.body, {
       status: 200,

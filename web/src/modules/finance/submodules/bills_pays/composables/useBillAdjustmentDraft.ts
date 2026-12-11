@@ -107,7 +107,7 @@ export function useBillAdjustmentDraft(params: {
       const code = String(b.currency_code ?? 'BDT').trim().toUpperCase();
       draftRows.value = [
         {
-          key: `extra-${Date.now()}`,
+          key: `extra-${crypto.randomUUID()}`,
           selected: true,
           lineKind: 'description',
           name: '',
@@ -134,6 +134,7 @@ export function useBillAdjustmentDraft(params: {
       writeOffAmount.value = null;
       void resetDraftRows();
     },
+    { immediate: true },
   );
 
   function draftByKey(key: string) {
@@ -203,7 +204,7 @@ export function useBillAdjustmentDraft(params: {
       .trim()
       .toUpperCase();
     draftRows.value.push({
-      key: `extra-${Date.now()}`,
+      key: `extra-${crypto.randomUUID()}`,
       selected: true,
       lineKind: 'description',
       name: '',
@@ -229,13 +230,14 @@ export function useBillAdjustmentDraft(params: {
     draftRows.value.filter((r) => !r.isExtra && ['shipping', 'wrapping', 'print'].includes(r.key)),
   );
 
-  const noteTotalBdt = computed(() =>
-    draftRows.value.reduce((sum, r) => {
+  const noteTotalBdt = computed(() => {
+    const raw = draftRows.value.reduce((sum, r) => {
       const amt = lineFaceAmount(r);
       if (amt == null) return sum;
       return sum + booksAmountForAdjustmentLine(r.currencyCode, amt, fxRate.value);
-    }, 0),
-  );
+    }, 0);
+    return Math.round(raw * 100) / 100;
+  });
 
   const noteTotalsByCurrency = computed(() => {
     const map = new Map<string, number>();
@@ -247,7 +249,7 @@ export function useBillAdjustmentDraft(params: {
     }
     return [...map.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([code, amount]) => ({ code, amount }));
+      .map(([code, amount]) => ({ code, amount: Math.round(amount * 100) / 100 }));
   });
 
   const noteTotalLabels = computed(() =>

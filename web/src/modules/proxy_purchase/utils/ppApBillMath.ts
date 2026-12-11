@@ -3,10 +3,11 @@ import { ppOrderLineCheckoutWebPrice } from './ppOrderLineWebPrice';
 
 /** AP bills: placed minus UK refund, minus already billed. */
 export function ppApBillableQty(line: PpOrderLine): number {
-  const cap = Math.max(
+  const refund = (line.purchase_batches ?? []).reduce(
+    (s, b) => s + (b.uk_refund_qty ?? 0),
     0,
-    (line.placed_qty ?? 0) - (line.uk_refund_qty ?? 0),
   );
+  const cap = Math.max(0, (line.placed_qty ?? 0) - refund);
   const billed = line.ap_billed_qty ?? 0;
   return Math.max(0, cap - billed);
 }

@@ -54,3 +54,7 @@ CREATE INDEX IF NOT EXISTS "tasks_assigned_user_ids_gin_idx"
 CREATE OR REPLACE TRIGGER "trg_tasks_updated_at"
     BEFORE UPDATE ON "public"."tasks"
     FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+CREATE OR REPLACE TRIGGER "trg_tasks_guardrails"
+    BEFORE INSERT OR UPDATE ON "public"."tasks"
+    FOR EACH ROW EXECUTE FUNCTION "public"."trg_fn_tasks_guardrails"();

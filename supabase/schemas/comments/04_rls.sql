@@ -2,7 +2,7 @@
 
 ALTER TABLE "public"."comments" ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "comments_select" ON "public"."comments" FOR SELECT TO "authenticated" USING ("public"."has_active_tenant_membership"("tenant_id"));
+CREATE POLICY "comments_select" ON "public"."comments" FOR SELECT TO "authenticated" USING ("public"."has_active_app_tenant_membership"("tenant_id"));
 
 GRANT ALL ON TABLE "public"."comments" TO "anon";
 GRANT ALL ON TABLE "public"."comments" TO "authenticated";
