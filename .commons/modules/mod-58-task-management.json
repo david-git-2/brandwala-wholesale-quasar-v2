@@ -2,9 +2,9 @@
   "id": 58,
   "milestone_id": 16,
   "title": "Task Management",
-  "description": null,
+  "description": "Purpose: Helps internal teams track, assign, and complete operational follow-ups inside the platform.\nUsers: Tenant staff and operations managers.\nScope: Supports task creation, status updates, filtering, and bulk actions such as bulk cleanup.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T10:56:56.959813+00:00",
+  "updated_at": "2026-12-11T11:05:40.960001+00:00",
   "tasks": []
 }

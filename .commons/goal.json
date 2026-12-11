@@ -3,12 +3,12 @@
   "user_id": "4f311959-344a-447f-b581-db53a4077494",
   "title": "TradeFlow",
   "project_key": "tradeflow",
-  "north_star": "Objective:\nDeliver a unified, multi-tenant wholesale and cross-border commerce operating system (TradeFlow BD) that connects global sourcing, landed-costing, warehouse/procurement, ledger-backed billing & wallets, and role-scoped storefronts (Platform, App, and Shop) on a single Quasar + Supabase stack.\n\nWhy:\nWholesale and proxy-purchase operators currently juggle fragmented spreadsheets, scraper scripts, manual costing, and disconnected payment tracking across UK/international suppliers and local buyers. Centralizing sourcing (proxy_purchase, preorder_costing_file, koba, thrift), inventory/WMS (procurement_stock, wms), storefront ordering (shop_order), and an auditable money kernel (money_kernel_v2, bills_pays, wallet) into one multi-tenant platform with strict role-based access eliminates manual reconciliation errors, speeds up order-to-settlement cycles, and scales cleanly across tenants and markets.",
-  "final_outcome": null,
-  "start_date": null,
+  "north_star": "Objective:\nDeliver one unified wholesale and cross-border commerce platform (TradeFlow BD) that connects international product sourcing, landed-cost calculation, warehouse and shipment tracking, accurate billing and wallets, and role-based storefronts for platform admins, business teams, and wholesale buyers.\n\nWhy It Matters:\nWholesale and proxy-purchase businesses often rely on disconnected spreadsheets, manual supplier checks, separate cost calculators, and error-prone payment tracking across overseas suppliers and local buyers. Bringing sourcing, landed costing, inventory, ordering, investor tracking, and auditable accounting into one multi-business platform eliminates manual reconciliation mistakes, speeds up every order from request to settlement, and lets each business scale cleanly across markets.",
+  "final_outcome": "Every tenant business on TradeFlow BD can source products from international and local suppliers, calculate true landed costs and preorder prices, fulfill proxy-purchase and wholesale orders through managed warehouses, and settle customer, vendor, and investor balances against an auditable financial ledger—verified by automated checks and ready for production use.",
+  "start_date": "2026-03-31",
   "target_end_date": null,
   "weekly_hours_budget": null,
-  "status": "draft",
+  "status": "active",
   "created_at": "2026-12-11T08:54:13.15765+00:00",
-  "updated_at": "2026-12-11T10:35:38.140903+00:00"
+  "updated_at": "2026-12-11T11:01:13.544093+00:00"
 }

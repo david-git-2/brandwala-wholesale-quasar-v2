@@ -2,9 +2,9 @@
   "id": 43,
   "milestone_id": 11,
   "title": "Supplier Order Placement, Billing & Delivery Tracking",
-  "description": null,
+  "description": "Purpose: Manages the operator workflow for verifying customer proxy requests, placing supplier orders, and settling them.\nUsers: Proxy-purchase operators and finance staff.\nScope: Tracks supplier order placement, prevents duplicate billing or dangling payables, and syncs delivery progress through to customer handover.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T10:56:44.340836+00:00",
+  "updated_at": "2026-12-11T11:05:33.421076+00:00",
   "tasks": []
 }

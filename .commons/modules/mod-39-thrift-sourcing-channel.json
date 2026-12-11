@@ -2,9 +2,9 @@
   "id": 39,
   "milestone_id": 9,
   "title": "Thrift Sourcing Channel",
-  "description": null,
+  "description": "Purpose: Manages sourcing, grading, and listing workflows for second-hand or specialty thrift inventory.\nUsers: Thrift sourcing and catalog operators.\nScope: Tracks unique or batch-based thrift items, condition/pricing details, and availability for sale.",
   "sort_order": 4,
   "status": "pending",
-  "updated_at": "2026-12-11T10:56:40.763785+00:00",
+  "updated_at": "2026-12-11T11:05:31.493911+00:00",
   "tasks": []
 }

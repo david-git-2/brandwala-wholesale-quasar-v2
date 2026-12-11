@@ -1,1 +1,112 @@
-[]
+[
+  {
+    "id": 1,
+    "goal_id": 3,
+    "milestone_id": 8,
+    "criterion": "Multi-Tenant Foundation & Access Control: Users can sign in, switch workspaces, and access only the tenants, portals, and features permitted by their role.",
+    "sort_order": 0,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:03.1443+00:00"
+  },
+  {
+    "id": 2,
+    "goal_id": 3,
+    "milestone_id": 9,
+    "criterion": "Supplier Management & Automated Catalog Sourcing: Vendors, central product catalogs, specialty sourcing channels (Koba and Thrift), and automated UK/supplier feed syncs import clean, accurate product listings without manual spreadsheet work.",
+    "sort_order": 1,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:20.538237+00:00"
+  },
+  {
+    "id": 3,
+    "goal_id": 3,
+    "milestone_id": 10,
+    "criterion": "Landed Costing & Preorder Pricing: Operators can build preorder costing files and product-based landed cost breakdowns—including exchange rates, shipping, duties, and margins—to set accurate selling prices before buying stock.",
+    "sort_order": 2,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:21.217055+00:00"
+  },
+  {
+    "id": 4,
+    "goal_id": 3,
+    "milestone_id": 11,
+    "criterion": "Proxy Purchasing & Customer Request Fulfillment: Customers can submit proxy-purchase requests and track progress, while operators can verify requests, place supplier orders, generate accurate bills without double-billing, and track delivery through completion.",
+    "sort_order": 3,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:22.115662+00:00"
+  },
+  {
+    "id": 5,
+    "goal_id": 3,
+    "milestone_id": 12,
+    "criterion": "Procurement, Shipments & Warehouse Management: Teams can create purchase orders, track incoming shipments and synced shipment documents, run physical inventory counts, and view accurate stock levels across all warehouses.",
+    "sort_order": 4,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:23.459121+00:00"
+  },
+  {
+    "id": 6,
+    "goal_id": 3,
+    "milestone_id": 13,
+    "criterion": "Wholesale Storefront & Order Processing: Wholesale and dropship customers can browse role-scoped storefronts with customer-group pricing, check out via the cart with stock validation, and have orders processed cleanly through fulfillment.",
+    "sort_order": 5,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:24.236634+00:00"
+  },
+  {
+    "id": 7,
+    "goal_id": 3,
+    "milestone_id": 14,
+    "criterion": "Financial Ledger, Billing, Wallets & Treasury Reporting: All customer bills, vendor payments, and multi-currency wallet transactions are backed by an auditable double-entry ledger, with accurate treasury and financial reports.",
+    "sort_order": 6,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:24.904932+00:00"
+  },
+  {
+    "id": 8,
+    "goal_id": 3,
+    "milestone_id": 15,
+    "criterion": "Investor Capital & Investor Portal: Admins can manage investor capital contributions and allocations, and investors can log into their dedicated portal to view their capital activity and returns.",
+    "sort_order": 7,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:25.669444+00:00"
+  },
+  {
+    "id": 9,
+    "goal_id": 3,
+    "milestone_id": 16,
+    "criterion": "Team Operations, Notifications & Operating Guides: Staff can coordinate daily work using role-scoped dashboards, task management, contextual comments, dispatched notifications, and built-in help and operating manuals.",
+    "sort_order": 8,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:26.35393+00:00"
+  },
+  {
+    "id": 10,
+    "goal_id": 3,
+    "milestone_id": 17,
+    "criterion": "Automated Testing, Accessibility & Production Readiness: Database tests, frontend unit tests, money-concurrency checks, end-to-end browser tests, UI contrast/theme checks, performance budgets, and production deployment pipelines all pass cleanly.",
+    "sort_order": 9,
+    "is_done": false,
+    "completed_at": null,
+    "completed_by": null,
+    "updated_at": "2026-12-11T11:02:27.091519+00:00"
+  }
+]

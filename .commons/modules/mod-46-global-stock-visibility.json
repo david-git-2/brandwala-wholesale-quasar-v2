@@ -2,9 +2,9 @@
   "id": 46,
   "milestone_id": 12,
   "title": "Global Stock Visibility",
-  "description": null,
+  "description": "Purpose: Gives teams a unified view of available, reserved, and in-transit stock across all warehouses and markets.\nUsers: Operations managers, sales teams, and storefront systems.\nScope: Aggregates stock availability so sales channels never oversell committed inventory.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-11T10:56:46.775609+00:00",
+  "updated_at": "2026-12-11T11:05:34.854074+00:00",
   "tasks": []
 }

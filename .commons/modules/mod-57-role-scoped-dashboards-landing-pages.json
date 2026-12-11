@@ -2,9 +2,9 @@
   "id": 57,
   "milestone_id": 16,
   "title": "Role-Scoped Dashboards & Landing Pages",
-  "description": null,
+  "description": "Purpose: Gives each user type a tailored home screen and overview suited to their role.\nUsers: Platform admins, tenant staff, shop buyers, and investors.\nScope: Surfaces key metrics, quick actions, and public landing pages for onboarding.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T10:56:56.144929+00:00",
+  "updated_at": "2026-12-11T11:05:40.317335+00:00",
   "tasks": []
 }

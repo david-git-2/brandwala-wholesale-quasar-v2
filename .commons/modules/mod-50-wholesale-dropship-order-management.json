@@ -2,9 +2,9 @@
   "id": 50,
   "milestone_id": 13,
   "title": "Wholesale & Dropship Order Management",
-  "description": null,
+  "description": "Purpose: Processes submitted wholesale and dropship orders from confirmation through packing and dispatch.\nUsers: Order fulfillment and operations teams.\nScope: Manages order statuses, line-item fulfillment, dropship routing, and customer order history.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-11T10:56:50.077577+00:00",
+  "updated_at": "2026-12-11T11:05:36.865456+00:00",
   "tasks": []
 }

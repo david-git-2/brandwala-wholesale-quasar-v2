@@ -2,9 +2,9 @@
   "id": 49,
   "milestone_id": 13,
   "title": "Role-Scoped Storefront & Cart Checkout",
-  "description": null,
+  "description": "Purpose: Delivers the role-scoped online storefront where buyers browse products, see their group pricing, and check out.\nUsers: Wholesale buyers, dropshippers, and shop operators.\nScope: Enforces real-time warehouse stock checks, cart validation, and secure checkout.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T10:56:49.492331+00:00",
+  "updated_at": "2026-12-11T11:05:36.461108+00:00",
   "tasks": []
 }
