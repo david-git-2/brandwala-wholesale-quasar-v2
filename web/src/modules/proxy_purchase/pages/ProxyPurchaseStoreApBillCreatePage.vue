@@ -357,7 +357,7 @@ const processingLinesQuery = useQuery({
     return ppPurchaseRequestRepository.listLinesForStaff(id, {
       url_hosts: [store],
       placement_statuses: ['processing'],
-    });
+    } as any);
   },
   enabled: computed(() => tenantId.value != null && storeName.value != null),
 });

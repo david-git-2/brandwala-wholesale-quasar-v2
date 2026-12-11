@@ -51,18 +51,18 @@
       "title": "Unit Tests for Portal Login, Report Page & Customer Billing Panel",
       "description": "## Summary\nAdd automated unit tests so customers and suppliers always see the right login redirects, billing summary cards, and role-appropriate report views without regressions.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] web/src/modules/proxy_purchase/pages/__tests__/ProxyLoginPage.spec.ts` -> `web/src/modules/proxy_purchase/pages/portal/ProxyLoginPage.vue`\n  - `[NEW] web/src/modules/proxy_purchase/pages/__tests__/ProxyReportPage.spec.ts` -> `web/src/modules/proxy_purchase/pages/portal/ProxyReportPage.vue`\n  - `[NEW] web/src/modules/proxy_purchase/components/__tests__/PpCustomerBillingPanel.spec.ts` -> `web/src/modules/proxy_purchase/components/portal/PpCustomerBillingPanel.vue`\n  - Pattern to mirror: `web/src/modules/proxy_purchase/pages/__tests__/ProxyDashboardPage.spec.ts`, `web/src/modules/proxy_purchase/pages/__tests__/ProxySelectGroupPage.spec.ts`\n- **Out of Scope:** Live Supabase RPC execution, Playwright E2E specs, and production UI layout changes.\n- **Invariant:** Customer users only see their own group's billing report, supplier users see supplier-scoped panels, and unauthorized/unauthenticated users redirect cleanly.",
       "acceptance_note": "- [ ] Automated unit tests cover customer, supplier, and unauthorized states on `ProxyReportPage.vue`.\n- [ ] Automated unit tests cover `PpCustomerBillingPanel.vue` summary cards and view toggles, plus `ProxyLoginPage.vue` redirects.\n- [ ] Verification passes: `pnpm --filter web exec vitest run src/modules/proxy_purchase` and `pnpm run frontend:check`",
-      "resolution_note": null,
+      "resolution_note": "Added unit tests for ProxyLoginPage, ProxyReportPage, and PpCustomerBillingPanel; all 26 proxy_purchase test files (93 tests) pass.",
       "external_ref": null,
       "source": "api",
       "tag": "test",
       "estimated_minutes": 90,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 3,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-11T17:38:28.705+00:00",
       "sort_order": 2,
       "created_at": "2026-12-11T11:56:46.146254+00:00",
-      "updated_at": "2026-12-11T16:29:55.172683+00:00"
+      "updated_at": "2026-12-11T17:38:28.773751+00:00"
     },
     {
       "id": 30,

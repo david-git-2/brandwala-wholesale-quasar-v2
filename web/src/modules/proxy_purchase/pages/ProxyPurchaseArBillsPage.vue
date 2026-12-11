@@ -1702,7 +1702,7 @@ watch(selectedCustomerId, (newId, oldId) => {
 watch(
   [selectedCustomerId, activeView, selectedOrderKey, selectedBundleId, selectedBillId],
   ([customerId, view, orderKey, bundleId, billId]) => {
-    const nextQuery: Record<string, string | string[] | null | undefined> = { ...route.query };
+    const nextQuery: Record<string, any> = { ...route.query };
     delete nextQuery.customer;
     delete nextQuery.view;
     delete nextQuery.order;
@@ -1809,7 +1809,7 @@ const availableQtyForLine = (lineId: number) => {
   const billable = billableLineById.value.get(lineId);
   const orderLine = selectedOrderGroup.value?.orderLines.find((l) => l.id === lineId);
   if (!billable && !orderLine) return 0;
-  return ppArBillableQty({ ...(orderLine ?? billable), ...(billable ?? {}) });
+  return ppArBillableQty({ ...(orderLine ?? billable), ...(billable ?? {}) } as any);
 };
 
 const displayOrderLines = computed<PpOrderLine[]>(() => {
@@ -2351,7 +2351,7 @@ const openCreateCargoDialog = async () => {
   const bndId = selectedBundleId.value;
   if (id == null || bndId == null) return;
   try {
-    const status = bundleDetail.value?.status === 'closed' ? 'closed' : 'open';
+    const status = (bundleDetail.value as any)?.status === 'closed' ? 'closed' : 'open';
     const snapshot = await ppBillsRepository.loadBundleBoxesForUi(id, bndId, status);
     const totalBoxWeight = sumBundleBoxWeightKg(snapshot.boxes);
     if (totalBoxWeight > 0) {

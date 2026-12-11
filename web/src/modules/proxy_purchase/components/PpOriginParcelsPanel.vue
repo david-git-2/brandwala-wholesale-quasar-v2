@@ -415,7 +415,7 @@ const selectedSupplierGroupId = ref<number | null>(
   initialParcelQuery?.selectedSupplierGroupId ?? null,
 );
 const statusFilter = ref<'pending' | 'received' | 'all'>(
-  initialParcelQuery?.statusFilter ?? 'pending',
+  (initialParcelQuery?.statusFilter ?? 'pending') as 'pending' | 'received' | 'all',
 );
 const searchText = ref(initialParcelQuery?.searchText ?? '');
 
@@ -423,7 +423,7 @@ if (props.persistQuery) {
   watch(
     [panelView, selectedSupplierGroupId, statusFilter, searchText],
     () => {
-      const nextQuery: Record<string, string | string[] | null | undefined> = { ...route.query };
+      const nextQuery: Record<string, any> = { ...route.query };
       for (const key of PARCEL_QUERY_KEYS) {
         delete nextQuery[key];
       }
@@ -453,7 +453,9 @@ if (props.persistQuery) {
     () => {
       const parsed = parseParcelQuery();
       if (panelView.value !== parsed.panelView) panelView.value = parsed.panelView;
-      if (statusFilter.value !== parsed.statusFilter) statusFilter.value = parsed.statusFilter;
+      if (statusFilter.value !== parsed.statusFilter) {
+        statusFilter.value = parsed.statusFilter as 'pending' | 'received' | 'all';
+      }
       if (selectedSupplierGroupId.value !== parsed.selectedSupplierGroupId) {
         selectedSupplierGroupId.value = parsed.selectedSupplierGroupId;
       }

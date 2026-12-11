@@ -65,7 +65,7 @@ export function billAdjustmentRoute(
 /** Bill detail (list and deep links). */
 export function billRouteForInvoiceStatus(
   billId: number,
-  _invoiceStatus?: string | null | undefined,
+  _invoiceStatus?: string | null  ,
   tenantSlug?: string | null,
 ): RouteLocationRaw {
   return billDetailRoute(billId, tenantSlug);

@@ -109,7 +109,7 @@ describe('billAdjustmentParentLines — boundary & rounding', () => {
         quantity: 2,
         unit_price: 150,
         line_total_amount: 300,
-      } as GlobalInvoiceItemRow,
+      } as unknown as GlobalInvoiceItemRow,
     ];
     const rows = buildAdjustmentDraftRowsFromBill({ isAp: false, bill, stockLines });
     expect(rows.map((r) => r.key)).toEqual(['stock-11', 'shipping', 'print']);
@@ -255,7 +255,7 @@ describe('useBillAdjustmentDraft — composition, rounding & over-application', 
         quantity: 1,
         unit_price: 300,
         line_total_amount: 300,
-      } as GlobalInvoiceItemRow,
+      } as unknown as GlobalInvoiceItemRow,
     ]);
     const active = ref(false);
     const draft = useBillAdjustmentDraft({
@@ -339,7 +339,7 @@ describe('useBillVendorRefundPage — open credit note resolution', () => {
           to_profile_id: 99,
         } as BillAdjustmentRow,
       ],
-    } as BillDetailBundle));
+    } as unknown as BillDetailBundle));
 
     const state = useBillVendorRefundPage({
       routeBillId,
@@ -370,7 +370,7 @@ describe('useBillVendorRefundPage — open credit note resolution', () => {
           due_amount: 0,
         } as BillAdjustmentRow,
       ],
-    } as BillDetailBundle));
+    } as unknown as BillDetailBundle));
 
     const state = useBillVendorRefundPage({
       routeBillId,

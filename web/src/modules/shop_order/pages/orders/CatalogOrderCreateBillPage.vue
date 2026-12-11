@@ -732,7 +732,7 @@ watch(
       >
         <div class="text-body2 text-weight-medium">
           {{
-            t('shop_admin.catalog_bulk_pick_selected', '{count} line(s) selected', {
+            t('shop_admin.catalog_bulk_pick_selected', {
               count: selectedItemIds.length,
             })
           }}
@@ -873,7 +873,6 @@ watch(
       :message="
         t(
           'shop_admin.catalog_bulk_pick_confirm_lead',
-          'Pick stock for {count} selected line(s) on this draft bill?',
           { count: bulkPickPendingCount },
         )
       "
@@ -924,7 +923,6 @@ watch(
       :message="
         t(
           'shop_admin.catalog_bulk_clear_confirm_lead',
-          'Remove picked stock for {count} selected line(s)?',
           { count: bulkClearPendingCount },
         )
       "
@@ -992,7 +990,7 @@ watch(
               <li v-for="row in bulkPickReportAdded" :key="`add-${row.orderItemId}`">
                 {{ row.label }} —
                 {{
-                  t('shop_admin.catalog_bulk_report_added_qty', '+{qty}', {
+                  t('shop_admin.catalog_bulk_report_added_qty', {
                     qty: row.pickedDelta,
                   })
                 }}
@@ -1008,13 +1006,13 @@ watch(
               <li v-for="row in bulkPickReportShort" :key="`short-${row.orderItemId}`">
                 {{ row.label }} —
                 {{
-                  t('shop_admin.catalog_bulk_report_short_qty', '{qty} still needed', {
+                  t('shop_admin.catalog_bulk_report_short_qty', {
                     qty: row.shortRemaining ?? 0,
                   })
                 }}
                 <template v-if="row.pickedDelta > 0">
                   {{
-                    t('shop_admin.catalog_bulk_report_short_partial', ' ({added} added)', {
+                    t('shop_admin.catalog_bulk_report_short_partial', {
                       added: row.pickedDelta,
                     })
                   }}

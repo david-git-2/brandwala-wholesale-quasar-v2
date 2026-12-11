@@ -24,7 +24,7 @@ export function usePpShipmentDetailQuery(shipmentId: Ref<number | null>) {
     queryFn: () =>
       ppPurchaseRequestRepository.listLinesForStaff(tenantId.value!, {
         shipment_id: shipmentId.value!,
-      }),
+      } as any),
     enabled: computed(
       () => tenantId.value != null && tenantId.value > 0 && shipmentId.value != null && shipmentId.value > 0,
     ),

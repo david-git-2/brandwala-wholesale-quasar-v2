@@ -9923,9 +9923,8 @@ isOneToOne: false
 { Args: { "how_many": number,"why": string }; Returns: boolean[]
                            } |
 { Args: { "why": string }; Returns: boolean[]
-                           } |
-{ Args: { "how_many": number,"why": string }; Returns: boolean[]
-                           },
+                           } 
+,
 "todo_end":
 { Args: Record<PropertyKey, never>; Returns: boolean[]
                            },

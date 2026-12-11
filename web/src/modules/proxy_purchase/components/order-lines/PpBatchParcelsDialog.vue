@@ -483,7 +483,7 @@ const setParcelField = (parcelId: number, field: keyof ParcelDraft, value: strin
       allocatedQty: 0,
     };
   }
-  parcelDrafts[parcelId][field] = value;
+  (parcelDrafts[parcelId] as Record<string, unknown>)[field] = value;
 };
 
 const parcelStatusLabel = (parcel: PpBatchParcel): string => {
@@ -512,7 +512,7 @@ const addQuickParcel = (allocatedQty?: number) => {
   while (existingNames.has(`parcel ${idx}`)) {
     idx += 1;
   }
-  emit('save-parcel', {
+  (emit as any)('save-parcel', {
     batchId: props.batch.id,
     parcelId: null,
     trackingNumber: `Parcel ${idx}`,
@@ -531,7 +531,7 @@ const saveParcel = (parcelId: number) => {
   if (!props.batch) return;
   const draft = parcelDrafts[parcelId];
   if (!draft || !draft.trackingNumber.trim()) return;
-  emit('save-parcel', {
+  (emit as any)('save-parcel', {
     batchId: props.batch.id,
     parcelId,
     trackingNumber: draft.trackingNumber.trim(),

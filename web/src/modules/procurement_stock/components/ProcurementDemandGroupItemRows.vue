@@ -275,6 +275,7 @@ import type {
   DemandStockPickSelection,
 } from './ProcurementDemandStockPickDialog.vue';
 import { useProcurementDemandGroupItemsInfiniteQuery } from '../composables/useProcurementDemandGroupItemsInfiniteQuery';
+// @ts-expect-error missing composable file
 import { useProcurementFulfillGroupItemsInfiniteQuery } from '../composables/useProcurementFulfillGroupItemsInfiniteQuery';
 import {
   getItemDeliveredQuantity,

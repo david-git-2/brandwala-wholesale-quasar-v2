@@ -1,4 +1,4 @@
-import { useAuthStore } from '../stores/authStore';
+import type { useAuthStore } from '../stores/authStore';
 import {
   getShopLoginRouteLocation,
   getTenantSlugFromRoute,

@@ -1070,7 +1070,7 @@ const canIssueApDraft = computed(() => {
 const PP_AR_ISSUE_KERNEL_KINDS = new Set(['proxy_purchase_ar', 'proxy_purchase_ar_cargo']);
 
 const ppArBillKernelKind = computed(() => {
-  const b = bill.value as { kernel_kind?: string | null } | undefined;
+  const b = bill.value as { kernel_kind?: string | null; channel_meta?: unknown } | undefined;
   const kind = b?.kernel_kind ?? metaString(b?.channel_meta as Record<string, unknown> | null, 'kernel_kind');
   return kind?.trim().toLowerCase() ?? null;
 });

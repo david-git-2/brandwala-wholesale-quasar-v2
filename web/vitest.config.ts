@@ -23,6 +23,7 @@ const jsdomTestIncludes = [
   'src/**/*.ui.{test,spec}.ts',
   'src/components/**/__tests__/*.{test,spec}.ts',
   'src/pages/**/__tests__/*.{test,spec}.ts',
+  'src/modules/**/components/**/__tests__/*.{test,spec}.ts',
   'src/modules/**/pages/**/__tests__/*.{test,spec}.ts',
 ];
 

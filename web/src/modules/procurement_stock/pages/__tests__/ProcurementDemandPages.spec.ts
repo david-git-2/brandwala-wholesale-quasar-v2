@@ -334,7 +334,7 @@ describe('Procurement Demand Pages', () => {
 
       const bulkPasteStub = wrapper.findComponent('.stub-bulk-paste');
       // Row 1 valid, Row 2 invalid (unit_price only with no quantity -> fails validatePlacementDraftsForPersist)
-      await bulkPasteStub.vm.$emit('apply', [
+      await (bulkPasteStub as any).vm.$emit('apply', [
         { barcode: 'BC-101', product_code: 'TEE-01', quantity: '5', unit_price: '6' },
         { barcode: 'BC-202', product_code: 'JKT-02', quantity: '', unit_price: '20' },
       ]);

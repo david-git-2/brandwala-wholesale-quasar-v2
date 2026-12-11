@@ -147,7 +147,6 @@ function buildSnapshot(
 function makeRequest(overrides: Partial<PpPurchaseRequest> = {}): PpPurchaseRequest {
   return {
     id: 42,
-    tenant_id: 10,
     pp_customer_group_id: 5,
     request_number: 'REQ-0042',
     status: 'draft',
@@ -155,7 +154,7 @@ function makeRequest(overrides: Partial<PpPurchaseRequest> = {}): PpPurchaseRequ
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     ...overrides,
-  };
+  } as unknown as PpPurchaseRequest;
 }
 
 function makeLine(overrides: Partial<PpOrderLine> = {}): PpOrderLine {
@@ -187,7 +186,7 @@ function makeLine(overrides: Partial<PpOrderLine> = {}): PpOrderLine {
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     ...overrides,
-  };
+  } as unknown as PpOrderLine;
 }
 
 function mountPage() {
@@ -358,7 +357,7 @@ describe('ProxyPurchaseRequestCreatePage.vue & URL/item parsing', () => {
       expect(wrapper.find('[data-test="add-line-dialog"]').attributes('data-open')).toBe('true');
 
       const dialog = wrapper.findComponent('[data-test="add-line-dialog"]');
-      dialog.vm.$emit('submit', { url: 'https://zara.com/p/1', needed_qty: 2 });
+      (dialog as any).vm.$emit('submit', { url: 'https://zara.com/p/1', needed_qty: 2 });
       await flushPromises();
 
       expect(addLineMock).toHaveBeenCalledWith(10, 42, {
@@ -388,7 +387,7 @@ describe('ProxyPurchaseRequestCreatePage.vue & URL/item parsing', () => {
       const postDialogVm = wrapper
         .findAllComponents('[data-test="confirm-dialog"]')
         .find((c) => c.attributes('data-title') === 'Submit request?');
-      postDialogVm!.vm.$emit('confirm');
+      (postDialogVm as any).vm.$emit('confirm');
       await flushPromises();
 
       expect(postRequestMock).toHaveBeenCalledWith(10, 42);
@@ -412,7 +411,7 @@ describe('ProxyPurchaseRequestCreatePage.vue & URL/item parsing', () => {
       const postDialogVm = wrapper
         .findAllComponents('[data-test="confirm-dialog"]')
         .find((c) => c.attributes('data-title') === 'Submit request?');
-      postDialogVm!.vm.$emit('confirm');
+      (postDialogVm as any).vm.$emit('confirm');
       await flushPromises();
 
       expect(showErrorMock).toHaveBeenCalledWith('Network error');

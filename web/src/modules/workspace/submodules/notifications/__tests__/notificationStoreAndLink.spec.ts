@@ -71,8 +71,7 @@ describe('useNotificationStore', () => {
         created_at: '2026-12-01T00:00:00Z',
         read_at: null,
         is_unread: true,
-        metadata: {},
-      },
+      } as any,
     ];
     store.unreadCount = 1;
 
@@ -101,8 +100,7 @@ describe('useNotificationStore', () => {
         created_at: '2026-12-01T00:00:00Z',
         read_at: null,
         is_unread: true,
-        metadata: {},
-      },
+      } as any,
     ];
     store.unreadCount = 3;
 

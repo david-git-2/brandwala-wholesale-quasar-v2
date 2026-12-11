@@ -136,7 +136,7 @@ const queryClient = useQueryClient();
 
 const tenantId = computed(() => authStore.selectedTenant?.id ?? null);
 const isAdmin = computed(() => authStore.isAdmin);
-const isSuperadmin = computed(() => authStore.isSuperadmin);
+const isSuperadmin = computed(() => authStore.access?.matchedRole === 'superadmin');
 const queriesEnabled = computed(() => Boolean(tenantId.value));
 const appScope = ref<'app' | 'shop'>('app');
 

@@ -548,7 +548,7 @@ const availableCandidates = computed(() =>
   candidatePool.value.filter((l) => !workingIdSet.value.has(l.id)),
 );
 
-const billQty = (line: PpArBillWorkingLine) => ppArBillWorkingQty(line);
+const billQty = (line: PpOrderLine) => ppArBillWorkingQty(line as PpArBillWorkingLine);
 
 const formatSourcePrice = (line: PpOrderLine) => {
   const qty = billQty(line);

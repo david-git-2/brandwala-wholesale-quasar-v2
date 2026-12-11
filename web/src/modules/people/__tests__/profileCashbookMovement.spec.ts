@@ -114,8 +114,8 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
           amount: 300,
           toPotId: 77,
           depositLines: [
-            { amount: 100, methodCode: 'cash', reference: null, note: null },
-            { amount: 200, methodCode: 'bank_transfer', reference: 'REF-2', note: 'Second' },
+            { amount: 100, methodCode: 'cash', reference: null, note: null, instrumentFields: {} as any },
+            { amount: 200, methodCode: 'bank_transfer', reference: 'REF-2', note: 'Second', instrumentFields: {} as any },
           ],
         }),
       },
@@ -154,9 +154,9 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
           booksTenantId: 1,
           payload: basePayload({
             depositLines: [
-              { amount: 100, methodCode: 'cash' },
-              { amount: 200, methodCode: 'cash' },
-              { amount: 300, methodCode: 'cash' },
+              { amount: 100, methodCode: 'cash', instrumentFields: {} as any },
+              { amount: 200, methodCode: 'cash', instrumentFields: {} as any },
+              { amount: 300, methodCode: 'cash', instrumentFields: {} as any },
             ],
           }),
         },
@@ -186,8 +186,8 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
           booksTenantId: 1,
           payload: basePayload({
             depositLines: [
-              { amount: 100, methodCode: 'cash' },
-              { amount: 200, methodCode: 'cash' },
+              { amount: 100, methodCode: 'cash', instrumentFields: {} as any },
+              { amount: 200, methodCode: 'cash', instrumentFields: {} as any },
             ],
           }),
         },
@@ -238,8 +238,8 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
         booksTenantId: 1,
         payload: basePayload({
           depositLines: [
-            { amount: 0.1, methodCode: 'cash' },
-            { amount: 0.2, methodCode: 'cash' },
+            { amount: 0.1, methodCode: 'cash', instrumentFields: {} as any },
+            { amount: 0.2, methodCode: 'cash', instrumentFields: {} as any },
           ],
         }),
       },

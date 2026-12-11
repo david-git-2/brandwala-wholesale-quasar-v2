@@ -35,13 +35,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-export type TradeFlowLoadingScope = 'platform' | 'app' | 'shop' | 'investor';
+export type TradeFlowLoadingScope = 'platform' | 'app' | 'shop' | 'investor' | 'proxy';
 
 const SCOPE_TAGLINES: Record<TradeFlowLoadingScope, string> = {
   platform: 'Govern the platform',
   app: 'Run your business',
   shop: 'Your wholesale store',
   investor: 'See your portfolio',
+  proxy: 'Proxy purchasing',
 };
 
 const props = withDefaults(

@@ -368,7 +368,7 @@ export const getProxyDashboardRouteLocation = (
 
 export const getAppRouteLocation = (
   route: RouteLike,
-  _selectedTenantSlug?: string | null | undefined,
+  _selectedTenantSlug?: string | null  ,
 ): RouteLocationRaw => {
   const params = { ...(route.params ?? {}) };
   delete params.tenantSlug;

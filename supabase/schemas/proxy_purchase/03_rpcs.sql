@@ -8431,28 +8431,43 @@ CREATE TRIGGER "trg_pp_purchase_batches_auto_draft_ap"
   FOR EACH ROW
   EXECUTE FUNCTION "public"."_pp_trg_auto_draft_ap_from_batch"();
 
-CREATE OR REPLACE FUNCTION "public"."refresh_pp_billing_snapshots"("p_tenant_id" bigint)
+CREATE OR REPLACE FUNCTION "public"."_refresh_pp_billing_snapshots_core"(
+  "p_tenant_id" bigint,
+  "p_only_if_stale" boolean DEFAULT false
+)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
 AS $$
 DECLARE
-  v_now           timestamptz := now();
-  v_uid           uuid := auth.uid();
-  v_ap_rows       integer := 0;
-  v_cust_rows     integer := 0;
-  v_kpis          jsonb;
-  v_paid_by_ccy   jsonb;
-  v_cust_totals   record;
+  v_now                   timestamptz := now();
+  v_uid                   uuid := auth.uid();
+  v_is_stale              boolean;
+  v_existing_refreshed_at timestamptz;
+  v_existing_refreshed_by uuid;
+  v_ap_rows               integer := 0;
+  v_cust_rows             integer := 0;
+  v_kpis                  jsonb;
+  v_paid_by_ccy           jsonb;
+  v_cust_totals           record;
 BEGIN
-  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
-    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
-  END IF;
-
-  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
-
   PERFORM pg_advisory_xact_lock(hashtext('pp_report_snapshot:' || p_tenant_id::text));
+
+  IF p_only_if_stale THEN
+    SELECT m.is_stale, m.refreshed_at, m.refreshed_by
+    INTO v_is_stale, v_existing_refreshed_at, v_existing_refreshed_by
+    FROM public.pp_report_snapshot_meta m
+    WHERE m.tenant_id = p_tenant_id;
+
+    IF FOUND AND NOT COALESCE(v_is_stale, true) THEN
+      RETURN jsonb_build_object(
+        'refreshed_at', v_existing_refreshed_at,
+        'refreshed_by', v_existing_refreshed_by,
+        'skipped', true
+      );
+    END IF;
+  END IF;
 
   -- 1. Recompute AP Bill Snapshots
   DELETE FROM public.pp_report_ap_bill_snapshot s
@@ -9080,6 +9095,30 @@ BEGIN
 END;
 $$;
 
+ALTER FUNCTION "public"."_refresh_pp_billing_snapshots_core"(bigint, boolean) OWNER TO "postgres";
+
+REVOKE ALL ON FUNCTION "public"."_refresh_pp_billing_snapshots_core"(bigint, boolean) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "public"."_refresh_pp_billing_snapshots_core"(bigint, boolean) FROM "anon";
+REVOKE ALL ON FUNCTION "public"."_refresh_pp_billing_snapshots_core"(bigint, boolean) FROM "authenticated";
+GRANT EXECUTE ON FUNCTION "public"."_refresh_pp_billing_snapshots_core"(bigint, boolean) TO "service_role";
+
+CREATE OR REPLACE FUNCTION "public"."refresh_pp_billing_snapshots"("p_tenant_id" bigint)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+AS $$
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  RETURN public._refresh_pp_billing_snapshots_core(p_tenant_id, false);
+END;
+$$;
+
 ALTER FUNCTION "public"."refresh_pp_billing_snapshots"(bigint) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."get_pp_billing_reconciliation_report"("p_tenant_id" bigint)
@@ -9180,13 +9219,13 @@ ALTER FUNCTION "public"."get_pp_billing_reconciliation_report"(bigint) OWNER TO 
 CREATE OR REPLACE FUNCTION "public"."get_pp_customer_billing_summary"("p_tenant_id" bigint)
 RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
 SECURITY DEFINER
 SET "search_path" TO 'public', 'pg_temp'
 AS $$
 DECLARE
   v_customer_group_id bigint;
   v_refreshed_at      timestamptz;
+  v_is_stale          boolean;
   v_row               public.pp_report_customer_snapshot%ROWTYPE;
 BEGIN
   SELECT r.people_group_id INTO v_customer_group_id
@@ -9196,9 +9235,17 @@ BEGIN
     RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
   END IF;
 
-  SELECT m.refreshed_at INTO v_refreshed_at
+  SELECT m.refreshed_at, m.is_stale
+  INTO v_refreshed_at, v_is_stale
   FROM public.pp_report_snapshot_meta m
   WHERE m.tenant_id = p_tenant_id;
+
+  IF NOT FOUND OR COALESCE(v_is_stale, true) THEN
+    PERFORM public._refresh_pp_billing_snapshots_core(p_tenant_id, true);
+    SELECT m.refreshed_at INTO v_refreshed_at
+    FROM public.pp_report_snapshot_meta m
+    WHERE m.tenant_id = p_tenant_id;
+  END IF;
 
   SELECT * INTO v_row
   FROM public.pp_report_customer_snapshot c
@@ -9230,13 +9277,13 @@ ALTER FUNCTION "public"."get_pp_customer_billing_summary"(bigint) OWNER TO "post
 CREATE OR REPLACE FUNCTION "public"."get_pp_supplier_billing_summary"("p_tenant_id" bigint)
 RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
 SECURITY DEFINER
 SET "search_path" TO 'public', 'pg_temp'
 AS $$
 DECLARE
   v_supplier_group_id bigint;
   v_refreshed_at      timestamptz;
+  v_is_stale          boolean;
   v_summary           jsonb;
   v_ap_bills          jsonb;
   v_by_store          jsonb;
@@ -9248,9 +9295,17 @@ BEGIN
     RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
   END IF;
 
-  SELECT m.refreshed_at INTO v_refreshed_at
+  SELECT m.refreshed_at, m.is_stale
+  INTO v_refreshed_at, v_is_stale
   FROM public.pp_report_snapshot_meta m
   WHERE m.tenant_id = p_tenant_id;
+
+  IF NOT FOUND OR COALESCE(v_is_stale, true) THEN
+    PERFORM public._refresh_pp_billing_snapshots_core(p_tenant_id, true);
+    SELECT m.refreshed_at INTO v_refreshed_at
+    FROM public.pp_report_snapshot_meta m
+    WHERE m.tenant_id = p_tenant_id;
+  END IF;
 
   SELECT COALESCE(
     jsonb_agg(

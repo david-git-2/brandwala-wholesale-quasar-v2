@@ -49,7 +49,7 @@ const makeCostingItem = (overrides: Partial<CostingFileItem> = {}): CostingFileI
   offer_price_override_bdt: null,
   offer_price_bdt: 5000,
   customer_profit_rate: 10,
-  status: 'offered',
+  status: 'offered' as any,
   assigned_shipment_id: null,
   created_by_email: 'staff@example.com',
   created_at: '2026-01-01T00:00:00Z',

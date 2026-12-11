@@ -31,7 +31,7 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="line in chargeLines" :key="line.id ?? line.name_snapshot">
+        <tr v-for="line in chargeLines" :key="line.id ?? line.name_snapshot ?? undefined">
           <td>{{ line.name_snapshot }}</td>
           <td class="font-mono text-right">{{ formatAmount(line.sell_price_amount) }}</td>
           <td>

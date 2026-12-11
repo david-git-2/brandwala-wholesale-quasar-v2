@@ -449,7 +449,7 @@ const syncStateFromQuery = () => {
 };
 
 const writeFiltersToQuery = () => {
-  const nextQuery: Record<string, string | string[] | null | undefined> = { ...route.query };
+  const nextQuery: Record<string, any> = { ...route.query };
   for (const key of PP_APP_ORDER_LINE_FILTER_QUERY_KEYS) {
     delete nextQuery[key];
   }

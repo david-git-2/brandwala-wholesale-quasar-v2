@@ -3,7 +3,7 @@
     <div class="row items-center justify-between q-gutter-sm wrap">
       <div class="text-subtitle1 text-weight-semibold">Supplier Billing &amp; Store Purchases</div>
       <span class="text-caption text-grey-7">
-        As of: <strong class="text-weight-medium">{{ formattedRefreshedAt }}</strong>
+        Last updated: <strong class="text-weight-medium">{{ formattedRefreshedAt }}</strong>
       </span>
     </div>
 

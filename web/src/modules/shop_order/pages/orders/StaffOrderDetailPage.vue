@@ -435,7 +435,7 @@ const createKernelDraftBillMutation = useMutation({
       return;
     }
     showSuccessNotification(
-      t('shop_admin.catalog_create_bill_success', 'Draft bill {no} created.', {
+      t('shop_admin.catalog_create_bill_success', {
         no: res.invoice_no ?? res.bill_id,
       }),
     );
@@ -662,7 +662,6 @@ function handleCopyCatalogToPbc() {
       '• Package weight: from this order',
       '• Prices: from this order',
     ].join('<br>'),
-    cancel: true,
     persistent: true,
     ok: {
       label: 'Copy',

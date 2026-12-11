@@ -200,7 +200,7 @@ const submit = async () => {
       currenciesAtPoint,
     );
 
-    let bundleId: number | null =
+    const bundleId: number | null =
       typeof prov.pot_id === 'number' ? prov.pot_id : null;
 
     if (amount != null) {

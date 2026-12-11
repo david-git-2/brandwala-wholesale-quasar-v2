@@ -2276,7 +2276,7 @@ const setCatalogDraftBillLineQtyFromStock = async (params: {
 }): Promise<StockPickMutationResult | { success: true; noop?: true }> => {
   const raw = params.quantity;
   const parsed =
-    raw == null || (typeof raw === 'string' && raw.trim() === '') ? 0 : Math.trunc(Number(raw));
+    raw == null || String(raw).trim() === '' ? 0 : Math.trunc(Number(raw));
   const targetQty = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 
   const existingRows = await loadCatalogDraftBillLineRows(params.billId);

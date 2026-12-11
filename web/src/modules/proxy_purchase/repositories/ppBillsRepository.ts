@@ -329,7 +329,7 @@ function parseApBillBundle(data: unknown): PpApBillBundle {
     lines: parseLines(root.lines),
     candidates: parseLines(root.candidates),
     ap_extras_summary: parseApExtrasSummary(root.ap_extras_summary),
-  };
+  } as PpApBillBundle;
 }
 
 function parseArBillLineCreditInfos(raw: unknown): PpArBillLineCreditInfo[] {

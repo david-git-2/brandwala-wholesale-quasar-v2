@@ -8,7 +8,7 @@
         </div>
       </div>
       <span class="text-caption text-grey-7">
-        As of: <strong class="text-weight-medium">{{ formattedRefreshedAt }}</strong>
+        Last updated: <strong class="text-weight-medium">{{ formattedRefreshedAt }}</strong>
       </span>
     </div>
 

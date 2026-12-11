@@ -301,7 +301,7 @@ const toNum = (value: number | null | undefined) =>
 const toWeight = (value: number | null | undefined) => Math.round(toNum(value));
 
 const uniqueWorksheetName = (baseName: string, used: Set<string>) => {
-  let name = safeWorksheetName(baseName);
+  const name = safeWorksheetName(baseName);
   if (!used.has(name)) {
     used.add(name);
     return name;

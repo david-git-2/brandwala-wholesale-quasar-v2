@@ -69,15 +69,15 @@ import ProxyPurchaseOrderDetailsPage from '../ProxyPurchaseOrderDetailsPage.vue'
 
 function buildSnapshot(): AuthAccessSnapshot {
   return {
-    scope: 'workspace',
-    matchedRole: 'tenant_admin',
+    scope: 'workspace' as any,
+    matchedRole: 'tenant_admin' as any,
     savedAt: new Date().toISOString(),
     user: { id: 'u-1', email: 'admin@acme.test', fullName: 'Admin', avatarUrl: null, provider: 'google' },
     member: {
       id: 1,
       email: 'admin@acme.test',
       role: 'admin',
-      actorType: 'tenant_member',
+      actorType: 'tenant_member' as any,
       name: 'Admin',
       tenantId: 10,
       customerGroupId: null,

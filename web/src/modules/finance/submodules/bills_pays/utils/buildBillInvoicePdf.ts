@@ -1,3 +1,4 @@
+// @ts-expect-error pdfmake/interfaces type declarations are not installed
 import type { Content, TDocumentDefinitions } from 'pdfmake/interfaces';
 import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';

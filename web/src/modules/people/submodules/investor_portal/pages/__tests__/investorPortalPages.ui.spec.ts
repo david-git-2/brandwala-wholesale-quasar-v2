@@ -53,7 +53,7 @@ describe('Investor Portal Pages', () => {
         global: {
           plugins: [pinia, Quasar],
           stubs: { QPage: qPageStub, RouterLink: routerLinkStub },
-        },
+        } as any,
       });
       await flushPromises();
 
@@ -73,9 +73,9 @@ describe('Investor Portal Pages', () => {
             realized_profit: 8000,
             unrealized_profit: 2000,
             withdrawable_balance: 43000,
-          },
+          } as any,
           active_investments: [{ id: 1 }],
-        },
+        } as any,
         error: null,
       });
 
@@ -83,7 +83,7 @@ describe('Investor Portal Pages', () => {
         global: {
           plugins: [pinia, Quasar],
           stubs: { QPage: qPageStub, RouterLink: routerLinkStub },
-        },
+        } as any,
       });
       await flushPromises();
 
@@ -110,7 +110,7 @@ describe('Investor Portal Pages', () => {
           realized_profit: 0,
           unrealized_profit: 0,
           withdrawable_balance: 999,
-        },
+        } as any,
         active_investments: [],
       };
 
@@ -123,7 +123,7 @@ describe('Investor Portal Pages', () => {
         global: {
           plugins: [pinia, Quasar],
           stubs: { QPage: qPageStub, RouterLink: routerLinkStub },
-        },
+        } as any,
       });
       await flushPromises();
 
@@ -140,7 +140,7 @@ describe('Investor Portal Pages', () => {
           profit_earned_sum: 4500,
           withdrawals_sum: 5000,
           ending_balance: 69500,
-        },
+        } as any,
         error: null,
       });
 
@@ -148,7 +148,7 @@ describe('Investor Portal Pages', () => {
         global: {
           plugins: [pinia, Quasar],
           stubs: { QPage: qPageStub },
-        },
+        } as any,
       });
 
       const genBtn = wrapper.findAll('button').find((b) => b.text().includes('Generate Report'))!;
@@ -166,7 +166,7 @@ describe('Investor Portal Pages', () => {
         global: {
           plugins: [pinia, Quasar],
           stubs: { QPage: qPageStub },
-        },
+        } as any,
       });
 
       const vm = wrapper.vm as unknown as {
@@ -195,7 +195,7 @@ describe('Investor Portal Pages', () => {
             amount: 50000,
             note: 'Wire deposit',
             total_count: 1,
-          },
+          } as any,
         ],
         error: null,
       });
@@ -204,7 +204,7 @@ describe('Investor Portal Pages', () => {
         global: {
           plugins: [pinia, Quasar],
           stubs: { QPage: qPageStub },
-        },
+        } as any,
       });
       await flushPromises();
 
@@ -232,7 +232,7 @@ describe('Investor Portal Pages', () => {
         global: {
           plugins: [pinia, Quasar],
           stubs: { QPage: qPageStub },
-        },
+        } as any,
       });
       await flushPromises();
 

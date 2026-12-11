@@ -121,7 +121,7 @@
                       @click.stop
                     >
                       <TfBtn
-                        variant="ghost"
+                        variant="tertiary"
                         size="sm"
                         icon="ph ph-arrow-right"
                         label="Open"
@@ -197,7 +197,7 @@
                     @click="saveDraftBill"
                   />
                   <TfBtn
-                    variant="ghost"
+                    variant="tertiary"
                     size="sm"
                     icon="ph ph-arrow-square-out"
                     label="Open"
@@ -205,7 +205,7 @@
                   />
                   <TfBtn
                     v-if="selectedGroup.bill.status === 'draft'"
-                    variant="ghost"
+                    variant="tertiary"
                     size="sm"
                     icon="ph ph-trash"
                     label="Delete"
@@ -483,7 +483,7 @@ watch(selectedStore, (store) => {
 watch(
   [selectedStore, selectedOrderKey],
   ([store, orderKey]) => {
-    const nextQuery: Record<string, string | string[] | null | undefined> = { ...route.query };
+    const nextQuery: Record<string, any> = { ...route.query };
 
     if (store?.trim()) {
       nextQuery.store = store.trim();
@@ -511,7 +511,7 @@ const filterOptionsQuery = useQuery({
   queryKey: computed(() => ['pp-store-ap-bill-filter-options', tenantId.value] as const),
   queryFn: () => {
     const id = tenantId.value;
-    if (id == null) return Promise.resolve({ customers: [], suppliers: [], url_hosts: [] });
+    if (id == null) return Promise.resolve({ customers: [], suppliers: [], url_hosts: [] } as any);
     return ppPurchaseRequestRepository.listStaffOrderLineFilterOptions(id);
   },
   enabled: computed(() => tenantId.value != null),

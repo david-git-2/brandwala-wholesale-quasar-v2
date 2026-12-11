@@ -562,7 +562,7 @@ const handleSaveMember = async (payload: {
   try {
     if (editingMember.value) {
       const canDirectUpdate =
-        authStore.isSuperadmin ||
+        authStore.access?.matchedRole === 'superadmin' ||
         ['staff', 'viewer', 'investor'].includes(editingMember.value.role);
       if (!canDirectUpdate) {
         const { error } = await supabase.rpc('update_membership_name', {

@@ -300,7 +300,6 @@ export default {
   vendor: 'Vendor',
   category: 'Category',
   apply_filters: 'Apply Filters',
-  load_more: 'Load more',
   already_on_file_named: '"{name}" is already on this costing file.',
   paste_at_least_one_code: 'Paste at least one barcode or product code.',
   quantity_min_1: 'Quantity must be at least 1.',

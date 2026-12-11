@@ -25,9 +25,7 @@ function makePotOption(
     label: `Bundle #${value} (${currencyCode})`,
     amount,
     currencyCode,
-    cashbookPointId: 1,
-    locationLabel: 'Main',
-  };
+  } as CashbookLegPotChipOption;
 }
 
 describe('useBillPayBundleLines — multi-bundle splitting & partial payments', () => {
