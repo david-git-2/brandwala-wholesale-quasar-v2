@@ -46,6 +46,7 @@ export interface CustomerGroupMember {
 }
 
 export interface CustomerGroupMemberCreateInput {
+  tenant_id: number;
   customer_group_id: number;
   name: string;
   email: string;
@@ -55,8 +56,9 @@ export interface CustomerGroupMemberCreateInput {
 }
 
 export interface CustomerGroupMemberUpdateInput {
+  tenant_id: number;
   id: number;
-  customer_group_id?: number;
+  customer_group_id: number;
   name?: string;
   email?: string;
   role?: 'admin' | 'manager' | 'staff';

@@ -7917,6 +7917,144 @@ $$;
 ALTER FUNCTION "public"."cancel_shop_order_dropship"("p_order_id" bigint, "p_reason" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."cancel_shop_order"("p_order_id" bigint, "p_reason" "text" DEFAULT NULL::"text", "p_keep_draft_bills" boolean DEFAULT false) RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'money_kernel', 'public', 'pg_temp'
+    AS $$
+declare
+  v_order public.shop_orders%rowtype;
+  v_books_tenant_id bigint;
+  v_bill money_kernel.bills%rowtype;
+  v_pick_id bigint;
+  v_deleted_bill_ids bigint[] := array[]::bigint[];
+  v_pick_rows_released integer := 0;
+begin
+  select * into v_order from public.shop_orders where id = p_order_id for update;
+  if v_order.id is null then
+    return jsonb_build_object('success', false, 'error', 'order not found');
+  end if;
+
+  if v_order.shop_type_snapshot not in (
+    'vendor_catalog'::public.shop_type_enum,
+    'fixed_price'::public.shop_type_enum
+  ) then
+    return jsonb_build_object('success', false, 'error', 'not a catalog shop order');
+  end if;
+
+  if not public.is_tenant_staff(v_order.tenant_id) then
+    return jsonb_build_object('success', false, 'error', 'access denied');
+  end if;
+
+  if v_order.status = 'cancelled'::public.shop_order_status then
+    return jsonb_build_object('success', false, 'error', 'order is already cancelled');
+  end if;
+
+  if v_order.status in (
+    'delivered'::public.shop_order_status,
+    'closed'::public.shop_order_status
+  ) then
+    return jsonb_build_object(
+      'success', false,
+      'error', format('cannot cancel order in status %s', v_order.status)
+    );
+  end if;
+
+  v_books_tenant_id := public.resolve_books_tenant_id(v_order.tenant_id);
+
+  if exists (
+    select 1
+    from money_kernel.bills b
+    where b.tenant_id = v_books_tenant_id
+      and (
+        (b.source_type = 'shop_order' and b.source_id = p_order_id::text)
+        or nullif(b.meta->>'shop_order_id', '')::bigint = p_order_id
+      )
+      and b.status not in ('draft', 'voided')
+  ) then
+    return jsonb_build_object(
+      'success', false,
+      'error', 'order has a non-draft bill; cancel or void the bill before cancelling the order'
+    );
+  end if;
+
+  if not p_keep_draft_bills then
+    for v_bill in
+      select b.*
+      from money_kernel.bills b
+      where b.tenant_id = v_books_tenant_id
+        and (
+          (b.source_type = 'shop_order' and b.source_id = p_order_id::text)
+          or nullif(b.meta->>'shop_order_id', '')::bigint = p_order_id
+        )
+        and b.status = 'draft'
+      for update
+    loop
+      perform public.delete_catalog_shop_order_draft_bill(v_bill.id);
+      v_deleted_bill_ids := array_append(v_deleted_bill_ids, v_bill.id);
+    end loop;
+  end if;
+
+  if v_order.global_invoice_id is not null then
+    select * into v_bill from money_kernel.bills where id = v_order.global_invoice_id for update;
+    if found and v_bill.status = 'draft' and not p_keep_draft_bills then
+      perform public.delete_catalog_shop_order_draft_bill(v_bill.id);
+      v_deleted_bill_ids := array_append(v_deleted_bill_ids, v_bill.id);
+      update public.shop_orders set global_invoice_id = null, updated_at = now() where id = p_order_id;
+    elsif found and v_bill.status not in ('draft', 'voided') then
+      return jsonb_build_object(
+        'success', false,
+        'error', 'order has a non-draft invoice linked on the order row'
+      );
+    end if;
+  end if;
+
+  for v_pick_id in
+    select p.id
+    from public.shop_order_item_stock_picks p
+    where p.order_id = p_order_id
+    order by p.id
+  loop
+    perform public.remove_shop_order_item_stock_pick(v_pick_id, null::text, 50, 0);
+    v_pick_rows_released := v_pick_rows_released + 1;
+  end loop;
+
+  delete from public.shop_order_item_stock_picks where order_id = p_order_id;
+
+  update public.shop_order_items
+  set
+    is_fulfillment_unavailable = false,
+    unavailable_reason = null,
+    unavailable_at = null,
+    unavailable_by_email = null,
+    confirmed_quantity = 0,
+    global_stock_id = null,
+    updated_at = now()
+  where order_id = p_order_id;
+
+  update public.shop_orders
+  set
+    status = 'cancelled'::public.shop_order_status,
+    cancel_reason = nullif(trim(p_reason), ''),
+    updated_at = now()
+  where id = p_order_id;
+
+  return jsonb_build_object(
+    'success', true,
+    'new_status', 'cancelled',
+    'cancel_reason', nullif(trim(p_reason), ''),
+    'deleted_draft_bill_ids', to_jsonb(v_deleted_bill_ids),
+    'restock_summary', jsonb_build_object(
+      'pick_rows_released', v_pick_rows_released,
+      'reason', nullif(trim(p_reason), '')
+    )
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "public"."cancel_shop_order"("p_order_id" bigint, "p_reason" "text", "p_keep_draft_bills" boolean) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."canonicalize_dropship_order_wallet_source_ids"("p_order_id" bigint) RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -53841,6 +53979,154 @@ $$;
 ALTER FUNCTION "public"."update_shop_cart_item_qty"("p_cart_item_id" bigint, "p_quantity" integer) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."update_shop_cart_charges"("p_shop_id" bigint, "p_charges" "jsonb", "p_expected_cart_id" bigint DEFAULT NULL::bigint) RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_tenant_id bigint;
+  v_customer_group_id bigint;
+  v_cart_id bigint;
+  v_cod numeric;
+  v_delivery numeric;
+  v_print numeric;
+  v_packing numeric;
+  v_discount numeric;
+BEGIN
+  IF p_shop_id IS NULL THEN
+    RAISE EXCEPTION 'shop_id required';
+  END IF;
+
+  IF p_charges IS NULL OR p_charges = 'null'::jsonb THEN
+    RAISE EXCEPTION 'charges payload required';
+  END IF;
+
+  SELECT tenant_id INTO v_tenant_id
+  FROM public.shops
+  WHERE id = p_shop_id
+    AND is_active = true;
+
+  IF v_tenant_id IS NULL THEN
+    RAISE EXCEPTION 'shop not found or inactive';
+  END IF;
+
+  IF NOT public.can_customer_access_shop(p_shop_id) THEN
+    RAISE EXCEPTION 'access denied';
+  END IF;
+
+  SELECT access.customer_group_id INTO v_customer_group_id
+  FROM public.shop_customer_group_access access
+  JOIN public.customer_groups cg ON cg.id = access.customer_group_id
+  JOIN public.customer_group_members cgm ON cgm.customer_group_id = cg.id
+  WHERE access.shop_id = p_shop_id
+    AND access.status = true
+    AND cg.is_active = true
+    AND cgm.is_active = true
+    AND lower(trim(cgm.email)) = public.current_user_email()
+  ORDER BY access.created_at ASC
+  LIMIT 1;
+
+  IF v_customer_group_id IS NULL THEN
+    RAISE EXCEPTION 'no customer group access found';
+  END IF;
+
+  SELECT c.id INTO v_cart_id
+  FROM public.shop_carts c
+  WHERE c.tenant_id = v_tenant_id
+    AND c.shop_id = p_shop_id
+    AND c.customer_group_id = v_customer_group_id
+    AND c.status = 'active'::public.shop_cart_status
+  ORDER BY c.id DESC
+  LIMIT 1;
+
+  IF v_cart_id IS NULL THEN
+    RAISE EXCEPTION 'cart not found';
+  END IF;
+
+  IF NOT public.is_cart_owner(v_customer_group_id, v_tenant_id) THEN
+    RAISE EXCEPTION 'access denied';
+  END IF;
+
+  IF p_expected_cart_id IS NOT NULL AND p_expected_cart_id <> v_cart_id THEN
+    RAISE EXCEPTION 'cart does not belong to your customer group';
+  END IF;
+
+  IF p_charges ? 'cod_charge_amount' THEN
+    v_cod := (p_charges->>'cod_charge_amount')::numeric;
+    IF coalesce(v_cod, 0) < 0 THEN
+      RAISE EXCEPTION 'cod_charge_amount cannot be negative';
+    END IF;
+  END IF;
+
+  IF p_charges ? 'delivery_charge_amount' THEN
+    v_delivery := (p_charges->>'delivery_charge_amount')::numeric;
+    IF coalesce(v_delivery, 0) < 0 THEN
+      RAISE EXCEPTION 'delivery_charge_amount cannot be negative';
+    END IF;
+  END IF;
+
+  IF p_charges ? 'print_charge_amount' THEN
+    v_print := (p_charges->>'print_charge_amount')::numeric;
+    IF coalesce(v_print, 0) < 0 THEN
+      RAISE EXCEPTION 'print_charge_amount cannot be negative';
+    END IF;
+  END IF;
+
+  IF p_charges ? 'packing_charge_amount' THEN
+    v_packing := (p_charges->>'packing_charge_amount')::numeric;
+    IF coalesce(v_packing, 0) < 0 THEN
+      RAISE EXCEPTION 'packing_charge_amount cannot be negative';
+    END IF;
+  END IF;
+
+  IF p_charges ? 'discount_amount' THEN
+    v_discount := (p_charges->>'discount_amount')::numeric;
+    IF coalesce(v_discount, 0) < 0 THEN
+      RAISE EXCEPTION 'discount_amount cannot be negative';
+    END IF;
+  END IF;
+
+  UPDATE public.shop_carts
+  SET
+    cod_charge_amount = CASE
+      WHEN p_charges ? 'cod_charge_amount' THEN coalesce(v_cod, 0)
+      ELSE cod_charge_amount
+    END,
+    delivery_charge_amount = CASE
+      WHEN p_charges ? 'delivery_charge_amount' THEN coalesce(v_delivery, 0)
+      ELSE delivery_charge_amount
+    END,
+    print_charge_amount = CASE
+      WHEN p_charges ? 'print_charge_amount' THEN coalesce(v_print, 0)
+      ELSE print_charge_amount
+    END,
+    packing_charge_amount = CASE
+      WHEN p_charges ? 'packing_charge_amount' THEN coalesce(v_packing, 0)
+      ELSE packing_charge_amount
+    END,
+    discount_amount = CASE
+      WHEN p_charges ? 'discount_amount' THEN coalesce(v_discount, 0)
+      ELSE discount_amount
+    END,
+    is_prepaid = CASE
+      WHEN p_charges ? 'is_prepaid' THEN coalesce((p_charges->>'is_prepaid')::boolean, false)
+      ELSE is_prepaid
+    END,
+    delivery_instructions = CASE
+      WHEN p_charges ? 'delivery_instructions' THEN nullif(trim(p_charges->>'delivery_instructions'), '')
+      ELSE delivery_instructions
+    END,
+    updated_at = now()
+  WHERE id = v_cart_id;
+
+  RETURN public.get_or_create_shop_cart(p_shop_id);
+END;
+$$;
+
+
+ALTER FUNCTION "public"."update_shop_cart_charges"("p_shop_id" bigint, "p_charges" "jsonb", "p_expected_cart_id" bigint) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."update_shop_order_charges_for_staff"("p_tenant_id" bigint, "p_order_id" bigint, "p_payload" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -66878,6 +67164,9 @@ GRANT ALL ON FUNCTION "public"."cancel_demand_bucket_item"("p_bucket_item_id" bi
 GRANT ALL ON FUNCTION "public"."cancel_shop_order_dropship"("p_order_id" bigint, "p_reason" "text") TO "anon";
 GRANT ALL ON FUNCTION "public"."cancel_shop_order_dropship"("p_order_id" bigint, "p_reason" "text") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."cancel_shop_order_dropship"("p_order_id" bigint, "p_reason" "text") TO "service_role";
+GRANT ALL ON FUNCTION "public"."cancel_shop_order"("p_order_id" bigint, "p_reason" "text", "p_keep_draft_bills" boolean) TO "anon";
+GRANT ALL ON FUNCTION "public"."cancel_shop_order"("p_order_id" bigint, "p_reason" "text", "p_keep_draft_bills" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."cancel_shop_order"("p_order_id" bigint, "p_reason" "text", "p_keep_draft_bills" boolean) TO "service_role";
 
 
 
@@ -69875,13 +70164,13 @@ GRANT ALL ON FUNCTION "public"."shops_derive_is_negotiable"() TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."staff_add_to_shop_cart"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_product_id" bigint, "p_global_stock_allocation_id" bigint, "p_quantity" integer, "p_customer_sell_price_amount" numeric, "p_customer_sell_price_currency_id" bigint, "p_global_stock_id" bigint) TO "anon";
+REVOKE ALL ON FUNCTION "public"."staff_add_to_shop_cart"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_product_id" bigint, "p_global_stock_allocation_id" bigint, "p_quantity" integer, "p_customer_sell_price_amount" numeric, "p_customer_sell_price_currency_id" bigint, "p_global_stock_id" bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."staff_add_to_shop_cart"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_product_id" bigint, "p_global_stock_allocation_id" bigint, "p_quantity" integer, "p_customer_sell_price_amount" numeric, "p_customer_sell_price_currency_id" bigint, "p_global_stock_id" bigint) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."staff_add_to_shop_cart"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_product_id" bigint, "p_global_stock_allocation_id" bigint, "p_quantity" integer, "p_customer_sell_price_amount" numeric, "p_customer_sell_price_currency_id" bigint, "p_global_stock_id" bigint) TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."staff_assert_dropship_cart_item_access"("p_cart_item_id" bigint) TO "anon";
+REVOKE ALL ON FUNCTION "public"."staff_assert_dropship_cart_item_access"("p_cart_item_id" bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."staff_assert_dropship_cart_item_access"("p_cart_item_id" bigint) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."staff_assert_dropship_cart_item_access"("p_cart_item_id" bigint) TO "service_role";
 
@@ -69906,7 +70195,7 @@ GRANT ALL ON FUNCTION "public"."staff_finalize_catalog_prices"("p_order_id" bigi
 
 
 
-GRANT ALL ON FUNCTION "public"."staff_get_or_create_shop_cart"("p_shop_id" bigint, "p_customer_group_id" bigint) TO "anon";
+REVOKE ALL ON FUNCTION "public"."staff_get_or_create_shop_cart"("p_shop_id" bigint, "p_customer_group_id" bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."staff_get_or_create_shop_cart"("p_shop_id" bigint, "p_customer_group_id" bigint) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."staff_get_or_create_shop_cart"("p_shop_id" bigint, "p_customer_group_id" bigint) TO "service_role";
 
@@ -69925,7 +70214,7 @@ GRANT ALL ON FUNCTION "public"."staff_price_shop_order"("p_order_id" bigint, "p_
 
 
 
-GRANT ALL ON FUNCTION "public"."staff_remove_shop_cart_item"("p_cart_item_id" bigint) TO "anon";
+REVOKE ALL ON FUNCTION "public"."staff_remove_shop_cart_item"("p_cart_item_id" bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."staff_remove_shop_cart_item"("p_cart_item_id" bigint) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."staff_remove_shop_cart_item"("p_cart_item_id" bigint) TO "service_role";
 
@@ -69957,19 +70246,19 @@ GRANT ALL ON FUNCTION "public"."staff_start_catalog_procurement"("p_order_id" bi
 
 
 
-GRANT ALL ON FUNCTION "public"."staff_submit_dropship_order_from_cart"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_recipient_name" "text", "p_recipient_phone" "text", "p_shipping_address" "text", "p_recipient_phone_secondary" "text", "p_shipping_district" "text", "p_shipping_thana" "text", "p_shipping_post_code" "text", "p_profile_id" bigint, "p_is_prepaid" boolean, "p_delivery_instructions" "text", "p_cod_charge_amount" numeric, "p_delivery_charge_amount" numeric, "p_print_charge_amount" numeric, "p_packing_charge_amount" numeric, "p_discount_amount" numeric, "p_recipient_pays_delivery" boolean, "p_recipient_pays_cod" boolean) TO "anon";
+REVOKE ALL ON FUNCTION "public"."staff_submit_dropship_order_from_cart"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_recipient_name" "text", "p_recipient_phone" "text", "p_shipping_address" "text", "p_recipient_phone_secondary" "text", "p_shipping_district" "text", "p_shipping_thana" "text", "p_shipping_post_code" "text", "p_profile_id" bigint, "p_is_prepaid" boolean, "p_delivery_instructions" "text", "p_cod_charge_amount" numeric, "p_delivery_charge_amount" numeric, "p_print_charge_amount" numeric, "p_packing_charge_amount" numeric, "p_discount_amount" numeric, "p_recipient_pays_delivery" boolean, "p_recipient_pays_cod" boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."staff_submit_dropship_order_from_cart"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_recipient_name" "text", "p_recipient_phone" "text", "p_shipping_address" "text", "p_recipient_phone_secondary" "text", "p_shipping_district" "text", "p_shipping_thana" "text", "p_shipping_post_code" "text", "p_profile_id" bigint, "p_is_prepaid" boolean, "p_delivery_instructions" "text", "p_cod_charge_amount" numeric, "p_delivery_charge_amount" numeric, "p_print_charge_amount" numeric, "p_packing_charge_amount" numeric, "p_discount_amount" numeric, "p_recipient_pays_delivery" boolean, "p_recipient_pays_cod" boolean) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."staff_submit_dropship_order_from_cart"("p_shop_id" bigint, "p_customer_group_id" bigint, "p_recipient_name" "text", "p_recipient_phone" "text", "p_shipping_address" "text", "p_recipient_phone_secondary" "text", "p_shipping_district" "text", "p_shipping_thana" "text", "p_shipping_post_code" "text", "p_profile_id" bigint, "p_is_prepaid" boolean, "p_delivery_instructions" "text", "p_cod_charge_amount" numeric, "p_delivery_charge_amount" numeric, "p_print_charge_amount" numeric, "p_packing_charge_amount" numeric, "p_discount_amount" numeric, "p_recipient_pays_delivery" boolean, "p_recipient_pays_cod" boolean) TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."staff_update_shop_cart_item_price"("p_cart_item_id" bigint, "p_price" numeric) TO "anon";
+REVOKE ALL ON FUNCTION "public"."staff_update_shop_cart_item_price"("p_cart_item_id" bigint, "p_price" numeric) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."staff_update_shop_cart_item_price"("p_cart_item_id" bigint, "p_price" numeric) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."staff_update_shop_cart_item_price"("p_cart_item_id" bigint, "p_price" numeric) TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."staff_update_shop_cart_item_qty"("p_cart_item_id" bigint, "p_quantity" integer) TO "anon";
+REVOKE ALL ON FUNCTION "public"."staff_update_shop_cart_item_qty"("p_cart_item_id" bigint, "p_quantity" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."staff_update_shop_cart_item_qty"("p_cart_item_id" bigint, "p_quantity" integer) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."staff_update_shop_cart_item_qty"("p_cart_item_id" bigint, "p_quantity" integer) TO "service_role";
 
@@ -70504,6 +70793,9 @@ GRANT ALL ON FUNCTION "public"."update_shop_cart_item_price"("p_cart_item_id" bi
 GRANT ALL ON FUNCTION "public"."update_shop_cart_item_qty"("p_cart_item_id" bigint, "p_quantity" integer) TO "anon";
 GRANT ALL ON FUNCTION "public"."update_shop_cart_item_qty"("p_cart_item_id" bigint, "p_quantity" integer) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."update_shop_cart_item_qty"("p_cart_item_id" bigint, "p_quantity" integer) TO "service_role";
+REVOKE ALL ON FUNCTION "public"."update_shop_cart_charges"("p_shop_id" bigint, "p_charges" "jsonb", "p_expected_cart_id" bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."update_shop_cart_charges"("p_shop_id" bigint, "p_charges" "jsonb", "p_expected_cart_id" bigint) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."update_shop_cart_charges"("p_shop_id" bigint, "p_charges" "jsonb", "p_expected_cart_id" bigint) TO "service_role";
 
 
 

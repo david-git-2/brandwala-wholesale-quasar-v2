@@ -14,6 +14,7 @@ type RawCartItem = Record<string, unknown> & {
   quantity: number;
   minimum_quantity?: number | null;
   minimum_order_quantity?: number | null;
+  available_units?: number | null;
   name: string;
   image_url?: string | null;
   unit_list_price_amount?: number | null;
@@ -116,6 +117,8 @@ function mapCartItem(
     minimum_quantity: Number(raw.minimum_quantity ?? 1),
     minimum_order_quantity:
       raw.minimum_order_quantity == null ? null : Number(raw.minimum_order_quantity),
+    available_units:
+      raw.available_units == null ? null : Number(raw.available_units),
     name: String(raw.name ?? ''),
     image_url: raw.image_url == null ? null : String(raw.image_url),
     unit_price: canSeeLinePrices ? unitPrice : null,

@@ -22,7 +22,11 @@ import {
   resolveCartCurrencySymbol,
   formatCartPriceAmount,
 } from '../utils/cartPriceUtils';
-import { adjustQtyByMoq, resolveShopCartItemMoq } from '../utils/cartQuantityUtils';
+import {
+  adjustQtyByMoq,
+  resolveCartItemMaxQuantity,
+  resolveShopCartItemMoq,
+} from '../utils/cartQuantityUtils';
 import {
   resolveCustomerShopTypePath,
   shopCustomerOrdersPath,
@@ -112,7 +116,8 @@ export function useShopCartPageLogic(
 
   const adjustItemQtyLocal = (item: any, delta: number) => {
     const moq = resolveShopCartItemMoq(item, cart.value?.shop_type);
-    const newVal = adjustQtyByMoq(getItemQty(item), delta, moq);
+    const maxQty = resolveCartItemMaxQuantity(item);
+    const newVal = adjustQtyByMoq(getItemQty(item), delta, moq, maxQty);
 
     if (newVal === item.quantity) {
       delete editedQuantities.value[item.id];

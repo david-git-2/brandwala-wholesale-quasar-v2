@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, withDefaults } from 'vue';
 import { shopOrderRepository } from '../repositories/shopOrderRepository';
 import { showErrorNotification, showSuccessNotification, parseSupabaseError } from 'src/utils/appFeedback';
 
-const props = defineProps<{
-  modelValue: boolean;
-  orderId: number;
-  orderNo: string;
-  hasInvoice?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: boolean;
+    orderId: number;
+    orderNo: string;
+    hasInvoice?: boolean;
+    mode?: 'dropship' | 'catalog';
+  }>(),
+  { mode: 'dropship' },
+);
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
@@ -23,10 +27,13 @@ const close = () => emit('update:modelValue', false);
 const confirmCancel = async () => {
   loading.value = true;
   try {
-    const result = await shopOrderRepository.cancelShopOrderDropship(
-      props.orderId,
-      reason.value.trim() || null,
-    );
+    const result =
+      props.mode === 'catalog'
+        ? await shopOrderRepository.cancelShopOrder(props.orderId, reason.value.trim() || null)
+        : await shopOrderRepository.cancelShopOrderDropship(
+            props.orderId,
+            reason.value.trim() || null,
+          );
     const released = result.restock_summary?.pick_rows_released ?? 0;
     showSuccessNotification(
       released > 0

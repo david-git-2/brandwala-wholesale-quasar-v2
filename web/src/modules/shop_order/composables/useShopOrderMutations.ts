@@ -215,6 +215,34 @@ export function useDeleteShopOrdersForStaffMutation() {
   });
 }
 
+export function useCancelShopOrderMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      orderId,
+      reason,
+      keepDraftBills,
+    }: {
+      orderId: number;
+      reason?: string | null;
+      keepDraftBills?: boolean;
+    }) => shopOrderRepository.cancelShopOrder(orderId, reason ?? null, keepDraftBills ?? false),
+    onSuccess: () => {
+      showSuccessNotification('Order cancelled.');
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
+      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
+    },
+    onError: (err: unknown) => {
+      handleApiFailure(
+        { success: false },
+        err instanceof Error ? err.message : 'Failed to cancel order',
+      );
+    },
+  });
+}
+
 export function useCancelDropshipOrderMutation() {
   const queryClient = useQueryClient();
   const authStore = useAuthStore();

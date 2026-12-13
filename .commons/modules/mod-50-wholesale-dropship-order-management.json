@@ -51,18 +51,18 @@
       "title": "Do not cancel a dropship order by typing a status — use the cancel that puts stock back",
       "description": "## Summary\nStaff can override status to Cancelled. That does not run the dropship cancel that restores reserved pieces. Stock stays locked and the buyer still cannot buy those units.\n\n## Implementation Context\n- **Repro / Trigger:** Dropship order `confirmed` or `ready_for_pickup`. `StaffOrderDetailPage` `handleStatusOverride` → `updateOrderStatus` → `update_shop_order_status_for_staff` with `cancelled`. Compare `cancel_shop_order_dropship` which restores `global_stocks` (pgTAP T9 / B2 T13).\n- **Actual vs. Expected:** Override is any string. Expected: dropship cancel only through `cancel_shop_order_dropship`; override must refuse `cancelled` (and other skip jumps) or call the cancel RPC.\n- **Suspected Location:** `web/src/modules/shop_order/pages/orders/StaffOrderDetailPage.vue`; `repositories/shopOrderRepository.ts` `updateOrderStatus`; `update_shop_order_status_for_staff`.\n",
       "acceptance_note": "- [ ] Status override to cancelled on a dropship order restores reserved stock the same as cancel RPC\n- [ ] Or override refuses cancelled and staff use the cancel action only\n- [ ] Verification: extend `supabase/tests/shop_manual_catalog_dropship_orders.sql` for override vs cancel\n",
-      "resolution_note": null,
+      "resolution_note": "update_shop_order_status_for_staff rejects cancelled for dropship/catalog; staff override and workflow route to cancel_shop_order_dropship dialog/RPC. pgTAP Test 8b + shop_manual_catalog_dropship_orders 19/19.",
       "external_ref": null,
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 45,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 45,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:20:27.121+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:56:39.780302+00:00",
-      "updated_at": "2026-12-13T15:56:39.780302+00:00"
+      "updated_at": "2026-12-13T19:20:27.223569+00:00"
     },
     {
       "id": 121,
@@ -75,13 +75,13 @@
       "source": "api",
       "tag": "feature",
       "estimated_minutes": 60,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 75,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:05:52.255+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:56:40.359228+00:00",
-      "updated_at": "2026-12-13T15:56:40.359228+00:00"
+      "updated_at": "2026-12-13T19:05:52.336421+00:00"
     },
     {
       "id": 122,

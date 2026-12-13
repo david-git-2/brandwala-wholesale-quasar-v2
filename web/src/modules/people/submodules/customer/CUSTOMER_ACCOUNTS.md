@@ -46,7 +46,7 @@ flowchart TB
 
 ## Pricing groups today
 
-Staff can type a **price tier code** on the access matrix (`upsert_shop_customer_group_access`). Catalog browse (`browse_shop_catalog_for_customer`) does **not** read that field anywhere in app TS. Group “prices” today are **permission flags** (see buy vs sell vs resell min) plus per-listing visibility — not a numeric tier.
+Staff set **price tier code** on the access matrix (`upsert_shop_customer_group_access`). Catalog browse/get-product/cart use `resolve_shop_customer_tier_sell_amount`: optional per-listing row in `shop_listing_tier_prices`, else codes like `tier1` / `minimum` use the listing floor (`minimum_sell_price_amount`), else the list sell.
 
 Credit limit is stored on the same access row. Enforcement at checkout is module 49.
 

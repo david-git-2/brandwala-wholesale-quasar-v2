@@ -49,11 +49,12 @@ describe('Cart Quantity Clamping & MOQ (TC-QTY-01..03, TC-QTY-05)', () => {
     expect(adjustQtyByMoq(2, -1, 1)).toBe(1);
   });
 
-  it('TC-QTY-05: adjustQtyByMoq does not clamp upper bound locally (defers stock validation to save)', () => {
-    // Available stock is 3, current qty is 3; incrementing twice yields 5 locally
-    const afterFirst = adjustQtyByMoq(3, 1, 1);
-    const afterSecond = adjustQtyByMoq(afterFirst, 1, 1);
-    expect(afterSecond).toBe(5);
+  it('TC-QTY-05: adjustQtyByMoq clamps to available_units so plus cannot exceed ATP', () => {
+    const afterFirst = adjustQtyByMoq(3, 1, 1, 3);
+    const afterSecond = adjustQtyByMoq(afterFirst, 1, 1, 3);
+    expect(afterFirst).toBe(3);
+    expect(afterSecond).toBe(3);
+    expect(adjustQtyByMoq(2, 1, 1, 3)).toBe(3);
   });
 });
 

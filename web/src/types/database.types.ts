@@ -2969,6 +2969,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"shop_listing_tier_prices": {
+                  Row: {
+                    "created_at": string,"id": number,"listing_id": number,"sell_price_amount": number,"sell_price_currency_id": number,"shop_id": number,"tenant_id": number,"tier_code": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: never,"listing_id": number,"sell_price_amount": number,"sell_price_currency_id": number,"shop_id": number,"tenant_id": number,"tier_code": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: never,"listing_id"?: number,"sell_price_amount"?: number,"sell_price_currency_id"?: number,"shop_id"?: number,"tenant_id"?: number,"tier_code"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "shop_listing_tier_prices_listing_id_fkey"
+      columns: ["listing_id"]
+isOneToOne: false
+      referencedRelation: "shop_product_listings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "shop_listing_tier_prices_sell_price_currency_id_fkey"
+      columns: ["sell_price_currency_id"]
+isOneToOne: false
+      referencedRelation: "global_currencies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "shop_listing_tier_prices_shop_id_fkey"
+      columns: ["shop_id"]
+isOneToOne: false
+      referencedRelation: "shops"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "shop_listing_tier_prices_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"shop_order_item_stock_picks": {
                   Row: {
                     "created_at": string,"created_by_email": string | null,"global_stock_id": number,"held_stock_id": number | null,"id": number,"order_id": number,"order_item_id": number,"quantity": number,"shipment_id": number,"shipment_item_id": number,"tenant_id": number,"updated_at": string
@@ -5575,6 +5613,23 @@ isOneToOne: false
 "_shop_order_item_target_qty":
 { Args: { "p_item_id": number }; Returns: number
                            },
+"_staff_assert_customer_group_member_manage":
+{ Args: { "p_customer_group_id": number,"p_tenant_id": number }; Returns: {
+              "accent_color": string | null,
+"created_at": string,
+"deleted_at": string | null,
+"id": number,
+"is_active": boolean,
+"name": string,
+"tenant_id": number,
+"updated_at": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "customer_groups"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "_stamp_global_shipment_outcome_costs":
 { Args: { "p_shipment_id": number }; Returns: number
                            },
@@ -6231,6 +6286,11 @@ isOneToOne: false
                            } |
 { Args: { "p_child_tenant_id": number,"p_shipment_id": number,"p_tenant_id": number }; Returns: number
                            },
+"bulk_apply_shop_markup":
+{ Args: { "p_listing_ids"?: (number)[],"p_markup_amount"?: number,"p_markup_type"?: string,"p_shop_id": number,"p_target_price"?: string }; Returns: number
+                           } |
+{ Args: { "p_listing_ids"?: (number)[],"p_markup_percentage"?: number,"p_shop_id": number }; Returns: number
+                           },
 "bulk_clear_catalog_draft_bill_picks":
 { Args: { "p_bill_id": number,"p_order_item_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
@@ -6445,6 +6505,9 @@ isOneToOne: false
 "cancel_pp_shipment":
 { Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"cancel_shop_order":
+{ Args: { "p_keep_draft_bills"?: boolean,"p_order_id": number,"p_reason"?: string }; Returns: Json
+                           },
 "cancel_shop_order_dropship":
 { Args: { "p_order_id": number,"p_reason"?: string }; Returns: Json
                            },
@@ -6636,6 +6699,9 @@ isOneToOne: false
                            },
 "create_customer_account":
 { Args: { "p_accent_color"?: string,"p_address"?: string,"p_admin_email"?: string,"p_admin_name"?: string,"p_group_name": string,"p_phone"?: string,"p_phone_country_code"?: string,"p_tenant_id": number }; Returns: Json
+                           },
+"create_customer_group_member_for_staff":
+{ Args: { "p_customer_group_id": number,"p_email": string,"p_is_active"?: boolean,"p_name": string,"p_role": Database["public"]['Enums']["customer_group_role"],"p_tenant_id": number,"p_tenant_role_id"?: number }; Returns: Json
                            },
 "create_invoice_from_preorder_demand_document":
 { Args: { "p_document_id": number,"p_document_type": string,"p_tenant_id": number }; Returns: Json
@@ -6968,6 +7034,9 @@ isOneToOne: false
                            },
 "delete_customer_group":
 { Args: { "p_id": number }; Returns: undefined
+                           },
+"delete_customer_group_member_for_staff":
+{ Args: { "p_customer_group_id": number,"p_member_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "delete_customer_group_member_grant":
 { Args: { "p_action": string,"p_cgm_id": number,"p_module_key": string }; Returns: undefined
@@ -8150,6 +8219,9 @@ isOneToOne: false
 { Args: { "p_cgm_id": number }; Returns: {
               "action": string,"customer_group_member_id": number,"effect": string,"id": number,"module_key": string
             }[]
+                           },
+"list_customer_group_members_for_staff":
+{ Args: { "p_customer_group_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "list_customer_group_receipts":
 { Args: { "p_customer_group_id": number,"p_tenant_id": number }; Returns: Json
@@ -9491,6 +9563,9 @@ isOneToOne: false
 "resolve_shop_can_see_buy_price":
 { Args: { "p_access_can_see_buy_price": boolean,"p_access_can_see_sell_price": boolean,"p_profile_default_can_see_buy_price": boolean,"p_profile_default_can_see_sell_price": boolean,"p_shop_type": Database["public"]['Enums']["shop_type_enum"] }; Returns: boolean
                            },
+"resolve_shop_customer_tier_sell_amount":
+{ Args: { "p_list_sell_amount": number,"p_listing_id": number,"p_listing_sell_amount": number,"p_minimum_sell_amount": number,"p_price_tier_code": string }; Returns: number
+                           },
 "resolve_shop_order_item_landed_cost":
 { Args: { "p_cost_price_amount"?: number,"p_global_stock_id": number,"p_unit_list_price_amount"?: number }; Returns: number
                            },
@@ -10075,6 +10150,9 @@ isOneToOne: false
               "id": number,"status": Database["public"]['Enums']["costing_file_status"],"updated_at": string
             }[]
                            },
+"update_customer_group_member_for_staff":
+{ Args: { "p_clear_tenant_role_id"?: boolean,"p_customer_group_id": number,"p_email"?: string,"p_is_active"?: boolean,"p_member_id": number,"p_name"?: string,"p_role"?: Database["public"]['Enums']["customer_group_role"],"p_tenant_id": number,"p_tenant_role_id"?: number }; Returns: Json
+                           },
 "update_draft_bill":
 { Args: { "p_bill_id": number,"p_payload": Json,"p_tenant_id": number }; Returns: Json
                            },
@@ -10291,6 +10369,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"update_shop_cart_charges":
+{ Args: { "p_charges": Json,"p_expected_cart_id"?: number,"p_shop_id": number }; Returns: Json
+                           },
 "update_shop_cart_delivery_details":
 { Args: { "p_delivery_details": Json,"p_shop_id": number }; Returns: Json
                            },
@@ -10723,6 +10804,79 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "shop_customer_group_access"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"upsert_shop_pricing_rule":
+{ Args: { "p_is_auto_publish": boolean,"p_markup_percentage": number,"p_shop_id": number }; Returns: {
+              "created_at": string,
+"default_add_quantity": number,
+"default_show_quantity": boolean,
+"dropship_markup_percentage": number,
+"id": number,
+"is_auto_publish": boolean,
+"markup_percentage": number,
+"shop_id": number,
+"tenant_id": number,
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "shop_pricing_rules"
+        isOneToOne: false
+        isSetofReturn: true
+      } } |
+{ Args: { "p_default_show_quantity"?: boolean,"p_is_auto_publish": boolean,"p_markup_percentage": number,"p_shop_id": number }; Returns: {
+              "created_at": string,
+"default_add_quantity": number,
+"default_show_quantity": boolean,
+"dropship_markup_percentage": number,
+"id": number,
+"is_auto_publish": boolean,
+"markup_percentage": number,
+"shop_id": number,
+"tenant_id": number,
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "shop_pricing_rules"
+        isOneToOne: false
+        isSetofReturn: true
+      } } |
+{ Args: { "p_default_add_quantity"?: number,"p_default_show_quantity"?: boolean,"p_is_auto_publish": boolean,"p_markup_percentage": number,"p_shop_id": number }; Returns: {
+              "created_at": string,
+"default_add_quantity": number,
+"default_show_quantity": boolean,
+"dropship_markup_percentage": number,
+"id": number,
+"is_auto_publish": boolean,
+"markup_percentage": number,
+"shop_id": number,
+"tenant_id": number,
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "shop_pricing_rules"
+        isOneToOne: false
+        isSetofReturn: true
+      } } |
+{ Args: { "p_default_add_quantity"?: number,"p_default_show_quantity"?: boolean,"p_dropship_markup_percentage"?: number,"p_is_auto_publish": boolean,"p_markup_percentage": number,"p_shop_id": number }; Returns: {
+              "created_at": string,
+"default_add_quantity": number,
+"default_show_quantity": boolean,
+"dropship_markup_percentage": number,
+"id": number,
+"is_auto_publish": boolean,
+"markup_percentage": number,
+"shop_id": number,
+"tenant_id": number,
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "shop_pricing_rules"
         isOneToOne: false
         isSetofReturn: true
       } },

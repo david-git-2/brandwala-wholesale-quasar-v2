@@ -105,14 +105,19 @@ export function useCustomerListQuery(
   });
 }
 
-export function useCustomerMembersQuery(customerGroupId: Ref<number | null | undefined>) {
+export function useCustomerMembersQuery(
+  tenantId: Ref<number | null | undefined>,
+  customerGroupId: Ref<number | null | undefined>,
+) {
   return useQuery({
-    queryKey: computed(() => customerQueryKeys.members(customerGroupId.value ?? null)),
+    queryKey: computed(() =>
+      customerQueryKeys.members(tenantId.value ?? null, customerGroupId.value ?? null),
+    ),
     queryFn: () => {
-      if (!customerGroupId.value) return [];
-      return customerRepository.listCustomerMembers(customerGroupId.value);
+      if (!tenantId.value || !customerGroupId.value) return [];
+      return customerRepository.listCustomerMembers(tenantId.value, customerGroupId.value);
     },
-    enabled: computed(() => !!customerGroupId.value),
+    enabled: computed(() => !!tenantId.value && !!customerGroupId.value),
     staleTime: 30 * 1000,
   });
 }
@@ -165,7 +170,7 @@ export function useCustomerMutations() {
       customerRepository.createCustomerMember(input),
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({
-        queryKey: customerQueryKeys.members(variables.customer_group_id),
+        queryKey: customerQueryKeys.members(variables.tenant_id, variables.customer_group_id),
       });
       void queryClient.invalidateQueries({
         queryKey: customerQueryKeys.root,
@@ -177,24 +182,25 @@ export function useCustomerMutations() {
     mutationFn: (input: CustomerGroupMemberUpdateInput) =>
       customerRepository.updateCustomerMember(input),
     onSuccess: (_, variables) => {
-      if (variables.customer_group_id) {
-        void queryClient.invalidateQueries({
-          queryKey: customerQueryKeys.members(variables.customer_group_id),
-        });
-      } else {
-        void queryClient.invalidateQueries({
-          queryKey: customerQueryKeys.root,
-        });
-      }
+      void queryClient.invalidateQueries({
+        queryKey: customerQueryKeys.members(variables.tenant_id, variables.customer_group_id),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: customerQueryKeys.root,
+      });
     },
   });
 
   const deleteMemberMutation = useMutation({
-    mutationFn: (payload: { id: number; customer_group_id: number }) =>
-      customerRepository.deleteCustomerMember(payload.id),
+    mutationFn: (payload: { tenant_id: number; id: number; customer_group_id: number }) =>
+      customerRepository.deleteCustomerMember(
+        payload.tenant_id,
+        payload.customer_group_id,
+        payload.id,
+      ),
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({
-        queryKey: customerQueryKeys.members(variables.customer_group_id),
+        queryKey: customerQueryKeys.members(variables.tenant_id, variables.customer_group_id),
       });
       void queryClient.invalidateQueries({
         queryKey: customerQueryKeys.root,

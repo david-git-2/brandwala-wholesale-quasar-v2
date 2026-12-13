@@ -1359,6 +1359,28 @@ const cancelShopOrderDropship = async (orderId: number, reason: string | null) =
   return payload;
 };
 
+const cancelShopOrder = async (
+  orderId: number,
+  reason: string | null,
+  keepDraftBills = false,
+) => {
+  const { data, error } = await supabase.rpc('cancel_shop_order', {
+    p_order_id: orderId,
+    p_reason: reason,
+    p_keep_draft_bills: keepDraftBills,
+  });
+  if (error) throw error;
+  const payload = data as {
+    success?: boolean;
+    error?: string;
+    restock_summary?: { pick_rows_released?: number; reason?: string | null };
+  };
+  if (payload.success === false) {
+    throw new Error(payload.error || 'Failed to cancel order');
+  }
+  return payload;
+};
+
 const recordDropshipRecipientCallNoAnswer = async (orderId: number) => {
   const { data, error } = await supabase.rpc('record_dropship_recipient_call_no_answer', {
     p_order_id: orderId,
@@ -2456,6 +2478,7 @@ export const shopOrderRepository = {
   clearShopOrderItemUnavailable,
   finalizeDropshipResellDiscountReview,
   cancelShopOrderDropship,
+  cancelShopOrder,
   recordDropshipRecipientCallNoAnswer,
   confirmDropshipRecipientCall,
   getCustomerShopOrder,

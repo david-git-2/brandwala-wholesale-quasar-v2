@@ -9,7 +9,7 @@ This is **not** customer group desk (module 48), **not** PBC add-to-file cart, *
 ## Who and where
 
 - **Users:** Shop roles `customer_admin` / `customer_manager` / `customer_staff` (`createShopAccessGuard`). Must have a `customer_group_id`.
-- **Surface:** `/shop/:tenantSlug/...` (`shop` scope). Staff **staff_*** cart RPCs exist in SQL but are **not called** from `web/`.
+- **Surface:** `/shop/:tenantSlug/...` (`shop` scope) for buyers. **`/app` does not use staff cart RPCs** — see below.
 
 | Shop type (DB) | URL segment | Cart / checkout |
 | --- | --- | --- |
@@ -23,7 +23,22 @@ Routes: `web/src/modules/shop_order/routes/shopRoutes.ts`. Guards: `shop_storefr
 
 `shop_carts` (tenant, shop, customer group, status `active`/`converted`/`abandoned`) + `shop_cart_items` (product, listing, optional `global_stock_id` / allocation, qty, sell/list/min prices).
 
-Customer RPCs: `get_or_create_shop_cart`, `add_to_shop_cart`, `update_shop_cart_item_qty`, `remove_shop_cart_item`, `update_shop_cart_item_price`, `submit_shop_order_from_cart`, `submit_dropship_order_from_cart`, `get_shop_permissions_for_customer`.
+Customer RPCs (only path used from `web/` via `shopCartRepository.ts`): `get_or_create_shop_cart`, `add_to_shop_cart`, `update_shop_cart_item_qty`, `remove_shop_cart_item`, `update_shop_cart_item_price`, `update_shop_cart_charges`, `submit_shop_order_from_cart`, `submit_dropship_order_from_cart`, `get_shop_permissions_for_customer`. Dropship delivery address prefs: `update_shop_cart_delivery_details` (`dropshipCartRepository.ts`).
+
+## Staff cart RPCs (SQL only, dropship on behalf)
+
+For future **staff placing dropship orders for a chosen customer group** (not buyer self-serve). **No `web/src` caller** — grep `staff_*shop_cart` under `web/` (except generated types) stays empty.
+
+| RPC | Role |
+| --- | --- |
+| `staff_get_or_create_shop_cart` | Cart for `(shop_id, customer_group_id)` |
+| `staff_add_to_shop_cart` | Dropship lines only |
+| `staff_update_shop_cart_item_qty` / `staff_update_shop_cart_item_price` / `staff_remove_shop_cart_item` | Mutate that group’s cart |
+| `staff_submit_dropship_order_from_cart` | Checkout |
+
+Guards: `assert_staff_can_place_dropship_order_on_behalf` → tenant `shop_order_mgmt` **edit** (or owner/manager) and group in books tenant scope. **`p_customer_group_id` is required** on every staff cart RPC so staff cannot piggyback customer `add_to_shop_cart` for another group.
+
+Execute: **authenticated / service_role only** (not `anon`). Tests: `supabase/tests/shop_staff_cart_rpc_security.sql`.
 
 ```mermaid
 flowchart LR
@@ -44,7 +59,7 @@ Catalog vs stock vs dropship **display** prices: `cartPriceUtils` (buy vs sell; 
 
 ## Stock
 
-Stock/dropship lines should pin a lot (`global_stock_id`). SQL `add_to_shop_cart` does `coalesce(p_global_stock_id, p_global_stock_allocation_id)` — allocation id and stock id are mixed. Client `shopCartRepository.addToCart` passes the same mix. UI qty stepper does **not** cap ATP (Vitest TC-QTY-05); save/submit must reject oversell (`shop_cart_checkout_invariants.sql`).
+Stock/dropship lines should pin a lot (`global_stock_id`). SQL `add_to_shop_cart` does `coalesce(p_global_stock_id, p_global_stock_allocation_id)` — allocation id and stock id are mixed. Client `shopCartRepository.addToCart` passes the same mix. Cart lines include `available_units` from `get_or_create_shop_cart`; the qty stepper caps at ATP (Vitest TC-QTY-05). Save/submit still reject oversell if ATP drops (`shop_cart_checkout_invariants.sql`).
 
 ## Rules that must stay true
 
@@ -56,11 +71,11 @@ Stock/dropship lines should pin a lot (`global_stock_id`). SQL `add_to_shop_cart
 
 ## Open gaps
 
-Charges written on `shop_carts` by id. Qty UI ignores ATP. Stock vs allocation ids mixed. Place order ignores `can_place_order`. Credit limit not applied on submit. Staff cart RPCs unused.
+Qty UI ignores ATP. Stock vs allocation ids mixed. Place order ignores `can_place_order`. Credit limit not applied on submit. Staff cart RPCs documented SQL-only (no `/app` UI yet).
 
 ## Tests already in repo
 
 - Vitest: `web/src/modules/shop_order/__tests__/cartQuantityAndPricing.spec.ts`, `shopCartPageLogic.spec.ts`.
-- pgTAP: `supabase/tests/shop_cart_checkout_invariants.sql`, `shop_b2_order_checkout_dropship_bug_hunt.sql`, T15 in `shop_warehouse_stock_pricing_visibility.sql`.
+- pgTAP: `supabase/tests/shop_cart_checkout_invariants.sql`, `shop_staff_cart_rpc_security.sql`, `shop_b2_order_checkout_dropship_bug_hunt.sql`, T15 in `shop_warehouse_stock_pricing_visibility.sql`.
 
 Verify: `pnpm --filter web exec vitest run src/modules/shop_order/__tests__` and `node scripts/test-backend.mjs --file supabase/tests/shop_cart_checkout_invariants.sql`.

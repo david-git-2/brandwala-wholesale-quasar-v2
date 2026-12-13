@@ -7,7 +7,7 @@
 
 BEGIN;
 
-SELECT plan(24);
+SELECT plan(27);
 
 CREATE TEMP TABLE _shop_wsp_ctx (
   tenant_a bigint,
@@ -417,11 +417,15 @@ SELECT is(
 
 -- T8: BUG-HUNT: bulk_apply_shop_markup with negative markup driving price < 0 should be rejected
 SELECT throws_ok(
-  format(
-    'SELECT public.bulk_apply_shop_markup(%s, -200.00, ''percentage'', ''sell_price'', ARRAY[%s]::bigint[])',
-    (SELECT dropship_shop_a FROM _shop_wsp_ctx),
-    (SELECT listing_a_unlocked FROM _shop_wsp_ctx)
-  ),
+  $sql$
+    SELECT public.bulk_apply_shop_markup(
+      (SELECT dropship_shop_a FROM _shop_wsp_ctx),
+      (-200.00)::numeric,
+      'percentage'::text,
+      'sell_price'::text,
+      ARRAY[(SELECT listing_a_unlocked FROM _shop_wsp_ctx)]::bigint[]
+    )
+  $sql$,
   NULL,
   'T8: BUG-HUNT: bulk_apply_shop_markup rejects markup producing negative sell_price_amount'
 );
@@ -450,6 +454,70 @@ SELECT is(
   ),
   false,
   'T10: BUG-HUNT: delete_shop_product_listing returns false when target listing does not belong to tenant'
+);
+
+-- ============================================================================
+-- 2b. Customer price tier (shop_customer_group_access.price_tier_code)
+-- ============================================================================
+
+SELECT pg_temp.act_as((SELECT email_admin_a FROM _shop_wsp_ctx));
+UPDATE public.shop_customer_group_access sca
+SET price_tier_code = 'tier1', updated_at = now()
+FROM _shop_wsp_ctx ctx
+WHERE sca.shop_id = ctx.dropship_shop_a
+  AND sca.customer_group_id = ctx.cg_a1;
+
+UPDATE public.shop_customer_group_access sca
+SET price_tier_code = NULL, updated_at = now()
+FROM _shop_wsp_ctx ctx
+WHERE sca.shop_id = ctx.dropship_shop_a
+  AND sca.customer_group_id = ctx.cg_a2;
+
+SELECT pg_temp.act_as((SELECT email_cust_a2 FROM _shop_wsp_ctx));
+SELECT is(
+  (
+    SELECT (elem->'sell_price'->>'amount')::numeric
+    FROM jsonb_array_elements(
+      public.browse_shop_catalog_for_customer(
+        (SELECT tenant_a FROM _shop_wsp_ctx),
+        (SELECT dropship_shop_a_slug FROM _shop_wsp_ctx)
+      )->'data'
+    ) elem
+    WHERE (elem->>'listing_id')::bigint = (SELECT listing_a_unlocked FROM _shop_wsp_ctx)
+    LIMIT 1
+  ),
+  132.00,
+  'T10b: browse default-tier customer sees list sell_price (132 after T7 markup)'
+);
+
+SELECT pg_temp.act_as((SELECT email_cust_a1 FROM _shop_wsp_ctx));
+SELECT is(
+  (
+    SELECT (elem->'sell_price'->>'amount')::numeric
+    FROM jsonb_array_elements(
+      public.browse_shop_catalog_for_customer(
+        (SELECT tenant_a FROM _shop_wsp_ctx),
+        (SELECT dropship_shop_a_slug FROM _shop_wsp_ctx)
+      )->'data'
+    ) elem
+    WHERE (elem->>'listing_id')::bigint = (SELECT listing_a_unlocked FROM _shop_wsp_ctx)
+    LIMIT 1
+  ),
+  120.00,
+  'T10c: browse tier1 customer sees minimum tier sell_price (120)'
+);
+
+SELECT is(
+  (
+    SELECT (public.get_shop_catalog_product_for_customer(
+      (SELECT tenant_a FROM _shop_wsp_ctx),
+      (SELECT dropship_shop_a_slug FROM _shop_wsp_ctx),
+      (SELECT product_a FROM _shop_wsp_ctx),
+      (SELECT listing_a_unlocked FROM _shop_wsp_ctx)
+    )->'data'->'minimum_sell_price_amount')::numeric
+  ),
+  120.00,
+  'T10d: get_shop_catalog_product_for_customer still exposes floor for dropship'
 );
 
 -- ============================================================================

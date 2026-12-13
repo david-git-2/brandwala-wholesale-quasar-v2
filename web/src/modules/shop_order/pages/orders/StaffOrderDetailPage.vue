@@ -231,7 +231,7 @@
       :cargo-rate="catalogSummarySnapshot.cargoRate"
       :totals="catalogSummarySnapshot.totals"
       :show-cancel="currentOrder.status !== 'delivered' && currentOrder.status !== 'cancelled'"
-      :is-deleting="isDeletingOrder"
+      :is-deleting="isCancellingCatalogOrder"
       :can-download-excel="canDownloadCatalogExcel"
       :bills-parent-tenant-id="billsParentTenantId"
       :hidden-from-customer-saving="isUpdatingHiddenFromCustomer"
@@ -249,8 +249,26 @@
       v-if="currentOrder"
       v-model="showStatusOverrideDialog"
       :order="currentOrder"
-      :loading="isUpdatingStatus"
+      :loading="isUpdatingStatus || isCancellingCatalogOrder || isCancellingDropshipOrder"
       @apply="handleStatusOverride"
+    />
+
+    <DropshipOrderCancelDialog
+      v-if="currentOrder && isCatalogShop"
+      v-model="showCatalogCancelDialog"
+      mode="catalog"
+      :order-id="currentOrder.id"
+      :order-no="currentOrder.order_no"
+      @cancelled="onCatalogOrderCancelled"
+    />
+
+    <DropshipOrderCancelDialog
+      v-if="currentOrder && currentOrder.shop_type_snapshot === 'dropship'"
+      v-model="showDropshipCancelDialog"
+      mode="dropship"
+      :order-id="currentOrder.id"
+      :order-no="currentOrder.order_no"
+      @cancelled="onDropshipOrderCancelled"
     />
 
     <input
@@ -285,6 +303,8 @@ import {
   usePlaceOrderForProcurementMutation,
   useUpdateOrderChargesMutation,
   useDeleteShopOrderMutation,
+  useCancelDropshipOrderMutation,
+  useCancelShopOrderMutation,
   useProcessDropshipOrderMutation,
 } from '../../composables/useShopOrderMutations';
 import {
@@ -347,6 +367,7 @@ import CatalogOrderSettingsDialog, {
 import CatalogBacklogDrawer from '../../components/CatalogBacklogDrawer.vue';
 import WtsOrderExcelReportDialog from '../../components/WtsOrderExcelReportDialog.vue';
 import StaffOrderRecordCommentsDialog from 'src/modules/comments/components/StaffOrderRecordCommentsDialog.vue';
+import DropshipOrderCancelDialog from '../../components/DropshipOrderCancelDialog.vue';
 import type { ShopOrderBillListItem } from '../../types/shopOrderBillList';
 import { useMembershipColumnPreference } from 'src/modules/tenant/submodules/membership/composables/useMembershipColumnPreference';
 import {
@@ -482,6 +503,10 @@ const { mutate: confirmShopOrder, isPending: isConfirmingOrder } = useConfirmSho
 const { mutate: placeOrderForProcurement, isPending: isPlacingProcurement } = usePlaceOrderForProcurementMutation();
 const { mutate: updateOrderCharges, isPending: isUpdatingCharges } = useUpdateOrderChargesMutation();
 const { mutate: deleteShopOrder, isPending: isDeletingOrder } = useDeleteShopOrderMutation();
+const { mutate: cancelCatalogShopOrder, isPending: isCancellingCatalogOrder } =
+  useCancelShopOrderMutation();
+const { mutate: cancelDropshipShopOrder, isPending: isCancellingDropshipOrder } =
+  useCancelDropshipOrderMutation();
 const { mutate: processDropshipOrder, isPending: isProcessingDropship } = useProcessDropshipOrderMutation();
 
 // Catalog Specific Mutations
@@ -566,6 +591,8 @@ const handleUpdateCatalogOrderItem = ({
 const showBacklogDrawer = ref(false);
 const orderCommentsOpen = ref(false);
 const showStatusOverrideDialog = ref(false);
+const showCatalogCancelDialog = ref(false);
+const showDropshipCancelDialog = ref(false);
 const showCatalogSettingsDialog = ref(false);
 const catalogSettingsInitialTab = ref<CatalogOrderSettingsTab>('summary');
 const catalogBulkPasteRef = ref<InstanceType<typeof CatalogOrderBulkPastePanel> | null>(null);
@@ -904,6 +931,19 @@ function buildFinalOfferPayload() {
   }));
 }
 
+const isCatalogOrFixedShopOrder = computed(() => {
+  const st = currentOrder.value?.shop_type_snapshot;
+  return st === 'vendor_catalog' || st === 'fixed_price';
+});
+
+const onCatalogOrderCancelled = () => {
+  void reloadOrderDetails();
+};
+
+const onDropshipOrderCancelled = () => {
+  void reloadOrderDetails();
+};
+
 const handleStatusOverride = ({
   status,
   reason,
@@ -912,6 +952,29 @@ const handleStatusOverride = ({
   reason: string;
 }) => {
   if (!orderId.value) return;
+  const normalized = normalizeCatalogOrderStatus(status);
+  if (normalized === 'cancelled' && isCatalogOrFixedShopOrder.value) {
+    cancelCatalogShopOrder(
+      { orderId: orderId.value, reason: reason.trim() || null },
+      {
+        onSuccess: () => {
+          showStatusOverrideDialog.value = false;
+        },
+      },
+    );
+    return;
+  }
+  if (normalized === 'cancelled' && currentOrder.value?.shop_type_snapshot === 'dropship') {
+    cancelDropshipShopOrder(
+      { orderId: orderId.value, reason: reason.trim() || null },
+      {
+        onSuccess: () => {
+          showStatusOverrideDialog.value = false;
+        },
+      },
+    );
+    return;
+  }
   updateOrderStatus(
     { orderId: orderId.value, status },
     {
@@ -960,10 +1023,8 @@ const executeCatalogWorkflowStatusChange = async (normalizedNext: string, rawNex
   const current = normalizeCatalogOrderStatus(currentOrder.value.status);
 
   if (normalizedNext === 'cancelled') {
-    updateOrderStatus(
-      { orderId: orderId.value, status: 'cancelled' },
-      { onSettled: () => { catalogTargetUpdatingStatus.value = null; } },
-    );
+    catalogTargetUpdatingStatus.value = null;
+    showCatalogCancelDialog.value = true;
     return;
   }
 
@@ -1267,6 +1328,11 @@ const changeOrderStatus = (newStatus: string) => {
   if (!orderId.value || !currentOrder.value) return;
   if (currentOrder.value.status === newStatus) return;
 
+  if (newStatus === 'cancelled' && currentOrder.value.shop_type_snapshot === 'dropship') {
+    showDropshipCancelDialog.value = true;
+    return;
+  }
+
   targetUpdatingStatus.value = newStatus;
   updateOrderStatus(
     { orderId: orderId.value, status: newStatus },
@@ -1482,7 +1548,7 @@ const catalogSummarySnapshot = computed(() => {
 
 function onCatalogSettingsCancelOrder() {
   showCatalogSettingsDialog.value = false;
-  confirmDeleteOrder();
+  showCatalogCancelDialog.value = true;
 }
 const catalogScrollTrackRef = ref<HTMLElement | null>(null);
 const catalogScrollThumbWidth = ref(30);

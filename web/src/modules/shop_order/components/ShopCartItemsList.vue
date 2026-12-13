@@ -76,7 +76,7 @@
                 dense
                 size="sm"
                 icon="ph ph-plus"
-                :disabled="isSaving"
+                :disabled="isSaving || isItemQtyAtMax(item)"
                 @click="$emit('adjust-qty-local', item, getItemMinQty(item))"
               />
             </div>
@@ -144,7 +144,7 @@
 
 <script setup lang="ts">
 import type { ActiveCartItem, ShopCartItem } from '../repositories/shopCartRepository';
-import { resolveShopCartItemMoq } from '../utils/cartQuantityUtils';
+import { resolveCartItemMaxQuantity, resolveShopCartItemMoq } from '../utils/cartQuantityUtils';
 import {
   cartPriceSymbol,
   formatCartPriceAmount,
@@ -185,8 +185,15 @@ const sellPriceSymbol = (item: ShopCartItem) =>
 const formatMinSellPrice = (item: ShopCartItem) =>
   formatCartPriceAmount(getCartItemMinSellAmount(item), item.resell_minimum_price);
 
-const getItemMinQty = (item: any) =>
+const getItemMinQty = (item: ShopCartItem) =>
   resolveShopCartItemMoq(item, props.cart?.shop_type);
+
+const getItemMaxQty = (item: ShopCartItem) => resolveCartItemMaxQuantity(item);
+
+const isItemQtyAtMax = (item: ShopCartItem) => {
+  const max = getItemMaxQty(item);
+  return max != null && props.getItemQty(item) >= max;
+};
 </script>
 
 <style scoped>

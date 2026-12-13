@@ -128,12 +128,14 @@ const updateCustomer = async (input: UpdateCustomerInput): Promise<void> => {
   if (bpError) throw bpError;
 };
 
-const listCustomerMembers = async (customerGroupId: number): Promise<CustomerGroupMember[]> => {
-  const { data, error } = await supabase
-    .from('customer_group_members')
-    .select('*')
-    .eq('customer_group_id', customerGroupId)
-    .order('id', { ascending: true });
+const listCustomerMembers = async (
+  tenantId: number,
+  customerGroupId: number,
+): Promise<CustomerGroupMember[]> => {
+  const { data, error } = await supabase.rpc('list_customer_group_members_for_staff', {
+    p_tenant_id: tenantId,
+    p_customer_group_id: customerGroupId,
+  });
 
   if (error) throw error;
   return (data as CustomerGroupMember[] | null) ?? [];
@@ -142,20 +144,15 @@ const listCustomerMembers = async (customerGroupId: number): Promise<CustomerGro
 const createCustomerMember = async (
   payload: CustomerGroupMemberCreateInput,
 ): Promise<CustomerGroupMember> => {
-  const { data, error } = await supabase
-    .from('customer_group_members')
-    .insert([
-      {
-        customer_group_id: payload.customer_group_id,
-        name: payload.name.trim(),
-        email: payload.email.trim().toLowerCase(),
-        role: payload.role,
-        is_active: payload.is_active,
-        tenant_role_id: payload.tenant_role_id || null,
-      },
-    ])
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('create_customer_group_member_for_staff', {
+    p_tenant_id: payload.tenant_id,
+    p_customer_group_id: payload.customer_group_id,
+    p_name: payload.name.trim(),
+    p_email: payload.email.trim().toLowerCase(),
+    p_role: payload.role,
+    p_is_active: payload.is_active,
+    p_tenant_role_id: payload.tenant_role_id ?? null,
+  });
 
   if (error) throw error;
   if (!data) throw new Error('Member was not created.');
@@ -165,27 +162,35 @@ const createCustomerMember = async (
 const updateCustomerMember = async (
   payload: CustomerGroupMemberUpdateInput,
 ): Promise<CustomerGroupMember> => {
-  const updateData: Partial<CustomerGroupMember> = {};
-  if (payload.name !== undefined) updateData.name = payload.name.trim();
-  if (payload.email !== undefined) updateData.email = payload.email.trim().toLowerCase();
-  if (payload.role !== undefined) updateData.role = payload.role;
-  if (payload.is_active !== undefined) updateData.is_active = payload.is_active;
-  if (payload.tenant_role_id !== undefined) updateData.tenant_role_id = payload.tenant_role_id;
-
-  const { data, error } = await supabase
-    .from('customer_group_members')
-    .update(updateData)
-    .eq('id', payload.id)
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('update_customer_group_member_for_staff', {
+    p_tenant_id: payload.tenant_id,
+    p_customer_group_id: payload.customer_group_id,
+    p_member_id: payload.id,
+    p_name: payload.name !== undefined ? payload.name.trim() : null,
+    p_email: payload.email !== undefined ? payload.email.trim().toLowerCase() : null,
+    p_role: payload.role ?? null,
+    p_is_active: payload.is_active ?? null,
+    p_tenant_role_id:
+      payload.tenant_role_id !== undefined ? payload.tenant_role_id : null,
+    p_clear_tenant_role_id:
+      payload.tenant_role_id === null && Object.hasOwn(payload, 'tenant_role_id'),
+  });
 
   if (error) throw error;
   if (!data) throw new Error('Member was not updated.');
   return data as CustomerGroupMember;
 };
 
-const deleteCustomerMember = async (id: number): Promise<void> => {
-  const { error } = await supabase.from('customer_group_members').delete().eq('id', id);
+const deleteCustomerMember = async (
+  tenantId: number,
+  customerGroupId: number,
+  memberId: number,
+): Promise<void> => {
+  const { error } = await supabase.rpc('delete_customer_group_member_for_staff', {
+    p_tenant_id: tenantId,
+    p_customer_group_id: customerGroupId,
+    p_member_id: memberId,
+  });
   if (error) throw error;
 };
 

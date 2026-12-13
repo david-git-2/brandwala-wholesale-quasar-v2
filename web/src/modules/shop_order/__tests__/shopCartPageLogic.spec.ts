@@ -183,7 +183,7 @@ describe('useShopCartPageLogic (ShopCartPage.vue)', () => {
 
     const logic = setupLogic({
       shopType: 'fixed_price',
-      items: [makeItem({ id: 101, quantity: 3 })],
+      items: [makeItem({ id: 101, quantity: 3, available_units: 10 })],
       itemCount: 3,
     });
 

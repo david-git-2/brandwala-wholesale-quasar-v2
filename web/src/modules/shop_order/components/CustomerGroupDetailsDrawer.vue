@@ -78,6 +78,7 @@
 import { computed } from 'vue';
 import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel.vue';
 import { useCustomerMembersQuery } from 'src/modules/people/submodules/customer/composables/useCustomerQuery';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -92,7 +93,14 @@ const customerGroupId = computed(() =>
   props.modelValue && props.group?.id ? props.group.id : null,
 );
 
-const membersQuery = useCustomerMembersQuery(customerGroupId);
+const authStore = useAuthStore();
+const booksTenantId = computed(() => {
+  const t = authStore.selectedTenant;
+  if (!t) return null;
+  return t.parent_id ?? t.id;
+});
+
+const membersQuery = useCustomerMembersQuery(booksTenantId, customerGroupId);
 const members = computed(() => membersQuery.data.value ?? []);
 
 const sortedMembers = computed(() =>

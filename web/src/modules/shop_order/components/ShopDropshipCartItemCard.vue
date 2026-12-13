@@ -96,7 +96,7 @@
                   size="sm"
                   icon="ph ph-plus"
                   color="grey-7"
-                  :disable="disableQty"
+                  :disable="disableQty || isQtyAtMax"
                   aria-label="Increase quantity"
                   @click="$emit('update:quantity', adjustQty(minQty))"
                 />
@@ -164,7 +164,7 @@
                 size="sm"
                 icon="ph ph-plus"
                 color="grey-7"
-                :disable="disableQty"
+                :disable="disableQty || isQtyAtMax"
                 aria-label="Increase quantity"
                 @click="$emit('update:quantity', adjustQty(minQty))"
               />
@@ -268,7 +268,7 @@
                   size="xs"
                   icon="ph ph-plus"
                   color="grey-7"
-                  :disable="disableQty"
+                  :disable="disableQty || isQtyAtMax"
                   @click="$emit('update:quantity', adjustQty(minQty))"
                 />
               </div>
@@ -307,6 +307,7 @@ const props = withDefaults(
     price: number;
     currencySymbol?: string;
     minQty?: number;
+    maxQty?: number | null;
     disableQty?: boolean;
     showSaveQty?: boolean;
     isSaving?: boolean;
@@ -320,6 +321,7 @@ const props = withDefaults(
     imageUrl: null,
     currencySymbol: '৳',
     minQty: 1,
+    maxQty: null,
     disableQty: false,
     showSaveQty: false,
     isSaving: false,
@@ -354,7 +356,13 @@ const onResellInput = (val: string | number | null) => {
   emit('update:price', num);
 };
 
-const adjustQty = (delta: number) => adjustQtyByMoq(props.quantity, delta, props.minQty);
+const isQtyAtMax = computed(() => {
+  if (props.maxQty == null || props.maxQty <= 0) return false;
+  return props.quantity >= props.maxQty;
+});
+
+const adjustQty = (delta: number) =>
+  adjustQtyByMoq(props.quantity, delta, props.minQty, props.maxQty);
 </script>
 
 <style scoped>

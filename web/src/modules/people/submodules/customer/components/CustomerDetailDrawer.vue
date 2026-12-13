@@ -616,7 +616,7 @@ const showCashbookActions = computed(
     && profileId.value > 0
     && isProfileCashbookEnabled('customer'),
 );
-const membersQuery = useCustomerMembersQuery(customerGroupId);
+const membersQuery = useCustomerMembersQuery(booksTenantId, customerGroupId);
 const members = computed(() => membersQuery.data.value ?? []);
 
 const isSavingGeneral = ref(false);
@@ -874,6 +874,7 @@ const saveMember = async () => {
   try {
     if (isEditingMember.value && selectedMemberId.value) {
       await updateMemberMutation.mutateAsync({
+        tenant_id: booksTenantId.value,
         id: selectedMemberId.value,
         customer_group_id: props.customer.customer_group_id,
         name: memberForm.name.trim(),
@@ -884,6 +885,7 @@ const saveMember = async () => {
       showSuccessNotification('Member updated successfully.');
     } else {
       await createMemberMutation.mutateAsync({
+        tenant_id: booksTenantId.value,
         customer_group_id: props.customer.customer_group_id,
         name: memberForm.name.trim(),
         email: memberForm.email.trim().toLowerCase(),
@@ -905,6 +907,7 @@ const deleteMember = async (member: CustomerGroupMember) => {
   deletingMemberId.value = member.id;
   try {
     await deleteMemberMutation.mutateAsync({
+      tenant_id: booksTenantId.value,
       id: member.id,
       customer_group_id: props.customer.customer_group_id,
     });

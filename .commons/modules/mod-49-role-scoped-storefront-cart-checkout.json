@@ -18,13 +18,13 @@
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 30,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 35,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:11:07.551+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:55:16.147387+00:00",
-      "updated_at": "2026-12-13T15:55:16.147387+00:00"
+      "updated_at": "2026-12-13T19:11:07.647585+00:00"
     },
     {
       "id": 113,
@@ -32,18 +32,18 @@
       "title": "Do not let the quantity stepper go past what is on the shelf",
       "description": "## Summary\nOn the cart, plus can raise qty above available stock. The save later fails. Buyers think they reserved the extra pieces.\n\n## Implementation Context\n- **Repro / Trigger:** Stock/dropship cart, ATP 3, qty 3, tap plus twice. Vitest TC-QTY-05 expects local qty 5.\n- **Actual vs. Expected:** `adjustQtyByMoq` has no upper cap (`cartQuantityUtils.ts`). `useShopCartPageLogic.adjustItemQtyLocal` uses it. Product detail already disables add at ATP 0. Expected: stepper max = ATP (from cart line / listing). Submit RPCs must still reject oversell (`shop_cart_checkout_invariants.sql`).\n- **Suspected Location:** `web/src/modules/shop_order/utils/cartQuantityUtils.ts`; `composables/useShopCartPageLogic.ts`; cart item cards.\n",
       "acceptance_note": "- [ ] Plus does not raise qty above available units\n- [ ] Submit still rejects oversell if ATP dropped after the cart was opened\n- [ ] Verification: update `cartQuantityAndPricing.spec.ts`; `node scripts/test-backend.mjs --file supabase/tests/shop_cart_checkout_invariants.sql`\n",
-      "resolution_note": null,
+      "resolution_note": "Cart lines return available_units from get_or_create_shop_cart; adjustQtyByMoq and cart UI cap qty at ATP; plus disabled at max. pgTAP shop_cart_checkout_invariants 17/17; Vitest cartQuantityAndPricing + shopCartPageLogic updated.",
       "external_ref": null,
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 40,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 40,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:22:49.983+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:55:16.721755+00:00",
-      "updated_at": "2026-12-13T15:55:16.721755+00:00"
+      "updated_at": "2026-12-13T19:22:50.067079+00:00"
     },
     {
       "id": 114,
@@ -113,13 +113,13 @@
       "source": "api",
       "tag": "chore",
       "estimated_minutes": 40,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 40,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:09:22.356+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:55:19.577604+00:00",
-      "updated_at": "2026-12-13T15:55:19.577604+00:00"
+      "updated_at": "2026-12-13T19:09:22.447687+00:00"
     }
   ]
 }

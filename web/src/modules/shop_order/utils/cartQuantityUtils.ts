@@ -21,11 +21,30 @@ export function resolveShopCartItemMoq(
   return VENDOR_CATALOG_DEFAULT_MOQ;
 }
 
-export function adjustQtyByMoq(currentQty: number, delta: number, moq: number): number {
+/** Max qty the buyer may select (ATP / listing display). Null = no client cap. */
+export function resolveCartItemMaxQuantity(
+  item: { available_units?: number | null },
+): number | null {
+  if (item.available_units == null) return null;
+  const max = Math.floor(Number(item.available_units));
+  if (!Number.isFinite(max) || max < 0) return null;
+  return max;
+}
+
+export function adjustQtyByMoq(
+  currentQty: number,
+  delta: number,
+  moq: number,
+  maxQty?: number | null,
+): number {
   const step = Math.max(1, Number(moq) || 1);
   const current = Math.max(step, Number(currentQty) || step);
   const stepDelta = Number(delta) || (delta < 0 ? -step : step);
   let next = current + stepDelta;
   if (next < step) next = step;
+  const cap = resolveCartItemMaxQuantity({ available_units: maxQty });
+  if (cap != null && cap > 0) {
+    next = Math.min(next, cap);
+  }
   return next;
 }

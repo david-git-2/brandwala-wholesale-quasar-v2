@@ -1,3 +1,4 @@
+/** Buyer storefront cart only — customer RPCs (`get_or_create_shop_cart`, etc.). Staff-on-behalf cart uses `staff_*` SQL RPCs (see STOREFRONT_CART.md); not wired here. */
 import { supabase } from 'src/boot/supabase';
 import type { CustomerShopPermissions } from '../composables/useCustomerShopPermissionsQuery';
 import type { ShopCatalogPrice } from '../types';
@@ -24,6 +25,8 @@ export interface ShopCartItem {
   quantity: number;
   minimum_quantity: number;
   minimum_order_quantity?: number | null;
+  /** Sellable units for this line (grade ATP or catalog product stock). */
+  available_units?: number | null;
   name: string;
   image_url: string | null;
   unit_price: ShopCatalogPrice | null;
@@ -181,16 +184,17 @@ const updateShopCartCharges = async (
   cartId: number,
   charges: CartChargesPayload,
 ): Promise<CartData> => {
-  const { error } = await supabase
-    .from('shop_carts')
-    .update(charges)
-    .eq('id', cartId);
+  const { data, error } = await supabase.rpc('update_shop_cart_charges', {
+    p_shop_id: shopId,
+    p_charges: charges,
+    p_expected_cart_id: cartId,
+  });
 
   if (error) {
     throw error;
   }
 
-  return getOrCreateCart(shopId);
+  return normalizeCartRpcResult(data);
 };
 
 export interface ActiveCartItem {

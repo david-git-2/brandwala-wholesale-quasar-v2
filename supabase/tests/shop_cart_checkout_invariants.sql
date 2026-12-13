@@ -2,7 +2,7 @@
 
 BEGIN;
 
-SELECT plan(15);
+SELECT plan(17);
 
 CREATE TEMP TABLE _cart_test_ctx (
   tenant_id bigint,
@@ -489,6 +489,70 @@ SELECT throws_ok(
   NULL,
   'price floor violation: some items are priced below the minimum sell price',
   'TC-PRC-01: submit_dropship_order_from_cart rejects price floor violation'
+);
+
+-- 15. Cart charges RPC updates caller group cart
+DO $$
+DECLARE
+  c _cart_test_ctx%ROWTYPE;
+  v_cart_id bigint;
+  v_res jsonb;
+  v_delivery numeric;
+BEGIN
+  SELECT * INTO c FROM _cart_test_ctx;
+  INSERT INTO public.shop_carts (tenant_id, shop_id, customer_group_id, status)
+  VALUES (c.tenant_id, c.fixed_shop_id, c.cg_id, 'active') RETURNING id INTO v_cart_id;
+  INSERT INTO public.shop_cart_items (cart_id, product_id, name, quantity)
+  VALUES (v_cart_id, c.product_id, 'Charge Item', 1);
+
+  v_res := public.update_shop_cart_charges(
+    c.fixed_shop_id,
+    jsonb_build_object('delivery_charge_amount', 77, 'cod_charge_amount', 12),
+    v_cart_id
+  );
+
+  SELECT delivery_charge_amount INTO v_delivery
+  FROM public.shop_carts
+  WHERE id = v_cart_id;
+
+  IF coalesce((v_res -> 'cart' ->> 'id')::bigint, 0) <> v_cart_id OR v_delivery <> 77 THEN
+    RAISE EXCEPTION 'Expected charges on own cart, delivery=%, res=%', v_delivery, v_res;
+  END IF;
+END $$;
+SELECT pass('update_shop_cart_charges updates active cart for caller customer group');
+
+-- 16. Guessing another group cart id does not change that cart charges
+SELECT throws_ok(
+  $t$
+  DO $b$
+  DECLARE
+    c _cart_test_ctx%ROWTYPE;
+    v_other_cart_id bigint;
+    v_cg_other bigint;
+  BEGIN
+    SELECT * INTO c FROM _cart_test_ctx;
+
+    INSERT INTO public.customer_groups (tenant_id, name, is_active)
+    VALUES (c.tenant_id, 'pgTAP Other CG', true)
+    RETURNING id INTO v_cg_other;
+
+    INSERT INTO public.shop_customer_group_access (
+      shop_id, customer_group_id, status, can_browse, can_add_to_cart, can_place_order
+    ) VALUES (c.fixed_shop_id, v_cg_other, true, true, true, true);
+
+    INSERT INTO public.shop_carts (tenant_id, shop_id, customer_group_id, status)
+    VALUES (c.tenant_id, c.fixed_shop_id, v_cg_other, 'active') RETURNING id INTO v_other_cart_id;
+
+    PERFORM public.update_shop_cart_charges(
+      c.fixed_shop_id,
+      jsonb_build_object('delivery_charge_amount', 999),
+      v_other_cart_id
+    );
+  END $b$;
+  $t$,
+  NULL,
+  'cart does not belong to your customer group',
+  'update_shop_cart_charges rejects another customer group cart id'
 );
 
 SELECT finish();

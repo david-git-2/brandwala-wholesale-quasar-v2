@@ -9,7 +9,7 @@
 
 BEGIN;
 
-SELECT plan(16);
+SELECT plan(19);
 
 CREATE TEMP TABLE _manual_order_test_ctx (
   tenant_id bigint,
@@ -56,6 +56,7 @@ BEGIN
   v_ctx := public._test_money_kernel_bootstrap();
   PERFORM public._test_pgtap_auth();
   v_tenant := (v_ctx ->> 'tenant_id')::bigint;
+  PERFORM public._test_set_workspace_tenant(v_tenant);
   INSERT INTO public.tenant_modules (tenant_id, module_key, is_active)
   VALUES (v_tenant, 'shop_order_mgmt', true)
   ON CONFLICT (tenant_id, module_key) DO UPDATE SET is_active = true;
@@ -417,6 +418,41 @@ BEGIN
 END $$;
 SELECT pass('Test 8: advance_dropship_order_status blocks direct transition to delivered');
 
+-- Test 8b: status override to cancelled must not bypass cancel_shop_order_dropship (stock stays reserved)
+DO $$
+DECLARE
+  v_ctx _manual_order_test_ctx%rowtype;
+  v_err text;
+  v_order public.shop_orders%rowtype;
+  v_gs_qty integer;
+BEGIN
+  SELECT * INTO v_ctx FROM _manual_order_test_ctx;
+
+  BEGIN
+    PERFORM public.update_shop_order_status_for_staff(
+      v_ctx.tenant_id,
+      v_ctx.dropship_order_id,
+      'cancelled'
+    );
+    RAISE EXCEPTION 'Expected status override to cancelled to be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS v_err = MESSAGE_TEXT;
+      IF v_err NOT LIKE '%cancel_shop_order_dropship%' THEN
+        RAISE EXCEPTION 'Unexpected error for cancelled override: %', v_err;
+      END IF;
+  END;
+
+  SELECT * INTO v_order FROM public.shop_orders WHERE id = v_ctx.dropship_order_id;
+  SELECT quantity INTO v_gs_qty FROM public.global_stocks WHERE id = v_ctx.gs_id;
+
+  IF v_order.status::text <> 'ready_for_pickup' OR v_gs_qty <> 7 THEN
+    RAISE EXCEPTION 'Override must not cancel or release stock (status=%, gs_qty=%)',
+      v_order.status, v_gs_qty;
+  END IF;
+END $$;
+SELECT pass('Test 8b: update_shop_order_status_for_staff rejects cancelled on dropship (stock unchanged)');
+
 -- Test 9: cancel_shop_order_dropship releases reserved stock & sets cancel_reason
 DO $$
 DECLARE
@@ -692,6 +728,74 @@ BEGIN
   END IF;
 END $$;
 SELECT pass('Test 16: delete_catalog_shop_order_draft_bill deletes draft bill and releases held stock');
+
+-- Test 17: cancel_shop_order deletes linked draft AR bill and sets cancel_reason
+DO $$
+DECLARE
+  v_ctx _manual_order_test_ctx%rowtype;
+  v_bill_res jsonb;
+  v_bill_id bigint;
+  v_cancel_res jsonb;
+  v_bill_exists boolean;
+  v_order public.shop_orders%rowtype;
+BEGIN
+  SELECT * INTO v_ctx FROM _manual_order_test_ctx;
+
+  v_bill_res := public.rpc_create_bill(jsonb_build_object(
+    'tenant_id', v_ctx.tenant_id,
+    'kind', 'sales_invoice_wholesale',
+    'currency_code', 'BDT',
+    'from_profile_id', v_ctx.customer_profile_id,
+    'to_profile_id', v_ctx.mirror_profile_id,
+    'counterparty_profile_id', v_ctx.customer_profile_id,
+    'source_entity', 'public.shop_orders',
+    'source_type', 'shop_order',
+    'source_id', v_ctx.catalog_order_id::text,
+    'source_key', 'catalog_wholesale:pgtap-cancel-' || v_ctx.catalog_order_id,
+    'auto_issue', false,
+    'lines', '[]'::jsonb,
+    'meta', jsonb_build_object(
+      'shop_order_id', v_ctx.catalog_order_id,
+      'delivery_kind', 'take',
+      'subtotal_amount', 0
+    )
+  ));
+
+  v_bill_id := (v_bill_res ->> 'bill_id')::bigint;
+  IF v_bill_id IS NULL THEN
+    RAISE EXCEPTION 'Expected draft bill for cancel test, got %', v_bill_res;
+  END IF;
+
+  v_cancel_res := public.cancel_shop_order(v_ctx.catalog_order_id, 'Catalog cancel pgTAP');
+  IF coalesce((v_cancel_res ->> 'success')::boolean, false) IS NOT true
+     OR (v_cancel_res ->> 'new_status') <> 'cancelled' THEN
+    RAISE EXCEPTION 'Expected cancel_shop_order success, got %', v_cancel_res;
+  END IF;
+
+  SELECT EXISTS(SELECT 1 FROM money_kernel.bills WHERE id = v_bill_id) INTO v_bill_exists;
+  SELECT * INTO v_order FROM public.shop_orders WHERE id = v_ctx.catalog_order_id;
+  IF v_bill_exists
+     OR v_order.status <> 'cancelled'::public.shop_order_status
+     OR v_order.cancel_reason <> 'Catalog cancel pgTAP' THEN
+    RAISE EXCEPTION 'Expected draft bill removed and order cancelled with reason, bill_exists=%, status=%, reason=%',
+      v_bill_exists, v_order.status, v_order.cancel_reason;
+  END IF;
+END $$;
+SELECT pass('Test 17: cancel_shop_order removes draft bill, sets cancelled, and records cancel_reason');
+
+-- Test 18: cancel_shop_order rejects re-cancelling an already cancelled order
+DO $$
+DECLARE
+  v_ctx _manual_order_test_ctx%rowtype;
+  v_res jsonb;
+BEGIN
+  SELECT * INTO v_ctx FROM _manual_order_test_ctx;
+  v_res := public.cancel_shop_order(v_ctx.catalog_order_id, 'Duplicate cancel');
+  IF coalesce((v_res ->> 'success')::boolean, false) IS NOT false THEN
+    RAISE EXCEPTION 'Expected duplicate catalog cancel to fail, got %', v_res;
+  END IF;
+END $$;
+SELECT pass('Test 18: cancel_shop_order rejects cancelling an already cancelled order');
 
 SELECT * FROM finish();
 ROLLBACK;
