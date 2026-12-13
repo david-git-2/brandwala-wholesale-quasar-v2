@@ -33,6 +33,8 @@ function run(cmd, args, opts = {}) {
   }
 }
 
+run('node', ['scripts/test-backend.mjs', '--module', 'money']);
+
 const pgArgs = ['test', 'db', ...PGTEST_FILES];
 const pg = spawnSync('supabase', pgArgs, { cwd: root, stdio: 'inherit' });
 if (pg.status !== 0) {

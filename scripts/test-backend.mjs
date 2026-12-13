@@ -42,12 +42,18 @@ const MODULE_MATCHERS = {
     f.startsWith('golden_bills_pays_') ||
     f.startsWith('tier1_bills_pays_') ||
     f === 'desk_kernel_bridge.sql',
+  money: (f) =>
+    f === '000_money_kernel_bootstrap.sql' ||
+    /^money_kernel_0[1-9]_/.test(f) ||
+    f === 'money_kernel_critical_bugs_regression.sql',
   dropship: (f) => f === '000_money_kernel_bootstrap.sql' || f.startsWith('golden_dropship_'),
   stock: (f) => f === '000_money_kernel_bootstrap.sql' || f.startsWith('stock_'),
   core: (f) =>
     f === 'document_numbering.sql' ||
     f === 'no_parent_tenant_id.sql' ||
     f === 'golden_profile_activity_two_sided.sql',
+  reporting: (f) =>
+    f === '000_money_kernel_bootstrap.sql' || f.startsWith('reporting_'),
 };
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;

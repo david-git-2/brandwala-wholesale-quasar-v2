@@ -7,7 +7,7 @@
 
 BEGIN;
 
-SELECT plan(22);
+SELECT plan(23);
 
 CREATE TEMP TABLE b6_ctx (
   tenant_a         bigint,
@@ -49,6 +49,51 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', p_uid::text, true);
   PERFORM set_config('request.jwt.claim.role', p_role, true);
   PERFORM set_config('request.jwt.claim.tenant_id', coalesce(p_tenant_id::text, ''), true);
+END;
+$$;
+
+-- Dated kernel cash-in (payment_date is immutable after post).
+CREATE OR REPLACE FUNCTION pg_temp._b6_kernel_cash_in(
+  p_tenant_id bigint,
+  p_profile_id bigint,
+  p_amount numeric,
+  p_pay_date date,
+  p_created_at timestamptz,
+  p_meta jsonb,
+  p_void boolean DEFAULT false
+) RETURNS bigint
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_lot bigint;
+  v_bdt bigint;
+  v_pid bigint;
+BEGIN
+  v_lot := public.fn_provision_kernel_cashbook_currency(p_tenant_id, p_profile_id, 'BDT', 'main', 1);
+  SELECT id INTO v_bdt FROM public.global_currencies WHERE code = 'BDT';
+
+  INSERT INTO money_kernel.pays (
+    tenant_id, kind, to_profile_id, to_cash_bundle_id,
+    amount, currency_id, currency_code, books_amount, books_rate, exchange_rate,
+    status, payment_date, created_at, meta
+  ) VALUES (
+    p_tenant_id, 'deposit', p_profile_id, v_lot,
+    p_amount, v_bdt, 'BDT', p_amount, 1, 1,
+    'posted', p_pay_date, p_created_at, coalesce(p_meta, '{}'::jsonb)
+  )
+  RETURNING id INTO v_pid;
+
+  PERFORM money_kernel.fn_insert_pay_bundle_line(
+    p_tenant_id, v_pid, 'credit', v_lot, p_amount, 1, p_amount
+  );
+  PERFORM money_kernel.flush_deferred_pays();
+
+  IF p_void THEN
+    PERFORM public.rpc_void_pays(p_tenant_id, v_pid, 'B6 fixture void');
+    PERFORM money_kernel.flush_deferred_pays();
+  END IF;
+
+  RETURN v_pid;
 END;
 $$;
 
@@ -228,21 +273,19 @@ BEGIN
 
   UPDATE money_kernel.bills SET status = 'issued' WHERE id = v_inv_cn;
 
-  -- Payments in public.pays (for cash_in / invoice_book / month_snapshot / customer_report):
-  -- 1) Valid customer cash receipt: 4,000 BDT on 2026-12-10
-  INSERT INTO public.pays (
-    tenant_id, amount, payment_date, method, source, profile_id, cashbook_point_id, created_at
-  )
-  VALUES (
-    v_ta, 4000.00, DATE '2026-12-10', 'cash', 'customer_cash',
-    v_prof_cust, v_cp_id, '2026-12-10T10:00:00+06:00'
-  )
-  RETURNING id INTO v_pay_cash;
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(v_ta);
 
-  INSERT INTO public.pay_allocations (tenant_id, payment_id, global_invoice_id, bill_id, amount)
-  VALUES (v_ta, v_pay_cash, v_inv_sale, v_inv_sale, 4000.00);
+  -- Cash-in fixtures are kernel deposits (not public.pays). A report that only
+  -- reads public.pays would show 0 for Dec cash-in.
+  v_pay_cash := pg_temp._b6_kernel_cash_in(
+    v_ta, v_prof_cust, 4000.00, DATE '2026-12-10',
+    '2026-12-10T10:00:00+06:00'::timestamptz,
+    '{"method": "cash", "source": "customer_cash"}'::jsonb,
+    false
+  );
 
-  -- 2) Store-credit redemption: 2,000 BDT on 2026-12-10 (NOT cash in!)
+  -- Store-credit redemption still on public.pays (invoice-book wallet_applied)
   INSERT INTO public.pays (
     tenant_id, amount, payment_date, method, source, profile_id, cashbook_point_id, created_at
   )
@@ -255,17 +298,13 @@ BEGIN
   INSERT INTO public.pay_allocations (tenant_id, payment_id, global_invoice_id, bill_id, amount)
   VALUES (v_ta, v_pay_sc, v_inv_sale, v_inv_sale, 2000.00);
 
-  -- 3) Voided payment: 7,777 BDT (must be excluded)
-  INSERT INTO public.pays (
-    tenant_id, amount, payment_date, method, source, profile_id, cashbook_point_id, voided_at, created_at
-  )
-  VALUES (
-    v_ta, 7777.00, DATE '2026-12-11', 'cash', 'customer_cash',
-    v_prof_cust, v_cp_id, now(), '2026-12-11T10:00:00+06:00'
-  )
-  RETURNING id INTO v_pay_void;
+  v_pay_void := pg_temp._b6_kernel_cash_in(
+    v_ta, v_prof_cust, 7777.00, DATE '2026-12-11',
+    '2026-12-11T10:00:00+06:00'::timestamptz,
+    '{"method": "cash", "source": "customer_cash"}'::jsonb,
+    true
+  );
 
-  -- 4) Outbound AP vendor payout: 3,000 BDT (NOT cash-in!)
   INSERT INTO public.pays (
     tenant_id, amount, payment_date, method, source, profile_id, cashbook_point_id, created_at
   )
@@ -275,15 +314,12 @@ BEGIN
   )
   RETURNING id INTO v_pay_ap;
 
-  -- 5) +06:00 midnight boundary payment: 2026-12-01 01:00:00+06:00 (2026-11-30 19:00:00Z), 500 BDT
-  INSERT INTO public.pays (
-    tenant_id, amount, payment_date, method, source, profile_id, cashbook_point_id, created_at
-  )
-  VALUES (
-    v_ta, 500.00, DATE '2026-12-01', 'cash', 'customer_cash',
-    v_prof_cust, v_cp_id, '2026-12-01T01:00:00+06:00'
-  )
-  RETURNING id INTO v_pay_tz;
+  v_pay_tz := pg_temp._b6_kernel_cash_in(
+    v_ta, v_prof_cust, 500.00, DATE '2026-12-01',
+    '2026-12-01T01:00:00+06:00'::timestamptz,
+    '{"method": "cash", "source": "customer_cash"}'::jsonb,
+    false
+  );
 
   INSERT INTO b6_ctx VALUES (
     v_ta, v_tb, v_prof_cust, v_prof_cust2, v_prof_vend, v_prof_ten,
@@ -438,6 +474,25 @@ SELECT is(
   ),
   500.00::numeric(12,2),
   'B6-DATE-02: Dhaka calendar day Dec 1 includes +06 midnight-boundary pay (not prior UTC day)'
+);
+
+SELECT ok(
+  (
+    SELECT (public.get_tenant_cash_in_report(
+      (SELECT tenant_a FROM b6_ctx),
+      DATE '2026-12-01',
+      DATE '2026-12-31'
+    ) ->> 'cash_in_total')::numeric(12,2)
+  ) IS DISTINCT FROM (
+    SELECT round(coalesce(sum(gp.amount), 0), 2)::numeric(12,2)
+    FROM public.pays gp
+    WHERE gp.tenant_id = (SELECT tenant_a FROM b6_ctx)
+      AND gp.voided_at IS NULL
+      AND coalesce(gp.method::text, '') NOT IN ('wallet_credit', 'store_credit')
+      AND coalesce(gp.source::text, '') NOT IN ('store_credit', 'ap_payout')
+      AND gp.payment_date BETWEEN DATE '2026-12-01' AND DATE '2026-12-31'
+  ),
+  'B6-KERNEL-CASHIN-LEGACY: Dec cash-in is not the public.pays-only total (kernel deposits required)'
 );
 
 -- ============================================================================

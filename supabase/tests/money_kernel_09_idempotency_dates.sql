@@ -217,8 +217,11 @@ DECLARE
 BEGIN
   SELECT * INTO c FROM mk_s9_ctx;
 
+  PERFORM public._test_set_workspace_tenant(c.tenant_a);
   v_r1 := public.rpc_deposit(c.tenant_a, c.cust_a, 100, 'BDT', c.lot_a1, '{}'::jsonb, 'shared-key-1');
+  PERFORM public._test_set_workspace_tenant(c.tenant_b);
   v_r2 := public.rpc_deposit(c.tenant_b, c.cust_b, 200, 'BDT', c.lot_b1, '{}'::jsonb, 'shared-key-1');
+  PERFORM public._test_set_workspace_tenant(c.tenant_a);
 
   IF (v_r1 ->> 'pays_id')::bigint = (v_r2 ->> 'pays_id')::bigint THEN
     RAISE EXCEPTION 'expected distinct pays_id across tenants';
