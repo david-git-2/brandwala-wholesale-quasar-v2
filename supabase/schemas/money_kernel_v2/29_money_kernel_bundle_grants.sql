@@ -65,6 +65,7 @@ BEGIN
     END IF;
     RAISE EXCEPTION 'access_denied: not_authenticated';
   END IF;
+  PERFORM money_kernel.assert_jwt_session_books_tenant(p_tenant_id);
   IF money_kernel.can_read_money_kernel(p_tenant_id) THEN
     RETURN;
   END IF;

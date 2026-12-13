@@ -11,7 +11,6 @@ CREATE TABLE IF NOT EXISTS money_kernel.cashbooks (
   id                     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   tenant_id              bigint NOT NULL REFERENCES public.tenants (id),
   profile_id             bigint NOT NULL,
-  available_balance      numeric(18, 4) NOT NULL DEFAULT 0,
   default_cash_bundle_id bigint,
   created_at             timestamptz NOT NULL DEFAULT now(),
   updated_at             timestamptz NOT NULL DEFAULT now(),

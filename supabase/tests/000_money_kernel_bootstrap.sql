@@ -141,6 +141,7 @@ BEGIN
     json_build_object('x-selected-tenant-id', p_tenant_id::text)::text,
     true
   );
+  PERFORM set_config('request.jwt.claim.tenant_id', p_tenant_id::text, true);
 END;
 $$;
 

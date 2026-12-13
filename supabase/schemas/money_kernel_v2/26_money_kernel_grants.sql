@@ -146,6 +146,11 @@ BEGIN
        )
   LOOP
     EXECUTE format(
+      'REVOKE ALL ON FUNCTION public.%I(%s) FROM PUBLIC, anon',
+      r.proname,
+      r.args
+    );
+    EXECUTE format(
       'GRANT EXECUTE ON FUNCTION public.%I(%s) TO authenticated, service_role',
       r.proname,
       r.args

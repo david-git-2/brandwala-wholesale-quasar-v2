@@ -2,7 +2,7 @@
 -- Matches docs/test-cases/money-kernel-ideal-test-cases.md (Suite 2).
 BEGIN;
 
-SELECT plan(11);
+SELECT plan(13);
 
 CREATE TEMP TABLE mk_s2_ctx (
   tenant_a         bigint,
@@ -181,6 +181,27 @@ BEGIN
     WHEN insufficient_privilege THEN NULL;
     WHEN raise_exception THEN
       IF SQLERRM NOT ILIKE '%access_denied%' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.rpc_deposit(c.tenant_a, c.prof_a_cust, 1, 'BDT', c.bundle_a1);
+    RAISE EXCEPTION 'anon allowed rpc_deposit';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+    WHEN OTHERS THEN
+      IF SQLERRM NOT ILIKE '%permission denied%' THEN RAISE; END IF;
+  END;
+
+  BEGIN
+    PERFORM public.rpc_pay_bills(
+      c.tenant_a, c.prof_a_cust, c.bundle_a1, 1,
+      jsonb_build_array(jsonb_build_object('bill_id', c.bill_a_id, 'amount', 1))
+    );
+    RAISE EXCEPTION 'anon allowed rpc_pay_bills';
+  EXCEPTION
+    WHEN insufficient_privilege THEN NULL;
+    WHEN OTHERS THEN
+      IF SQLERRM NOT ILIKE '%permission denied%' THEN RAISE; END IF;
   END;
 
   BEGIN
@@ -660,6 +681,65 @@ SELECT ok(
   (SELECT passed FROM mk_s2_results WHERE test_id = 'MK-SEC-11'),
   'MK-SEC-11: membership_has_money_action honors p_uid parameter' ||
   COALESCE(' [' || (SELECT detail FROM mk_s2_results WHERE test_id = 'MK-SEC-11') || ']', '')
+);
+
+-- MK-SEC-12: JWT session tenant must match RPC p_tenant_id (dual membership)
+DO $$
+DECLARE
+  c mk_s2_ctx;
+BEGIN
+  SELECT * INTO c FROM mk_s2_ctx;
+
+  PERFORM pg_temp._s2_set_user('pgtap+money@kernel.test', '00000000-0000-0000-0000-000000000001'::uuid, c.tenant_a);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  BEGIN
+    PERFORM public.rpc_deposit(c.tenant_b, c.prof_b_cust, 10, 'BDT', c.bundle_b1);
+    RAISE EXCEPTION 'cross-book rpc_deposit with mismatched JWT tenant succeeded';
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM pg_temp._s2_record('MK-SEC-12', true);
+EXCEPTION WHEN OTHERS THEN
+  EXECUTE 'RESET ROLE';
+  PERFORM pg_temp._s2_record('MK-SEC-12', false, SQLERRM);
+END;
+$$;
+SELECT ok(
+  (SELECT passed FROM mk_s2_results WHERE test_id = 'MK-SEC-12'),
+  'MK-SEC-12: write RPC denied when p_tenant_id books tenant != JWT session tenant' ||
+  COALESCE(' [' || (SELECT detail FROM mk_s2_results WHERE test_id = 'MK-SEC-12') || ']', '')
+);
+
+-- MK-SEC-13: authenticated write requires JWT tenant_id claim
+DO $$
+DECLARE
+  c mk_s2_ctx;
+BEGIN
+  SELECT * INTO c FROM mk_s2_ctx;
+
+  PERFORM pg_temp._s2_set_user('pgtap+money@kernel.test', '00000000-0000-0000-0000-000000000001'::uuid, c.tenant_a);
+  PERFORM set_config('request.jwt.claim.tenant_id', '', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  BEGIN
+    PERFORM public.rpc_deposit(c.tenant_a, c.prof_a_cust, 10, 'BDT', c.bundle_a1);
+    RAISE EXCEPTION 'rpc_deposit without JWT tenant_id succeeded';
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
+
+  EXECUTE 'RESET ROLE';
+  PERFORM pg_temp._s2_record('MK-SEC-13', true);
+EXCEPTION WHEN OTHERS THEN
+  EXECUTE 'RESET ROLE';
+  PERFORM pg_temp._s2_record('MK-SEC-13', false, SQLERRM);
+END;
+$$;
+SELECT ok(
+  (SELECT passed FROM mk_s2_results WHERE test_id = 'MK-SEC-13'),
+  'MK-SEC-13: authenticated write RPC denied when JWT tenant_id claim is missing' ||
+  COALESCE(' [' || (SELECT detail FROM mk_s2_results WHERE test_id = 'MK-SEC-13') || ']', '')
 );
 
 SELECT finish();

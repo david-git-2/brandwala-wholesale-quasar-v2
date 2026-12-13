@@ -2,7 +2,7 @@
 -- Matches docs/test-cases/money-kernel-ideal-test-cases.md (Suite 1).
 BEGIN;
 
-SELECT plan(8);
+SELECT plan(9);
 
 -- Shared fixture setup stored in pg_temp.mk_s1_ctx for subtests
 CREATE TEMP TABLE mk_s1_ctx (
@@ -612,6 +612,33 @@ SELECT ok(
   (SELECT passed FROM mk_s1_results WHERE test_id = 'MK-SCHEMA-08'),
   'MK-SCHEMA-08: immutability & delete blocks enforced across kernel tables' ||
   COALESCE(' [' || (SELECT detail FROM mk_s1_results WHERE test_id = 'MK-SCHEMA-08') || ']', '')
+);
+
+-- MK-SCHEMA-09: kernel RPCs are not executable by anon / PUBLIC
+DO $$
+DECLARE
+  v_leaks integer;
+BEGIN
+  SELECT count(*)::integer INTO v_leaks
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname IN ('rpc_deposit', 'rpc_pay_bills')
+    AND has_function_privilege('anon', p.oid, 'EXECUTE');
+
+  IF v_leaks > 0 THEN
+    RAISE EXCEPTION 'MK-SCHEMA-09: % rpc overload(s) still granted to anon/PUBLIC', v_leaks;
+  END IF;
+
+  PERFORM pg_temp._s1_record('MK-SCHEMA-09', true);
+EXCEPTION WHEN OTHERS THEN
+  PERFORM pg_temp._s1_record('MK-SCHEMA-09', false, SQLERRM);
+END;
+$$;
+SELECT ok(
+  (SELECT passed FROM mk_s1_results WHERE test_id = 'MK-SCHEMA-09'),
+  'MK-SCHEMA-09: rpc_deposit and rpc_pay_bills are not executable by anon' ||
+  COALESCE(' [' || (SELECT detail FROM mk_s1_results WHERE test_id = 'MK-SCHEMA-09') || ']', '')
 );
 
 SELECT finish();

@@ -2,7 +2,7 @@
 -- Matches docs/test-cases/money-kernel-ideal-test-cases.md (Suite 3).
 BEGIN;
 
-SELECT plan(10);
+SELECT plan(11);
 
 CREATE TEMP TABLE mk_s3_ctx (
   tenant_id       bigint,
@@ -577,6 +577,58 @@ SELECT ok(
   (SELECT passed FROM mk_s3_results WHERE test_id = 'MK-LOT-10'),
   'MK-LOT-10: pay_bundle_lines kind-direction and zero-line guards enforced' ||
   COALESCE(' [' || (SELECT detail FROM mk_s3_results WHERE test_id = 'MK-LOT-10') || ']', '')
+);
+
+-- MK-LOT-11: cashbooks have no stale available_balance; deposit updates lot only
+DO $$
+DECLARE
+  c       mk_s3_ctx;
+  v_def   bigint;
+  v_res   jsonb;
+  v_lot   numeric;
+BEGIN
+  SELECT * INTO c FROM mk_s3_ctx;
+
+  IF EXISTS (
+    SELECT 1
+      FROM information_schema.columns
+     WHERE table_schema = 'money_kernel'
+       AND table_name = 'cashbooks'
+       AND column_name = 'available_balance'
+  ) THEN
+    RAISE EXCEPTION 'money_kernel.cashbooks.available_balance column still exists';
+  END IF;
+
+  SELECT default_cash_bundle_id INTO v_def
+    FROM money_kernel.cashbooks WHERE profile_id = c.cust_prof_id;
+
+  SELECT amount INTO v_lot FROM money_kernel.cash_bundles WHERE id = v_def;
+
+  v_res := public.rpc_deposit(c.tenant_id, c.cust_prof_id, 77.0000, 'BDT', v_def);
+  PERFORM money_kernel.flush_deferred_pays();
+
+  SELECT amount INTO v_lot FROM money_kernel.cash_bundles WHERE id = v_def;
+  IF v_lot IS DISTINCT FROM (v_res ->> 'to_balance_after')::numeric THEN
+    RAISE EXCEPTION 'lot amount % != to_balance_after %', v_lot, v_res ->> 'to_balance_after';
+  END IF;
+
+  v_res := public.rpc_get_pot_balance(c.tenant_id, v_def);
+  IF (v_res ->> 'amount')::numeric IS DISTINCT FROM v_lot THEN
+    RAISE EXCEPTION 'rpc_get_pot_balance amount % != lot %', v_res ->> 'amount', v_lot;
+  END IF;
+  IF v_res ? 'available_balance' THEN
+    RAISE EXCEPTION 'rpc_get_pot_balance must not expose available_balance';
+  END IF;
+
+  PERFORM pg_temp._s3_record('MK-LOT-11', true);
+EXCEPTION WHEN OTHERS THEN
+  PERFORM pg_temp._s3_record('MK-LOT-11', false, SQLERRM);
+END;
+$$;
+SELECT ok(
+  (SELECT passed FROM mk_s3_results WHERE test_id = 'MK-LOT-11'),
+  'MK-LOT-11: cashbooks have no available_balance; spendable cash is lot amount only' ||
+  COALESCE(' [' || (SELECT detail FROM mk_s3_results WHERE test_id = 'MK-LOT-11') || ']', '')
 );
 
 SELECT finish();

@@ -9318,6 +9318,9 @@ isOneToOne: false
 "process_dropship_shop_order":
 { Args: { "p_order_id": number }; Returns: Json
                            },
+"process_money_kernel_outbox_batch":
+{ Args: { "p_limit"?: number,"p_tenant_id"?: number }; Returns: Json
+                           },
 "process_wholesale_invoice_return":
 { Args: { "p_invoice_id": number,"p_items": Json,"p_note"?: string,"p_payout_account_id"?: number,"p_refund_method"?: string,"p_return_charge_amount"?: number }; Returns: Json
                            },
