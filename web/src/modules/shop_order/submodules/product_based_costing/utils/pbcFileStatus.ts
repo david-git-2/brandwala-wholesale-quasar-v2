@@ -1,4 +1,4 @@
-/** PBC costing file status helpers — see doc/product_based_costing/PBC_COSTING.md */
+/** PBC costing file status helpers — see ../PBC_COSTING.md */
 
 import { normalizePbcFileStatus, workflowStatuses } from '../composables/useProductBasedCostingFileDetailsState';
 
