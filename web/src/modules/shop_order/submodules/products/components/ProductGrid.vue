@@ -8,18 +8,13 @@
 
     <div v-else class="row q-col-gutter-md products-card-grid">
       <div v-for="product in products" :key="product.id" class="products-card-item">
-        <q-card flat class="floating-surface shadow-1 product-card">
+        <q-card flat bordered class="product-card">
           <div class="product-image-wrap">
-            <q-chip
-              dense
-              square
-              :color="product.is_available ? 'green-1' : 'red-1'"
-              :text-color="product.is_available ? 'green-9' : 'red-9'"
-              size="xs"
-              class="status-badge text-weight-bold q-ma-none"
-            >
-              {{ product.is_available ? 'Available' : 'Not Available' }}
-            </q-chip>
+            <TfStatusBadge
+              class="status-badge"
+              :status="product.is_available ? 'in_stock' : 'out_of_stock'"
+              :label="product.is_available ? 'Available' : 'Not available'"
+            />
             <SmartImage
               v-model:src="product.image_url"
               :product-id="product.id"
@@ -29,26 +24,20 @@
             />
           </div>
 
-          <q-card-section class="q-pt-sm q-pb-sm column q-gutter-y-xs">
-            <q-chip
-              dense
-              outline
-              color="primary"
-              size="sm"
-              class="q-ma-none vendor-chip"
-            >
-              <span class="ellipsis">{{ vendorLabel(product) }}</span>
-            </q-chip>
+          <q-card-section class="product-body column">
+            <span class="vendor-chip ellipsis">{{ vendorLabel(product) }}</span>
             <div class="product-name cursor-pointer" @click="emit('selectProduct', product.id)">
-              {{ product.name ?? '-' }}
+              {{ product.name ?? '—' }}
             </div>
-            <div
-              v-for="row in metaRows(product)"
-              :key="row.label"
-              class="row no-wrap items-baseline full-width q-gutter-x-xs"
-            >
-              <span class="text-caption text-grey-7 col-auto">{{ row.label }}</span>
-              <span class="text-caption text-weight-medium ellipsis col">{{ row.value }}</span>
+            <div class="product-price">
+              <span class="product-price__label">List price</span>
+              <span class="product-price__value tf-tabular">{{ formatListPrice(product) }}</span>
+            </div>
+            <div class="product-facts">
+              <div v-for="fact in factRows(product)" :key="fact.label" class="product-fact">
+                <span class="product-fact__label">{{ fact.label }}</span>
+                <span class="product-fact__value ellipsis" :title="fact.value">{{ fact.value }}</span>
+              </div>
             </div>
           </q-card-section>
         </q-card>
@@ -74,6 +63,7 @@
 import { ref } from 'vue';
 import type { QInfiniteScroll } from 'quasar';
 import SmartImage from 'src/components/SmartImage.vue';
+import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import type { Product } from '../types';
 
 const props = defineProps<{
@@ -100,10 +90,9 @@ const formatListPrice = (product: Product) => {
   return `${symbol}${Number(product.list_price_amount).toFixed(2)}`;
 };
 
-const metaRows = (product: Product) => [
-  { label: 'Product Code', value: product.product_code?.trim() || '—' },
+const factRows = (product: Product) => [
+  { label: 'Product code', value: product.product_code?.trim() || '—' },
   { label: 'Barcode', value: product.barcode?.trim() || '—' },
-  { label: 'List Price', value: formatListPrice(product) },
   { label: 'Brand', value: product.brand?.trim() || '—' },
   { label: 'Category', value: product.category?.trim() || '—' },
 ];
@@ -133,14 +122,24 @@ defineExpose({ resetScroll });
 
 <style scoped>
 .product-card {
-  width: 240px;
+  width: 260px;
   height: 100%;
-  min-height: 260px;
+  overflow: hidden;
+  border-radius: var(--tf-radius-md);
+  border-color: var(--tf-neutral-border);
+  background: var(--tf-neutral-surface);
 }
 
 .vendor-chip {
-  max-width: 100%;
   align-self: flex-start;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: var(--tf-radius-sm);
+  background: color-mix(in srgb, var(--tf-theme-primary) 12%, var(--tf-neutral-surface));
+  color: var(--tf-theme-primary);
+  font-size: var(--tf-text-meta);
+  font-weight: 600;
+  line-height: 18px;
 }
 
 .products-card-grid {
@@ -150,16 +149,15 @@ defineExpose({ resetScroll });
 }
 
 .products-card-item {
-  width: 240px;
-  max-width: 240px;
-  flex: 0 0 240px;
+  width: 260px;
+  max-width: 260px;
+  flex: 0 0 260px;
 }
 
 .product-image-wrap {
   position: relative;
-  height: 190px;
-  border-bottom: 1px solid rgba(34, 56, 101, 0.08);
-  background: #fff;
+  height: 168px;
+  background: var(--tf-neutral-canvas);
 }
 
 .status-badge {
@@ -167,7 +165,6 @@ defineExpose({ resetScroll });
   top: 8px;
   left: 8px;
   z-index: 2;
-  font-weight: 700;
 }
 
 .product-image {
@@ -183,18 +180,63 @@ defineExpose({ resetScroll });
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #eef2f6;
+  background: var(--tf-neutral-canvas);
+}
+
+.product-body {
+  gap: 6px;
+  padding: 10px 12px 12px;
 }
 
 .product-name {
-  min-height: 34px;
-  font-size: 13px;
-  font-weight: 500;
+  min-height: 36px;
+  color: var(--tf-neutral-ink);
+  font-size: var(--tf-text-body);
+  font-weight: 600;
   line-height: 1.3;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.product-price {
+  display: flex;
+  flex-direction: column;
+}
+
+.product-price__label,
+.product-fact__label {
+  color: var(--tf-neutral-muted);
+  font-size: var(--tf-text-meta);
+  line-height: 1.2;
+}
+
+.product-price__value {
+  color: var(--tf-neutral-ink);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.product-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+}
+
+.product-fact {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.product-fact__value {
+  color: var(--tf-neutral-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
 }
 
 @media (max-width: 599px) {
@@ -214,15 +256,16 @@ defineExpose({ resetScroll });
 
   .product-card {
     width: 100%;
-    min-height: unset;
     height: auto;
     display: flex;
     flex-direction: row;
-    align-items: center;
+    align-items: flex-start;
     border-radius: 0;
-    border: none;
-    border-bottom: 1px solid rgba(34, 56, 101, 0.08);
-    background: #fff;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    border-bottom: 1px solid var(--tf-neutral-border);
+    background: var(--tf-neutral-surface);
     padding: 12px 8px;
     margin-bottom: 0px;
   }
@@ -241,22 +284,14 @@ defineExpose({ resetScroll });
     border-radius: 4px;
   }
 
-  .product-card :deep(.q-card__section) {
+  .product-card :deep(.product-body) {
     flex: 1;
     min-width: 0;
-    padding: 0 0 0 12px !important;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
+    padding: 0 0 0 12px;
   }
 
   .product-name {
     min-height: unset;
-    font-size: 13px;
-    line-height: 1.35;
-    -webkit-line-clamp: 2;
-    margin: 0;
   }
 }
 </style>

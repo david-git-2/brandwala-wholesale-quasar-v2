@@ -6,14 +6,16 @@
           <q-skeleton type="QBadge" width="70px" height="18px" class="status-skeleton-badge" />
           <q-skeleton type="rect" class="product-image-skeleton" />
         </div>
-        <q-card-section class="q-pt-sm q-pb-sm column q-gutter-y-xs">
-          <q-skeleton type="QChip" width="72px" height="20px" />
-          <q-skeleton type="text" width="85%" height="16px" />
-          <q-skeleton type="text" width="70%" height="12px" />
-          <q-skeleton type="text" width="64%" height="12px" />
-          <q-skeleton type="text" width="58%" height="12px" />
-          <q-skeleton type="text" width="52%" height="12px" />
-          <q-skeleton type="text" width="60%" height="12px" />
+        <q-card-section class="column q-gutter-y-xs q-pa-sm">
+          <q-skeleton type="QChip" width="72px" height="18px" />
+          <q-skeleton type="text" width="90%" height="16px" />
+          <q-skeleton type="text" width="48px" height="22px" />
+          <div class="row q-col-gutter-sm">
+            <div class="col-6"><q-skeleton type="text" width="80%" height="12px" /></div>
+            <div class="col-6"><q-skeleton type="text" width="70%" height="12px" /></div>
+            <div class="col-6"><q-skeleton type="text" width="64%" height="12px" /></div>
+            <div class="col-6"><q-skeleton type="text" width="76%" height="12px" /></div>
+          </div>
         </q-card-section>
       </q-card>
     </div>
@@ -25,12 +27,12 @@
 
 <style scoped>
 .product-skeleton-card {
-  width: 240px;
+  width: 260px;
   height: 100%;
-  min-height: 260px;
-  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(34, 56, 101, 0.08);
+  border-radius: var(--tf-radius-md);
+  border: 1px solid var(--tf-neutral-border);
+  background: var(--tf-neutral-surface);
 }
 
 .products-card-grid {
@@ -40,15 +42,15 @@
 }
 
 .products-card-item {
-  width: 240px;
-  max-width: 240px;
-  flex: 0 0 240px;
+  width: 260px;
+  max-width: 260px;
+  flex: 0 0 260px;
 }
 
 .product-image-skeleton-wrap {
   position: relative;
-  height: 190px;
-  border-bottom: 1px solid rgba(34, 56, 101, 0.08);
+  height: 168px;
+  background: var(--tf-neutral-canvas);
 }
 
 .status-skeleton-badge {
@@ -87,8 +89,8 @@
     align-items: center;
     border-radius: 0;
     border: none;
-    border-bottom: 1px solid rgba(34, 56, 101, 0.08);
-    background: #fff;
+    border-bottom: 1px solid var(--tf-neutral-border);
+    background: var(--tf-neutral-surface);
     padding: 12px 8px;
     margin-bottom: 0px;
   }
