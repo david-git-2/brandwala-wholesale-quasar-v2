@@ -26,6 +26,7 @@
     "python:wts": "bash scripts/run-python-wts.sh",
     "python:elf": "bash scripts/run-python-elf.sh",
     "python:scrape:pc": "bash scripts/run-python-pc-scraper.sh",
+    "python:scrape:bf": "bash scripts/run-python-bf-scraper.sh",
     "scrape:lavishta": "bash scripts/run-python-lavishta-scraper.sh",
     "python:sync:scraped-pc": "bash scripts/run-python-pc-scraped-sync.sh",
     "python:koba-retail": "bash scripts/run-python-koba-retail.sh",

@@ -3,6 +3,9 @@
     <q-card style="min-width: 560px; max-width: 95vw">
       <q-card-section>
         <div class="text-h6">{{ isEdit ? 'Edit Vendor' : 'Add Vendor' }}</div>
+        <div v-if="isEdit" class="text-caption text-grey-7 q-mt-xs">
+          ID {{ form.id }} · Code {{ normalizedCode || '—' }}
+        </div>
       </q-card-section>
 
       <q-card-section class="q-gutter-md">
@@ -13,6 +16,7 @@
         </q-input>
 
         <q-input
+          v-if="!isEdit"
           v-model="form.code"
           label="Code"
           outlined
@@ -40,7 +44,7 @@
         </q-input>
 
         <q-banner
-          v-if="normalizedCode && !checkingCode && codeAvailable === false"
+          v-if="!isEdit && normalizedCode && !checkingCode && codeAvailable === false"
           rounded
           class="bg-negative text-white"
         >

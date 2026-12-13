@@ -1,18 +1,21 @@
 <template>
   <div class="column no-wrap col overflow-hidden min-height-0">
-    <q-input
-      v-model="search"
-      dense
-      outlined
-      clearable
-      hide-bottom-space
-      :placeholder="`Search ${entityLabel}…`"
-      class="q-mb-sm"
-    >
-      <template #prepend>
-        <q-icon name="ph ph-magnifying-glass" size="18px" class="text-grey-5" />
-      </template>
-    </q-input>
+    <div class="row items-center no-wrap q-gutter-sm q-mb-sm">
+      <q-input
+        v-model="search"
+        dense
+        outlined
+        clearable
+        hide-bottom-space
+        :placeholder="`Search ${entityLabel}…`"
+        class="col min-width-0"
+      >
+        <template #prepend>
+          <q-icon name="ph ph-magnifying-glass" size="18px" class="text-grey-5" />
+        </template>
+      </q-input>
+      <slot name="toolbar-end" />
+    </div>
 
     <TfEntityListShell v-if="loading && !rows.length" root-class="col">
       <TfEntityListRow v-for="n in 6" :key="n" skeleton />
@@ -24,6 +27,7 @@
     >
       <q-icon name="ph ph-tray" size="36px" class="text-grey-5 q-mb-sm" />
       <div class="text-subtitle2 text-weight-medium text-grey-8">No {{ entityLabel }} found</div>
+      <slot name="empty-action" />
     </div>
 
     <TfEntityListShell v-else root-class="col">
@@ -42,7 +46,18 @@
           <span v-if="row.balance != null" class="tf-num text-weight-medium q-mr-xs">
             {{ formatAmountBdt(row.balance) }}
           </span>
-          <div @click.stop>
+          <div class="row items-center no-wrap q-gutter-xs" @click.stop>
+            <q-btn
+              v-if="editable"
+              flat
+              round
+              dense
+              icon="ph ph-pencil-simple"
+              color="grey-7"
+              aria-label="Edit details"
+              :ripple="false"
+              @click="emit('editParty', row)"
+            />
             <ProfileCashbookActionBar
               v-if="showCashActions"
               @deposit="onRowDeposit(row)"
@@ -132,6 +147,7 @@ import type { PayTransferEntityType } from 'src/modules/finance/submodules/bills
 type PartyRow = {
   id: number;
   name: string;
+  code?: string | null;
   meta?: string;
   balance?: number;
 };
@@ -139,6 +155,11 @@ type PartyRow = {
 const props = defineProps<{
   entityType: PayTransferEntityType | 'investor' | 'cargo_company';
   entityLabel: string;
+  editable?: boolean;
+}>();
+
+const emit = defineEmits<{
+  (e: 'editParty', row: PartyRow): void;
 }>();
 
 const authStore = useAuthStore();
@@ -181,6 +202,22 @@ const partyMeta = (caption: string | null, code: string | null) => {
   return parts.length ? parts.join(' · ') : undefined;
 };
 
+const formatListMeta = (
+  entityId: number,
+  caption: string | null,
+  code: string | null,
+): string | undefined => {
+  if (props.entityType === 'vendor') {
+    const parts = [`ID ${entityId}`];
+    const codePart = code?.trim();
+    if (codePart) parts.push(codePart);
+    const captionPart = caption?.trim();
+    if (captionPart) parts.push(captionPart);
+    return parts.join(' · ');
+  }
+  return partyMeta(caption, code);
+};
+
 const load = async () => {
   if (!tenantId.value || props.entityType === 'tenant') return;
   loading.value = true;
@@ -194,7 +231,8 @@ const load = async () => {
     rows.value = list.map((r) => ({
       id: r.entity_id,
       name: r.name,
-      meta: partyMeta(r.caption, r.code),
+      code: r.code,
+      meta: formatListMeta(r.entity_id, r.caption, r.code),
       balance: r.available_balance,
     }));
   } finally {
@@ -239,6 +277,8 @@ const onRowLocations = (row: { id: number; name: string }) => {
   bindMovementParty(row);
   void openLocations();
 };
+
+defineExpose({ load });
 </script>
 
 <style scoped lang="scss">

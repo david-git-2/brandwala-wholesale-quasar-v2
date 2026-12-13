@@ -27,15 +27,155 @@
       </q-card-section>
 
       <q-card-section v-else-if="activeTab === 'vendor'" class="col overflow-hidden column">
-        <PeoplePartyListPanel entity-type="vendor" entity-label="vendors" />
+        <PeoplePartyListPanel
+          ref="vendorPartyPanelRef"
+          entity-type="vendor"
+          entity-label="vendors"
+          :editable="canAdministerCustomerGroup"
+          @edit-party="onEditVendor"
+        >
+          <template #toolbar-end>
+            <q-btn
+              v-if="canAdministerCustomerGroup"
+              unelevated
+              no-caps
+              color="primary"
+              icon="ph ph-plus"
+              label="Add Vendor"
+              class="col-auto text-weight-medium"
+              :ripple="false"
+              @click="onClickAddVendor"
+            />
+          </template>
+          <template #empty-action>
+            <q-btn
+              v-if="canAdministerCustomerGroup"
+              unelevated
+              no-caps
+              color="primary"
+              icon="ph ph-plus"
+              label="Add Vendor"
+              class="q-mt-md text-weight-medium"
+              :ripple="false"
+              @click="onClickAddVendor"
+            />
+          </template>
+        </PeoplePartyListPanel>
+
+        <AddVendorDialog
+          v-model="openEditDialog"
+          :initial-data="selectedVendor"
+          :tenant-id="resolvedTenantId"
+          :markets="markets"
+          :check-code-availability="checkVendorCodeAvailability"
+          @save="handleSaveVendor"
+        />
       </q-card-section>
 
       <q-card-section v-else-if="activeTab === 'cargo'" class="col overflow-hidden column">
-        <PeoplePartyListPanel entity-type="cargo_company" entity-label="cargo companies" />
+        <PeoplePartyListPanel
+          ref="cargoPartyPanelRef"
+          entity-type="cargo_company"
+          entity-label="cargo companies"
+        >
+          <template #toolbar-end>
+            <q-btn
+              v-if="canCreateCargoCompany"
+              unelevated
+              no-caps
+              color="primary"
+              icon="ph ph-plus"
+              label="Add cargo company"
+              class="col-auto text-weight-medium"
+              :ripple="false"
+              @click="onClickAddCargoCompany"
+            />
+          </template>
+          <template #empty-action>
+            <q-btn
+              v-if="canCreateCargoCompany"
+              unelevated
+              no-caps
+              color="primary"
+              icon="ph ph-plus"
+              label="Add cargo company"
+              class="q-mt-md text-weight-medium"
+              :ripple="false"
+              @click="onClickAddCargoCompany"
+            />
+          </template>
+        </PeoplePartyListPanel>
+
+        <CargoCompanyFormDialog
+          v-if="cargoTenantId"
+          v-model="cargoDialogOpen"
+          :initial-data="editingCargoCompany"
+          :tenant-id="cargoTenantId"
+          :saving="cargoCompanyStore.saving"
+          :check-code-availability="checkCargoCodeAvailability"
+          @save="handleSaveCargoCompany"
+        />
       </q-card-section>
 
       <q-card-section v-else-if="activeTab === 'curia'" class="col overflow-hidden column">
-        <PeoplePartyListPanel entity-type="courier" entity-label="courier / curia" />
+        <PeoplePartyListPanel
+          ref="curiaPartyPanelRef"
+          entity-type="courier"
+          entity-label="courier / curia"
+        >
+          <template #toolbar-end>
+            <q-btn
+              v-if="canAdministerCustomerGroup"
+              unelevated
+              no-caps
+              color="primary"
+              icon="ph ph-plus"
+              label="Add courier"
+              class="col-auto text-weight-medium"
+              :ripple="false"
+              @click="onClickAddCourier"
+            />
+          </template>
+          <template #empty-action>
+            <q-btn
+              v-if="canAdministerCustomerGroup"
+              unelevated
+              no-caps
+              color="primary"
+              icon="ph ph-plus"
+              label="Add courier"
+              class="q-mt-md text-weight-medium"
+              :ripple="false"
+              @click="onClickAddCourier"
+            />
+          </template>
+        </PeoplePartyListPanel>
+
+        <q-dialog v-model="courierDialogOpen" persistent>
+          <q-card style="width: 420px; max-width: 90vw; border-radius: 12px">
+            <q-card-section class="row items-center justify-between q-pb-sm">
+              <div class="text-h6 text-weight-bold text-grey-9">Add courier</div>
+              <q-btn v-close-popup flat round dense icon="ph ph-x" color="grey-7" />
+            </q-card-section>
+            <q-separator />
+            <q-card-section class="q-gutter-y-sm">
+              <q-input v-model="courierForm.name" label="Name *" outlined dense hide-bottom-space />
+              <q-input v-model="courierForm.code" label="Code *" outlined dense hide-bottom-space />
+            </q-card-section>
+            <q-separator />
+            <q-card-actions align="right" class="q-pa-md">
+              <q-btn v-close-popup flat label="Cancel" color="grey-7" no-caps />
+              <q-btn
+                color="primary"
+                label="Save"
+                :loading="courierSaving"
+                no-caps
+                unelevated
+                @click="handleSaveCourier"
+              />
+            </q-card-actions>
+          </q-card>
+        </q-dialog>
       </q-card-section>
 
       <q-card-section v-else-if="activeTab === 'investor'" class="col overflow-hidden column">
@@ -53,9 +193,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { storeToRefs } from 'pinia';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import AddVendorDialog from 'src/modules/people/submodules/vendor/components/AddVendorDialog.vue';
+import { useVendorStore } from 'src/modules/people/submodules/vendor/stores/vendorStore';
+import type { Vendor, VendorCreateInput, VendorUpdateInput } from 'src/modules/people/submodules/vendor/types';
+import { useCanAdministerCustomerGroup } from 'src/modules/people/submodules/customer/composables/useCanAdministerCustomerGroup';
+import CargoCompanyFormDialog from 'src/modules/procurement_stock/components/CargoCompanyFormDialog.vue';
+import { cargoCompanyRepository } from 'src/modules/procurement_stock/repositories/cargoCompanyRepository';
+import { useCargoCompanyStore } from 'src/modules/procurement_stock/stores/cargoCompanyStore';
+import type { CargoCompany } from 'src/modules/procurement_stock/types/cargoCompany';
+import { useModulePermissions } from 'src/modules/workspace/submodules/navigation/modulePermissions';
+import { dropshipCourierService } from 'src/modules/shop_order/services/dropshipCourierService';
+import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import AppPageHeader from 'src/components/ui/AppPageHeader.vue';
 import TfDrawerSectionTabs, {
   type TfDrawerSectionTab,
@@ -72,9 +224,30 @@ const isPeopleTab = (value: unknown): value is PeopleTab =>
   typeof value === 'string' && (PEOPLE_TABS as readonly string[]).includes(value);
 
 const authStore = useAuthStore();
+const vendorStore = useVendorStore();
+const cargoCompanyStore = useCargoCompanyStore();
+const { markets } = storeToRefs(vendorStore);
+const { hasModuleAccess } = useModulePermissions();
+const canAdministerCustomerGroup = useCanAdministerCustomerGroup();
+const canCreateCargoCompany = computed(() => hasModuleAccess('cargo_company', 'create'));
 const route = useRoute();
 const router = useRouter();
 const activeTab = ref<PeopleTab>('tenant');
+const vendorPartyPanelRef = ref<InstanceType<typeof PeoplePartyListPanel> | null>(null);
+const cargoPartyPanelRef = ref<InstanceType<typeof PeoplePartyListPanel> | null>(null);
+const curiaPartyPanelRef = ref<InstanceType<typeof PeoplePartyListPanel> | null>(null);
+const openEditDialog = ref(false);
+const selectedVendor = ref<Vendor | null>(null);
+const cargoDialogOpen = ref(false);
+const editingCargoCompany = ref<CargoCompany | null>(null);
+const courierDialogOpen = ref(false);
+const courierSaving = ref(false);
+const courierForm = reactive({ name: '', code: '' });
+
+const resolvedTenantId = computed(() =>
+  authStore.scope === 'platform' ? null : authStore.tenantId,
+);
+const cargoTenantId = computed(() => authStore.selectedTenant?.parent_id ?? authStore.tenantId);
 
 const tenantId = computed(() => authStore.selectedTenant?.id ?? 0);
 const booksTenantId = computed(() => authStore.selectedTenant?.id ?? 0);
@@ -112,6 +285,121 @@ watch(activeTab, (tab) => {
 onMounted(() => {
   syncTabFromQuery();
 });
+
+watch(
+  activeTab,
+  (tab) => {
+    if (tab === 'vendor') {
+      void vendorStore.fetchMarkets();
+    }
+  },
+  { immediate: true },
+);
+
+const onClickAddVendor = () => {
+  selectedVendor.value = null;
+  openEditDialog.value = true;
+};
+
+const onEditVendor = async (row: { id: number }) => {
+  const result = await vendorStore.getVendorById(row.id, resolvedTenantId.value);
+  if (!result.success || !result.data) {
+    return;
+  }
+  selectedVendor.value = result.data;
+  openEditDialog.value = true;
+};
+
+const checkVendorCodeAvailability = async (code: string, excludeId?: number | null) => {
+  const result = await vendorStore.checkCodeAvailability(code, resolvedTenantId.value, excludeId);
+  return Boolean(result.success && result.data);
+};
+
+const handleSaveVendor = async (payload: VendorCreateInput & { id?: number }) => {
+  if (typeof payload.id === 'number') {
+    const updatePayload: VendorUpdateInput = {
+      id: payload.id,
+      ...payload,
+    };
+    await vendorStore.updateVendor(updatePayload);
+    await vendorPartyPanelRef.value?.load();
+    return;
+  }
+
+  const createPayload: VendorCreateInput = {
+    ...payload,
+  };
+  await vendorStore.createVendor(createPayload);
+  await vendorPartyPanelRef.value?.load();
+};
+
+const onClickAddCargoCompany = () => {
+  editingCargoCompany.value = null;
+  cargoDialogOpen.value = true;
+};
+
+const checkCargoCodeAvailability = (code: string, excludeId?: number | null) => {
+  if (!cargoTenantId.value) return Promise.resolve(false);
+  return cargoCompanyRepository.isCodeAvailable(code, cargoTenantId.value, excludeId);
+};
+
+const handleSaveCargoCompany = async (payload: {
+  id?: number;
+  name: string;
+  code: string;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  notes: string | null;
+  is_active?: boolean;
+}) => {
+  if (!cargoTenantId.value || payload.id != null) return;
+  try {
+    await cargoCompanyStore.createCompany({
+      tenant_id: cargoTenantId.value,
+      name: payload.name,
+      code: payload.code,
+      email: payload.email,
+      phone: payload.phone,
+      address: payload.address,
+      notes: payload.notes,
+    });
+    showSuccessNotification('Cargo company created');
+    cargoDialogOpen.value = false;
+    await cargoPartyPanelRef.value?.load();
+  } catch (err: unknown) {
+    showErrorNotification(
+      (err as Error).message || cargoCompanyStore.error || 'Failed to save cargo company',
+    );
+  }
+};
+
+const onClickAddCourier = () => {
+  courierForm.name = '';
+  courierForm.code = '';
+  courierDialogOpen.value = true;
+};
+
+const handleSaveCourier = async () => {
+  const name = courierForm.name.trim();
+  const code = courierForm.code.trim();
+  if (!name || !code) {
+    showErrorNotification('Name and code are required.');
+    return;
+  }
+
+  courierSaving.value = true;
+  const res = await dropshipCourierService.createCourier({ name, code });
+  courierSaving.value = false;
+
+  if (!res.success) {
+    showErrorNotification(res.error || 'Failed to save courier.');
+    return;
+  }
+  showSuccessNotification('Courier saved.');
+  courierDialogOpen.value = false;
+  await curiaPartyPanelRef.value?.load();
+};
 
 const sectionTabs: readonly TfDrawerSectionTab[] = [
   { name: 'tenant', label: 'Tenant' },
