@@ -52,6 +52,7 @@ export type TaskFilters = {
   assignedUserId: string | null;
   projectSlug: string | null;
   search: string;
+  overdue: boolean;
 };
 
 export type TaskCursorPage = {
@@ -97,6 +98,11 @@ export type UpdateTaskParams = {
 export type SoftDeleteTaskParams = {
   tenantId: number;
   taskId: number;
+};
+
+export type SoftDeleteTasksForStaffParams = {
+  tenantId: number;
+  taskIds: number[];
 };
 
 export type CreateTaskProjectParams = {

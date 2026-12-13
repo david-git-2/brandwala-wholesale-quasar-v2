@@ -146,7 +146,7 @@
       <div class="row items-center justify-between full-width">
         <div class="row items-center q-gutter-xs">
           <TfBtn
-            v-if="task"
+            v-if="canDelete"
             variant="icon"
             size="md"
             color="negative"
@@ -332,6 +332,9 @@ const memberOptions = computed(() =>
 
 const canSave = computed(() => form.title.trim().length > 0);
 const isSaving = computed(() => createTask.isPending.value || updateTask.isPending.value);
+const canDelete = computed(
+  () => props.task?.entry_type === 'task' && props.task.status === 'done',
+);
 
 async function onSave() {
   const title = form.title.trim();
@@ -370,7 +373,7 @@ async function onSave() {
 }
 
 async function onConfirmDelete() {
-  if (!props.task) return;
+  if (!canDelete.value || !props.task) return;
   await softDeleteTask.mutateAsync(props.task.id);
   confirmDeleteOpen.value = false;
   open.value = false;

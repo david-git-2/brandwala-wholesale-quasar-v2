@@ -106,6 +106,32 @@ describe('useTaskMutations', () => {
     expect(showErrorNotificationMock).toHaveBeenCalledWith('Tenant not ready.');
   });
 
+  it('skips bulk delete RPCs when the id list is empty', async () => {
+    const { api } = setupComposable();
+    await api.bulkSoftDeleteTasks.mutateAsync([]);
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(showSuccessNotificationMock).not.toHaveBeenCalled();
+  });
+
+  it('does not call later deletes when one bulk id fails', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: null,
+      error: new Error('Only done tasks can be deleted'),
+    });
+
+    const { api } = setupComposable();
+    await expect(api.bulkSoftDeleteTasks.mutateAsync([1, 2])).rejects.toThrow(
+      'Only done tasks can be deleted',
+    );
+
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock).toHaveBeenCalledWith(
+      'soft_delete_tasks_for_staff',
+      expect.objectContaining({ p_tenant_id: 10, p_task_ids: [1, 2] }),
+    );
+    expect(showSuccessNotificationMock).not.toHaveBeenCalled();
+  });
+
   it('toggles task status and handles RPC errors without showing success toast', async () => {
     rpcMock.mockResolvedValueOnce({
       data: null,

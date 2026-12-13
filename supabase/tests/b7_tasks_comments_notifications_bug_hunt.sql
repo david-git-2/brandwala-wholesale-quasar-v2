@@ -4,7 +4,7 @@
 -- Asserts expected CORRECT behavior; suspected production bugs are tagged with -- BUG-HUNT:.
 BEGIN;
 
-SELECT plan(49);
+SELECT plan(55);
 
 CREATE TEMP TABLE b7_ctx (
   t_a            bigint,
@@ -277,13 +277,25 @@ SELECT is(
   'T12: cross-tenant owner sees 0 Tenant A tasks via direct SELECT'
 );
 
--- Test 13: anon cannot list_tasks_cursor
+-- Test 13: anon cannot list_tasks_cursor / create_task / soft_delete_task
 SELECT pg_temp._b7_set_anon();
 SELECT throws_ok(
   $$ SELECT public.list_tasks_cursor((SELECT t_a FROM b7_ctx)) $$,
   '42501',
   NULL,
   'T13: anon cannot list_tasks_cursor'
+);
+SELECT throws_ok(
+  $$ SELECT public.create_task((SELECT t_a FROM b7_ctx), 'task', 'Anon spam') $$,
+  '42501',
+  NULL,
+  'T13b: anon cannot execute create_task'
+);
+SELECT throws_ok(
+  $$ SELECT public.soft_delete_task((SELECT t_a FROM b7_ctx), (SELECT task_a_id FROM b7_ctx)) $$,
+  '42501',
+  NULL,
+  'T13c: anon cannot execute soft_delete_task'
 );
 
 -- Test 14: create_task rejects cross-tenant assignee
@@ -497,6 +509,12 @@ SELECT throws_ok(
   '42501',
   NULL,
   'T32: [BUG-HUNT] shop-scoped member should not comment on internal task entities'
+);
+SELECT throws_ok(
+  $$ SELECT public.list_comments((SELECT t_a FROM b7_ctx), 'task', (SELECT task_a_id::text FROM b7_ctx)) $$,
+  '42501',
+  NULL,
+  'T32b: shop-scoped member cannot list comments on an internal task'
 );
 
 -- Test 33: add_comment rejects blank body
@@ -745,6 +763,117 @@ SELECT throws_ok(
   '42501',
   NULL,
   'T49: [BUG-HUNT] anon must not be allowed to call set_notification_dispatch_settings'
+);
+
+-- Test 50–52: assigned-to-me + overdue cursor filters
+SELECT pg_temp._b7_set_user((SELECT u_a_staff FROM b7_ctx), 'b7-staff@ta.com');
+SELECT lives_ok(
+  $$
+  DO $do$
+  DECLARE
+    v_overdue_id bigint;
+    v_future_id bigint;
+    v_done_id bigint;
+    v_items jsonb;
+    v_ids bigint[];
+  BEGIN
+    v_overdue_id := (
+      public.create_task(
+        (SELECT t_a FROM b7_ctx),
+        'task',
+        'Overdue mine',
+        NULL,
+        'todo',
+        'high',
+        (current_date - 2),
+        NULL,
+        ARRAY[(SELECT u_a_staff FROM b7_ctx)]
+      )->>'id'
+    )::bigint;
+    v_future_id := (
+      public.create_task(
+        (SELECT t_a FROM b7_ctx),
+        'task',
+        'Future mine',
+        NULL,
+        'todo',
+        'low',
+        (current_date + 5),
+        NULL,
+        ARRAY[(SELECT u_a_staff FROM b7_ctx)]
+      )->>'id'
+    )::bigint;
+    v_done_id := (
+      public.create_task(
+        (SELECT t_a FROM b7_ctx),
+        'task',
+        'Done late mine',
+        NULL,
+        'done',
+        'low',
+        (current_date - 3),
+        NULL,
+        ARRAY[(SELECT u_a_staff FROM b7_ctx)]
+      )->>'id'
+    )::bigint;
+
+    v_items := public.list_tasks_cursor(
+      (SELECT t_a FROM b7_ctx),
+      p_assigned_user_id := (SELECT u_a_staff FROM b7_ctx)
+    )->'items';
+    IF NOT EXISTS (
+      SELECT 1 FROM jsonb_array_elements(v_items) e
+      WHERE (e->>'id')::bigint = v_overdue_id
+    ) THEN
+      RAISE EXCEPTION 'Assigned filter missed staff overdue task';
+    END IF;
+
+    v_items := public.list_tasks_cursor(
+      (SELECT t_a FROM b7_ctx),
+      p_overdue := true
+    )->'items';
+    SELECT COALESCE(array_agg((e->>'id')::bigint), '{}')
+      INTO v_ids
+      FROM jsonb_array_elements(v_items) e;
+    IF NOT (v_overdue_id = ANY (v_ids)) THEN
+      RAISE EXCEPTION 'Overdue cursor missed past-due todo';
+    END IF;
+    IF v_future_id = ANY (v_ids) THEN
+      RAISE EXCEPTION 'Overdue cursor included future due task';
+    END IF;
+    IF v_done_id = ANY (v_ids) THEN
+      RAISE EXCEPTION 'Overdue cursor included done task';
+    END IF;
+  END $do$;
+  $$,
+  'T50: list_tasks_cursor assigned + overdue filters keep mine and drop future/done'
+);
+
+SELECT is(
+  (
+    SELECT count(*)::integer
+    FROM jsonb_array_elements(
+      public.list_tasks_cursor(
+        (SELECT t_a FROM b7_ctx),
+        p_assigned_user_id := (SELECT u_a_viewer FROM b7_ctx),
+        p_overdue := true
+      )->'items'
+    ) e
+    WHERE e->>'title' IN ('Overdue mine', 'Future mine', 'Done late mine')
+  ),
+  0,
+  'T51: overdue+assignee for another member does not return staff-only overdue rows'
+);
+
+SELECT is(
+  (
+    SELECT bool_and((e->>'status') IN ('todo', 'in_progress'))
+    FROM jsonb_array_elements(
+      public.list_tasks_cursor((SELECT t_a FROM b7_ctx), p_overdue := true)->'items'
+    ) e
+  ),
+  true,
+  'T52: overdue cursor returns only todo/in_progress rows'
 );
 
 SELECT * FROM finish();

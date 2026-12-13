@@ -23,8 +23,16 @@ const {
   isLoadingRef: { value: false },
 }));
 
+const authState = vi.hoisted(() => ({
+  user: { id: 'u-me', email: 'me@acme.com', fullName: 'Me', avatarUrl: null, provider: null },
+}));
+
 vi.mock('src/boot/supabase', () => ({
   supabase: { rpc: vi.fn(), from: vi.fn() },
+}));
+
+vi.mock('src/modules/workspace/submodules/auth/stores/authStore', () => ({
+  useAuthStore: () => authState,
 }));
 
 vi.mock('src/modules/tenant/stores/tenantStore', () => ({
@@ -103,6 +111,7 @@ describe('TasksPage', () => {
     vi.clearAllMocks();
     itemsRef.value = [];
     isLoadingRef.value = false;
+    authState.user = { id: 'u-me', email: 'me@acme.com', fullName: 'Me', avatarUrl: null, provider: null };
   });
 
   it('renders empty state when there are no entries', async () => {
@@ -195,5 +204,92 @@ describe('TasksPage', () => {
     await flushPromises();
 
     expect(bulkSoftDeleteMutateAsyncMock).toHaveBeenCalledWith([32, 33]);
+  });
+
+  it('Me chip filters to the signed-in user and Overdue toggles the overdue flag', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const vm = wrapper.vm as unknown as { filters: { assignedUserId: string | null; overdue: boolean } };
+    expect(vm.filters.assignedUserId).toBeNull();
+    expect(vm.filters.overdue).toBe(false);
+
+    await wrapper.find('[data-test="tasks-filter-me"]').trigger('click');
+    expect(vm.filters.assignedUserId).toBe('u-me');
+
+    await wrapper.find('[data-test="tasks-filter-me"]').trigger('click');
+    expect(vm.filters.assignedUserId).toBeNull();
+
+    await wrapper.find('[data-test="tasks-filter-overdue"]').trigger('click');
+    expect(vm.filters.overdue).toBe(true);
+
+    await wrapper.find('[data-test="tasks-filter-overdue"]').trigger('click');
+    expect(vm.filters.overdue).toBe(false);
+  });
+
+  it('disables Me when there is no signed-in user id', async () => {
+    authState.user = { id: '  ', email: 'x@acme.com', fullName: null, avatarUrl: null, provider: null };
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const me = wrapper.find('[data-test="tasks-filter-me"]');
+    expect(me.attributes('disable') !== undefined || me.attributes('disabled') !== undefined).toBe(true);
+
+    await me.trigger('click');
+    const vm = wrapper.vm as unknown as { filters: { assignedUserId: string | null } };
+    expect(vm.filters.assignedUserId).toBeNull();
+  });
+
+  it('disables bulk delete when only open tasks are selected', async () => {
+    itemsRef.value = [makeTask({ id: 41, status: 'todo', title: 'Open only' })];
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('[data-test="task-row-checkbox"]').trigger('click');
+    await flushPromises();
+
+    const bulkBtn = wrapper.find('[data-test="tasks-bulk-delete"]');
+    expect(bulkBtn.exists()).toBe(true);
+    expect(bulkBtn.attributes('disable') !== undefined || bulkBtn.attributes('disabled') !== undefined).toBe(
+      true,
+    );
+
+    await bulkBtn.trigger('click');
+    expect(bulkSoftDeleteMutateAsyncMock).not.toHaveBeenCalled();
+  });
+
+  it('select-all then bulk delete sends only done task ids', async () => {
+    itemsRef.value = [
+      makeTask({ id: 51, status: 'todo', title: 'Open' }),
+      makeTask({ id: 52, status: 'done', title: 'Done A' }),
+      makeTask({ id: 53, status: 'done', title: 'Done B' }),
+    ];
+    const wrapper = mountPage();
+    await flushPromises();
+
+    await wrapper.find('[data-test="tasks-select-all"]').trigger('click');
+    await flushPromises();
+
+    await wrapper.find('[data-test="tasks-bulk-delete"]').trigger('click');
+    await wrapper.findComponent({ name: 'TfConfirmDialog' }).vm.$emit('confirm');
+    await flushPromises();
+
+    expect(bulkSoftDeleteMutateAsyncMock).toHaveBeenCalledWith([52, 53]);
+    expect(softDeleteMutateAsyncMock).not.toHaveBeenCalled();
+  });
+
+  it('groups rows by status labels', async () => {
+    itemsRef.value = [
+      makeTask({ id: 61, status: 'todo', title: 'Open row' }),
+      makeTask({ id: 62, status: 'done', title: 'Done row' }),
+    ];
+    const wrapper = mountPage();
+    await flushPromises();
+
+    (wrapper.vm as unknown as { groupBy: string }).groupBy = 'status';
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('todo');
+    expect(wrapper.text()).toContain('done');
   });
 });

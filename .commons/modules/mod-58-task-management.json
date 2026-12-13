@@ -2,10 +2,10 @@
   "id": 58,
   "milestone_id": 16,
   "title": "Task Management",
-  "description": "## Specification\nFull spec: `web/src/modules/tasks/TASKS.md`.\n\n## Purpose\nStaff keep a simple internal list: tasks, events, notes. Assign people, filter, mark done, delete done rows. Not shop work and not The Commons goals.\n\n- **Users:** App owner/manager/staff (write), viewer (read) on `/app/tasks`.\n- **Not this module:** Notification dispatch admin; Koba/Thrift.\n\n## Surfaces\n`/app/tasks` — `TasksPage.vue`, drawer, project config. RPCs: `list_tasks_cursor`, `create_task`, `update_task`, `soft_delete_task`, project CRUD.\n\n```mermaid\nflowchart LR\n  create_task --> tasks\n  list_tasks_cursor --> TasksPage\n  done --> soft_delete_task\n```\n\n## Rules that must stay true\n1. Other companies cannot write these tasks.\n2. Assignees are active app members of this book.\n3. Creator id cannot be spoofed.\n4. Bulk delete in the UI is done tasks only.\n5. Soft-deleted rows stay off the list.\n\n## Open gaps (tasks on this module)\nAnon GRANTs; bulk delete not one txn / SQL ignores done; no assign notify; shop comments on tasks; no Me/overdue filter.\n",
+  "description": "## Specification\nFull spec: `web/src/modules/tasks/TASKS.md`.\n\n## Purpose\nStaff keep a simple internal list: tasks, events, notes. Assign people, filter, mark done, delete done rows. Not shop work and not The Commons goals.\n\n- **Users:** App owner/manager/staff (write), viewer (read) on `/app/tasks`.\n- **Not this module:** Notification dispatch admin; Koba/Thrift.\n\n## Surfaces\n`/app/tasks` — `TasksPage.vue`, drawer, project config. RPCs: `list_tasks_cursor`, `create_task`, `update_task`, `soft_delete_task`, project CRUD.\n\n```mermaid\nflowchart LR\n  create_task --> tasks\n  list_tasks_cursor --> TasksPage\n  done --> soft_delete_task\n```\n\n## Rules that must stay true\n1. Other companies cannot write these tasks.\n2. Assignees are active app members of this book.\n3. Creator id cannot be spoofed.\n4. Bulk delete in the UI is done tasks only.\n5. Soft-deleted rows stay off the list.\n\n## Open gaps (tasks on this module)\nAnon GRANTs; bulk delete not one txn / SQL ignores done.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-13T16:04:11.637584+00:00",
+  "updated_at": "2026-12-13T17:37:38.976572+00:00",
   "tasks": [
     {
       "id": 150,
@@ -18,13 +18,13 @@
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 25,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T17:41:55.145+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T16:04:12.259645+00:00",
-      "updated_at": "2026-12-13T16:04:12.259645+00:00"
+      "updated_at": "2026-12-13T17:41:55.211388+00:00"
     },
     {
       "id": 151,
@@ -37,32 +37,13 @@
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 40,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 45,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T17:39:29.047+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T16:04:12.959294+00:00",
-      "updated_at": "2026-12-13T16:04:12.959294+00:00"
-    },
-    {
-      "id": 152,
-      "module_id": 58,
-      "title": "Tell the person when a task is assigned to them",
-      "description": "## Summary\nStaff assign a colleague on a task. Nothing pings them. Follow-ups sit unseen until someone opens the full list.\n\n## Implementation Context\n- **Surface & Route:** `app` — `/app/tasks` (`TaskDetailDrawer` assignees).\n- **Files & Symbols:** `create_task` / `update_task` in `supabase/schemas/tasks/03_rpcs.sql` (no `enqueue_notification`). Notifications module already has `task.assigned` in B7 T46 opt-out.\n- **Pattern to Mirror:** Existing `enqueue_notification` for other events — only after that RPC is locked down (B7 T47/T48 are notification-module holes; do not call it as anon).\n- **Data / Schema / RPC Impact:** Enqueue on assign/create when `assigned_user_ids` gains someone, respect `event_preferences`.\n",
-      "acceptance_note": "- [ ] Assignee gets an in-app notification for a new assignment\n- [ ] Opt-out `task.assigned: false` is respected once enqueue is fixed\n- [ ] Verification: pgTAP assign → notification_recipients; Vitest optional\n",
-      "resolution_note": null,
-      "external_ref": null,
-      "source": "api",
-      "tag": "feature",
-      "estimated_minutes": 50,
-      "actual_minutes": 0,
-      "status": "todo",
-      "due_date": null,
-      "completed_at": null,
-      "sort_order": 2,
-      "created_at": "2026-12-13T16:04:13.568712+00:00",
-      "updated_at": "2026-12-13T16:04:13.568712+00:00"
+      "updated_at": "2026-12-13T17:39:29.128175+00:00"
     },
     {
       "id": 153,
@@ -75,13 +56,13 @@
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 35,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T17:37:40.9+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T16:04:14.159843+00:00",
-      "updated_at": "2026-12-13T16:04:14.159843+00:00"
+      "updated_at": "2026-12-13T17:37:40.962456+00:00"
     },
     {
       "id": 154,
@@ -94,13 +75,32 @@
       "source": "api",
       "tag": "feature",
       "estimated_minutes": 40,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 40,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T17:37:41.509+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T16:04:14.765874+00:00",
-      "updated_at": "2026-12-13T16:04:14.765874+00:00"
+      "updated_at": "2026-12-13T17:37:41.574494+00:00"
+    },
+    {
+      "id": 161,
+      "module_id": 58,
+      "title": "Hide delete on a task that is not done",
+      "description": "## Summary\nOn the list, staff can only delete finished tasks. In the edit drawer the trash can is always there, so an open follow-up or a note can be removed by mistake.\n\n## Implementation Context\n- **Repro / Trigger:** Open `/app/tasks`, click a `todo` (or note) row, use trash in `TaskDetailDrawer.vue` (`aria-label=\"Delete entry\"`, `v-if=\"task\"` ~148). Confirm. `onConfirmDelete` calls `softDeleteTask` with no done check.\n- **Actual vs. Expected:** Trash is shown for any saved row. Expected: same rule as `TasksPage.isDoneTask` / `onRequestSingleDelete` — only `entry_type === 'task'` and `status === 'done'`.\n- **Suspected Location:** `web/src/modules/tasks/components/TaskDetailDrawer.vue`. Failing spec: `web/src/modules/tasks/components/__tests__/TaskDetailDrawer.ui.spec.ts` (`does not offer delete for an open (not done) task`).\n",
+      "acceptance_note": "- [ ] Edit drawer has no delete control for todo, in progress, events, or notes\n- [ ] Done tasks can still be deleted from the drawer\n- [ ] Verification passes: `pnpm --filter web exec vitest run src/modules/tasks/components/__tests__/TaskDetailDrawer.ui.spec.ts` and `pnpm --filter web exec vitest run src/modules/tasks`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "estimated_minutes": 20,
+      "actual_minutes": 15,
+      "status": "done",
+      "due_date": null,
+      "completed_at": "2026-12-13T17:37:42.336+00:00",
+      "sort_order": 5,
+      "created_at": "2026-12-13T17:34:35.508396+00:00",
+      "updated_at": "2026-12-13T17:37:42.398818+00:00"
     }
   ]
 }

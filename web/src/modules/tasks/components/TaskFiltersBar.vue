@@ -63,6 +63,15 @@
       @update:model-value="(val) => updateFilter('assignedUserId', val ?? null)"
     />
 
+    <q-toggle
+      :model-value="filters.overdue"
+      label="Overdue only"
+      dense
+      color="primary"
+      data-test="tasks-filter-overdue"
+      @update:model-value="(val) => updateFilter('overdue', Boolean(val))"
+    />
+
     <q-select
       :model-value="filters.projectSlug"
       :options="projectOptions"
@@ -161,6 +170,7 @@ const hasActiveFilters = computed(
     || props.filters.priority !== 'all'
     || props.filters.assignedUserId != null
     || props.filters.projectSlug != null
+    || props.filters.overdue
     || props.filters.search.trim().length > 0,
 );
 
@@ -179,6 +189,7 @@ function resetFilters() {
     assignedUserId: null,
     projectSlug: null,
     search: '',
+    overdue: false,
   });
 }
 </script>

@@ -6,6 +6,7 @@ import type {
   DeleteTaskProjectParams,
   ListTasksCursorParams,
   SoftDeleteTaskParams,
+  SoftDeleteTasksForStaffParams,
   TaskCursor,
   TaskCursorPage,
   TaskItem,
@@ -90,6 +91,7 @@ const listTasksCursor = async (params: ListTasksCursorParams): Promise<TaskCurso
     ...(filters.status !== 'all' ? { p_status: filters.status } : {}),
     ...(filters.priority !== 'all' ? { p_priority: filters.priority } : {}),
     ...(filters.assignedUserId ? { p_assigned_user_id: filters.assignedUserId } : {}),
+    ...(filters.overdue ? { p_overdue: true } : {}),
     ...(filters.projectSlug ? { p_project_slug: filters.projectSlug } : {}),
     ...(search.length > 0 ? { p_search: search } : {}),
     ...(cursor ? { p_cursor_created_at: cursor.created_at, p_cursor_id: cursor.id } : {}),
@@ -174,6 +176,14 @@ const softDeleteTask = async (params: SoftDeleteTaskParams): Promise<void> => {
   if (error) throw error;
 };
 
+const softDeleteTasksForStaff = async (params: SoftDeleteTasksForStaffParams): Promise<void> => {
+  const { error } = await supabase.rpc('soft_delete_tasks_for_staff', {
+    p_tenant_id: params.tenantId,
+    p_task_ids: params.taskIds,
+  });
+  if (error) throw error;
+};
+
 const listTaskProjects = async (tenantId: number): Promise<TaskProject[]> => {
   const { data, error } = await supabase.rpc('list_task_projects', {
     p_tenant_id: tenantId,
@@ -226,6 +236,7 @@ export const tasksRepository = {
   createTask,
   updateTask,
   softDeleteTask,
+  softDeleteTasksForStaff,
   listTaskProjects,
   createTaskProject,
   updateTaskProject,

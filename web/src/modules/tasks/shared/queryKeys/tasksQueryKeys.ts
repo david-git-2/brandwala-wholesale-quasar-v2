@@ -17,6 +17,7 @@ export const tasksQueryKeys = {
         assignedUserId: filters.assignedUserId,
         projectSlug: filters.projectSlug,
         search: filters.search.trim(),
+        overdue: filters.overdue,
       },
     ] as const,
   projects: (tenantId: number | null) => [...root, 'projects', tenantId] as const,

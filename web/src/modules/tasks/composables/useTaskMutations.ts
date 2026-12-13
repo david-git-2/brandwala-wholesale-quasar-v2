@@ -92,9 +92,7 @@ export function useTaskMutations() {
       const tid = tenantId.value;
       if (!tid) throw new Error('Tenant not ready.');
       if (taskIds.length === 0) return;
-      await Promise.all(
-        taskIds.map((taskId) => tasksRepository.softDeleteTask({ tenantId: tid, taskId })),
-      );
+      await tasksRepository.softDeleteTasksForStaff({ tenantId: tid, taskIds });
     },
     onSuccess: (_data, taskIds) => {
       if (taskIds.length > 0) {

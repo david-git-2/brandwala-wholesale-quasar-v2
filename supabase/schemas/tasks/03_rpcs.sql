@@ -313,6 +313,19 @@ $$;
 
 ALTER FUNCTION "public"."delete_task_project"("p_tenant_id" bigint, "p_project_id" bigint) OWNER TO "postgres";
 
+DROP FUNCTION IF EXISTS "public"."list_tasks_cursor"(
+    bigint,
+    "text",
+    "text",
+    "text",
+    "uuid",
+    "text",
+    "text",
+    timestamp with time zone,
+    bigint,
+    integer
+);
+
 CREATE OR REPLACE FUNCTION "public"."list_tasks_cursor"(
     "p_tenant_id" bigint,
     "p_entry_type" "text" DEFAULT NULL::"text",
@@ -323,7 +336,8 @@ CREATE OR REPLACE FUNCTION "public"."list_tasks_cursor"(
     "p_search" "text" DEFAULT NULL::"text",
     "p_cursor_created_at" timestamp with time zone DEFAULT NULL::timestamp with time zone,
     "p_cursor_id" bigint DEFAULT NULL::bigint,
-    "p_limit" integer DEFAULT 30
+    "p_limit" integer DEFAULT 30,
+    "p_overdue" boolean DEFAULT false
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     STABLE
@@ -377,6 +391,14 @@ BEGIN
       AND (v_status IS NULL OR "t"."status" = v_status)
       AND (v_priority IS NULL OR "t"."priority" = v_priority)
       AND ("p_assigned_user_id" IS NULL OR "p_assigned_user_id" = ANY ("t"."assigned_user_ids"))
+      AND (
+        COALESCE("p_overdue", false) IS FALSE
+        OR (
+          "t"."due_date" IS NOT NULL
+          AND "t"."due_date" < CURRENT_DATE
+          AND "t"."status" IN ('todo', 'in_progress')
+        )
+      )
       AND (v_project_slug IS NULL OR "t"."project_slug" = v_project_slug)
       AND (
         v_search IS NULL
@@ -452,7 +474,8 @@ ALTER FUNCTION "public"."list_tasks_cursor"(
     "p_search" "text",
     "p_cursor_created_at" timestamp with time zone,
     "p_cursor_id" bigint,
-    "p_limit" integer
+    "p_limit" integer,
+    "p_overdue" boolean
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."create_task"(
@@ -842,6 +865,82 @@ END;
 $$;
 
 ALTER FUNCTION "public"."soft_delete_task"("p_tenant_id" bigint, "p_task_id" bigint) OWNER TO "postgres";
+
+CREATE OR REPLACE FUNCTION "public"."soft_delete_tasks_for_staff"(
+    "p_tenant_id" bigint,
+    "p_task_ids" bigint[]
+) RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+DECLARE
+  v_ids bigint[];
+  v_found integer;
+  v_invalid integer;
+  v_updated integer;
+BEGIN
+  IF NOT "public"."can_write_app_tenant_tasks"("p_tenant_id") THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', "p_tenant_id" USING ERRCODE = '42501';
+  END IF;
+
+  SELECT COALESCE(array_agg(DISTINCT "uid"), '{}'::bigint[])
+  INTO v_ids
+  FROM unnest(COALESCE("p_task_ids", '{}'::bigint[])) AS "uid"
+  WHERE "uid" IS NOT NULL;
+
+  IF cardinality(v_ids) = 0 THEN
+    RETURN jsonb_build_object('ok', true, 'ids', '[]'::jsonb);
+  END IF;
+
+  PERFORM 1
+  FROM "public"."tasks" "t"
+  WHERE "t"."id" = ANY (v_ids)
+    AND "t"."tenant_id" = "p_tenant_id"
+  FOR UPDATE;
+
+  SELECT count(*)::integer
+  INTO v_found
+  FROM "public"."tasks" "t"
+  WHERE "t"."id" = ANY (v_ids)
+    AND "t"."tenant_id" = "p_tenant_id"
+    AND "t"."deleted_at" IS NULL;
+
+  IF v_found <> cardinality(v_ids) THEN
+    RAISE EXCEPTION 'Task not found or not allowed to delete' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT count(*)::integer
+  INTO v_invalid
+  FROM "public"."tasks" "t"
+  WHERE "t"."id" = ANY (v_ids)
+    AND "t"."tenant_id" = "p_tenant_id"
+    AND "t"."deleted_at" IS NULL
+    AND NOT ("t"."entry_type" = 'task' AND "t"."status" = 'done');
+
+  IF v_invalid > 0 THEN
+    RAISE EXCEPTION 'Only done tasks can be deleted' USING ERRCODE = '22023';
+  END IF;
+
+  UPDATE "public"."tasks" "t"
+  SET "deleted_at" = "now"()
+  WHERE "t"."id" = ANY (v_ids)
+    AND "t"."tenant_id" = "p_tenant_id"
+    AND "t"."deleted_at" IS NULL
+    AND "t"."entry_type" = 'task'
+    AND "t"."status" = 'done';
+
+  GET DIAGNOSTICS v_updated = ROW_COUNT;
+
+  IF v_updated <> cardinality(v_ids) THEN
+    RAISE EXCEPTION 'Task not found or not allowed to delete' USING ERRCODE = '42501';
+  END IF;
+
+  RETURN jsonb_build_object('ok', true, 'ids', to_jsonb(v_ids));
+END;
+$$;
+
+ALTER FUNCTION "public"."soft_delete_tasks_for_staff"("p_tenant_id" bigint, "p_task_ids" bigint[]) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."trg_fn_tasks_guardrails"() RETURNS "trigger"
     LANGUAGE "plpgsql"

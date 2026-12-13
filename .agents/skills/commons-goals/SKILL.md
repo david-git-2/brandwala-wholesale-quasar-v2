@@ -179,9 +179,8 @@ Use `scripts/commons-sync.mjs` (`"commons": "node scripts/commons-sync.mjs"` in 
 - **Push all locally modified `.commons/` files (or one file):**
   `pnpm commons push`
   `pnpm commons push --file .commons/modules/mod-<id>-<slug>.json`
-- **Claim a task before coding (`in_progress`):**
-  `pnpm commons start <taskId>`
-- **Complete a task after verification passes (`done`):**
+- **Do not claim / `in_progress`:** skip `pnpm commons start`. Leave the task `todo` until it is finished.
+- **Complete a task after verification passes (`done`) — this is the only status sync:**
   `pnpm commons done <taskId> --minutes <n> --note "<plain-English GFM summary of what changed and checks passed>" --ref "<commit-or-branch>"`
   *(Add `--no-push` to update the local `.commons/modules/*.json` file first and push later via `pnpm commons push`.)*
 
@@ -219,9 +218,7 @@ Use `scripts/commons-sync.mjs` (`"commons": "node scripts/commons-sync.mjs"` in 
     "estimated_minutes": 60
   }
   ```
-- **Claim task before coding:**
-  `PATCH $THE_COMMONS_API_URL/tasks/{taskId}` with `{ "status": "in_progress" }`
-- **Complete task after tests/typecheck pass:**
+- **Do not PATCH `in_progress`.** Only complete after tests/typecheck pass:
   `PATCH $THE_COMMONS_API_URL/tasks/{taskId}`
   ```json
   {

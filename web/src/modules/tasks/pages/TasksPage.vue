@@ -30,6 +30,29 @@
         </div>
         <div class="row items-center no-wrap q-gutter-xs flex-shrink-0">
           <TfBtn
+            :variant="isMeFilter ? 'secondary' : 'tertiary'"
+            size="sm"
+            icon="ph ph-user"
+            label="Me"
+            :disable="!currentUserId"
+            data-test="tasks-filter-me"
+            aria-label="Show tasks assigned to me"
+            @click="toggleMeFilter"
+          >
+            <q-tooltip>Assigned to me</q-tooltip>
+          </TfBtn>
+          <TfBtn
+            :variant="filters.overdue ? 'secondary' : 'tertiary'"
+            size="sm"
+            icon="ph ph-warning"
+            label="Overdue"
+            data-test="tasks-filter-overdue"
+            aria-label="Show overdue tasks"
+            @click="filters.overdue = !filters.overdue"
+          >
+            <q-tooltip>Due before today, not done</q-tooltip>
+          </TfBtn>
+          <TfBtn
             variant="icon"
             size="md"
             icon="ph ph-funnel"
@@ -294,6 +317,7 @@ import TaskDetailDrawer from '../components/TaskDetailDrawer.vue';
 import TaskEntrySignifier from '../components/TaskEntrySignifier.vue';
 import TaskFiltersBar from '../components/TaskFiltersBar.vue';
 import TaskRowSquares from '../components/TaskRowSquares.vue';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useAppTenantMembers } from '../composables/useAppTenantMembers';
 import { useTaskMutations } from '../composables/useTaskMutations';
 import { useTaskProjects } from '../composables/useTaskProjects';
@@ -308,6 +332,9 @@ import type {
 
 const filterSidebarOpen = ref(false);
 
+const authStore = useAuthStore();
+const currentUserId = computed(() => authStore.user?.id?.trim() || '');
+
 const filters = ref<TaskFilters>({
   entryType: 'all',
   status: 'all',
@@ -315,7 +342,17 @@ const filters = ref<TaskFilters>({
   assignedUserId: null,
   projectSlug: null,
   search: '',
+  overdue: false,
 });
+
+const isMeFilter = computed(
+  () => Boolean(currentUserId.value) && filters.value.assignedUserId === currentUserId.value,
+);
+
+function toggleMeFilter() {
+  if (!currentUserId.value) return;
+  filters.value.assignedUserId = isMeFilter.value ? null : currentUserId.value;
+}
 
 const groupBy = ref<TaskGroupBy>('none');
 const drawerOpen = ref(false);
