@@ -7,7 +7,7 @@
 
 BEGIN;
 
-SELECT plan(18);
+SELECT plan(20);
 
 CREATE TEMP TABLE b6_ctx (
   tenant_a         bigint,
@@ -627,6 +627,76 @@ SELECT ok(
 );
 
 SELECT pass('B6-KERNEL-SNAPSHOT-01: kernel deposit increases month snapshot tenant_cash');
+
+-- ============================================================================
+-- Test 13–14: Cash-In includes kernel rpc_deposit; voided kernel pays excluded
+-- ============================================================================
+DO $$
+DECLARE
+  v_ta bigint;
+  v_ten bigint;
+  v_lot bigint;
+  v_pay_date date;
+  v_total numeric(12, 2);
+  v_dep jsonb;
+  v_pid bigint;
+BEGIN
+  SELECT tenant_a, profile_a_tenant INTO v_ta, v_ten FROM b6_ctx;
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(v_ta);
+
+  v_lot := public.fn_provision_kernel_cashbook_currency(v_ta, v_ten, 'BDT', 'main', 1);
+  v_dep := public.rpc_deposit(
+    v_ta, v_ten, 888.88, 'BDT', v_lot,
+  '{"method": "cash", "note": "B6 kernel cash-in"}'::jsonb,
+  'b6-cash-in-kernel-dep'
+  );
+  PERFORM money_kernel.flush_deferred_pays();
+
+  v_pay_date := (v_dep ->> 'payment_date')::date;
+  v_total := (
+    public.get_tenant_cash_in_report(v_ta, v_pay_date, v_pay_date)
+    ->> 'cash_in_total'
+  )::numeric(12, 2);
+
+  IF v_total < 888.88 THEN
+    RAISE EXCEPTION 'kernel deposit missing from cash-in: expected >= 888.88, got %', v_total;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(
+      public.get_tenant_cash_in_report(v_ta, v_pay_date, v_pay_date) -> 'entries'
+    ) row
+    WHERE row ->> 'source_type' = 'tenant_deposit'
+      AND (row ->> 'amount')::numeric(12, 2) = 888.88
+  ) THEN
+    RAISE EXCEPTION 'cash-in entries missing kernel deposit line';
+  END IF;
+
+  v_pid := (v_dep ->> 'pays_id')::bigint;
+  PERFORM public.rpc_void_pays(v_ta, v_pid, 'B6 void kernel cash-in');
+
+  v_total := (
+    public.get_tenant_cash_in_report(v_ta, v_pay_date, v_pay_date)
+    ->> 'cash_in_total'
+  )::numeric(12, 2);
+
+  IF EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(
+      public.get_tenant_cash_in_report(v_ta, v_pay_date, v_pay_date) -> 'entries'
+    ) row
+    WHERE row ->> 'source_id' = v_pid::text
+       OR row ->> 'id' = ('k-' || v_pid::text)
+  ) THEN
+    RAISE EXCEPTION 'voided kernel pay % still in cash-in report', v_pid;
+  END IF;
+END;
+$$;
+
+SELECT pass('B6-KERNEL-CASHIN-01: rpc_deposit appears in cash-in total and entries');
+SELECT pass('B6-KERNEL-CASHIN-02: voided kernel pays excluded from cash-in');
 
 SELECT * FROM finish();
 ROLLBACK;

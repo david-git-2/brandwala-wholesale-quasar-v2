@@ -468,42 +468,37 @@ const mapPointPotRow = (row: {
   amount: Number(row.amount ?? 0),
 });
 
-const listCashbookPointPots = async (pointId: number): Promise<CashbookPointPotRow[]> => {
-  const { data, error } = await supabase
-    .from('cashbook_point_pots')
-    .select('id, cashbook_point_id, tenant_id, currency_code, amount')
-    .eq('cashbook_point_id', pointId)
-    .order('currency_code', { ascending: true });
-  if (error) throw error;
-  return (data ?? []).map(mapPointPotRow);
+const parsePointPotsRpc = (data: unknown): CashbookPointPotRow[] => {
+  const payload = (data ?? {}) as { pots?: Array<Record<string, unknown>> };
+  return (payload.pots ?? []).map((row) =>
+    mapPointPotRow({
+      id: Number(row.id),
+      cashbook_point_id: Number(row.cashbook_point_id),
+      tenant_id: Number(row.tenant_id),
+      currency_code: String(row.currency_code ?? ''),
+      amount: row.amount as number | string | null,
+    }),
+  );
 };
 
-const listCashbookPointPotsForPoints = async (pointIds: number[]): Promise<CashbookPointPotRow[]> => {
-  if (!pointIds.length) return [];
-  const { data, error } = await supabase
-    .from('cashbook_point_pots')
-    .select('id, cashbook_point_id, tenant_id, currency_code, amount')
-    .in('cashbook_point_id', pointIds)
-    .order('currency_code', { ascending: true });
-  if (error) throw error;
-  return (data ?? []).map(mapPointPotRow);
-};
-
-const insertCashbookPointPots = async (
+const listCashbookPointPots = async (
   tenantId: number,
   pointId: number,
-  currencyCodes: string[],
-): Promise<void> => {
-  const codes = normalizePotCurrencyCodes(currencyCodes);
-  const { error } = await supabase.from('cashbook_point_pots').insert(
-    codes.map((currency_code) => ({
-      tenant_id: tenantId,
-      cashbook_point_id: pointId,
-      currency_code,
-      amount: 0,
-    })),
-  );
+): Promise<CashbookPointPotRow[]> => {
+  return listCashbookPointPotsForPoints(tenantId, [pointId]);
+};
+
+const listCashbookPointPotsForPoints = async (
+  tenantId: number,
+  pointIds: number[],
+): Promise<CashbookPointPotRow[]> => {
+  if (!tenantId || !pointIds.length) return [];
+  const { data, error } = await supabase.rpc('list_cashbook_point_pots_for_staff', {
+    p_tenant_id: tenantId,
+    p_point_ids: pointIds,
+  });
   if (error) throw error;
+  return parsePointPotsRpc(data);
 };
 
 const syncCashbookPointPots = async (
@@ -511,24 +506,16 @@ const syncCashbookPointPots = async (
   pointId: number,
   currencyCodes: string[],
 ): Promise<void> => {
-  const desired = normalizePotCurrencyCodes(currencyCodes);
-  const existing = await listCashbookPointPots(pointId);
-  const desiredSet = new Set(desired);
-  const existingByCode = new Map(existing.map((p) => [p.currency_code.toUpperCase(), p]));
-
-  for (const pot of existing) {
-    const code = pot.currency_code.toUpperCase();
-    if (desiredSet.has(code)) continue;
-    if (pot.amount > 0) {
-      throw new Error(`Cannot remove ${code} pot while it still holds cash.`);
-    }
-    const { error } = await supabase.from('cashbook_point_pots').delete().eq('id', pot.id);
-    if (error) throw error;
-  }
-
-  const toAdd = desired.filter((code) => !existingByCode.has(code));
-  if (toAdd.length) {
-    await insertCashbookPointPots(tenantId, pointId, toAdd);
+  const codes = normalizePotCurrencyCodes(currencyCodes);
+  const { data, error } = await supabase.rpc('sync_cashbook_point_pots_for_staff', {
+    p_tenant_id: tenantId,
+    p_point_id: pointId,
+    p_currency_codes: codes,
+  });
+  if (error) throw error;
+  const payload = (data ?? {}) as { success?: boolean; error?: string };
+  if (payload.success === false) {
+    throw new Error(payload.error || 'Could not sync currency pots.');
   }
 };
 
@@ -553,7 +540,7 @@ const createCashbookPoint = async (input: {
   if (error) throw error;
   const pointId = data?.id;
   if (!pointId) throw new Error('Could not create cash point.');
-  await insertCashbookPointPots(input.tenantId, pointId, input.currencyCodes);
+  await syncCashbookPointPots(input.tenantId, pointId, input.currencyCodes);
   return pointId;
 };
 

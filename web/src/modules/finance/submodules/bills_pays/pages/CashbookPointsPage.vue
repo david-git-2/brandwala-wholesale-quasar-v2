@@ -166,7 +166,7 @@ const points = computed(() => {
 
 const pointIds = computed(() => points.value.map((p) => p.id));
 const potsBatchEnabled = computed(() => isCashbookContext.value && pointIds.value.length > 0);
-const potsBatchQuery = useCashbookPointPotsBatchQuery(pointIds, potsBatchEnabled);
+const potsBatchQuery = useCashbookPointPotsBatchQuery(booksTenantId, pointIds, potsBatchEnabled);
 
 const potsByPointId = computed(() => {
   const map = new Map<number, CashbookPointPotRow[]>();

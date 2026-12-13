@@ -1,4 +1,4 @@
--- Cash-in report: filter by books calendar dates (Asia/Dhaka), not client timestamptz bounds.
+-- Cash-in report: Dhaka calendar date bounds; legacy public.pays + money_kernel.pays.
 
 DROP FUNCTION IF EXISTS public.get_tenant_cash_in_report(bigint, timestamp with time zone, timestamp with time zone);
 
@@ -11,7 +11,7 @@ RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path TO 'public'
+SET search_path TO 'public', money_kernel
 AS $$
 DECLARE
   v_books_id bigint;
@@ -79,6 +79,47 @@ BEGIN
       AND (p_end_date IS NULL OR coalesce(
         gp.payment_date,
         (gp.created_at AT TIME ZONE 'Asia/Dhaka')::date
+      ) <= p_end_date)
+
+    UNION ALL
+
+    SELECT
+      py.id AS payment_id,
+      'k-' || py.id::text AS line_id,
+      py.books_amount AS amount,
+      CASE
+        WHEN py.kind = 'deposit' THEN 'tenant_deposit'
+        ELSE 'buyer_receipt'
+      END AS source_type,
+      py.id::text AS source_id,
+      nullif(trim(coalesce(py.meta->>'note', py.meta->>'label', py.idempotency_key)), '') AS label,
+      (
+        SELECT min(bs.bill_id)
+        FROM money_kernel.bill_settlements bs
+        WHERE bs.pays_id = py.id AND bs.tenant_id = py.tenant_id
+      ) AS invoice_id,
+      py.created_at,
+      coalesce(
+        nullif(trim(py.meta->>'method'), ''),
+        nullif(trim(py.meta->>'method_code'), ''),
+        'cash'
+      ) AS method,
+      NULL::text AS instrument_reference,
+      NULL::text AS cheque_number,
+      NULL::text AS bank_name
+    FROM money_kernel.pays py
+    WHERE py.tenant_id = v_books_id
+      AND py.status = 'posted'
+      AND py.kind IN ('deposit', 'payment')
+      AND coalesce(py.meta->>'source', '') NOT IN ('store_credit', 'ap_payout')
+      AND coalesce(py.meta->>'method', py.meta->>'method_code', '') NOT IN ('wallet_credit', 'store_credit')
+      AND (p_start_date IS NULL OR coalesce(
+        py.payment_date,
+        (py.created_at AT TIME ZONE 'Asia/Dhaka')::date
+      ) >= p_start_date)
+      AND (p_end_date IS NULL OR coalesce(
+        py.payment_date,
+        (py.created_at AT TIME ZONE 'Asia/Dhaka')::date
       ) <= p_end_date)
   ),
   lined AS (

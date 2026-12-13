@@ -2,10 +2,14 @@ import { computed, ref, watch, type Ref } from 'vue';
 import { useCashbookPointPotsQuery } from './useCashbookPointPotsQuery';
 
 /** Pick which currency pot pays from a cash point (source currency for pay out). */
-export function useCashbookPointPotSelection(pointId: Ref<number | null>, enabled: Ref<boolean>) {
+export function useCashbookPointPotSelection(
+  tenantId: Ref<number>,
+  pointId: Ref<number | null>,
+  enabled: Ref<boolean>,
+) {
   const selectedPotId = ref<number | null>(null);
 
-  const potsQuery = useCashbookPointPotsQuery(pointId, enabled);
+  const potsQuery = useCashbookPointPotsQuery(tenantId, pointId, enabled);
 
   const pots = computed(() => potsQuery.data.value ?? []);
 

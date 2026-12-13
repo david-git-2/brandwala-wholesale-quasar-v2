@@ -177,7 +177,7 @@ const loadPotsForEdit = async () => {
   }
   potsLoading.value = true;
   try {
-    const pots = await cashbookRepository.listCashbookPointPots(props.point.id);
+    const pots = await cashbookRepository.listCashbookPointPots(props.tenantId, props.point.id);
     if (pots.length) {
       resetPotRows(pots.map((p) => p.currency_code));
     } else {

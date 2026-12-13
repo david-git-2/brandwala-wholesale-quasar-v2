@@ -13,9 +13,12 @@ export function useCashbookPayFromPotSelect(
 
   const pointIds = computed(() => activePoints.value.map((p) => p.id));
 
+  const booksTenantId = computed(() => activePoints.value[0]?.tenant_id ?? 0);
+
   const potsQuery = useCashbookPointPotsBatchQuery(
+    booksTenantId,
     pointIds,
-    computed(() => enabled.value && pointIds.value.length > 0),
+    computed(() => enabled.value && booksTenantId.value > 0 && pointIds.value.length > 0),
   );
 
   const pointById = computed(() => {

@@ -5018,6 +5018,9 @@ isOneToOne: false
 "_kernel_pay_row_json":
 { Args: { "p_counterparty_name"?: string,"p_direction": string,"p_perspective"?: string,"py": Omit<Database["public"]['Tables']["pays"]['Row'], Database["public"]['Tables']["pays"]['ComputedFields']> }; Returns: Json
                            },
+"_kernel_point_location_balance":
+{ Args: { "p_books_tenant_id": number,"p_currency_code": string,"p_location_code": string,"p_profile_id": number }; Returns: number
+                           },
 "_kernel_post_commission_payout":
 { Args: { "p_amount": number,"p_cashbook_point_id"?: number,"p_cashbook_point_pot_id"?: number,"p_idempotency_key"?: string,"p_note"?: string,"p_paid_on": string,"p_payout_method"?: string,"p_profile_id": number,"p_reference"?: string,"p_source_id"?: string,"p_tenant_id": number }; Returns: {
               "amount": number,
@@ -8054,6 +8057,9 @@ isOneToOne: false
               "amount": number,"balance_after": number,"base_amount": number,"cashbook_point_id": number,"cashbook_point_name": string,"created_at": string,"currency_code": string,"entity_id": number,"entity_type": string,"exchange_rate": number,"id": string,"is_reversal": boolean,"metadata": Json,"operating_tenant_id": number,"parent_tenant_id": number,"reversed_entry_id": string,"source_id": string,"source_type": string,"type": string
             }[]
                            },
+"list_cashbook_point_pots_for_staff":
+{ Args: { "p_point_ids": (number)[],"p_tenant_id": number }; Returns: Json
+                           },
 "list_catalog_draft_bill_lines":
 { Args: { "p_bill_id": number }; Returns: Json
                            },
@@ -9877,6 +9883,9 @@ isOneToOne: false
                            },
 "sum_preorder_vendor_placements":
 { Args: { "p_placements": Json }; Returns: number
+                           },
+"sync_cashbook_point_pots_for_staff":
+{ Args: { "p_currency_codes": (string)[],"p_point_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "sync_dropship_draft_bills_after_settlement":
 { Args: { "p_order_id": number }; Returns: Json
