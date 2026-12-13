@@ -1,75 +1,49 @@
 <template>
-  <q-page class="q-pa-md">
-    <q-card flat class="q-mb-md floating-surface hero-surface shadow-1">
-      <q-card-section class="q-py-sm row items-center justify-between">
-        <div>
-          <div class="text-h6 text-weight-bold">Category Management</div>
-          <div class="text-caption text-grey-8">Manage product categories</div>
-        </div>
-        <q-btn
-          color="primary"
-          no-caps
-          size="sm"
-          class="pill-btn slim-btn"
-          label="Add Category"
-          @click="openCreate"
-        />
-      </q-card-section>
-    </q-card>
-
-    <q-card flat class="q-mb-md floating-surface shadow-1">
-      <q-card-section>
-        <div class="row items-center justify-between q-gutter-sm">
-          <div class="row items-center q-gutter-sm toolbar-left">
-            <q-btn
-              v-if="!showSearchInput"
-              flat
-              round
-              dense
-              icon="ph ph-magnifying-glass"
-              aria-label="Show search"
-              @click="showSearchInput = true"
-            />
-            <q-input
-              v-else
-              v-model="search"
-              outlined
-              dense
-              clearable
-              autofocus
-              class="soft-input toolbar-search"
-              label="Search category"
-            >
-              <template #prepend>
-                <q-icon name="ph ph-magnifying-glass" />
-              </template>
-              <template #append>
-                <q-btn
-                  flat
-                  round
-                  dense
-                  icon="ph ph-x"
-                  aria-label="Hide search"
-                  @click="onCloseSearch"
-                />
-              </template>
-            </q-input>
-            <q-btn
-              flat
-              round
-              dense
-              icon="ph ph-funnel"
-              aria-label="Filters"
-              @click="filterDrawerOpen = true"
-            >
-              <q-badge v-if="activeFilterCount > 0" color="primary" rounded floating>
-                {{ activeFilterCount }}
-              </q-badge>
-            </q-btn>
-          </div>
-        </div>
-      </q-card-section>
-    </q-card>
+  <div>
+    <ProductsHubToolbar class="q-mb-md">
+      <q-btn
+        v-if="!showSearchInput"
+        flat
+        round
+        dense
+        icon="ph ph-magnifying-glass"
+        aria-label="Show search"
+        @click="showSearchInput = true"
+      />
+      <q-input
+        v-else
+        v-model="search"
+        outlined
+        dense
+        clearable
+        autofocus
+        hide-bottom-space
+        class="soft-input toolbar-search"
+        placeholder="Search category"
+      >
+        <template #prepend>
+          <q-icon name="ph ph-magnifying-glass" />
+        </template>
+        <template #append>
+          <q-btn flat round dense icon="ph ph-x" aria-label="Hide search" @click="onCloseSearch" />
+        </template>
+      </q-input>
+      <q-btn
+        flat
+        round
+        dense
+        icon="ph ph-funnel"
+        aria-label="Filters"
+        @click="filterDrawerOpen = true"
+      >
+        <q-badge v-if="activeFilterCount > 0" color="primary" rounded floating>
+          {{ activeFilterCount }}
+        </q-badge>
+      </q-btn>
+      <TfBtn variant="primary" size="sm" icon="ph ph-plus" aria-label="Add Category" @click="openCreate">
+        <q-tooltip>Add Category</q-tooltip>
+      </TfBtn>
+    </ProductsHubToolbar>
 
     <q-card flat class="floating-surface shadow-1">
       <q-card-section>
@@ -152,7 +126,7 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
-  </q-page>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -164,6 +138,8 @@ import { productService } from '../services/productService';
 import type { ProductCategory } from '../types';
 import { handleApiFailure, showSuccessNotification } from 'src/utils/appFeedback';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
+import TfBtn from 'src/components/ui/TfBtn.vue';
+import ProductsHubToolbar from '../components/ProductsHubToolbar.vue';
 
 const authStore = useAuthStore();
 const vendorStore = useVendorStore();

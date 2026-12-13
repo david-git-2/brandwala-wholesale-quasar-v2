@@ -1,49 +1,56 @@
 <template>
-  <q-page class="q-pa-md">
-    <div class="q-gutter-y-md">
-      <section class="row items-center justify-between q-col-gutter-md">
-        <div class="col">
-          <div class="text-overline text-primary">Administration</div>
-          <h1 class="text-h5 text-weight-bold q-my-none">Role Based Access Control</h1>
-        </div>
-        <div class="col-auto" v-if="tenant">
-          <q-chip
-            dense
-            square
-            class="costing-status-chip"
-            :style="tenant?.is_active ? activeStatusStyle : inactiveStatusStyle"
-          >
-            <span
-              class="status-dot"
-              :style="{ backgroundColor: tenant?.is_active ? '#2f8b5d' : '#66758c' }"
-            />
-            {{ tenant?.is_active ? 'Active' : 'Inactive' }}
-          </q-chip>
-        </div>
-      </section>
+  <q-page class="access-control-page column no-wrap">
+    <section class="row items-center justify-between q-px-sm q-pt-sm q-pb-xs q-col-gutter-md">
+      <div class="col">
+        <div class="text-overline text-primary">Administration</div>
+        <h1 class="text-h5 text-weight-bold q-my-none">Role Based Access Control</h1>
+      </div>
+      <div class="col-auto" v-if="tenant">
+        <q-chip
+          dense
+          square
+          class="costing-status-chip"
+          :style="tenant?.is_active ? activeStatusStyle : inactiveStatusStyle"
+        >
+          <span
+            class="status-dot"
+            :style="{ backgroundColor: tenant?.is_active ? '#2f8b5d' : '#66758c' }"
+          />
+          {{ tenant?.is_active ? 'Active' : 'Inactive' }}
+        </q-chip>
+      </div>
+    </section>
 
-      <q-banner v-if="pageError" class="bg-negative text-white q-mb-md" rounded>
-        {{ pageError }}
-      </q-banner>
+    <q-banner v-if="pageError" class="bg-negative text-white q-mx-sm q-mb-sm" rounded>
+      {{ pageError }}
+    </q-banner>
 
-      <PageInitialLoader v-if="pageLoading" />
+    <div v-if="pageLoading" class="q-pa-sm">
+      <PageInitialLoader />
+    </div>
 
-      <template v-else>
-        <div v-if="!tenant" class="text-grey-7 q-pa-lg text-center">Tenant not found.</div>
+    <template v-else>
+      <div v-if="!tenant" class="text-grey-7 q-pa-lg text-center">Tenant not found.</div>
 
-        <RolesPermissionsTab
-          v-else
-          v-model:scope-filter="rolesScopeFilter"
+      <div
+        v-else
+        class="access-control-page__body col row items-stretch min-height-0"
+        :class="$q.screen.lt.md ? 'column' : 'no-wrap'"
+      >
+        <AccessControlScopeList v-model="rolesScopeFilter" />
+        <q-separator :vertical="!$q.screen.lt.md" class="self-stretch" />
+        <RoleAccessPanel
+          v-model:selected-role-id="selectedRoleId"
+          :roles="filteredRoles"
           :is-loading="tenantRolesQuery.isLoading.value"
-          :filtered-roles="filteredRoles"
           @create-role="openCreateRoleDialog"
           @edit-role="openEditRoleDialog"
           @delete-role="openDeleteRoleDialog"
-          @navigate-grants="navigateToGrants"
         />
-      </template>
+      </div>
+    </template>
 
-      <RoleFormDialog
+    <RoleFormDialog
         v-model="roleDialogOpen"
         :is-edit="isRoleEdit"
         :selected-role="selectedRole"
@@ -57,22 +64,21 @@
         :deleting="roleDeleting"
         @confirm="confirmDeleteRole"
       />
-    </div>
   </q-page>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { supabase } from 'src/boot/supabase';
 import { showSuccessNotification } from 'src/utils/appFeedback';
-import { useRouter } from 'vue-router';
 
 import PageInitialLoader from 'src/components/PageInitialLoader.vue';
 import { useTenantStore } from 'src/modules/tenant/stores/tenantStore';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import type { Tenant } from 'src/modules/tenant/types';
 
-import RolesPermissionsTab from '../components/tabs/RolesPermissionsTab.vue';
+import AccessControlScopeList from '../components/AccessControlScopeList.vue';
+import RoleAccessPanel from '../components/RoleAccessPanel.vue';
 
 import { useTenantRolesQuery } from '../composables/useAccessControlQueries';
 
@@ -93,7 +99,6 @@ const inactiveStatusStyle = {
   boxShadow: '0 1px 2px rgba(59, 75, 102, 0.18)',
 };
 
-const router = useRouter();
 const authStore = useAuthStore();
 
 const tenantStore = useTenantStore();
@@ -109,6 +114,7 @@ const pageError = ref<string | null>(null);
 const rolesQueryEnabled = computed(() => true);
 
 const rolesScopeFilter = ref<'app' | 'shop'>('app');
+const selectedRoleId = ref<number | null>(null);
 
 const appRolesQuery = useTenantRolesQuery(tenantId, ref('app'), rolesQueryEnabled);
 const shopRolesQuery = useTenantRolesQuery(tenantId, ref('shop'), rolesQueryEnabled);
@@ -122,6 +128,22 @@ const filteredRoles = computed(() =>
 const tenantRolesQuery = computed(() =>
   rolesScopeFilter.value === 'app' ? appRolesQuery : shopRolesQuery,
 );
+
+const syncSelectedRole = () => {
+  const roles = filteredRoles.value;
+  if (!roles.length) {
+    selectedRoleId.value = null;
+    return;
+  }
+  const stillValid = roles.some((r) => r.id === selectedRoleId.value);
+  if (!stillValid) {
+    selectedRoleId.value = roles[0].id;
+  }
+};
+
+watch([filteredRoles, rolesScopeFilter], () => {
+  syncSelectedRole();
+}, { immediate: true });
 
 const roleDialogOpen = ref(false);
 const roleDeleteDialogOpen = ref(false);
@@ -171,7 +193,8 @@ const saveRole = async (form: { name: string; slug: string; is_admin: boolean })
       showSuccessNotification('Role created successfully.');
     }
     roleDialogOpen.value = false;
-    void tenantRolesQuery.value.refetch();
+    await tenantRolesQuery.value.refetch();
+    syncSelectedRole();
   } catch (err: any) {
     pageError.value = err.message || 'Failed to save role';
   } finally {
@@ -189,20 +212,12 @@ const confirmDeleteRole = async () => {
     if (error) throw error;
     showSuccessNotification('Role deleted successfully.');
     roleDeleteDialogOpen.value = false;
-    void tenantRolesQuery.value.refetch();
+    await tenantRolesQuery.value.refetch();
+    syncSelectedRole();
   } catch (err: any) {
     pageError.value = err.message || 'Failed to delete role';
   } finally {
     roleDeleting.value = false;
-  }
-};
-
-const navigateToGrants = (roleId: number) => {
-  const tenantSlug = authStore.tenantSlug;
-  if (tenantSlug) {
-    void router.push(`/${tenantSlug}/app/access-control/roles/${roleId}/grants`);
-  } else {
-    void router.push(`/app/access-control/roles/${roleId}/grants`);
   }
 };
 
@@ -226,6 +241,28 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.access-control-page {
+  width: 100%;
+  min-height: calc(100vh - 55px);
+  padding: 0;
+}
+
+.access-control-page__body {
+  border-top: 1px solid var(--tf-neutral-border);
+  overflow: hidden;
+}
+
+@media (max-width: 1023px) {
+  .access-control-page__body {
+    overflow: auto;
+  }
+
+  .access-control-page__body :deep(.access-control-scopes) {
+    max-width: none;
+    min-width: 0;
+  }
+}
+
 .costing-status-chip {
   border-radius: 6px !important;
   font-weight: 600;

@@ -29,9 +29,26 @@
             />
           </div>
 
-          <q-card-section class="q-pt-sm q-pb-sm">
+          <q-card-section class="q-pt-sm q-pb-sm column q-gutter-y-xs">
+            <q-chip
+              dense
+              outline
+              color="primary"
+              size="sm"
+              class="q-ma-none vendor-chip"
+            >
+              <span class="ellipsis">{{ vendorLabel(product) }}</span>
+            </q-chip>
             <div class="product-name cursor-pointer" @click="emit('selectProduct', product.id)">
               {{ product.name ?? '-' }}
+            </div>
+            <div
+              v-for="row in metaRows(product)"
+              :key="row.label"
+              class="row no-wrap items-baseline full-width q-gutter-x-xs"
+            >
+              <span class="text-caption text-grey-7 col-auto">{{ row.label }}</span>
+              <span class="text-caption text-weight-medium ellipsis col">{{ row.value }}</span>
             </div>
           </q-card-section>
         </q-card>
@@ -65,7 +82,31 @@ const props = defineProps<{
   error: Error | null;
   hasMore: boolean;
   isFetchingNextPage: boolean;
+  vendorNameByCode?: Record<string, string>;
+  currencySymbolById?: Record<number, string>;
 }>();
+
+const vendorLabel = (product: Product) => {
+  const code = product.vendor_code?.trim();
+  if (!code) return '—';
+  return props.vendorNameByCode?.[code] ?? props.vendorNameByCode?.[code.toUpperCase()] ?? code;
+};
+
+const formatListPrice = (product: Product) => {
+  if (product.list_price_amount == null) return '—';
+  const symbol = product.list_price_currency_id
+    ? (props.currencySymbolById?.[product.list_price_currency_id] ?? '')
+    : '';
+  return `${symbol}${Number(product.list_price_amount).toFixed(2)}`;
+};
+
+const metaRows = (product: Product) => [
+  { label: 'Product Code', value: product.product_code?.trim() || '—' },
+  { label: 'Barcode', value: product.barcode?.trim() || '—' },
+  { label: 'List Price', value: formatListPrice(product) },
+  { label: 'Brand', value: product.brand?.trim() || '—' },
+  { label: 'Category', value: product.category?.trim() || '—' },
+];
 
 const emit = defineEmits<{
   (e: 'loadMore', done: (stop?: boolean) => void): void;
@@ -92,9 +133,14 @@ defineExpose({ resetScroll });
 
 <style scoped>
 .product-card {
-  width: 200px;
+  width: 240px;
   height: 100%;
   min-height: 260px;
+}
+
+.vendor-chip {
+  max-width: 100%;
+  align-self: flex-start;
 }
 
 .products-card-grid {
@@ -104,9 +150,9 @@ defineExpose({ resetScroll });
 }
 
 .products-card-item {
-  width: 200px;
-  max-width: 200px;
-  flex: 0 0 200px;
+  width: 240px;
+  max-width: 240px;
+  flex: 0 0 240px;
 }
 
 .product-image-wrap {
@@ -141,12 +187,12 @@ defineExpose({ resetScroll });
 }
 
 .product-name {
-  min-height: 52px;
+  min-height: 34px;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 1.3;
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -197,16 +243,19 @@ defineExpose({ resetScroll });
 
   .product-card :deep(.q-card__section) {
     flex: 1;
+    min-width: 0;
     padding: 0 0 0 12px !important;
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
   }
 
   .product-name {
     min-height: unset;
     font-size: 13px;
     line-height: 1.35;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
     margin: 0;
   }
 }

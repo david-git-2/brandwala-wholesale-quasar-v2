@@ -1,59 +1,68 @@
 <template>
-  <q-page class="q-pa-md products-page">
+  <div class="products-page">
     <div class="q-gutter-y-md">
-      <!-- Header -->
-      <ProductHeader
-        @open-bulk-import="bulkImportDialogOpen = true"
-        @open-create-dialog="openCreateDialog"
-      />
+      <ProductsHubToolbar>
+        <q-btn
+          v-if="!showSearchInput"
+          flat
+          round
+          dense
+          icon="ph ph-magnifying-glass"
+          aria-label="Show search"
+          @click="showSearchInput = true"
+        />
+        <q-input
+          v-else
+          v-model="search"
+          outlined
+          dense
+          clearable
+          hide-bottom-space
+          class="soft-input toolbar-search"
+          placeholder="Search"
+          @keyup.enter="onApplyFilters"
+          @clear="onApplyFilters"
+        >
+          <template #prepend>
+            <q-icon name="ph ph-magnifying-glass" />
+          </template>
+          <template #append>
+            <q-btn flat round dense icon="ph ph-x" aria-label="Hide search" @click="onCloseSearch" />
+          </template>
+        </q-input>
 
-      <!-- Toolbar Card -->
-      <q-card flat bordered class="q-pa-sm">
-        <div class="row items-center justify-between q-col-gutter-sm">
-          <div class="col-auto row items-center q-gutter-sm toolbar-left">
-            <q-btn
-              v-if="!showSearchInput"
-              flat
-              round
-              dense
-              icon="ph ph-magnifying-glass"
-              aria-label="Show search"
-              @click="showSearchInput = true"
-            />
-            <q-input
-              v-else
-              v-model="search"
-              outlined
-              dense
-              clearable
-              class="soft-input toolbar-search"
-              label="Search"
-              @keyup.enter="onApplyFilters"
-              @clear="onApplyFilters"
-            >
-              <template #prepend>
-                <q-icon name="ph ph-magnifying-glass" />
-              </template>
-              <template #append>
-                <q-btn flat round dense icon="ph ph-x" aria-label="Hide search" @click="onCloseSearch" />
-              </template>
-            </q-input>
-
-            <q-btn
-              flat
-              round
-              dense
-              icon="ph ph-funnel"
-              aria-label="Filters"
-              @click="filterDrawerOpen = true"
-            >
-              <q-badge v-if="activeFilterCount > 0" color="primary" rounded floating>
-                {{ activeFilterCount }}
-              </q-badge>
-            </q-btn>
-          </div>
-        </div>
-      </q-card>
+        <q-btn
+          flat
+          round
+          dense
+          icon="ph ph-funnel"
+          aria-label="Filters"
+          @click="filterDrawerOpen = true"
+        >
+          <q-badge v-if="activeFilterCount > 0" color="primary" rounded floating>
+            {{ activeFilterCount }}
+          </q-badge>
+        </q-btn>
+        <q-btn
+          flat
+          round
+          dense
+          icon="ph ph-folder-simple-plus"
+          aria-label="Bulk Import"
+          @click="bulkImportDialogOpen = true"
+        >
+          <q-tooltip>Bulk Import</q-tooltip>
+        </q-btn>
+        <TfBtn
+          variant="primary"
+          size="sm"
+          icon="ph ph-plus"
+          aria-label="Add Product"
+          @click="openCreateDialog"
+        >
+          <q-tooltip>Add Product</q-tooltip>
+        </TfBtn>
+      </ProductsHubToolbar>
 
       <!-- Skeleton Loader -->
       <ProductSkeleton v-if="isInitialLoading" />
@@ -67,6 +76,8 @@
         :error="productsError"
         :has-more="hasMore"
         :is-fetching-next-page="isFetchingNextPage"
+        :vendor-name-by-code="vendorNameByCode"
+        :currency-symbol-by-id="currencySymbolById"
         @load-more="onLoadMore"
         @select-product="openDetails"
       />
@@ -100,14 +111,15 @@
       <!-- Bulk Import Dialog -->
       <BulkImportDialog v-model="bulkImportDialogOpen" @success="onApplyFilters" />
     </div>
-  </q-page>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import BulkImportDialog from '../components/BulkImportDialog.vue';
-import ProductHeader from '../components/ProductHeader.vue';
+import ProductsHubToolbar from '../components/ProductsHubToolbar.vue';
+import TfBtn from 'src/components/ui/TfBtn.vue';
 import ProductGrid from '../components/ProductGrid.vue';
 import ProductSkeleton from '../components/ProductSkeleton.vue';
 import ProductFilterDrawer from '../components/ProductFilterDrawer.vue';
@@ -207,6 +219,21 @@ const categoryOptions = computed(() =>
 const vendorOptions = computed(() =>
   vendorStore.items.map((item) => ({ label: `${item.name} (${item.code})`, value: item.code })),
 );
+const vendorNameByCode = computed(() => {
+  const map: Record<string, string> = {};
+  for (const item of vendorStore.items) {
+    map[item.code] = item.name;
+    map[item.code.toUpperCase()] = item.name;
+  }
+  return map;
+});
+const currencySymbolById = computed(() => {
+  const map: Record<number, string> = {};
+  for (const currency of currenciesData.value ?? []) {
+    map[currency.id] = currency.symbol;
+  }
+  return map;
+});
 const marketOptions = computed(() =>
   (marketsData.value ?? []).map((item) => ({ label: `${item.name} (${item.code})`, value: item.code })),
 );
@@ -360,9 +387,4 @@ onMounted(() => {
   width: min(320px, 75vw);
 }
 
-@media (max-width: 599px) {
-  .products-page {
-    padding: 4px !important;
-  }
-}
 </style>

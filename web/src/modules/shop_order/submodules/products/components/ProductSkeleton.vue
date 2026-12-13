@@ -6,9 +6,14 @@
           <q-skeleton type="QBadge" width="70px" height="18px" class="status-skeleton-badge" />
           <q-skeleton type="rect" class="product-image-skeleton" />
         </div>
-        <q-card-section class="q-pt-sm q-pb-sm">
-          <q-skeleton type="text" width="85%" height="16px" class="q-mb-xs" />
-          <q-skeleton type="text" width="60%" height="16px" />
+        <q-card-section class="q-pt-sm q-pb-sm column q-gutter-y-xs">
+          <q-skeleton type="QChip" width="72px" height="20px" />
+          <q-skeleton type="text" width="85%" height="16px" />
+          <q-skeleton type="text" width="70%" height="12px" />
+          <q-skeleton type="text" width="64%" height="12px" />
+          <q-skeleton type="text" width="58%" height="12px" />
+          <q-skeleton type="text" width="52%" height="12px" />
+          <q-skeleton type="text" width="60%" height="12px" />
         </q-card-section>
       </q-card>
     </div>
@@ -20,7 +25,7 @@
 
 <style scoped>
 .product-skeleton-card {
-  width: 200px;
+  width: 240px;
   height: 100%;
   min-height: 260px;
   border-radius: 12px;
@@ -35,9 +40,9 @@
 }
 
 .products-card-item {
-  width: 200px;
-  max-width: 200px;
-  flex: 0 0 200px;
+  width: 240px;
+  max-width: 240px;
+  flex: 0 0 240px;
 }
 
 .product-image-skeleton-wrap {

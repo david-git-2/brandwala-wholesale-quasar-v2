@@ -18,29 +18,39 @@ const productRoutes: RouteRecordRaw[] = [
     children: [
       {
         path: '',
-        name: 'app-products-overview',
         component: () => import('../pages/ProductsOverviewPage.vue'),
-      },
-      {
-        path: 'list',
-        component: () => import('../pages/ProductsPage.vue'),
+        children: [
+          {
+            path: '',
+            name: 'app-products-overview',
+            redirect: (to) => {
+              const tenantSlug = typeof to.params.tenantSlug === 'string' ? to.params.tenantSlug : '';
+              return tenantSlug ? `/${tenantSlug}/app/products/list` : '/app/products/list';
+            },
+          },
+          {
+            path: 'list',
+            name: 'app-products-list',
+            component: () => import('../pages/ProductsPage.vue'),
+          },
+          {
+            path: 'brands',
+            name: 'app-product-brands-page',
+            component: () => import('../pages/ProductBrandsPage.vue'),
+          },
+          {
+            path: 'categories',
+            name: 'app-product-categories-page',
+            component: () => import('../pages/ProductCategoriesPage.vue'),
+          },
+        ],
       },
       {
         path: 'overview',
         redirect: (to) => {
           const tenantSlug = typeof to.params.tenantSlug === 'string' ? to.params.tenantSlug : '';
-          return tenantSlug ? `/${tenantSlug}/app/products` : '/app/products';
+          return tenantSlug ? `/${tenantSlug}/app/products/list` : '/app/products/list';
         },
-      },
-      {
-        path: 'brands',
-        name: 'app-product-brands-page',
-        component: () => import('../pages/ProductBrandsPage.vue'),
-      },
-      {
-        path: 'categories',
-        name: 'app-product-categories-page',
-        component: () => import('../pages/ProductCategoriesPage.vue'),
       },
       {
         path: ':id',
