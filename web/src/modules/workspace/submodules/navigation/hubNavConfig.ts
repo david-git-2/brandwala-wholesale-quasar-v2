@@ -109,7 +109,7 @@ const SHOP_ORDER_HUB = {
   moreLink: {
     navWeight: 24,
     title: 'More',
-    caption: 'Categories, pricing, and shipping',
+    caption: 'Categories and shipping',
     icon: 'ph ph-dots-three-outline',
     routeSegment: 'shop',
     hubModuleKeys: SHOP_ORDER_HUB_MODULE_KEYS,

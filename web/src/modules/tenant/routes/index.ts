@@ -5,7 +5,12 @@ import {
   getTenantSlugFromRoute,
   validateAppRouteTenantSlug,
 } from 'src/modules/tenant/utils/tenantRouteContext';
-import { useTenantStore } from 'src/modules/tenant/stores/tenantStore';
+const appLoginLinksGuard = createAccessGuard({
+  loginRoute: 'admin-login-page',
+  requiredScope: 'app',
+  allowedRoles: ['admin', 'staff', 'viewer'],
+  validateAccess: ({ authStore, to }) => validateAppRouteTenantSlug({ authStore, to }),
+});
 
 const tenantRoutes: RouteRecordRaw[] = [
   // SUPERADMIN ROUTES
@@ -35,6 +40,23 @@ const tenantRoutes: RouteRecordRaw[] = [
 
   // ADMIN ROUTES
   {
+    path: '/app/login-links',
+    component: () => import('layouts/AppLayout.vue'),
+    name: 'admin-login-links',
+    children: [
+      {
+        path: '',
+        name: 'login-links-page',
+        component: () => import('../pages/LoginLinksPage.vue'),
+        beforeEnter: appLoginLinksGuard,
+        meta: {
+          title: 'Login links',
+          headerTitle: 'Login links',
+        },
+      },
+    ],
+  },
+  {
     path: '/app/tenants',
     component: () => import('layouts/AppLayout.vue'),
     name: 'admin-tenants',
@@ -42,13 +64,7 @@ const tenantRoutes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'admin-tenant-list',
-        component: () => import('../pages/AdminTenantPage.vue'),
-        beforeEnter: createAccessGuard({
-          loginRoute: 'admin-login-page',
-          requiredScope: 'app',
-          allowedRoles: ['admin', 'staff', 'viewer'],
-          validateAccess: ({ authStore, to }) => validateAppRouteTenantSlug({ authStore, to }),
-        }),
+        redirect: { name: 'login-links-page' },
       },
       {
         path: ':id',

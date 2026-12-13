@@ -77,6 +77,10 @@
           ref="cargoPartyPanelRef"
           entity-type="cargo_company"
           entity-label="cargo companies"
+          :editable="canEditCargoCompany"
+          :deletable="canDeleteCargoCompany"
+          @edit-party="onEditCargoCompany"
+          @delete-party="onDeleteCargoCompany"
         >
           <template #toolbar-end>
             <q-btn
@@ -122,6 +126,10 @@
           ref="curiaPartyPanelRef"
           entity-type="courier"
           entity-label="courier / curia"
+          :editable="canAdministerCustomerGroup"
+          :deletable="canAdministerCustomerGroup"
+          @edit-party="onEditCourier"
+          @delete-party="onDeleteCourier"
         >
           <template #toolbar-end>
             <q-btn
@@ -154,7 +162,9 @@
         <q-dialog v-model="courierDialogOpen" persistent>
           <q-card style="width: 420px; max-width: 90vw; border-radius: 12px">
             <q-card-section class="row items-center justify-between q-pb-sm">
-              <div class="text-h6 text-weight-bold text-grey-9">Add courier</div>
+              <div class="text-h6 text-weight-bold text-grey-9">
+                {{ editingCourierId ? 'Edit courier' : 'Add courier' }}
+              </div>
               <q-btn v-close-popup flat round dense icon="ph ph-x" color="grey-7" />
             </q-card-section>
             <q-separator />
@@ -207,7 +217,12 @@ import { useCargoCompanyStore } from 'src/modules/procurement_stock/stores/cargo
 import type { CargoCompany } from 'src/modules/procurement_stock/types/cargoCompany';
 import { useModulePermissions } from 'src/modules/workspace/submodules/navigation/modulePermissions';
 import { dropshipCourierService } from 'src/modules/shop_order/services/dropshipCourierService';
-import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
+import {
+  requestConfirmation,
+  showErrorNotification,
+  showSuccessNotification,
+} from 'src/utils/appFeedback';
+import type { PeoplePartyRow } from '../components/PeoplePartyListPanel.vue';
 import AppPageHeader from 'src/components/ui/AppPageHeader.vue';
 import TfDrawerSectionTabs, {
   type TfDrawerSectionTab,
@@ -230,6 +245,8 @@ const { markets } = storeToRefs(vendorStore);
 const { hasModuleAccess } = useModulePermissions();
 const canAdministerCustomerGroup = useCanAdministerCustomerGroup();
 const canCreateCargoCompany = computed(() => hasModuleAccess('cargo_company', 'create'));
+const canEditCargoCompany = computed(() => hasModuleAccess('cargo_company', 'edit'));
+const canDeleteCargoCompany = computed(() => hasModuleAccess('cargo_company', 'delete'));
 const route = useRoute();
 const router = useRouter();
 const activeTab = ref<PeopleTab>('tenant');
@@ -242,6 +259,7 @@ const cargoDialogOpen = ref(false);
 const editingCargoCompany = ref<CargoCompany | null>(null);
 const courierDialogOpen = ref(false);
 const courierSaving = ref(false);
+const editingCourierId = ref<string | null>(null);
 const courierForm = reactive({ name: '', code: '' });
 
 const resolvedTenantId = computed(() =>
@@ -353,18 +371,33 @@ const handleSaveCargoCompany = async (payload: {
   notes: string | null;
   is_active?: boolean;
 }) => {
-  if (!cargoTenantId.value || payload.id != null) return;
+  if (!cargoTenantId.value) return;
   try {
-    await cargoCompanyStore.createCompany({
-      tenant_id: cargoTenantId.value,
-      name: payload.name,
-      code: payload.code,
-      email: payload.email,
-      phone: payload.phone,
-      address: payload.address,
-      notes: payload.notes,
-    });
-    showSuccessNotification('Cargo company created');
+    if (payload.id != null) {
+      await cargoCompanyStore.updateCompany({
+        id: payload.id,
+        tenant_id: cargoTenantId.value,
+        name: payload.name,
+        code: payload.code,
+        email: payload.email,
+        phone: payload.phone,
+        address: payload.address,
+        notes: payload.notes,
+        ...(payload.is_active !== undefined ? { is_active: payload.is_active } : {}),
+      });
+      showSuccessNotification('Cargo company updated');
+    } else {
+      await cargoCompanyStore.createCompany({
+        tenant_id: cargoTenantId.value,
+        name: payload.name,
+        code: payload.code,
+        email: payload.email,
+        phone: payload.phone,
+        address: payload.address,
+        notes: payload.notes,
+      });
+      showSuccessNotification('Cargo company created');
+    }
     cargoDialogOpen.value = false;
     await cargoPartyPanelRef.value?.load();
   } catch (err: unknown) {
@@ -374,10 +407,101 @@ const handleSaveCargoCompany = async (payload: {
   }
 };
 
+const onEditCargoCompany = async (row: PeoplePartyRow) => {
+  if (!cargoTenantId.value) return;
+  try {
+    const list = await cargoCompanyRepository.listCargoCompanies(cargoTenantId.value, true);
+    const company = list.find((c) => c.id === row.id) ?? null;
+    if (!company) {
+      showErrorNotification('Cargo company not found.');
+      return;
+    }
+    editingCargoCompany.value = company;
+    cargoDialogOpen.value = true;
+  } catch (err: unknown) {
+    showErrorNotification((err as Error).message || 'Could not load cargo company.');
+  }
+};
+
+const onDeleteCargoCompany = async (row: PeoplePartyRow) => {
+  if (!cargoTenantId.value) return;
+  try {
+    const list = await cargoCompanyRepository.listCargoCompanies(cargoTenantId.value, true);
+    const company = list.find((c) => c.id === row.id);
+    if (!company) {
+      showErrorNotification('Cargo company not found.');
+      return;
+    }
+    if (company.is_default) {
+      showErrorNotification('Cannot delete the default cargo company.');
+      return;
+    }
+    const ok = await requestConfirmation(
+      `Delete “${company.name}”? This cannot be undone if wallet balance is zero.`,
+      'Delete cargo company',
+      'Delete',
+    );
+    if (!ok) return;
+    await cargoCompanyStore.deleteCompany(company.id, cargoTenantId.value);
+    showSuccessNotification('Cargo company deleted');
+    await cargoPartyPanelRef.value?.load();
+  } catch (err: unknown) {
+    showErrorNotification(
+      (err as Error).message || cargoCompanyStore.error || 'Failed to delete cargo company',
+    );
+  }
+};
+
+const resolveCourierServiceId = async (row: PeoplePartyRow): Promise<string | null> => {
+  if (row.sourceUuid) return row.sourceUuid;
+  const res = await dropshipCourierService.fetchCouriers({ forceRefresh: true });
+  if (!res.success || !res.data) return null;
+  const code = row.code?.trim().toUpperCase();
+  const match = res.data.find(
+    (c) => (code && c.code.toUpperCase() === code) || c.name === row.name,
+  );
+  return match?.id ?? null;
+};
+
 const onClickAddCourier = () => {
+  editingCourierId.value = null;
   courierForm.name = '';
   courierForm.code = '';
   courierDialogOpen.value = true;
+};
+
+const onEditCourier = async (row: PeoplePartyRow) => {
+  const id = await resolveCourierServiceId(row);
+  if (!id) {
+    showErrorNotification('Courier not found.');
+    return;
+  }
+  editingCourierId.value = id;
+  courierForm.name = row.name;
+  courierForm.code = row.code?.trim() ?? '';
+  courierDialogOpen.value = true;
+};
+
+const onDeleteCourier = async (row: PeoplePartyRow) => {
+  const id = await resolveCourierServiceId(row);
+  if (!id) {
+    showErrorNotification('Courier not found.');
+    return;
+  }
+  const ok = await requestConfirmation(
+    `Delete “${row.name}”? This cannot be undone.`,
+    'Delete courier',
+    'Delete',
+  );
+  if (!ok) return;
+
+  const res = await dropshipCourierService.deleteCourier(id);
+  if (!res.success) {
+    showErrorNotification(res.error || 'Failed to delete courier.');
+    return;
+  }
+  showSuccessNotification('Courier deleted.');
+  await curiaPartyPanelRef.value?.load();
 };
 
 const handleSaveCourier = async () => {
@@ -389,14 +513,17 @@ const handleSaveCourier = async () => {
   }
 
   courierSaving.value = true;
-  const res = await dropshipCourierService.createCourier({ name, code });
+  const res = editingCourierId.value
+    ? await dropshipCourierService.updateCourier(editingCourierId.value, { name, code })
+    : await dropshipCourierService.createCourier({ name, code });
   courierSaving.value = false;
 
   if (!res.success) {
     showErrorNotification(res.error || 'Failed to save courier.');
     return;
   }
-  showSuccessNotification('Courier saved.');
+  showSuccessNotification(editingCourierId.value ? 'Courier updated.' : 'Courier saved.');
+  editingCourierId.value = null;
   courierDialogOpen.value = false;
   await curiaPartyPanelRef.value?.load();
 };

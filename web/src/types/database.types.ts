@@ -13628,25 +13628,6 @@ export type Database = {
             }
             Returns: number
           }
-      bulk_apply_shop_markup:
-        | {
-            Args: {
-              p_listing_ids?: number[]
-              p_markup_amount?: number
-              p_markup_type?: string
-              p_shop_id: number
-              p_target_price?: string
-            }
-            Returns: number
-          }
-        | {
-            Args: {
-              p_listing_ids?: number[]
-              p_markup_percentage?: number
-              p_shop_id: number
-            }
-            Returns: number
-          }
       bulk_clear_catalog_draft_bill_picks: {
         Args: {
           p_bill_id: number
@@ -14098,15 +14079,6 @@ export type Database = {
           p_courier_charge?: number
           p_order_id: number
           p_remittance_ref?: string
-        }
-        Returns: Json
-      }
-      confirm_dropship_delivered_costing: {
-        Args: {
-          p_cod_amount?: number
-          p_courier_notes?: string
-          p_delivery_charge?: number
-          p_order_id: number
         }
         Returns: Json
       }
@@ -15204,13 +15176,6 @@ export type Database = {
       ensure_tenant_default_money_profiles: {
         Args: { p_books_tenant_id: number }
         Returns: Json
-      }
-      fetch_customer_shop_categories: {
-        Args: { p_tenant_id: number }
-        Returns: {
-          count: number
-          name: string
-        }[]
       }
       fill_preorder_demand_oldest_stock_for_document: {
         Args: {
@@ -18175,37 +18140,6 @@ export type Database = {
           p_tenant_id: number
         }
         Returns: Json
-      }
-      list_shop_product_listings: {
-        Args: { p_shop_id: number }
-        Returns: {
-          allocated_quantity: number
-          available_to_sell: number
-          created_at: string
-          display_quantity_override: number
-          global_stock_allocation_id: number
-          global_stock_id: number
-          id: number
-          is_active: boolean
-          minimum_sell_price_amount: number
-          minimum_sell_price_currency_id: number
-          product_barcode: string
-          product_brand: string
-          product_category: string
-          product_code: string
-          product_id: number
-          product_image_url: string
-          product_name: string
-          sell_price_amount: number
-          sell_price_currency_id: number
-          shipment_id: number
-          shipment_item_id: number
-          shop_id: number
-          show_quantity: boolean
-          tenant_id: number
-          unit_cost_amount: number
-          updated_at: string
-        }[]
       }
       list_shop_storefront_listings_for_admin: {
         Args: {
@@ -22453,113 +22387,6 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      upsert_shop_pricing_rule:
-        | {
-            Args: {
-              p_is_auto_publish: boolean
-              p_markup_percentage: number
-              p_shop_id: number
-            }
-            Returns: {
-              created_at: string
-              default_add_quantity: number
-              default_show_quantity: boolean
-              dropship_markup_percentage: number
-              id: number
-              is_auto_publish: boolean
-              markup_percentage: number
-              shop_id: number
-              tenant_id: number
-              updated_at: string
-            }[]
-            SetofOptions: {
-              from: "*"
-              to: "shop_pricing_rules"
-              isOneToOne: false
-              isSetofReturn: true
-            }
-          }
-        | {
-            Args: {
-              p_default_show_quantity?: boolean
-              p_is_auto_publish: boolean
-              p_markup_percentage: number
-              p_shop_id: number
-            }
-            Returns: {
-              created_at: string
-              default_add_quantity: number
-              default_show_quantity: boolean
-              dropship_markup_percentage: number
-              id: number
-              is_auto_publish: boolean
-              markup_percentage: number
-              shop_id: number
-              tenant_id: number
-              updated_at: string
-            }[]
-            SetofOptions: {
-              from: "*"
-              to: "shop_pricing_rules"
-              isOneToOne: false
-              isSetofReturn: true
-            }
-          }
-        | {
-            Args: {
-              p_default_add_quantity?: number
-              p_default_show_quantity?: boolean
-              p_is_auto_publish: boolean
-              p_markup_percentage: number
-              p_shop_id: number
-            }
-            Returns: {
-              created_at: string
-              default_add_quantity: number
-              default_show_quantity: boolean
-              dropship_markup_percentage: number
-              id: number
-              is_auto_publish: boolean
-              markup_percentage: number
-              shop_id: number
-              tenant_id: number
-              updated_at: string
-            }[]
-            SetofOptions: {
-              from: "*"
-              to: "shop_pricing_rules"
-              isOneToOne: false
-              isSetofReturn: true
-            }
-          }
-        | {
-            Args: {
-              p_default_add_quantity?: number
-              p_default_show_quantity?: boolean
-              p_dropship_markup_percentage?: number
-              p_is_auto_publish: boolean
-              p_markup_percentage: number
-              p_shop_id: number
-            }
-            Returns: {
-              created_at: string
-              default_add_quantity: number
-              default_show_quantity: boolean
-              dropship_markup_percentage: number
-              id: number
-              is_auto_publish: boolean
-              markup_percentage: number
-              shop_id: number
-              tenant_id: number
-              updated_at: string
-            }[]
-            SetofOptions: {
-              from: "*"
-              to: "shop_pricing_rules"
-              isOneToOne: false
-              isSetofReturn: true
-            }
-          }
       upsert_shop_product_listing:
         | {
             Args: {

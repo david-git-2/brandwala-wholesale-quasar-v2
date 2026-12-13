@@ -3,7 +3,7 @@
     <div v-if="hubItems.length" class="overview-shell column no-wrap full-height">
       <app-page-header
         title="More — shop setup and shipping"
-        subtitle="Categories, pricing, couriers, and remittance tools."
+        subtitle="Shop categories and pickup locations."
         eyebrow="SHOP & ORDER"
       />
 

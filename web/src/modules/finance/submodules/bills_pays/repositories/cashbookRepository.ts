@@ -14,6 +14,8 @@ export type CashbookEntityRow = {
   pending_balance: number;
   locked_balance: number;
   total_balance: number;
+  /** courier_services.id when entity_type is courier */
+  source_uuid?: string | null;
 };
 
 export type CashbookPartyDetail = {
@@ -102,17 +104,20 @@ const listEntities = async (params: {
     p_currency_code: 'BDT',
   });
   if (error) throw error;
-  return ((data as CashbookEntityRow[] | null) ?? []).map((row) => ({
-    entity_id: Number(row.entity_id),
-    entity_type: row.entity_type,
-    name: row.name,
-    code: row.code ?? null,
-    caption: row.caption ?? null,
-    available_balance: Number(row.available_balance ?? 0),
-    pending_balance: Number(row.pending_balance ?? 0),
-    locked_balance: Number(row.locked_balance ?? 0),
-    total_balance: Number(row.total_balance ?? 0),
-  }));
+  return ((data as Array<CashbookEntityRow & { source_uuid?: string | null }> | null) ?? []).map(
+    (row) => ({
+      entity_id: Number(row.entity_id),
+      entity_type: row.entity_type,
+      name: row.name,
+      code: row.code ?? null,
+      caption: row.caption ?? null,
+      available_balance: Number(row.available_balance ?? 0),
+      pending_balance: Number(row.pending_balance ?? 0),
+      locked_balance: Number(row.locked_balance ?? 0),
+      total_balance: Number(row.total_balance ?? 0),
+      source_uuid: row.source_uuid ?? null,
+    }),
+  );
 };
 
 const getTenantCashRow = async (tenantId: number, booksTenantId: number): Promise<CashbookEntityRow> => {

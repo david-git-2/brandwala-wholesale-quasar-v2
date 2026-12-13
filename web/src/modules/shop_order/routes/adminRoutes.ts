@@ -103,22 +103,21 @@ const adminRoutes: RouteRecordRaw[] = [
       {
         path: ':shopId/access',
         name: 'app-shop-access-matrix-page',
-        component: () => import('src/modules/shop_order/pages/admin/ShopAccessMatrixPage.vue'),
-        beforeEnter: guard('shop_permissions'),
+        redirect: (to) => ({
+          name: 'app-shop-settings-page',
+          params: { tenantSlug: to.params.tenantSlug, shopId: to.params.shopId },
+          query: { tab: 'access' },
+        }),
       },
     ],
   },
   {
     path: '/app/shop/shops/:shopId/preview',
-    component: () => import('layouts/ExternalLayout.vue'),
-    children: [
-      {
-        path: '',
-        name: 'app-shop-preview-page',
-        component: () => import('src/modules/shop_order/pages/admin/ShopPreviewPage.vue'),
-        beforeEnter: guard('shop_config'),
-      },
-    ],
+    redirect: (to) => ({
+      name: 'app-shop-settings-page',
+      params: { tenantSlug: to.params.tenantSlug, shopId: to.params.shopId },
+      query: { tab: 'storefront' },
+    }),
   },
 
   {
@@ -149,36 +148,31 @@ const adminRoutes: RouteRecordRaw[] = [
     }),
   },
 
-  // shop_pricing — Shop Pricing
   {
     path: '/app/shop/pricing',
-    component: () => import('layouts/AppLayout.vue'),
-    children: [
-      {
-        path: '',
-        name: 'app-shop-pricing-list-page',
-        component: () => import('src/modules/shop_order/pages/admin/ShopPricingListPage.vue'),
-        beforeEnter: guard('shop_pricing'),
-      },
-    ],
+    name: 'app-shop-pricing-list-page',
+    redirect: (to) => ({
+      name: 'app-shop-shops-list-page',
+      params: { tenantSlug: to.params.tenantSlug },
+    }),
   },
   {
     path: '/app/shop/shops/:shopId/pricing',
-    component: () => import('layouts/AppLayout.vue'),
-    children: [
-      {
-        path: '',
-        name: 'app-shop-pricing-page',
-        component: () => import('src/modules/shop_order/pages/admin/ShopPricingPage.vue'),
-        beforeEnter: guard('shop_pricing'),
-      },
-      {
-        path: 'add-listings',
-        name: 'app-shop-add-listings-page',
-        component: () => import('src/modules/shop_order/pages/admin/AddShopListingsPage.vue'),
-        beforeEnter: guard('shop_pricing'),
-      },
-    ],
+    name: 'app-shop-pricing-page',
+    redirect: (to) => ({
+      name: 'app-shop-settings-page',
+      params: { tenantSlug: to.params.tenantSlug, shopId: to.params.shopId },
+      query: { tab: 'storefront' },
+    }),
+  },
+  {
+    path: '/app/shop/shops/:shopId/pricing/add-listings',
+    name: 'app-shop-add-listings-page',
+    redirect: (to) => ({
+      name: 'app-shop-settings-page',
+      params: { tenantSlug: to.params.tenantSlug, shopId: to.params.shopId },
+      query: { tab: 'storefront' },
+    }),
   },
 
   // shop_order_mgmt — Orders (app scope)
@@ -298,8 +292,11 @@ const adminRoutes: RouteRecordRaw[] = [
       {
         path: 'couriers',
         name: 'app-shop-dropship-couriers-page',
-        component: () => import('src/modules/people/pages/DropshipCouriersPage.vue'),
-        beforeEnter: guard('shop_shipping'),
+        redirect: (to) => ({
+          name: 'app-people',
+          params: { tenantSlug: to.params.tenantSlug },
+          query: { tab: 'curia' },
+        }),
       },
       {
         path: 'pickup-locations',
@@ -311,7 +308,7 @@ const adminRoutes: RouteRecordRaw[] = [
         path: 'ledger',
         name: 'app-shop-dropship-ledger-page',
         redirect: (to) => ({
-          name: 'app-shop-dropship-finance-hub-page',
+          name: 'app-shop-dropship-management-page',
           params: { tenantSlug: to.params.tenantSlug },
         }),
       },
@@ -332,43 +329,41 @@ const adminRoutes: RouteRecordRaw[] = [
       {
         path: 'finance-hub',
         name: 'app-shop-dropship-finance-hub-page',
-        component: () => import('src/modules/shop_order/pages/dropship/DropshipFinanceHubPage.vue'),
-        beforeEnter: guard('shop_shipping'),
+        redirect: (to) => ({
+          name: 'app-shop-dropship-management-page',
+          params: { tenantSlug: to.params.tenantSlug },
+        }),
       },
       {
         path: 'courier-holdings',
         name: 'app-shop-courier-holdings-page',
         redirect: (to) => ({
-          name: 'app-shop-dropship-finance-hub-page',
+          name: 'app-shop-dropship-management-page',
           params: { tenantSlug: to.params.tenantSlug },
-          query: { step: 'courier_remittance' },
         }),
       },
       {
         path: 'courier-remittances',
         name: 'app-shop-courier-remittances-list-page',
         redirect: (to) => ({
-          name: 'app-shop-dropship-finance-hub-page',
+          name: 'app-shop-dropship-management-page',
           params: { tenantSlug: to.params.tenantSlug },
-          query: { step: 'courier_remittance' },
         }),
       },
       {
         path: 'courier-remittances/new',
         name: 'app-shop-courier-remittance-new-page',
         redirect: (to) => ({
-          name: 'app-shop-dropship-finance-hub-page',
+          name: 'app-shop-dropship-management-page',
           params: { tenantSlug: to.params.tenantSlug },
-          query: { step: 'courier_remittance' },
         }),
       },
       {
         path: 'courier-remittances/:id',
         name: 'app-shop-courier-remittance-detail-page',
         redirect: (to) => ({
-          name: 'app-shop-dropship-finance-hub-page',
+          name: 'app-shop-dropship-management-page',
           params: { tenantSlug: to.params.tenantSlug },
-          query: { step: 'courier_remittance' },
         }),
       },
       {

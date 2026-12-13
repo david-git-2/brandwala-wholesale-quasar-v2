@@ -119,13 +119,13 @@ const WORKSPACE_NAV_REGISTRY: readonly BaseWorkspaceLinkDefinition[] = [
     route: () => '/app/tasks',
   },
   {
-    title: 'Company',
-    caption: 'Open company details and brands',
-    icon: 'ph ph-buildings',
+    title: 'Login links',
+    caption: 'Copy sign-in URLs for app, shops, and investor',
+    icon: 'ph ph-link',
     navWeight: NAV_WEIGHT.tenants,
     scopes: ['app'],
     allowedRoles: ['admin', 'staff'],
-    route: () => '/app/tenants',
+    route: () => '/app/login-links',
   },
   {
     title: 'Operating manual',

@@ -4,27 +4,7 @@ import type {
   CandidateAllocation,
   UpsertListingPayload,
   ShopPricingRule,
-  UpsertShopPricingRulePayload,
 } from '../types';
-
-
-interface Currency {
-  id: number;
-  code: string;
-  name: string;
-}
-
-const listListings = async (shopId: number): Promise<ShopProductListing[]> => {
-  const { data, error } = await supabase.rpc('list_shop_product_listings', {
-    p_shop_id: shopId,
-  });
-
-  if (error) {
-    throw error;
-  }
-
-  return (data as ShopProductListing[] | null) ?? [];
-};
 
 const upsertListing = async (payload: UpsertListingPayload): Promise<ShopProductListing> => {
   const minPriceAmount =
@@ -76,8 +56,8 @@ const listCandidateAllocations = async (
     throw error;
   }
 
-  const rawRows = (data as any)?.data ?? [];
-  return rawRows.map((r: any) => ({
+  const rawRows = (data as { data?: unknown[] } | null)?.data ?? [];
+  return (rawRows as Record<string, unknown>[]).map((r) => ({
     allocation_id: r.global_stock_id,
     global_stock_id: r.global_stock_id,
     stock_id: r.global_stock_id,
@@ -93,23 +73,14 @@ const listCandidateAllocations = async (
     shipment_item_id: r.shipment_item_id,
     shipment_id: r.shipment_id,
     stock_grade: r.stock_grade ?? null,
-  }));
-};
-
-import { globalReferenceRepository } from 'src/modules/tenant/submodules/global_reference/repositories/globalReferenceRepository';
-
-const listCurrencies = async (): Promise<Currency[]> => {
-  return globalReferenceRepository.listCurrencies();
+  })) as CandidateAllocation[];
 };
 
 const fetchPreviewProducts = async (
-  vendorFilters: Array<{ vendor_code: string; brands: string[] }>
-): Promise<any[]> => {
+  vendorFilters: Array<{ vendor_code: string; brands: string[] }>,
+): Promise<unknown[]> => {
   if (!vendorFilters || vendorFilters.length === 0) {
-    const { data, error } = await supabase
-      .from('products')
-      .select('*')
-      .limit(12);
+    const { data, error } = await supabase.from('products').select('*').limit(12);
 
     if (error) {
       throw error;
@@ -117,7 +88,7 @@ const fetchPreviewProducts = async (
     return data ?? [];
   }
 
-  const vendorCodes = vendorFilters.map(f => f.vendor_code);
+  const vendorCodes = vendorFilters.map((f) => f.vendor_code);
   const { data, error } = await supabase
     .from('products')
     .select('*')
@@ -129,22 +100,17 @@ const fetchPreviewProducts = async (
   }
 
   const products = data ?? [];
-  const filtered = products.filter(product => {
+  const filtered = products.filter((product) => {
     const filterConfig = vendorFilters.find(
-      f => f.vendor_code.toUpperCase() === product.vendor_code?.toUpperCase()
+      (f) => f.vendor_code.toUpperCase() === product.vendor_code?.toUpperCase(),
     );
     if (!filterConfig) return false;
     if (!filterConfig.brands || filterConfig.brands.length === 0) return true;
-    return filterConfig.brands.some(
-      b => b.toLowerCase() === product.brand?.toLowerCase()
-    );
+    return filterConfig.brands.some((b) => b.toLowerCase() === product.brand?.toLowerCase());
   });
 
   if (filtered.length === 0) {
-    const { data: fallbackData } = await supabase
-      .from('products')
-      .select('*')
-      .limit(12);
+    const { data: fallbackData } = await supabase.from('products').select('*').limit(12);
     return fallbackData ?? [];
   }
 
@@ -165,51 +131,6 @@ const getPricingRule = async (shopId: number): Promise<ShopPricingRule | null> =
   return (data as ShopPricingRule | null) ?? null;
 };
 
-const upsertPricingRule = async (
-  payload: UpsertShopPricingRulePayload
-): Promise<ShopPricingRule> => {
-  const { data, error } = await supabase.rpc('upsert_shop_pricing_rule', {
-    p_shop_id: payload.shop_id,
-    p_markup_percentage: payload.markup_percentage,
-    p_is_auto_publish: payload.is_auto_publish,
-    p_default_show_quantity: payload.default_show_quantity ?? true,
-    p_default_add_quantity: payload.default_add_quantity ?? 0,
-    p_dropship_markup_percentage: payload.dropship_markup_percentage ?? 0,
-  });
-
-  if (error) {
-    throw error;
-  }
-
-  if (!data || (Array.isArray(data) && data.length === 0)) {
-    throw new Error('Pricing rule was not saved.');
-  }
-
-  return (Array.isArray(data) ? data[0] : data) as ShopPricingRule;
-};
-
-const bulkApplyMarkup = async (
-  shopId: number,
-  markupAmount?: number,
-  markupType: 'percentage' | 'fixed' = 'percentage',
-  targetPrice: 'sell_price' | 'min_sell_price' = 'sell_price',
-  listingIds?: number[]
-): Promise<number> => {
-  const { data, error } = await supabase.rpc('bulk_apply_shop_markup', {
-    p_shop_id: shopId,
-    p_markup_amount: markupAmount ?? null,
-    p_markup_type: markupType,
-    p_target_price: targetPrice,
-    p_listing_ids: listingIds ?? null,
-  });
-
-  if (error) {
-    throw error;
-  }
-
-  return (data as number) ?? 0;
-};
-
 const deleteListing = async (listingId: number, tenantId: number): Promise<boolean> => {
   const { data, error } = await supabase.rpc('delete_shop_product_listing', {
     p_listing_id: listingId,
@@ -224,15 +145,9 @@ const deleteListing = async (listingId: number, tenantId: number): Promise<boole
 };
 
 export const shopPricingRepository = {
-  listListings,
   upsertListing,
   deleteListing,
   listCandidateAllocations,
-  listCurrencies,
   fetchPreviewProducts,
   getPricingRule,
-  upsertPricingRule,
-  bulkApplyMarkup,
 };
-
-

@@ -306,7 +306,7 @@ SELECT ok(
   '1. Happy path: ship_dropship_order_and_issue_merchant_bill transitions ready_for_pickup -> shipped and creates merchant AR & courier AP'
 );
 
--- 2. Delivery & COD costing: mark_dropship_order_delivered + confirm_dropship_delivered_costing on order2
+-- 2. Delivery: mark_dropship_order_delivered on order2
 SELECT is(
   (
     SELECT d_res->>'error'
@@ -316,7 +316,7 @@ SELECT is(
     ) d
   ),
   NULL,
-  '2. Happy path: mark_dropship_order_delivered and confirm_dropship_delivered_costing set delivered status and COD receivable'
+  '2. Happy path: mark_dropship_order_delivered sets delivered status and COD receivable'
 );
 
 -- 3. BUG-HUNT: COD settlement reconciliation via record_dropship_courier_remittance on order2
@@ -460,15 +460,6 @@ SELECT throws_ok(
   'P0001',
   'access denied',
   '10. Security: mark_dropship_order_delivered denies cross-tenant user'
-);
-
--- 11. confirm_dropship_delivered_costing denies cross-tenant user
-SELECT ok(
-  (
-    SELECT NOT COALESCE((public.confirm_dropship_delivered_costing(c.order2_id, 2200.00, 80.00)->>'success')::boolean, false)
-    FROM pg_temp.ctx c
-  ),
-  '11. Security: confirm_dropship_delivered_costing denies cross-tenant user'
 );
 
 -- 12. record_dropship_courier_remittance denies cross-tenant user (tested on unremitted order4)

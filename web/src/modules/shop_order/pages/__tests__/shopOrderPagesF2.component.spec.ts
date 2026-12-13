@@ -19,23 +19,15 @@ const {
   markDropshipOrderReturnedMock,
   fetchDropshipManagementOrderMock,
   confirmCourierRemittanceMock,
-  confirmDeliveredCostingMock,
-  dispenseMiddlemanPayoutMock,
   deleteOrdersForStaffMock,
   addListingMutateMock,
-  saveListingMutateMock,
-  savePricingRuleMutateMock,
-  bulkApplyMarkupMutateMock,
-  deleteListingMutateMock,
   saveAccessOverrideMock,
   revokeAccessOverrideMock,
   setListingGroupVisibilityMock,
   cartRef,
   cartItemsRef,
   dropshipReturnOrderRef,
-  financeHubOrdersRef,
   stockRowsRef,
-  pricingListingsRef,
   accessBundleRef,
 } = vi.hoisted(() => ({
   routerPushMock: vi.fn(),
@@ -54,23 +46,15 @@ const {
   markDropshipOrderReturnedMock: vi.fn(),
   fetchDropshipManagementOrderMock: vi.fn(),
   confirmCourierRemittanceMock: vi.fn(),
-  confirmDeliveredCostingMock: vi.fn(),
-  dispenseMiddlemanPayoutMock: vi.fn(),
   deleteOrdersForStaffMock: vi.fn(),
   addListingMutateMock: vi.fn(),
-  saveListingMutateMock: vi.fn(),
-  savePricingRuleMutateMock: vi.fn(),
-  bulkApplyMarkupMutateMock: vi.fn(),
-  deleteListingMutateMock: vi.fn(),
   saveAccessOverrideMock: vi.fn(),
   revokeAccessOverrideMock: vi.fn(),
   setListingGroupVisibilityMock: vi.fn(),
   cartRef: { value: null as any },
   cartItemsRef: { value: [] as any[] },
   dropshipReturnOrderRef: { value: null as any },
-  financeHubOrdersRef: { value: [] as any[] },
   stockRowsRef: { value: [] as any[] },
-  pricingListingsRef: { value: [] as any[] },
   accessBundleRef: { value: null as any },
 }));
 
@@ -255,23 +239,6 @@ vi.mock('../../utils/resolveMainCashbookPointId', () => ({
   resolveMainCashbookPointId: vi.fn().mockResolvedValue(55),
 }));
 
-vi.mock('../../composables/useDropshipFinanceHubQuery', () => ({
-  useDropshipFinanceHubQuery: () => ({
-    kpis: ref({}),
-    orders: ref(financeHubOrdersRef.value),
-    merchants: ref([]),
-    isLoading: ref(false),
-  }),
-}));
-
-vi.mock('../../composables/useDropshipFinanceHubMutations', () => ({
-  useDropshipFinanceHubMutations: () => ({
-    confirmDeliveredCostingMutation: { mutateAsync: confirmDeliveredCostingMock, isPending: ref(false) },
-    confirmCourierRemittanceMutation: { mutateAsync: confirmCourierRemittanceMock, isPending: ref(false) },
-    dispenseMiddlemanPayoutMutation: { mutateAsync: dispenseMiddlemanPayoutMock, isPending: ref(false) },
-  }),
-}));
-
 vi.mock('../../composables/useShopAllocatedStockQuery', () => ({
   useShopAllocatedStockQuery: () => ({
     data: ref({ data: stockRowsRef.value }),
@@ -282,13 +249,6 @@ vi.mock('../../composables/useShopAllocatedStockQuery', () => ({
 }));
 
 vi.mock('../../composables/useShopPricingQuery', () => ({
-  useShopPricingListingsQuery: () => ({
-    data: ref(pricingListingsRef.value),
-    isLoading: ref(false),
-    error: ref(null),
-  }),
-  useShopPricingCandidatesQuery: () => ({ data: ref([]) }),
-  useShopCurrenciesQuery: () => ({ data: ref([{ id: 1, code: 'BDT' }]) }),
   useShopPricingRuleQuery: () => ({
     data: ref({ markup_percentage: 20, dropship_markup_percentage: 40 }),
   }),
@@ -298,13 +258,6 @@ vi.mock('../../composables/useShopStorefrontAdminMutations', () => ({
   useAddShopStorefrontListingMutation: () => ({
     mutate: addListingMutateMock,
   }),
-}));
-
-vi.mock('../../composables/useShopPricingMutations', () => ({
-  useSaveShopListingMutation: () => ({ mutate: saveListingMutateMock, isPending: ref(false) }),
-  useSaveShopPricingRuleMutation: () => ({ mutate: savePricingRuleMutateMock, isPending: ref(false) }),
-  useBulkApplyShopMarkupMutation: () => ({ mutate: bulkApplyMarkupMutateMock, isPending: ref(false) }),
-  useDeleteShopListingMutation: () => ({ mutate: deleteListingMutateMock }),
 }));
 
 vi.mock('../../composables/useShopCustomerAccessPageQuery', () => ({
@@ -340,9 +293,7 @@ import ShopCheckoutPage from '../storefront/ShopCheckoutPage.vue';
 import CancelledShopOrdersPage from '../orders/CancelledShopOrdersPage.vue';
 import DropshipManagementPage from '../dropship/DropshipManagementPage.vue';
 import DropshipReturnFinalizePage from '../dropship/DropshipReturnFinalizePage.vue';
-import DropshipFinanceHubPage from '../dropship/DropshipFinanceHubPage.vue';
 import ShopWarehouseStockPage from '../admin/ShopWarehouseStockPage.vue';
-import ShopPricingPage from '../admin/ShopPricingPage.vue';
 import ShopAccessMatrixPage from '../admin/ShopAccessMatrixPage.vue';
 
 const globalStubs = {
@@ -350,15 +301,7 @@ const globalStubs = {
     ShopOrdersFilters: true,
     ShopOrdersList: true,
     ShopOrdersSkeleton: true,
-    DropshipFinanceHubSkeleton: true,
-    FinanceHubKpiStrip: true,
-    FinanceHubOrderQueue: true,
-    FinanceHubStepDelivered: true,
-    FinanceHubStepRemittance: true,
-    FinanceHubStepPayout: true,
     AllocationPickDialog: true,
-    ShopPricingRuleCard: true,
-    ShopPricingBulkActionBar: true,
     SmartImage: true,
     AppResizableOverlayPanel: true,
     CustomerGroupDetailsDrawer: true,
@@ -399,9 +342,7 @@ describe('Group F2 Page Logic & Bug-Hunt Tests', () => {
     cartRef.value = null;
     cartItemsRef.value = [];
     dropshipReturnOrderRef.value = null;
-    financeHubOrdersRef.value = [];
     stockRowsRef.value = [];
-    pricingListingsRef.value = [];
     accessBundleRef.value = null;
   });
 
@@ -633,40 +574,6 @@ describe('Group F2 Page Logic & Bug-Hunt Tests', () => {
     });
   });
 
-  describe('DropshipFinanceHubPage.vue', () => {
-    it('auto-selects query orderId and transitions delivered -> remittance -> payout on positive remainder', async () => {
-      routeState.query = { orderId: '88', step: 'delivered_costing' };
-      financeHubOrdersRef.value = [
-        { id: 88, profileId: 5, nextStep: 'delivered_costing', status: 'delivered' },
-      ];
-      confirmDeliveredCostingMock.mockResolvedValue({});
-      confirmCourierRemittanceMock.mockResolvedValue({ merchant_remainder: 250 });
-
-      const wrapper = mountPage(DropshipFinanceHubPage);
-      await flushPromises();
-
-      expect((wrapper.vm as any).selectedOrder?.id).toBe(88);
-      await (wrapper.vm as any).handleConfirmDelivered({
-        orderId: 88,
-        codAmount: 1000,
-        deliveryCharge: 100,
-      });
-      expect((wrapper.vm as any).activeTab).toBe('courier_remittance');
-
-      await (wrapper.vm as any).handleConfirmRemittance({
-        orderId: 88,
-        netAmount: 890,
-        courierCharge: 110,
-        deliveryCharge: 100,
-        codCharge: 10,
-        cashbookPointId: 55,
-      });
-      expect((wrapper.vm as any).selectedOrder.nextStep).toBe('middleman_payout');
-      expect((wrapper.vm as any).activeTab).toBe('middleman_payout');
-      expect((wrapper.vm as any).preselectedMerchantId).toBe(5);
-    });
-  });
-
   describe('ShopWarehouseStockPage.vue', () => {
     const shopProp = {
       id: 10,
@@ -708,68 +615,6 @@ describe('Group F2 Page Logic & Bug-Hunt Tests', () => {
       (wrapper.vm as any).addToStorefront(row);
       (wrapper.vm as any).addToStorefront(row);
       expect(addListingMutateMock).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('ShopPricingPage.vue', () => {
-    it('skips quantity-locked items in onApplyBulkQtyDelta and clears floor price for non-dropship onSaveListing', async () => {
-      const shopProp = {
-        id: 10,
-        name: 'Fixed Shop',
-        shop_type: 'fixed_price',
-        default_currency_id: 1,
-        display_quantity_add: 6,
-      } as any;
-      pricingListingsRef.value = [
-        {
-          id: 1,
-          global_stock_id: 11,
-          product_name: 'P1',
-          sell_price_amount: 200,
-          sell_price_currency_id: 1,
-          minimum_sell_price_amount: 150,
-          minimum_sell_price_currency_id: 1,
-          available_to_sell: 10,
-          display_quantity_override: 12,
-          is_quantity_locked: true,
-          is_active: true,
-        },
-        {
-          id: 2,
-          global_stock_id: 12,
-          product_name: 'P2',
-          sell_price_amount: 300,
-          sell_price_currency_id: 1,
-          minimum_sell_price_amount: null,
-          minimum_sell_price_currency_id: null,
-          available_to_sell: 10,
-          display_quantity_override: null,
-          is_quantity_locked: false,
-          is_active: true,
-        },
-      ];
-      const wrapper = mountPage(ShopPricingPage, { embedded: true, shop: shopProp });
-      await flushPromises();
-
-      (wrapper.vm as any).selectedListings = [...pricingListingsRef.value];
-      (wrapper.vm as any).onApplyBulkQtyDelta({ qtyDelta: 5, qtyOperation: 'subtract' });
-      // Only P2 (unlocked) should be saved with 10 - 5 = 5
-      expect(saveListingMutateMock).toHaveBeenCalledTimes(1);
-      expect(saveListingMutateMock).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 2, display_quantity_override: 5 }),
-      );
-
-      saveListingMutateMock.mockClear();
-      (wrapper.vm as any).openEditListing(pricingListingsRef.value[0]);
-      (wrapper.vm as any).onSaveListing();
-      expect(saveListingMutateMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: 1,
-          minimum_sell_price_amount: null,
-          minimum_sell_price_currency_id: null,
-        }),
-        expect.any(Object),
-      );
     });
   });
 

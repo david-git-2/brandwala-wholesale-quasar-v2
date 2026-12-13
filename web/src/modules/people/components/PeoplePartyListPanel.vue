@@ -58,6 +58,17 @@
               :ripple="false"
               @click="emit('editParty', row)"
             />
+            <q-btn
+              v-if="deletable"
+              flat
+              round
+              dense
+              icon="ph ph-trash"
+              color="grey-7"
+              aria-label="Delete"
+              :ripple="false"
+              @click="emit('deleteParty', row)"
+            />
             <ProfileCashbookActionBar
               v-if="showCashActions"
               @deposit="onRowDeposit(row)"
@@ -144,28 +155,31 @@ import { formatAmountBdt } from 'src/utils/currency';
 import { getInitials } from 'src/modules/finance/submodules/bills_pays/utils/invoiceListDisplay';
 import type { PayTransferEntityType } from 'src/modules/finance/submodules/bills_pays/types/payTransferParty';
 
-type PartyRow = {
+export type PeoplePartyRow = {
   id: number;
   name: string;
   code?: string | null;
   meta?: string;
   balance?: number;
+  sourceUuid?: string | null;
 };
 
 const props = defineProps<{
   entityType: PayTransferEntityType | 'investor' | 'cargo_company';
   entityLabel: string;
   editable?: boolean;
+  deletable?: boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: 'editParty', row: PartyRow): void;
+  (e: 'editParty', row: PeoplePartyRow): void;
+  (e: 'deleteParty', row: PeoplePartyRow): void;
 }>();
 
 const authStore = useAuthStore();
 const route = useRoute();
 const search = ref('');
-const rows = ref<PartyRow[]>([]);
+const rows = ref<PeoplePartyRow[]>([]);
 const loading = ref(false);
 const { goToCashMovement } = useProfileCashMovementNav();
 const drawerOpen = ref(false);
@@ -234,6 +248,7 @@ const load = async () => {
       code: r.code,
       meta: formatListMeta(r.entity_id, r.caption, r.code),
       balance: r.available_balance,
+      sourceUuid: r.source_uuid ?? null,
     }));
   } finally {
     loading.value = false;

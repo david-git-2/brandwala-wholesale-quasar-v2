@@ -145,8 +145,9 @@ const checkItems = computed<CheckItem[]>(() => {
       label: 'Active courier service configured',
       passed: r.has_active_courier,
       actionLabel: 'Configure Couriers',
-      routeName: 'app-shop-dropship-couriers-page',
-      routeParams: { tenantSlug: props.tenantSlug, shopId: String(props.shopId) },
+      routeName: 'app-people',
+      routeParams: { tenantSlug: props.tenantSlug },
+      routeQuery: { tab: 'curia' },
     },
   ];
 });
