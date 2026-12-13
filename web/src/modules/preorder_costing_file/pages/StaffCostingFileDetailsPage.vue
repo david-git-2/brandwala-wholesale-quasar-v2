@@ -219,6 +219,8 @@
             </div>
           </q-card-section>
         </q-card>
+
+        <CostingFileCommentsSection :costing-file-id="selectedFile.id" />
       </template>
 
       <AddCostingFileItemDialog
@@ -242,6 +244,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import PageInitialLoader from 'src/components/PageInitialLoader.vue';
+import CostingFileCommentsSection from 'src/modules/comments/components/CostingFileCommentsSection.vue';
 import AddCostingFileItemDialog from 'src/modules/preorder_costing_file/components/AddCostingFileItemDialog.vue';
 import StaffCostingFileItemEditDialog from 'src/modules/preorder_costing_file/components/StaffCostingFileItemEditDialog.vue';
 import {

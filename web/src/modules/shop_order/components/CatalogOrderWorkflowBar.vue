@@ -47,6 +47,19 @@
           no-caps
           color="grey-8"
           class="text-weight-bold q-px-sm rounded-sq-btn"
+          icon="ph ph-chat-circle-dots"
+          label="Comments"
+          size="sm"
+          @click="emit('open-comments')"
+        >
+          <q-tooltip>Notes for this order</q-tooltip>
+        </q-btn>
+        <q-btn
+          outline
+          dense
+          no-caps
+          color="grey-8"
+          class="text-weight-bold q-px-sm rounded-sq-btn"
           icon="ph ph-sliders-horizontal"
           label="Rates"
           size="sm"
@@ -195,6 +208,7 @@ const emit = defineEmits<{
   (e: 'refresh'): void;
   (e: 'open-settings', tab?: CatalogOrderSettingsTab): void;
   (e: 'open-bulk-paste'): void;
+  (e: 'open-comments'): void;
   (e: 'update-status', status: string): void;
 }>();
 

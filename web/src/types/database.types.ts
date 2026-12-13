@@ -6049,6 +6049,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"assert_comment_entity_allowed":
+{ Args: { "p_entity_id": string,"p_entity_type": string,"p_tenant_id": number }; Returns: undefined
+                           },
 "assert_kernel_money_access":
 { Args: { "p_action"?: string,"p_profile_id"?: number,"p_tenant_id": number }; Returns: undefined
                            },

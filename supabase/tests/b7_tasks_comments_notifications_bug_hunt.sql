@@ -4,7 +4,7 @@
 -- Asserts expected CORRECT behavior; suspected production bugs are tagged with -- BUG-HUNT:.
 BEGIN;
 
-SELECT plan(55);
+SELECT plan(68);
 
 CREATE TEMP TABLE b7_ctx (
   t_a            bigint,
@@ -381,14 +381,18 @@ SELECT lives_ok(
 -- SECTION 2: Comments — Entity-Scoped CRUD & RLS Isolation (21..33)
 -- ============================================================================
 
--- Test 21: staff adds comment on task
+-- Test 21: staff adds comment on task (T20 soft-deleted the original task_a_id; create a fresh one)
 SELECT pg_temp._b7_set_user((SELECT u_a_staff FROM b7_ctx), 'b7-staff@ta.com');
 SELECT lives_ok(
   $$
   DO $do$
   DECLARE v_res jsonb;
+  DECLARE v_task_id bigint;
   BEGIN
-    v_res := public.add_comment((SELECT t_a FROM b7_ctx), 'task', (SELECT task_a_id::text FROM b7_ctx), 'First comment');
+    v_res := public.create_task((SELECT t_a FROM b7_ctx), 'task', 'Comments fixture', NULL, 'todo', 'medium');
+    v_task_id := (v_res->>'id')::bigint;
+    UPDATE b7_ctx SET task_a_id = v_task_id;
+    v_res := public.add_comment((SELECT t_a FROM b7_ctx), 'task', v_task_id::text, 'First comment');
     IF v_res->>'created_by' <> 'b7-staff@ta.com' THEN
       RAISE EXCEPTION 'Unexpected created_by: %', v_res->>'created_by';
     END IF;
@@ -398,17 +402,25 @@ SELECT lives_ok(
   'T21: staff can add_comment scoped to task entity'
 );
 
--- Test 22: owner adds comment on same task and on a different entity_type
+-- Test 22: owner adds comment on task; unknown type and missing entity are rejected
 SELECT pg_temp._b7_set_user((SELECT u_a_owner FROM b7_ctx), 'b7-owner@ta.com');
 SELECT lives_ok(
-  $$
-  DO $do$
-  BEGIN
-    PERFORM public.add_comment((SELECT t_a FROM b7_ctx), 'task', (SELECT task_a_id::text FROM b7_ctx), 'Owner reply');
-    PERFORM public.add_comment((SELECT t_a FROM b7_ctx), 'shipment', '999', 'Shipment note');
-  END $do$;
-  $$,
-  'T22: owner can add_comment on task and separate entity'
+  $$ SELECT public.add_comment((SELECT t_a FROM b7_ctx), 'task', (SELECT task_a_id::text FROM b7_ctx), 'Owner reply') $$,
+  'T22: owner can add_comment on valid task entity'
+);
+
+SELECT throws_ok(
+  $$ SELECT public.add_comment((SELECT t_a FROM b7_ctx), 'shipment', '999', 'Shipment note') $$,
+  '22023',
+  NULL,
+  'T22b: add_comment rejects unknown entity_type shipment'
+);
+
+SELECT throws_ok(
+  $$ SELECT public.add_comment((SELECT t_a FROM b7_ctx), 'task', '999999999', 'Orphan task note') $$,
+  '22023',
+  NULL,
+  'T22c: add_comment rejects missing task id in tenant'
 );
 
 -- Test 23: list_comments returns only comments for that exact entity_type + entity_id in ASC order
@@ -445,6 +457,38 @@ SELECT throws_ok(
   '42501',
   NULL,
   'T26: anon cannot list_comments'
+);
+
+SELECT throws_ok(
+  $$ SELECT public.add_comment((SELECT t_a FROM b7_ctx), 'task', (SELECT task_a_id::text FROM b7_ctx), 'Anon spam') $$,
+  '42501',
+  NULL,
+  'T26b: anon cannot add_comment'
+);
+
+SELECT ok(
+  NOT pg_catalog.has_table_privilege('anon', 'public.comments', 'SELECT'),
+  'T26c: anon has no SELECT on comments table'
+);
+
+SELECT ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public.list_comments(bigint, text, text)', 'EXECUTE'),
+  'T26d: anon lacks EXECUTE on list_comments'
+);
+
+SELECT ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public.add_comment(bigint, text, text, text)', 'EXECUTE'),
+  'T26e: anon lacks EXECUTE on add_comment'
+);
+
+SELECT ok(
+  NOT pg_catalog.has_function_privilege('anon', 'public.soft_delete_comment(bigint, bigint)', 'EXECUTE'),
+  'T26f: anon lacks EXECUTE on soft_delete_comment'
+);
+
+SELECT ok(
+  pg_catalog.has_function_privilege('authenticated', 'public.list_comments(bigint, text, text)', 'EXECUTE'),
+  'T26g: authenticated retains EXECUTE on list_comments'
 );
 
 -- Test 27: same-tenant owner cannot soft_delete_comment authored by staff
@@ -493,6 +537,14 @@ SELECT throws_ok(
   'T30: direct INSERT into public.comments is blocked by RLS'
 );
 
+-- Test 30b: authenticated cannot dump tenant comments via direct SELECT on the table
+SELECT throws_ok(
+  $$ SELECT count(*)::integer FROM public.comments $$,
+  '42501',
+  NULL,
+  'T30b: direct SELECT on public.comments is denied for authenticated app members'
+);
+
 -- Test 31: BUG-HUNT: add_comment trims entity_type/entity_id on INSERT, but list_comments does not trim in WHERE
 -- BUG-HUNT: list_comments does not TRIM p_entity_type / p_entity_id, causing mismatch with add_comment
 SELECT is(
@@ -524,6 +576,47 @@ SELECT throws_ok(
   '22023',
   NULL,
   'T33: add_comment rejects blank body'
+);
+
+-- Test 33a–33d: app viewer can list comments but cannot add or delete
+SELECT pg_temp._b7_set_user((SELECT u_a_staff FROM b7_ctx), 'b7-staff@ta.com');
+SELECT lives_ok(
+  $$
+  DO $do$
+  DECLARE v_res jsonb;
+  BEGIN
+    v_res := public.add_comment(
+      (SELECT t_a FROM b7_ctx),
+      'task',
+      (SELECT task_a_id::text FROM b7_ctx),
+      'Viewer gate note'
+    );
+    UPDATE b7_ctx SET comment_a1_id = (v_res->>'id')::bigint;
+  END $do$;
+  $$,
+  'T33a: staff seeds comment for viewer write gate'
+);
+
+SELECT pg_temp._b7_set_user((SELECT u_a_viewer FROM b7_ctx), 'b7-viewer@ta.com');
+SELECT ok(
+  (SELECT jsonb_array_length(
+    public.list_comments((SELECT t_a FROM b7_ctx), 'task', (SELECT task_a_id::text FROM b7_ctx))
+  ) >= 1),
+  'T33b: viewer can list_comments on tenant task'
+);
+
+SELECT throws_ok(
+  $$ SELECT public.add_comment((SELECT t_a FROM b7_ctx), 'task', (SELECT task_a_id::text FROM b7_ctx), 'Viewer note') $$,
+  '42501',
+  NULL,
+  'T33c: viewer cannot add_comment'
+);
+
+SELECT throws_ok(
+  $$ SELECT public.soft_delete_comment((SELECT t_a FROM b7_ctx), (SELECT comment_a1_id FROM b7_ctx)) $$,
+  '42501',
+  NULL,
+  'T33d: viewer cannot soft_delete_comment'
 );
 
 -- ============================================================================

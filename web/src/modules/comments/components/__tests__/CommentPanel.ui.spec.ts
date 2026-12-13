@@ -2,10 +2,11 @@
 import { mount, flushPromises } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const {
   authState,
+  canWriteAppCommentsRef,
   commentsRef,
   isPendingRef,
   isErrorRef,
@@ -17,6 +18,7 @@ const {
   authState: {
     user: { email: 'ops@acme.com' } as { email?: string } | null,
   },
+  canWriteAppCommentsRef: { value: true },
   commentsRef: { value: [] as any[] },
   isPendingRef: { value: false },
   isErrorRef: { value: false },
@@ -28,6 +30,10 @@ const {
 
 vi.mock('src/modules/workspace/submodules/auth/stores/authStore', () => ({
   useAuthStore: () => authState,
+}));
+
+vi.mock('../../composables/useCanWriteAppTenantComments', () => ({
+  useCanWriteAppTenantComments: () => computed(() => canWriteAppCommentsRef.value),
 }));
 
 vi.mock('../../composables/useCommentsQuery', () => ({
@@ -74,8 +80,20 @@ describe('CommentPanel', () => {
     isErrorRef.value = false;
     addIsPendingRef.value = false;
     deleteIsPendingRef.value = false;
+    canWriteAppCommentsRef.value = true;
     addMutateAsyncMock.mockResolvedValue(undefined);
     deleteMutateAsyncMock.mockResolvedValue(undefined);
+  });
+
+  it('hides composer and delete actions when app member cannot write comments', () => {
+    canWriteAppCommentsRef.value = false;
+    commentsRef.value = [
+      { id: 1, body: 'Mine', created_by: 'ops@acme.com', created_at: '2026-12-01T10:00:00Z' },
+    ];
+    const wrapper = mountPanel();
+
+    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.findAll('button[aria-label="Delete comment"]')).toHaveLength(0);
   });
 
   it('renders empty label, trims and posts new comment, and clears draft', async () => {

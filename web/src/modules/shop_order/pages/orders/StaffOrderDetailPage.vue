@@ -38,6 +38,7 @@
             @refresh="reloadOrderDetails"
             @open-settings="openCatalogSettings"
             @open-bulk-paste="openCatalogBulkPaste"
+            @open-comments="orderCommentsOpen = true"
             @update-status="onCatalogWorkflowStatusClick"
           />
         </div>
@@ -142,6 +143,17 @@
             @change-status="changeOrderStatus"
           />
 
+          <div class="row justify-end">
+            <q-btn
+              outline
+              no-caps
+              color="primary"
+              icon="ph ph-chat-circle-dots"
+              label="Comments"
+              @click="orderCommentsOpen = true"
+            />
+          </div>
+
           <div class="row q-col-gutter-lg">
             <div class="col-xs-12 col-md-8" style="min-width: 0">
               <StaffOrderItemsList
@@ -192,6 +204,12 @@
     </div>
 
     <!-- Catalog Customer Backlog Drawer -->
+    <StaffOrderRecordCommentsDialog
+      v-if="currentOrder"
+      v-model="orderCommentsOpen"
+      :order-id="currentOrder.id"
+    />
+
     <CatalogBacklogDrawer
       v-if="currentOrder && currentOrder.profile_id"
       v-model="showBacklogDrawer"
@@ -328,6 +346,7 @@ import CatalogOrderSettingsDialog, {
 } from '../../components/CatalogOrderSettingsDialog.vue';
 import CatalogBacklogDrawer from '../../components/CatalogBacklogDrawer.vue';
 import WtsOrderExcelReportDialog from '../../components/WtsOrderExcelReportDialog.vue';
+import StaffOrderRecordCommentsDialog from 'src/modules/comments/components/StaffOrderRecordCommentsDialog.vue';
 import type { ShopOrderBillListItem } from '../../types/shopOrderBillList';
 import { useMembershipColumnPreference } from 'src/modules/tenant/submodules/membership/composables/useMembershipColumnPreference';
 import {
@@ -545,6 +564,7 @@ const handleUpdateCatalogOrderItem = ({
 };
 
 const showBacklogDrawer = ref(false);
+const orderCommentsOpen = ref(false);
 const showStatusOverrideDialog = ref(false);
 const showCatalogSettingsDialog = ref(false);
 const catalogSettingsInitialTab = ref<CatalogOrderSettingsTab>('summary');

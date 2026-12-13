@@ -189,7 +189,11 @@
       </q-card-section>
       <q-separator />
       <q-card-section>
-        <CommentPanel entity-type="task" :entity-id="String(task.id)" />
+        <CommentPanel
+          entity-type="task"
+          :entity-id="String(task.id)"
+          :readonly="!canWriteAppComments"
+        />
       </q-card-section>
     </q-card>
   </q-dialog>
@@ -211,6 +215,7 @@ import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
 import CommentPanel from 'src/modules/comments/components/CommentPanel.vue';
+import { useCanWriteAppTenantComments } from 'src/modules/comments/composables/useCanWriteAppTenantComments';
 import { useTaskMutations } from '../composables/useTaskMutations';
 import type {
   AppTenantMember,
@@ -237,6 +242,7 @@ const open = computed({
   set: (v: boolean) => emit('update:modelValue', v),
 });
 
+const canWriteAppComments = useCanWriteAppTenantComments();
 const { createTask, updateTask, softDeleteTask } = useTaskMutations();
 const confirmDeleteOpen = ref(false);
 const commentsDialogOpen = ref(false);

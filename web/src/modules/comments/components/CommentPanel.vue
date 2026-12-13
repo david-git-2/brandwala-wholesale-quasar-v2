@@ -2,6 +2,7 @@
 import { date } from 'quasar';
 import { computed, ref, toRef } from 'vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { useCanWriteAppTenantComments } from '../composables/useCanWriteAppTenantComments';
 import { useCommentMutations } from '../composables/useCommentMutations';
 import { useCommentsQuery } from '../composables/useCommentsQuery';
 
@@ -19,6 +20,8 @@ const props = withDefaults(
 );
 
 const authStore = useAuthStore();
+const canWriteAppComments = useCanWriteAppTenantComments();
+const isReadonly = computed(() => props.readonly || !canWriteAppComments.value);
 const entityType = toRef(props, 'entityType');
 const entityId = toRef(props, 'entityId');
 
@@ -30,7 +33,7 @@ const currentEmail = computed(() => (authStore.user?.email ?? '').trim().toLower
 
 const canSubmit = computed(
   () =>
-    !props.readonly
+    !isReadonly.value
     && draft.value.trim().length > 0
     && !addComment.isPending.value,
 );
@@ -88,7 +91,7 @@ const isAuthor = (createdBy: string) =>
             · {{ formatCreatedAt(comment.created_at) }}
           </p>
           <q-btn
-            v-if="!readonly && isAuthor(comment.created_by)"
+            v-if="!isReadonly && isAuthor(comment.created_by)"
             flat
             dense
             round
@@ -106,7 +109,7 @@ const isAuthor = (createdBy: string) =>
       </li>
     </ul>
 
-    <div v-if="!readonly" class="q-mt-md">
+    <div v-if="!isReadonly" class="q-mt-md">
       <q-input
         v-model="draft"
         type="textarea"

@@ -8,8 +8,8 @@ Commons: `.commons/modules/mod-59-contextual-comments.json` (module 59, mileston
 
 ## Who and where
 
-- **Users:** App-scoped members of the books tenant. List/add/delete go through RPCs (`has_active_app_tenant_membership`). Viewers can **write** today (same helper as read). Shop-scoped members cannot (B7 T32 after `20261209273000_fix_b7_tasks_comments_notifications_bugs.sql`).
-- **UI:** `CommentPanel.vue` is mounted only on `TaskDetailDrawer` (`entity-type="task"`). Tests also use `shop_order`. No panel on shop orders, costing files, bills, or people.
+- **Users:** App-scoped members of the books tenant. List uses `has_active_app_tenant_membership`; add/delete use `can_write_app_tenant_tasks` (viewers read-only). Shop-scoped members cannot (B7 T32).
+- **UI:** `CommentPanel.vue` on `TaskDetailDrawer` (`task`), `StaffOrderRecordCommentsDialog` on staff shop order detail (`shop_order`), `CostingFileCommentsSection` on staff costing file detail (`costing_file`). Not on shop surface, bills, or people yet.
 - **Data:** `public.comments` in `supabase/schemas/comments/`. RPCs: `list_comments`, `add_comment`, `soft_delete_comment`. Client: `commentsRepository.ts`.
 
 ```mermaid
@@ -31,11 +31,15 @@ Author is `current_user_email()`. Delete is author-only. Soft-deleted rows stay 
 
 ## Open gaps
 
-`GRANT ALL` on the table, sequence, and RPCs to **anon**. Any `entity_type` / `entity_id` is stored with **no allowlist and no row check** (B7 T22 posts `shipment` / `999`). Viewers can post. The panel is not on orders or costing files even though the module promise is “notes on orders and costing.” `SELECT` RLS is whole-tenant: any app member can dump all comments. List is an unbounded `jsonb_agg`.
+List is an unbounded `jsonb_agg`.
+
+## Grants
+
+`comments` table/sequence and comment RPCs are not granted to `anon` (B7 T26c–T26f). `authenticated` has `EXECUTE` on RPCs only (T26g); no direct table access (T30/T30b).
 
 ## Tests already in repo
 
 - Vitest: `web/src/modules/comments/__tests__/useCommentMutations.spec.ts`, `components/__tests__/CommentPanel.ui.spec.ts`.
-- pgTAP: `supabase/tests/b7_tasks_comments_notifications_bug_hunt.sql` T21–T33.
+- pgTAP: `supabase/tests/b7_tasks_comments_notifications_bug_hunt.sql` T21–T33d (plus T26 privilege checks).
 
 Verify: `pnpm --filter web exec vitest run src/modules/comments` and `node scripts/test-backend.mjs --file supabase/tests/b7_tasks_comments_notifications_bug_hunt.sql`.
