@@ -259,3 +259,116 @@ describe('fifoBillAlloc — multi-bill splitting & partial pre-apply', () => {
     ]);
   });
 });
+
+const {
+  collectAndPayBillsMock,
+  payBillsMock,
+  depositMock,
+  provisionMock,
+} = vi.hoisted(() => ({
+  collectAndPayBillsMock: vi.fn(),
+  payBillsMock: vi.fn(),
+  depositMock: vi.fn(),
+  provisionMock: vi.fn(),
+}));
+
+vi.mock('@tanstack/vue-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useMutation: (opts: { mutationFn: (p: unknown) => Promise<unknown> }) => ({
+    mutateAsync: (p: unknown) => opts.mutationFn(p),
+  }),
+}));
+
+vi.mock('../repositories/paysRepository', () => ({
+  createPayIdempotencyKey: () => 'idem-test-1',
+}));
+
+vi.mock('../repositories/moneyKernelRepository', () => ({
+  moneyKernelRepository: {
+    collectAndPayBills: collectAndPayBillsMock,
+    payBills: payBillsMock,
+    deposit: depositMock,
+    provisionCashbookCurrency: provisionMock,
+    transferSameProfile: vi.fn(),
+  },
+}));
+
+vi.mock('src/modules/procurement_stock/composables/useShipmentApFinance', () => ({
+  useShipmentApFinanceInvalidation: () => ({ invalidateAfterApPay: vi.fn() }),
+}));
+
+vi.mock('src/utils/appFeedback', () => ({
+  showErrorNotification: vi.fn(),
+  showSuccessNotification: vi.fn(),
+}));
+
+describe('useRecordBillPaymentMutation — AR collect is one RPC', () => {
+  beforeEach(() => {
+    collectAndPayBillsMock.mockReset().mockResolvedValue({ pays_id: 9 });
+    payBillsMock.mockReset().mockResolvedValue({ pays_id: 9 });
+    depositMock.mockReset();
+    provisionMock.mockReset();
+  });
+
+  it('collects and pays a customer bill in one call (no deposit-then-pay)', async () => {
+    const { useRecordBillPaymentMutation } = await import(
+      '../composables/useRecordBillPaymentMutation'
+    );
+    const { mutateAsync } = useRecordBillPaymentMutation(() => 40);
+    await mutateAsync({
+      tenantId: 1,
+      billId: 40,
+      isAp: false,
+      payerProfileId: 7,
+      paidOn: '2026-12-13',
+      paymentAmount: 50,
+      billDueAmount: 80,
+      settlementCurrencyCode: 'BDT',
+      fromPotId: 11,
+      methodCode: 'cash',
+      reference: null,
+      note: null,
+    });
+
+    expect(collectAndPayBillsMock).toHaveBeenCalledTimes(1);
+    expect(depositMock).not.toHaveBeenCalled();
+    expect(payBillsMock).not.toHaveBeenCalled();
+    expect(provisionMock).not.toHaveBeenCalled();
+    expect(collectAndPayBillsMock.mock.calls[0]?.[0]).toMatchObject({
+      tenantId: 1,
+      payerProfileId: 7,
+      fromPotId: 11,
+      amount: 50,
+      currencyCode: 'BDT',
+      allocations: [{ bill_id: 40, amount: 50 }],
+    });
+  });
+
+  // BUG-HUNT: skipCustomerAutoDeposit used to still deposit if collect RPC is skipped incorrectly
+  it('pays without collect when the customer already has cash in the selected bundle', async () => {
+    const { useRecordBillPaymentMutation } = await import(
+      '../composables/useRecordBillPaymentMutation'
+    );
+    const { mutateAsync } = useRecordBillPaymentMutation(() => 40);
+    await mutateAsync({
+      tenantId: 1,
+      billId: 40,
+      isAp: false,
+      skipCustomerAutoDeposit: true,
+      payerProfileId: 7,
+      paidOn: '2026-12-13',
+      paymentAmount: 50,
+      billDueAmount: 50,
+      settlementCurrencyCode: 'BDT',
+      fromPotId: 11,
+      fromPotAvailableBalance: 50,
+      methodCode: 'cash',
+      reference: null,
+      note: null,
+    });
+
+    expect(collectAndPayBillsMock).not.toHaveBeenCalled();
+    expect(depositMock).not.toHaveBeenCalled();
+    expect(payBillsMock).toHaveBeenCalledTimes(1);
+  });
+});

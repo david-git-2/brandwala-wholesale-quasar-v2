@@ -129,7 +129,8 @@ BEGIN
      WHERE n.nspname = 'public'
        AND p.proname IN (
          'rpc_deposit', 'rpc_withdraw', 'rpc_transfer_same_profile', 'rpc_transfer_p2p',
-         'rpc_pay_bills', 'rpc_pay_bill', 'rpc_apply_document_settlement',
+         'rpc_pay_bills', 'rpc_pay_bill', 'rpc_collect_and_pay_bills',
+         'rpc_apply_document_settlement',
          'rpc_void_document_settlement', 'rpc_void_pays', 'rpc_revert_pays', 'rpc_update_pays',
          'rpc_create_bill', 'rpc_update_draft_bill_v2',
          'rpc_issue_bill', 'rpc_void_bill', 'rpc_write_off_bill',

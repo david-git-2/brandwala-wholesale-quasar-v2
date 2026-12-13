@@ -108,42 +108,39 @@ export function useRecordBillPaymentMutation(billId: () => number | null) {
 
       const settle = payload.settlementCurrencyCode.trim().toUpperCase() || 'BDT';
       const allocations = [{ bill_id: payload.billId, amount: allocAmount }];
-
-      let fromPotId = payload.fromPotId;
+      const movementFields = {
+        methodCode: payload.methodCode,
+        reference: payload.reference,
+        note: payload.note,
+        paymentDate: payload.paidOn,
+        instrumentFields: payload.instrumentFields,
+      };
+      const payMeta = buildKernelPayMovementMeta(movementFields, {
+        source: 'bill_pay',
+        shipment_id: payload.shipmentId ?? null,
+      });
 
       if (!payload.isAp && !payload.skipCustomerAutoDeposit) {
-        const provisioned = await moneyKernelRepository.provisionCashbookCurrency(
-          payload.tenantId,
-          payload.payerProfileId,
-          settle,
-        );
-        const customerPotId = provisioned.pot_id;
-        if (customerPotId == null) {
-          throw new Error('Could not open customer cash bundle for this currency.');
-        }
-        await moneyKernelRepository.deposit({
+        await moneyKernelRepository.collectAndPayBills({
           tenantId: payload.tenantId,
-          profileId: payload.payerProfileId,
+          payerProfileId: payload.payerProfileId,
+          fromPotId: payload.fromPotId,
           amount: allocAmount,
+          allocations,
           currencyCode: settle,
-          potId: customerPotId,
-          idempotencyKey: `${idempotencyKey}-collect`,
-          meta: buildKernelPayMovementMeta(
-            {
-              methodCode: payload.methodCode,
-              reference: payload.reference,
-              note: payload.note,
-              paymentDate: payload.paidOn,
-              instrumentFields: payload.instrumentFields,
-            },
-            { source: 'bill_pay_collect' },
-          ),
+          bundleDebits: useMultiBundle ? bundleDebits : null,
+          toPotId: payload.toPotId ?? undefined,
+          meta: payMeta,
+          collectMeta: buildKernelPayMovementMeta(movementFields, {
+            source: 'bill_pay_collect',
+          }),
+          idempotencyKey,
         });
-        fromPotId = customerPotId;
+        return { shipmentId: payload.shipmentId ?? null };
       }
 
-      fromPotId = await resolveFromPotForPay(
-        { ...payload, fromPotId },
+      let fromPotId = await resolveFromPotForPay(
+        payload,
         allocAmount,
         idempotencyKey,
       );
@@ -168,19 +165,7 @@ export function useRecordBillPaymentMutation(billId: () => number | null) {
         allocations,
         bundleDebits: useMultiBundle ? bundleDebits : null,
         toPotId: payload.toPotId ?? undefined,
-        meta: buildKernelPayMovementMeta(
-          {
-            methodCode: payload.methodCode,
-            reference: payload.reference,
-            note: payload.note,
-            paymentDate: payload.paidOn,
-            instrumentFields: payload.instrumentFields,
-          },
-          {
-            source: 'bill_pay',
-            shipment_id: payload.shipmentId ?? null,
-          },
-        ),
+        meta: payMeta,
         idempotencyKey,
       });
 

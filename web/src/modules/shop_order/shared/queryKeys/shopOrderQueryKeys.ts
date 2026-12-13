@@ -161,8 +161,4 @@ export const shopOrderQueryKeys = {
   financeHub: (tenantSlug: string | null) =>
     [...shopOrderQueryKeys.root, 'finance_hub', tenantSlug ?? 'no-tenant'] as const,
   readiness: (shopId: number) => [...shopOrderQueryKeys.root, 'readiness', shopId] as const,
-  merchantWalletSummary: (tenantId: number) =>
-    [...shopOrderQueryKeys.root, 'merchant_wallet_summary', tenantId] as const,
-  merchantWalletLedger: (tenantId: number) =>
-    [...shopOrderQueryKeys.root, 'merchant_wallet_ledger', tenantId] as const,
 };

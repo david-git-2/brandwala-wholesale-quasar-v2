@@ -496,6 +496,11 @@ BEGIN
     IF SQLERRM NOT ILIKE '%fn_pays_apply%' THEN RAISE; END IF;
   END;
 
+  IF pg_get_functiondef('money_kernel.fn_pays_apply()'::regprocedure)
+       ~* 'from_pot_id|to_pot_id' THEN
+    RAISE EXCEPTION 'MK-SCHEMA-07 failed: installed fn_pays_apply still uses pot columns';
+  END IF;
+
   BEGIN
     UPDATE money_kernel.cashbooks
        SET default_cash_bundle_id = c.other_bundle_id

@@ -453,15 +453,17 @@ BEGIN
     );
   END IF;
 
-  UPDATE public.pays
-  SET
-    purpose_code = coalesce(v_purpose, purpose_code),
-    source_type = coalesce(p_source_type, source_type),
-    source_id = coalesce(p_source_id, source_id),
-    counterparty_name = coalesce(p_counterparty_name, counterparty_name)
-  WHERE id = v_pay.id;
+  IF EXISTS (SELECT 1 FROM public.pays p WHERE p.id = v_pay.id) THEN
+    UPDATE public.pays
+    SET
+      purpose_code = coalesce(v_purpose, purpose_code),
+      source_type = coalesce(p_source_type, source_type),
+      source_id = coalesce(p_source_id, source_id),
+      counterparty_name = coalesce(p_counterparty_name, counterparty_name)
+    WHERE id = v_pay.id;
 
-  SELECT * INTO v_pay FROM public.pays WHERE id = v_pay.id;
+    SELECT * INTO v_pay FROM public.pays WHERE id = v_pay.id;
+  END IF;
   RETURN v_pay;
 END;
 $$;

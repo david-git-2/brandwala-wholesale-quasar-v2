@@ -4680,6 +4680,9 @@ isOneToOne: false
 "_currtest":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"_customer_group_still_due_bdt":
+{ Args: { "p_books_id": number,"p_customer_group_id": number }; Returns: number
+                           },
 "_db_privs":
 { Args: Record<PropertyKey, never>; Returns: (unknown)[]
                            },
@@ -4824,6 +4827,9 @@ isOneToOne: false
                            },
 "_kernel_bounce_cheque_instrument_partial":
 { Args: { "p_instrument_id": number,"p_reason": string,"p_tenant_id": number }; Returns: Json
+                           },
+"_kernel_bundle_for_ap_payout":
+{ Args: { "p_books_id": number,"p_cashbook_point_id": number,"p_cashbook_point_pot_id": number,"p_currency_code": string,"p_profile_id": number }; Returns: number
                            },
 "_kernel_bundle_owner_profile_id":
 { Args: { "p_bundle_id": number }; Returns: number
@@ -4996,6 +5002,9 @@ isOneToOne: false
                            },
 "_kernel_map_money_profile_id_to_public":
 { Args: { "p_books_tenant_id": number,"p_money_profile_id": number }; Returns: number
+                           },
+"_kernel_open_lot_sum":
+{ Args: { "p_books_id": number,"p_currency_code": string,"p_profile_id": number }; Returns: number
                            },
 "_kernel_patch_bill_header":
 { Args: { "p_bill_id": number,"p_counterparty_profile_id"?: number,"p_meta_patch"?: Json,"p_note"?: string }; Returns: undefined
@@ -7359,11 +7368,6 @@ isOneToOne: false
               "address": string,"district": string,"last_order_date": string,"name": string,"phone": string,"thana": string,"total_orders": number,"total_spent": number
             }[]
                            },
-"get_my_dropship_wallet_summary":
-{ Args: Record<PropertyKey, never>; Returns: {
-              "available_balance": number,"currency": string,"locked_balance": number,"pending_balance": number,"profile_id": number
-            }[]
-                           },
 "get_my_notification_preferences":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -8213,6 +8217,9 @@ isOneToOne: false
 "list_invoice_payment_history":
 { Args: { "p_invoice_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"list_kernel_pays_desk":
+{ Args: { "p_limit"?: number,"p_offset"?: number,"p_search"?: string,"p_side"?: string,"p_tenant_id": number }; Returns: Json
+                           },
 "list_koba_brands_for_tenant":
 { Args: { "p_tenant_id": number }; Returns: Json
                            },
@@ -8244,11 +8251,6 @@ isOneToOne: false
 "list_my_admin_tenants":
 { Args: Record<PropertyKey, never>; Returns: {
               "base_currency_code": string,"created_at": string,"id": number,"is_active": boolean,"name": string,"parent_id": number,"preference": Json,"public_domain": string,"slug": string,"updated_at": string
-            }[]
-                           },
-"list_my_dropship_wallet_ledger":
-{ Args: { "p_limit"?: number,"p_offset"?: number }; Returns: {
-              "amount": number,"balance_after": number,"created_at": string,"id": string,"note": string,"order_id": number,"source_id": string,"transaction_type": string
             }[]
                            },
 "list_my_notifications_paginated":
@@ -9524,6 +9526,9 @@ isOneToOne: false
                            },
 "rpc_close_cash_bundle":
 { Args: { "p_bundle_id": number,"p_idempotency_key"?: string,"p_meta"?: Json,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"rpc_collect_and_pay_bills":
+{ Args: { "p_allocations": Json,"p_amount": number,"p_bundle_debits"?: Json,"p_collect_meta"?: Json,"p_currency_code"?: string,"p_from_pot_id"?: number,"p_idempotency_key"?: string,"p_meta"?: Json,"p_payer_profile_id": number,"p_tenant_id": number,"p_to_pot_id"?: number }; Returns: Json
                            },
 "rpc_create_bill":
 { Args: { "p_payload": Json }; Returns: Json

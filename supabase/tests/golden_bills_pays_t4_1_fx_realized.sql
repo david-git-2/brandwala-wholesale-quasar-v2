@@ -10,6 +10,7 @@ DECLARE
   v_point bigint;
   v_vendor_id bigint;
   v_vendor_profile bigint;
+  v_payer bigint;
   v_bill public.bills;
   v_bill_id bigint;
   v_pay public.pays;
@@ -18,6 +19,7 @@ BEGIN
   v_ctx := public._test_money_kernel_bootstrap();
   v_tenant := (v_ctx ->> 'tenant_id')::bigint;
   v_point := (v_ctx ->> 'cashbook_point_id')::bigint;
+  v_payer := (v_ctx ->> 'tenant_profile_id')::bigint;
 
   INSERT INTO public.markets (code, name, is_active, is_system, region)
   VALUES ('BD', 'Bangladesh', true, false, 'Asia')
@@ -57,7 +59,7 @@ BEGIN
       'tenant_id', v_books,
       'kind', 'dropship_courier_ap',
       'currency_code', 'BDT',
-      'from_profile_id', v_vendor_profile,
+      'from_profile_id', v_payer,
       'to_profile_id', v_self,
       'counterparty_profile_id', v_vendor_profile,
       'note', 'AP-BDT-PGTAP',
@@ -83,31 +85,41 @@ BEGIN
     SELECT * INTO v_bill FROM public.bills WHERE id = v_bill_id;
   END;
 
-  PERFORM public._test_fund_cashbook_pot(v_tenant, v_point, 500000.00, 'BDT');
+  DECLARE
+    v_lot bigint;
+  BEGIN
+    v_lot := public.fn_provision_kernel_cashbook_currency(
+      v_tenant, v_payer, 'BDT', 'main', 1
+    );
+    PERFORM public.rpc_deposit(
+      v_tenant, v_payer, 12000.00, 'BDT', v_lot, '{}'::jsonb, 't4-1-ap-fund'
+    );
+    PERFORM money_kernel.flush_deferred_pays();
 
-  v_pay := public.post_ap_payout_with_allocations(
-    v_tenant,
-    v_vendor_profile,
-    current_date,
-    v_point,
-    'T4-1 FX pot',
-    null,
-    jsonb_build_array(
-      jsonb_build_object(
-        'payment_method_code', 'BANK',
-        'amount', 12000.00,
-        'cashbook_point_id', v_point
-      )
-    ),
-    jsonb_build_array(jsonb_build_object('bill_id', v_bill_id, 'amount', 12000.00)),
-    'BDT',
-    null,
-    null,
-    'BDT',
-    1.000000,
-    null,
-    null
-  );
+    v_pay := public.post_ap_payout_with_allocations(
+      v_tenant,
+      v_payer,
+      current_date,
+      v_point,
+      'T4-1 FX pot',
+      null,
+      jsonb_build_array(
+        jsonb_build_object(
+          'payment_method_code', 'BANK',
+          'amount', 12000.00,
+          'cashbook_point_id', v_point
+        )
+      ),
+      jsonb_build_array(jsonb_build_object('bill_id', v_bill_id, 'amount', 12000.00)),
+      'BDT',
+      null,
+      null,
+      'BDT',
+      1.000000,
+      v_lot,
+      null
+    );
+  END;
 
   v_open := (public.get_bill_net_balances(v_bill_id) ->> 'open_books')::numeric;
   IF v_open <> 0 THEN
@@ -115,12 +127,12 @@ BEGIN
   END IF;
 
   IF NOT EXISTS (
-    SELECT 1 FROM public.bill_settlements bs
+    SELECT 1 FROM money_kernel.bill_settlements bs
     WHERE bs.bill_id = v_bill_id
-      AND bs.allocator_kind = 'pay'
-      AND bs.allocator_id = v_pay.id
+      AND bs.settlement_kind = 'pay'
+      AND bs.pays_id = v_pay.id
   ) THEN
-    RAISE EXCEPTION 'T4-1: missing pay settlement';
+    RAISE EXCEPTION 'T4-1: missing kernel pay settlement';
   END IF;
 END;
 $$;

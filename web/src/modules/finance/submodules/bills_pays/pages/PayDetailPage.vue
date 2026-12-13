@@ -369,7 +369,7 @@ const payId = computed(() => {
 const tenantId = computed(() => authStore.selectedTenant?.id ?? 0);
 const detailQuery = useQuery({
   queryKey: computed(() => paysQueryKeys.detail(payId.value)),
-  queryFn: () => paysRepository.getPayById(payId.value!),
+  queryFn: () => paysRepository.getPayById(payId.value!, tenantId.value),
   enabled: computed(() => payId.value != null),
 });
 

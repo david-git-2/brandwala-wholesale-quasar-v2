@@ -1,5 +1,46 @@
 -- Customers report (reporting_treasury): list, header, cursor sections.
 
+-- Remaining AR due in books BDT. public.bills is a kernel view — count kernel once.
+CREATE OR REPLACE FUNCTION public._customer_group_still_due_bdt(
+  p_books_id bigint,
+  p_customer_group_id bigint
+) RETURNS numeric(12, 2)
+LANGUAGE sql
+STABLE
+SET search_path TO public, money_kernel
+AS $$
+  SELECT round(
+    coalesce((
+      SELECT sum(kb.due_amount)
+        FROM money_kernel.bills kb
+       WHERE kb.tenant_id = p_books_id
+         AND kb.status IN ('issued', 'partial')
+         AND kb.due_amount > 0
+         AND kb.currency_code = 'BDT'
+         AND kb.kind IN (
+           'sales_invoice_wholesale',
+           'sales_invoice_retail',
+           'sales_invoice_dropship',
+           'proxy_purchase_ar',
+           'proxy_purchase_ar_cargo',
+           'debit_note'
+         )
+         AND EXISTS (
+           SELECT 1
+             FROM public.profiles pr
+            WHERE pr.customer_group_id = p_customer_group_id
+              AND pr.tenant_id = p_books_id
+              AND pr.profile_type = 'customer'::public.profile_party_type
+              AND pr.deleted_at IS NULL
+              AND (
+                kb.from_profile_id = pr.id
+                OR kb.counterparty_profile_id = pr.id
+              )
+         )
+    ), 0)
+  , 2)::numeric(12, 2);
+$$;
+
 CREATE OR REPLACE FUNCTION public.list_customers_report(
   p_tenant_id bigint,
   p_search text DEFAULT NULL,
@@ -49,7 +90,7 @@ BEGIN
         'phone', nullif(concat_ws(' ', bp.phone_country_code, bp.phone), ''),
         'is_active', cg.is_active,
         'member_count', coalesce(mem.cnt, 0::bigint),
-        'still_due', coalesce(due.still_due, 0.00),
+        'still_due', public._customer_group_still_due_bdt(v_books_id, cg.id),
         'store_credit_balance', coalesce(wa.available_balance, 0.00),
         'created_at', cg.created_at
       ) AS row_json
@@ -74,16 +115,6 @@ BEGIN
      AND wa.entity_type = 'customer'
      AND wa.profile_id = bp.id
      AND wa.currency_code = 'BDT'
-    LEFT JOIN LATERAL (
-      SELECT round(coalesce(sum(b.due_amount), 0), 2)::numeric(12, 2) AS still_due
-      FROM public.profiles pr
-      JOIN public.bills b ON b.profile_id = pr.id
-      WHERE pr.customer_group_id = cg.id
-        AND pr.tenant_id = v_books_id
-        AND pr.profile_type = 'customer'::public.profile_party_type
-        AND b.invoice_status = 'issued'::public.global_invoice_status
-        AND b.document_kind = 'standard'::public.bill_document_kind
-    ) due ON true
     WHERE cg.tenant_id = v_books_id
       AND cg.deleted_at IS NULL
       AND (
@@ -180,15 +211,29 @@ BEGIN
     AND pr.deleted_at IS NULL;
 
   IF v_profile_id IS NOT NULL THEN
+    v_still_due := public._customer_group_still_due_bdt(v_books_id, p_customer_group_id);
+
     SELECT
-      coalesce(sum(b.due_amount), 0.00),
-      coalesce(sum(b.total_amount), 0.00),
-      coalesce(sum(b.written_off_amount), 0.00)
-    INTO v_still_due, v_total_billed, v_settlement
-    FROM public.bills b
-    WHERE b.profile_id = ANY(v_profile_ids)
-      AND b.invoice_status = 'issued'::public.global_invoice_status
-      AND b.document_kind = 'standard'::public.bill_document_kind;
+      coalesce(sum(kb.total_amount), 0.00),
+      coalesce(sum(kb.written_off_amount), 0.00)
+    INTO v_total_billed, v_settlement
+    FROM money_kernel.bills kb
+    WHERE kb.tenant_id = v_books_id
+      AND kb.currency_code = 'BDT'
+      AND kb.status IN ('issued', 'partial', 'paid', 'written_off')
+      AND kb.kind IN (
+        'sales_invoice_wholesale',
+        'sales_invoice_retail',
+        'sales_invoice_dropship',
+        'proxy_purchase_ar',
+        'proxy_purchase_ar_cargo',
+        'debit_note'
+      )
+      AND EXISTS (
+        SELECT 1
+        WHERE kb.from_profile_id = ANY(v_profile_ids)
+           OR kb.counterparty_profile_id = ANY(v_profile_ids)
+      );
 
     SELECT
       coalesce(sum(pa.amount) FILTER (
@@ -421,26 +466,43 @@ BEGIN
       SELECT coalesce(jsonb_agg(row_json ORDER BY sort_id DESC), '[]'::jsonb)
       INTO v_items
       FROM (
-        SELECT
-          b.id AS sort_id,
-          jsonb_build_object(
-            'bill_id', b.id,
-            'invoice_no', b.invoice_no,
-            'invoice_status', b.invoice_status::text,
-            'payment_status', b.payment_status,
-            'total_amount', b.total_amount,
-            'paid_amount', b.paid_amount,
-            'due_amount', b.due_amount,
-            'written_off_amount', b.written_off_amount,
-            'shop_order_id', b.shop_order_id,
-            'invoice_date', b.invoice_date
-          ) AS row_json
-        FROM public.bills b
-        WHERE b.profile_id = ANY(v_profile_ids)
-          AND b.invoice_status = 'issued'::public.global_invoice_status
-          AND b.document_kind = 'standard'::public.bill_document_kind
-          AND (v_cursor_id IS NULL OR b.id < v_cursor_id)
-        ORDER BY b.id DESC
+        SELECT sort_id, row_json
+        FROM (
+          SELECT
+            kb.id AS sort_id,
+            jsonb_build_object(
+              'bill_id', kb.id,
+              'invoice_no', kb.invoice_no,
+              'invoice_status', kb.status,
+              'payment_status', kb.status,
+              'total_amount', kb.total_amount,
+              'paid_amount', kb.paid_amount,
+              'due_amount', kb.due_amount,
+              'written_off_amount', kb.written_off_amount,
+              'shop_order_id', NULL,
+              'invoice_date', kb.invoice_date,
+              'spine', 'kernel'
+            ) AS row_json
+          FROM money_kernel.bills kb
+          WHERE kb.tenant_id = v_books_id
+            AND kb.currency_code = 'BDT'
+            AND kb.status IN ('issued', 'partial')
+            AND kb.due_amount > 0
+            AND kb.kind IN (
+              'sales_invoice_wholesale',
+              'sales_invoice_retail',
+              'sales_invoice_dropship',
+              'proxy_purchase_ar',
+              'proxy_purchase_ar_cargo',
+              'debit_note'
+            )
+            AND (
+              kb.from_profile_id = ANY(v_profile_ids)
+              OR kb.counterparty_profile_id = ANY(v_profile_ids)
+            )
+        ) merged
+        WHERE v_cursor_id IS NULL OR sort_id < v_cursor_id
+        ORDER BY sort_id DESC
         LIMIT v_lim
       ) q;
     END IF;
@@ -507,6 +569,9 @@ BEGIN
   );
 END;
 $$;
+
+GRANT ALL ON FUNCTION public._customer_group_still_due_bdt(bigint, bigint) TO authenticated;
+GRANT ALL ON FUNCTION public._customer_group_still_due_bdt(bigint, bigint) TO service_role;
 
 GRANT ALL ON FUNCTION public.list_customers_report(bigint, text, integer, text) TO authenticated;
 GRANT ALL ON FUNCTION public.list_customers_report(bigint, text, integer, text) TO service_role;

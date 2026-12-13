@@ -176,6 +176,31 @@ const payBills = async (input: PayBillsInput): Promise<Record<string, unknown>> 
   return (data as Record<string, unknown> | null) ?? {};
 };
 
+export type CollectAndPayBillsInput = PayBillsInput & {
+  currencyCode: string;
+  collectMeta?: Record<string, unknown>;
+};
+
+const collectAndPayBills = async (
+  input: CollectAndPayBillsInput,
+): Promise<Record<string, unknown>> => {
+  const { data, error } = await db.rpc(MONEY_KERNEL_WRITE_RPC.collectAndPayBills, {
+    p_tenant_id: input.tenantId,
+    p_payer_profile_id: input.payerProfileId,
+    p_amount: input.amount,
+    p_allocations: input.allocations,
+    p_currency_code: input.currencyCode,
+    p_from_pot_id: input.fromPotId,
+    p_to_pot_id: input.toPotId ?? undefined,
+    p_bundle_debits: input.bundleDebits ?? null,
+    p_meta: input.meta ?? {},
+    p_collect_meta: input.collectMeta ?? {},
+    p_idempotency_key: input.idempotencyKey ?? undefined,
+  });
+  if (error) throw error;
+  return (data as Record<string, unknown> | null) ?? {};
+};
+
 export type DepositRpcResult = {
   pays_id?: number;
   kind?: string;
@@ -401,6 +426,7 @@ export const moneyKernelRepository = {
   getPotBalances,
   getPotBalanceById,
   payBills,
+  collectAndPayBills,
   deposit,
   withdraw,
   revertPays,

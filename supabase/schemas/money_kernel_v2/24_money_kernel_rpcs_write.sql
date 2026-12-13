@@ -1145,6 +1145,82 @@ BEGIN
 END;
 $$;
 
+-- AR collect: deposit customer cash then allocate to bills in one transaction.
+CREATE OR REPLACE FUNCTION public.rpc_collect_and_pay_bills(
+  p_tenant_id         bigint,
+  p_payer_profile_id  bigint,
+  p_amount            numeric,
+  p_allocations       jsonb,
+  p_currency_code     text DEFAULT 'BDT',
+  p_from_pot_id       bigint DEFAULT NULL,
+  p_to_pot_id         bigint DEFAULT NULL,
+  p_bundle_debits     jsonb DEFAULT NULL,
+  p_meta              jsonb DEFAULT '{}'::jsonb,
+  p_collect_meta      jsonb DEFAULT '{}'::jsonb,
+  p_idempotency_key   text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = money_kernel, public, pg_temp
+AS $$
+DECLARE
+  v_ccy          text;
+  v_lot_id       bigint;
+  v_deposit      jsonb;
+  v_pay          jsonb;
+  v_collect_key  text;
+BEGIN
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'deposit');
+
+  v_ccy := upper(btrim(coalesce(p_currency_code, 'BDT')));
+  v_lot_id := p_from_pot_id;
+  IF v_lot_id IS NULL THEN
+    v_lot_id := public.fn_provision_kernel_cashbook_currency(
+      p_tenant_id, p_payer_profile_id, v_ccy, 'main', NULL
+    );
+  END IF;
+  IF v_lot_id IS NULL THEN
+    RAISE EXCEPTION 'not_found: customer cash bundle for %', v_ccy;
+  END IF;
+
+  IF p_idempotency_key IS NOT NULL THEN
+    v_collect_key := p_idempotency_key || '-collect';
+  END IF;
+
+  v_deposit := public.rpc_deposit(
+    p_tenant_id,
+    p_payer_profile_id,
+    p_amount,
+    v_ccy,
+    v_lot_id,
+    coalesce(p_collect_meta, '{}'::jsonb),
+    v_collect_key,
+    NULL,
+    NULL
+  );
+
+  v_lot_id := coalesce((v_deposit ->> 'cash_bundle_id')::bigint, v_lot_id);
+
+  v_pay := public.rpc_pay_bills(
+    p_tenant_id,
+    p_payer_profile_id,
+    v_lot_id,
+    p_amount,
+    p_allocations,
+    p_to_pot_id,
+    p_bundle_debits,
+    coalesce(p_meta, '{}'::jsonb),
+    p_idempotency_key
+  );
+
+  RETURN v_pay || jsonb_build_object(
+    'deposit_pays_id', (v_deposit ->> 'pays_id')::bigint,
+    'deposit_idempotent', coalesce((v_deposit ->> 'idempotent')::boolean, false),
+    'cash_bundle_id', v_lot_id
+  );
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION public.rpc_apply_document_settlement(
   p_tenant_id       bigint,
   p_source_bill_id  bigint,
@@ -1348,7 +1424,7 @@ DECLARE
   v_bill_ids  bigint[];
   v_impacts   jsonb := '[]'::jsonb;
   v_lot_ids   bigint[];
-  v_to_credit numeric(18,4);
+  v_credit_short money_kernel.pay_bundle_lines%ROWTYPE;
 BEGIN
   PERFORM public.assert_kernel_money_access(p_tenant_id, 'void');
 
@@ -1367,6 +1443,13 @@ BEGIN
       'from_balance_after', v_from_bal, 'to_balance_after', v_to_bal,
       'bill_impacts', '[]'::jsonb, 'idempotent', true
     );
+  END IF;
+
+  IF v_pays.meta ? 'reverted_at' THEN
+    RAISE EXCEPTION 'invalid_state: pays % has already been reverted', p_pays_id;
+  END IF;
+  IF v_pays.refs ? 'reverses_pays_id' THEN
+    RAISE EXCEPTION 'invalid_state: cannot void reversal pays %', p_pays_id;
   END IF;
 
   SELECT COALESCE(array_agg(bill_id ORDER BY bill_id), '{}')
@@ -1405,18 +1488,29 @@ BEGIN
     );
   END IF;
 
-  -- Must match T1 fn_pays_apply credit expression (I22); pot rows already locked
-  v_to_credit := CASE
-    WHEN v_pays.kind = 'transfer' THEN round(v_pays.amount * v_pays.exchange_rate, 4)
-    ELSE v_pays.amount
-  END;
-  IF v_pays.to_cash_bundle_id IS NOT NULL THEN
-    SELECT amount INTO v_to_bal FROM money_kernel.cash_bundles WHERE id = v_pays.to_cash_bundle_id;
-    IF v_to_bal < v_to_credit THEN
-      RAISE EXCEPTION
-        'insufficient_balance: cannot void pays %; to_pot % has % but reverse needs %',
-        p_pays_id, v_pays.to_cash_bundle_id, v_to_bal, v_to_credit;
-    END IF;
+  IF v_pays.meta ? 'reverted_at' THEN
+    RAISE EXCEPTION 'invalid_state: pays % has already been reverted', p_pays_id;
+  END IF;
+  IF v_pays.refs ? 'reverses_pays_id' THEN
+    RAISE EXCEPTION 'invalid_state: cannot void reversal pays %', p_pays_id;
+  END IF;
+
+  -- Void apply subtracts credit line amounts; fail early if a lot cannot cover one
+  SELECT pll.* INTO v_credit_short
+    FROM money_kernel.pay_bundle_lines pll
+    JOIN money_kernel.cash_bundles cb
+      ON cb.id = pll.cash_bundle_id AND cb.tenant_id = pll.tenant_id
+   WHERE pll.tenant_id = p_tenant_id
+     AND pll.pay_id = p_pays_id
+     AND pll.direction = 'credit'
+     AND cb.amount < pll.amount
+   ORDER BY pll.id
+   LIMIT 1;
+  IF FOUND THEN
+    SELECT amount INTO v_to_bal FROM money_kernel.cash_bundles WHERE id = v_credit_short.cash_bundle_id;
+    RAISE EXCEPTION
+      'insufficient_balance: cannot void pays %; to_pot % has % but reverse needs %',
+      p_pays_id, v_credit_short.cash_bundle_id, v_to_bal, v_credit_short.amount;
   END IF;
 
   PERFORM money_kernel.fn_kernel_settlement_delete_allowed();

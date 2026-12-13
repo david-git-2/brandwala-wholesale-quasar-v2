@@ -8,6 +8,7 @@ export const MONEY_KERNEL_WRITE_RPC = {
   transferSameProfile: 'rpc_transfer_same_profile',
   transferP2p: 'rpc_transfer_p2p',
   payBills: 'rpc_pay_bills',
+  collectAndPayBills: 'rpc_collect_and_pay_bills',
   payBill: 'rpc_pay_bill',
   applyDocumentSettlement: 'rpc_apply_document_settlement',
   voidDocumentSettlement: 'rpc_void_document_settlement',

@@ -14,8 +14,6 @@
         <div v-if="detail?.caption" class="text-caption text-grey-7">{{ detail.caption }}</div>
         <div class="row q-gutter-md q-mt-sm text-body2">
           <span>Available <strong>{{ formatAmountBdt(detail?.available_balance ?? 0) }}</strong></span>
-          <span>Pending {{ formatAmountBdt(detail?.pending_balance ?? 0) }}</span>
-          <span>Locked {{ formatAmountBdt(detail?.locked_balance ?? 0) }}</span>
         </div>
         <div v-if="detail?.account_class" class="text-caption text-grey-7 q-mt-xs">
           {{

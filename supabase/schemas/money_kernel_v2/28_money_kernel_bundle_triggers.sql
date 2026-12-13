@@ -41,7 +41,6 @@ SET search_path = money_kernel, pg_temp
 AS $$
 DECLARE
   line        record;
-  v_to_credit numeric(18, 4);
   v_from_bal     numeric(18, 4);
   v_to_bal       numeric(18, 4);
   v_line_cnt     int;
@@ -117,17 +116,8 @@ BEGIN
             line.cash_bundle_id, line.amount, NEW.id;
         END IF;
       ELSE
-        v_to_credit := line.amount;
-        IF NEW.kind = 'transfer'
-           AND NEW.to_cash_bundle_id IS NOT NULL
-           AND line.cash_bundle_id = NEW.to_cash_bundle_id THEN
-          v_to_credit := COALESCE(
-            nullif(NEW.refs ->> 'exact_to_amount', '')::numeric(18, 4),
-            round(NEW.amount * NEW.exchange_rate, 4)
-          );
-        END IF;
         UPDATE money_kernel.cash_bundles
-           SET amount = amount + v_to_credit,
+           SET amount = amount + line.amount,
                updated_at = now()
          WHERE id = line.cash_bundle_id
            AND tenant_id = line.tenant_id
@@ -187,25 +177,16 @@ BEGIN
                updated_at = now()
          WHERE id = line.cash_bundle_id AND tenant_id = line.tenant_id;
       ELSE
-        v_to_credit := line.amount;
-        IF OLD.kind = 'transfer'
-           AND OLD.to_cash_bundle_id IS NOT NULL
-           AND line.cash_bundle_id = OLD.to_cash_bundle_id THEN
-          v_to_credit := COALESCE(
-            nullif(OLD.refs ->> 'exact_to_amount', '')::numeric(18, 4),
-            round(OLD.amount * OLD.exchange_rate, 4)
-          );
-        END IF;
         UPDATE money_kernel.cash_bundles
-           SET amount = amount - v_to_credit,
+           SET amount = amount - line.amount,
                updated_at = now()
          WHERE id = line.cash_bundle_id
            AND tenant_id = line.tenant_id
-           AND amount >= v_to_credit;
+           AND amount >= line.amount;
         IF NOT FOUND THEN
           RAISE EXCEPTION
             'insufficient_balance: cannot void pays %; lot % missing credit %',
-            OLD.id, line.cash_bundle_id, v_to_credit;
+            OLD.id, line.cash_bundle_id, line.amount;
         END IF;
       END IF;
     END LOOP;

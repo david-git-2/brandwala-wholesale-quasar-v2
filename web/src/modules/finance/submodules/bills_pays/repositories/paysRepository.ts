@@ -1,6 +1,10 @@
 import { supabase } from 'src/boot/supabase';
 import type { WholesalePaymentInstrumentInput } from 'src/modules/finance/submodules/bills_pays/types/invoice';
 import {
+  mapKernelDeskPayToListRow,
+  mapKernelPayDetailToPayDetail,
+} from '../utils/mapKernelPayListRow';
+import {
   postApPayout,
   postApPayoutSnapshot,
   type ApPayoutBillDetailSnapshot,
@@ -15,8 +19,6 @@ const localToday = (): string => {
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${m}-${day}`;
 };
-
-const PAY_IN_SOURCES = ['customer_cash', 'bank', 'store_credit', 'courier_remittance'] as const;
 
 export type PayListRow = {
   id: number;
@@ -112,72 +114,41 @@ export type PayDetail = PayListRow & {
 };
 
 const listPays = async (params: ListPaysParams): Promise<{ data: PayListRow[]; total: number }> => {
-  const { tenantId, page = 1, pageSize = 25, search, side, profileId } = params;
+  const { tenantId, page = 1, pageSize = 25, search, side } = params;
   const offset = (page - 1) * pageSize;
-  // pays.tenant_id is always the books (parent) tenant, not the child operating tenant.
   const booksTenantId = params.booksTenantId ?? tenantId;
 
-  let query = supabase
-    .from('pays')
-    .select(
-      'id, payment_date, amount, unallocated_amount, source, method, reference, note, voided_at, profile_id, shop_order_id, settlement_currency_code, foreign_amount, exchange_rate, profiles:profiles!pays_profile_id_fkey(name)',
-      { count: 'exact' },
-    )
-    .eq('tenant_id', booksTenantId);
-
-  if (profileId != null) {
-    query = query.eq('profile_id', profileId);
-  } else if (side === 'out') {
-    query = query.in('source', ['ap_payout', 'commission']);
-  } else {
-    query = query.in('source', [...PAY_IN_SOURCES]);
-  }
-
-  if (search?.trim()) {
-    const clean = search.trim();
-    const conditions = [`reference.ilike.%${clean}%`, `note.ilike.%${clean}%`];
-    const maybeId = Number(clean);
-    if (!Number.isNaN(maybeId) && Number.isFinite(maybeId)) {
-      conditions.push(`id.eq.${maybeId}`);
-    }
-    query = query.or(conditions.join(','));
-  }
-
-  const { data, error, count } = await query
-    .order('id', { ascending: false })
-    .range(offset, offset + pageSize - 1);
-
-  if (error) throw error;
-
-  type Raw = PayListRow & {
-    profiles?: { name: string } | { name: string }[] | null;
-  };
-
-  const rows = ((data as Raw[] | null) ?? []).map((row) => {
-    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
-    return {
-      id: row.id,
-      payment_date: row.payment_date,
-      amount: row.amount,
-      unallocated_amount: row.unallocated_amount,
-      source: row.source,
-      method: row.method,
-      reference: row.reference,
-      note: row.note,
-      voided_at: row.voided_at,
-      profile_id: row.profile_id,
-      profile_name: profile?.name ?? null,
-      shop_order_id: row.shop_order_id,
-      settlement_currency_code: row.settlement_currency_code ?? 'BDT',
-      foreign_amount: row.foreign_amount,
-      exchange_rate: row.exchange_rate ?? 1,
-    };
+  const { data, error } = await supabase.rpc('list_kernel_pays_desk', {
+    p_tenant_id: booksTenantId,
+    p_side: side ?? undefined,
+    p_search: search?.trim() || undefined,
+    p_limit: pageSize,
+    p_offset: offset,
   });
-
-  return { data: rows, total: count ?? 0 };
+  if (error) throw error;
+  const payload = (data ?? {}) as {
+    success?: boolean;
+    error?: string;
+    total?: number;
+    rows?: Record<string, unknown>[];
+  };
+  if (payload.success === false) {
+    throw new Error(payload.error || 'Could not load payments.');
+  }
+  const rows = (payload.rows ?? []).map((row) => mapKernelDeskPayToListRow(row));
+  return { data: rows, total: payload.total ?? rows.length };
 };
 
-const getPayById = async (payId: number): Promise<PayDetail> => {
+const getPayById = async (payId: number, tenantId?: number): Promise<PayDetail> => {
+  if (tenantId != null && tenantId > 0) {
+    const { data, error } = await supabase.rpc('get_profile_kernel_pay_detail_for_staff', {
+      p_tenant_id: tenantId,
+      p_pays_id: payId,
+    });
+    if (!error && data && (data as { success?: boolean }).success !== false) {
+      return mapKernelPayDetailToPayDetail(data as Record<string, unknown>, tenantId);
+    }
+  }
   const { data: pay, error: payError } = await supabase
     .from('pays')
     .select(

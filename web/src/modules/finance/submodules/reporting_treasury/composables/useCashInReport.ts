@@ -2,6 +2,11 @@ import { computed, ref } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { cashInReportRepository } from '../repositories/cashInReportRepository';
+import {
+  addBooksCalendarDays,
+  formatBooksCalendarDate,
+  startOfBooksCalendarMonth,
+} from '../utils/booksCalendarDate';
 
 export function useCashInReport() {
   const authStore = useAuthStore();
@@ -12,34 +17,17 @@ export function useCashInReport() {
   const endDate = ref<string | null>(null);
   const selectedMethod = ref<string | null>(null);
 
-  const now = new Date();
-  const todayStr = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString().slice(0, 10);
+  const todayStr = formatBooksCalendarDate();
   startDate.value = todayStr;
   endDate.value = todayStr;
 
   const isEnabled = computed(() => Boolean(tenantId.value && tenantId.value > 0));
 
-  const queryParams = computed(() => {
-    let startIso: string | null = null;
-    let endIso: string | null = null;
-
-    if (startDate.value) {
-      const s = new Date(startDate.value);
-      s.setHours(0, 0, 0, 0);
-      startIso = s.toISOString();
-    }
-    if (endDate.value) {
-      const e = new Date(endDate.value);
-      e.setHours(23, 59, 59, 999);
-      endIso = e.toISOString();
-    }
-
-    return {
-      tenantId: tenantId.value || 0,
-      startDate: startIso,
-      endDate: endIso,
-    };
-  });
+  const queryParams = computed(() => ({
+    tenantId: tenantId.value || 0,
+    startDate: startDate.value,
+    endDate: endDate.value,
+  }));
 
   const query = useQuery({
     queryKey: computed(() => ['reporting_treasury', 'cashIn', queryParams.value] as const),
@@ -50,19 +38,16 @@ export function useCashInReport() {
 
   function setPreset(p: 'today' | 'week' | 'month' | 'custom') {
     preset.value = p;
-    const current = new Date();
+    const today = formatBooksCalendarDate();
     if (p === 'today') {
-      const s = new Date(current.getFullYear(), current.getMonth(), current.getDate());
-      startDate.value = s.toISOString().slice(0, 10);
-      endDate.value = current.toISOString().slice(0, 10);
+      startDate.value = today;
+      endDate.value = today;
     } else if (p === 'week') {
-      const s = new Date(current.getTime() - 7 * 24 * 60 * 60 * 1000);
-      startDate.value = s.toISOString().slice(0, 10);
-      endDate.value = current.toISOString().slice(0, 10);
+      startDate.value = addBooksCalendarDays(today, -7);
+      endDate.value = today;
     } else if (p === 'month') {
-      const s = new Date(current.getFullYear(), current.getMonth(), 1);
-      startDate.value = s.toISOString().slice(0, 10);
-      endDate.value = current.toISOString().slice(0, 10);
+      startDate.value = startOfBooksCalendarMonth();
+      endDate.value = today;
     }
   }
 

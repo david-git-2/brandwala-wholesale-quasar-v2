@@ -39,97 +39,9 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------------
--- T1 — trg_pays_apply
+-- T1 — trg_pays_apply lives in 28_money_kernel_bundle_triggers.sql
+-- (lot apply via pay_bundle_lines; do not recreate a pot-column body here)
 -- ---------------------------------------------------------------------------
-
-CREATE OR REPLACE FUNCTION money_kernel.fn_pays_apply()
-RETURNS trigger
-LANGUAGE plpgsql
-SET search_path = money_kernel, pg_temp
-AS $$
-DECLARE
-  v_to_credit numeric(18, 4);
-  v_from_bal  numeric(18, 4);
-  v_to_bal    numeric(18, 4);
-BEGIN
-  IF TG_OP = 'INSERT' AND NEW.status = 'posted' THEN
-    PERFORM set_config('money.pot_writer', '1', true);
-
-    IF NEW.from_pot_id IS NOT NULL THEN
-      UPDATE money_kernel.cash_bundles
-         SET amount     = amount - NEW.amount,
-             updated_at = now()
-       WHERE id = NEW.from_pot_id
-         AND amount >= NEW.amount;
-      IF NOT FOUND THEN
-        RAISE EXCEPTION
-          'insufficient_balance: pot % cannot cover pays % amount %',
-          NEW.from_pot_id, NEW.id, NEW.amount;
-      END IF;
-      SELECT amount INTO v_from_bal
-        FROM money_kernel.cash_bundles
-       WHERE id = NEW.from_pot_id;
-    END IF;
-
-    IF NEW.to_pot_id IS NOT NULL THEN
-      v_to_credit := CASE
-        WHEN NEW.kind = 'transfer' THEN round(NEW.amount * NEW.exchange_rate, 4)
-        ELSE NEW.amount
-      END;
-      UPDATE money_kernel.cash_bundles
-         SET amount     = amount + v_to_credit,
-             updated_at = now()
-       WHERE id = NEW.to_pot_id;
-      SELECT amount INTO v_to_bal
-        FROM money_kernel.cash_bundles
-       WHERE id = NEW.to_pot_id;
-    END IF;
-
-    UPDATE money_kernel.pays
-       SET from_balance_after = v_from_bal,
-           to_balance_after   = v_to_bal,
-           updated_at         = now()
-     WHERE id = NEW.id;
-  END IF;
-
-  IF TG_OP = 'UPDATE'
-     AND NEW.status = 'voided'
-     AND OLD.status = 'posted' THEN
-    PERFORM set_config('money.pot_writer', '1', true);
-
-    IF OLD.from_pot_id IS NOT NULL THEN
-      UPDATE money_kernel.cash_bundles
-         SET amount     = amount + OLD.amount,
-             updated_at = now()
-       WHERE id = OLD.from_pot_id;
-    END IF;
-
-    IF OLD.to_pot_id IS NOT NULL THEN
-      v_to_credit := CASE
-        WHEN OLD.kind = 'transfer' THEN round(OLD.amount * OLD.exchange_rate, 4)
-        ELSE OLD.amount
-      END;
-      UPDATE money_kernel.cash_bundles
-         SET amount     = amount - v_to_credit,
-             updated_at = now()
-       WHERE id = OLD.to_pot_id
-         AND amount >= v_to_credit;
-      IF NOT FOUND THEN
-        RAISE EXCEPTION
-          'insufficient_balance: cannot void pays %; to_pot % missing credit %',
-          OLD.id, OLD.to_pot_id, v_to_credit;
-      END IF;
-    END IF;
-  END IF;
-
-  RETURN NEW;
-END;
-$$;
-
-CREATE TRIGGER trg_pays_apply
-  AFTER INSERT OR UPDATE OF status ON money_kernel.pays
-  FOR EACH ROW
-  EXECUTE FUNCTION money_kernel.fn_pays_apply();
 
 -- ---------------------------------------------------------------------------
 -- T2 — trg_pays_guard_immutable
@@ -193,12 +105,9 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  -- T1 snapshot write after deferred fn_pays_apply (bundle_writer or legacy pot_writer)
+  -- T1 snapshot write after deferred fn_pays_apply (bundle_writer)
   IF NEW.status = 'posted' AND OLD.status = 'posted'
-     AND (
-       current_setting('money.pot_writer', true) = '1'
-       OR current_setting('money.bundle_writer', true) = '1'
-     )
+     AND current_setting('money.bundle_writer', true) = '1'
      AND NEW.amount           = OLD.amount
      AND NEW.from_cash_bundle_id IS NOT DISTINCT FROM OLD.from_cash_bundle_id
      AND NEW.to_cash_bundle_id   IS NOT DISTINCT FROM OLD.to_cash_bundle_id

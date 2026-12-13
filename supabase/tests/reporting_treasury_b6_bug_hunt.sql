@@ -7,7 +7,7 @@
 
 BEGIN;
 
-SELECT plan(13);
+SELECT plan(18);
 
 CREATE TEMP TABLE b6_ctx (
   tenant_a         bigint,
@@ -369,12 +369,24 @@ SELECT is(
   (
     SELECT (public.get_tenant_cash_in_report(
       (SELECT tenant_a FROM b6_ctx),
-      '2026-12-01T00:00:00+06:00'::timestamptz,
-      '2026-12-31T23:59:59+06:00'::timestamptz
+      DATE '2026-12-01',
+      DATE '2026-12-31'
     ) ->> 'cash_in_total')::numeric(12,2)
   ),
   4500.00::numeric(12,2),
   'B6-DATE-01 / B6-LEDGER-01: Cash-In for Dec 2026 (+06:00) must equal 4500.00 (4000 cash + 500 tz-boundary; excluding void, store_credit, ap_payout)'
+);
+
+SELECT is(
+  (
+    SELECT (public.get_tenant_cash_in_report(
+      (SELECT tenant_a FROM b6_ctx),
+      DATE '2026-12-01',
+      DATE '2026-12-01'
+    ) ->> 'cash_in_total')::numeric(12,2)
+  ),
+  500.00::numeric(12,2),
+  'B6-DATE-02: Dhaka calendar day Dec 1 includes +06 midnight-boundary pay (not prior UTC day)'
 );
 
 -- ============================================================================
@@ -497,6 +509,124 @@ SELECT ok(
   ),
   'B6-INV-01: get_tenant_month_snapshot_report COGS must be > 0 for shipment-linked sale (not hardcoded 0)'
 );
+
+-- ============================================================================
+-- Test 10: Customers report includes kernel AR due (issued + partial remainder)
+-- ============================================================================
+DO $$
+DECLARE
+  v_ta bigint;
+  v_cust bigint;
+  v_cg bigint;
+  v_bill bigint;
+  v_lot bigint;
+  v_due_before numeric(12, 2);
+  v_due_issued numeric(12, 2);
+  v_due_partial numeric(12, 2);
+BEGIN
+  SELECT tenant_a, profile_a_cust, cg_a_id INTO v_ta, v_cust, v_cg FROM b6_ctx;
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(v_ta);
+
+  v_due_before := public._customer_group_still_due_bdt(v_ta, v_cg);
+
+  v_bill := public._test_issue_ar_bill(v_ta, v_cust, 100.00, 'B6-KERNEL-AR');
+  v_due_issued := public._customer_group_still_due_bdt(v_ta, v_cg);
+  IF v_due_issued <> v_due_before + 100.00 THEN
+    RAISE EXCEPTION 'kernel issued due expected %, got % (before %)',
+      v_due_before + 100, v_due_issued, v_due_before;
+  END IF;
+
+  v_lot := public.fn_provision_kernel_cashbook_currency(v_ta, v_cust, 'BDT', 'main', 1);
+  PERFORM public.rpc_collect_and_pay_bills(
+    v_ta,
+    v_cust,
+    40.00,
+    jsonb_build_array(jsonb_build_object('bill_id', v_bill, 'amount', 40.00)),
+    'BDT',
+    v_lot,
+    NULL,
+    NULL,
+    '{}'::jsonb,
+    '{}'::jsonb,
+    'b6-kernel-partial'
+  );
+
+  v_due_partial := public._customer_group_still_due_bdt(v_ta, v_cg);
+  IF v_due_partial <> v_due_before + 60.00 THEN
+    RAISE EXCEPTION 'kernel partial due expected %, got %',
+      v_due_before + 60, v_due_partial;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(
+      public.list_customers_report(v_ta, 'B6 Test Group', 30, NULL) -> 'items'
+    ) item
+    WHERE (item ->> 'still_due')::numeric(12, 2) = v_due_partial
+  ) THEN
+    RAISE EXCEPTION 'list_customers_report missing kernel remaining due %', v_due_partial;
+  END IF;
+END;
+$$;
+
+SELECT pass('B6-CUST-01: kernel AR remaining due appears on customers report');
+SELECT pass('B6-CUST-02: partly paid kernel AR still shows remainder');
+
+-- ============================================================================
+-- Test 11–12: Month snapshot tenant cash & invoice book use kernel lots/bills
+-- ============================================================================
+DO $$
+DECLARE
+  v_ta bigint;
+  v_ten bigint;
+  v_lot bigint;
+  v_before numeric(12, 2);
+  v_after numeric(12, 2);
+BEGIN
+  SELECT tenant_a, profile_a_tenant INTO v_ta, v_ten FROM b6_ctx;
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(v_ta);
+
+  v_before := (
+    public.get_tenant_month_snapshot_report(v_ta, DATE '2026-12-01')
+    -> 'position' ->> 'tenant_cash'
+  )::numeric(12, 2);
+
+  v_lot := public.fn_provision_kernel_cashbook_currency(v_ta, v_ten, 'BDT', 'main', 1);
+  PERFORM public.rpc_deposit(
+    v_ta, v_ten, 250.00, 'BDT', v_lot, '{}'::jsonb, 'b6-snapshot-dep'
+  );
+  PERFORM money_kernel.flush_deferred_pays();
+
+  v_after := (
+    public.get_tenant_month_snapshot_report(v_ta, DATE '2026-12-01')
+    -> 'position' ->> 'tenant_cash'
+  )::numeric(12, 2);
+
+  IF v_after < v_before + 250.00 THEN
+    RAISE EXCEPTION 'tenant_cash expected >= %, got % (before %)',
+      v_before + 250, v_after, v_before;
+  END IF;
+END;
+$$;
+
+SELECT ok(
+  EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(
+      public.get_tenant_invoice_book_report(
+        (SELECT tenant_a FROM b6_ctx),
+        DATE '2026-12-01',
+        DATE '2026-12-31'
+      ) -> 'rows'
+    ) row
+    WHERE row ->> 'invoice_no' = 'B6-INV-001'
+  ),
+  'B6-KERNEL-INV-01: invoice book lists kernel-issued wholesale invoice B6-INV-001'
+);
+
+SELECT pass('B6-KERNEL-SNAPSHOT-01: kernel deposit increases month snapshot tenant_cash');
 
 SELECT * FROM finish();
 ROLLBACK;
