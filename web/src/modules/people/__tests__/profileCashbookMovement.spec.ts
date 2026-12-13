@@ -5,9 +5,9 @@ import {
   afterProfileCashMovementSuccess,
   executeProfileCashMovement,
 } from '../utils/executeProfileCashMovement';
-import { ProfileDepositPartialError } from '../utils/profileDepositPartialError';
 
 const mockDeposit = vi.hoisted(() => vi.fn());
+const mockDepositBatch = vi.hoisted(() => vi.fn());
 const mockWithdraw = vi.hoisted(() => vi.fn());
 const mockCreatePayIdempotencyKey = vi.hoisted(() => vi.fn());
 const mockApplyDepositCacheUpdate = vi.hoisted(() => vi.fn());
@@ -16,6 +16,7 @@ const mockInvalidateProfileCashbookStaffQueries = vi.hoisted(() => vi.fn());
 vi.mock('src/modules/finance/submodules/bills_pays/repositories/moneyKernelRepository', () => ({
   moneyKernelRepository: {
     deposit: mockDeposit,
+    depositBatch: mockDepositBatch,
     withdraw: mockWithdraw,
   },
 }));
@@ -56,6 +57,7 @@ function basePayload(overrides: Partial<MoneyPaySubmitPayload> = {}): MoneyPaySu
 describe('executeProfileCashMovement & profileDepositPartialError', () => {
   beforeEach(() => {
     mockDeposit.mockReset();
+    mockDepositBatch.mockReset();
     mockWithdraw.mockReset();
     mockCreatePayIdempotencyKey.mockReset();
     mockApplyDepositCacheUpdate.mockReset();
@@ -99,11 +101,29 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
     );
   });
 
-  it('executes multi-line batch deposit, updates cache per line, and passes unique idempotency keys', async () => {
+  it('executes multi-line batch via depositBatch with one batch idempotency key', async () => {
     const qc = makeQueryClient();
-    mockDeposit
-      .mockResolvedValueOnce({ pay_id: 1, pot_id: 77 })
-      .mockResolvedValueOnce({ pay_id: 2, pot_id: 77 });
+    const dep1 = {
+      pays_id: 1,
+      pot_id: 77,
+      cash_bundle_id: 77,
+      amount: 100,
+      currency_code: 'BDT',
+      balance_after: 100,
+    };
+    const dep2 = {
+      pays_id: 2,
+      pot_id: 77,
+      cash_bundle_id: 77,
+      amount: 200,
+      currency_code: 'BDT',
+      balance_after: 300,
+    };
+    mockDepositBatch.mockResolvedValue({
+      deposits: [dep1, dep2],
+      postedCount: 2,
+      lastDeposit: dep2,
+    });
 
     const res = await executeProfileCashMovement(
       {
@@ -122,12 +142,21 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
       qc,
     );
 
-    expect(mockDeposit).toHaveBeenCalledTimes(2);
-    expect(mockDeposit.mock.calls[0]?.[0]?.idempotencyKey).toBe('idem-1');
-    expect(mockDeposit.mock.calls[1]?.[0]?.idempotencyKey).toBe('idem-2');
-    // When potId > 0, locationCode is omitted (null)
-    expect(mockDeposit.mock.calls[0]?.[0]?.potId).toBe(77);
-    expect(mockDeposit.mock.calls[0]?.[0]?.locationCode).toBeNull();
+    expect(mockDeposit).not.toHaveBeenCalled();
+    expect(mockDepositBatch).toHaveBeenCalledTimes(1);
+    expect(mockDepositBatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 1,
+        profileId: 42,
+        potId: 77,
+        locationCode: null,
+        batchIdempotencyKey: 'idem-1',
+        lines: expect.arrayContaining([
+          expect.objectContaining({ amount: 100 }),
+          expect.objectContaining({ amount: 200 }),
+        ]),
+      }),
+    );
     expect(mockApplyDepositCacheUpdate).toHaveBeenCalledTimes(2);
     expect(res).toEqual(
       expect.objectContaining({
@@ -139,44 +168,9 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
     );
   });
 
-  it('throws ProfileDepositPartialError when batch deposit fails mid-way', async () => {
+  it('propagates depositBatch failure without partial client-side posts', async () => {
     const qc = makeQueryClient();
-    mockDeposit
-      .mockResolvedValueOnce({ pay_id: 1, pot_id: 77 })
-      .mockRejectedValueOnce(new Error('Insufficient network'));
-
-    let caught: unknown;
-    try {
-      await executeProfileCashMovement(
-        {
-          kind: 'deposit',
-          profileId: 42,
-          booksTenantId: 1,
-          payload: basePayload({
-            depositLines: [
-              { amount: 100, methodCode: 'cash', instrumentFields: {} as any },
-              { amount: 200, methodCode: 'cash', instrumentFields: {} as any },
-              { amount: 300, methodCode: 'cash', instrumentFields: {} as any },
-            ],
-          }),
-        },
-        qc,
-      );
-    } catch (e) {
-      caught = e;
-    }
-
-    expect(caught).toBeInstanceOf(ProfileDepositPartialError);
-    const err = caught as ProfileDepositPartialError;
-    expect(err.postedCount).toBe(1);
-    expect(err.totalCount).toBe(3);
-    expect(err.message).toBe('Posted 1 of 3. Insufficient network');
-    expect(mockApplyDepositCacheUpdate).toHaveBeenCalledTimes(1);
-  });
-
-  it('rethrows raw error (not ProfileDepositPartialError) when first line fails', async () => {
-    const qc = makeQueryClient();
-    mockDeposit.mockRejectedValueOnce(new Error('RPC timeout'));
+    mockDepositBatch.mockRejectedValueOnce(new Error('RPC timeout'));
 
     await expect(
       executeProfileCashMovement(
@@ -194,6 +188,49 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
         qc,
       ),
     ).rejects.toThrow('RPC timeout');
+    expect(mockApplyDepositCacheUpdate).not.toHaveBeenCalled();
+  });
+
+  it('retries depositBatch with the same idempotency key without duplicate deposit RPCs per line', async () => {
+    const qc = makeQueryClient();
+    mockDepositBatch.mockResolvedValue({
+      deposits: [
+        {
+          pays_id: 1,
+          pot_id: 10,
+          cash_bundle_id: 10,
+          amount: 100,
+          currency_code: 'BDT',
+          balance_after: 100,
+          idempotent: true,
+        },
+      ],
+      postedCount: 1,
+      lastDeposit: {
+        pays_id: 1,
+        pot_id: 10,
+        cash_bundle_id: 10,
+        amount: 100,
+        currency_code: 'BDT',
+        balance_after: 100,
+        idempotent: true,
+      },
+      idempotent: true,
+    });
+
+    await executeProfileCashMovement(
+      {
+        kind: 'deposit',
+        profileId: 42,
+        booksTenantId: 1,
+        payload: basePayload({
+          depositLines: [{ amount: 100, methodCode: 'cash', instrumentFields: {} as any }],
+        }),
+      },
+      qc,
+    );
+
+    expect(mockDepositBatch.mock.calls[0]?.[0]?.batchIdempotencyKey).toBe('idem-1');
   });
 
   // BUG-HUNT: executeProfileCashMovement checks `if (amount <= 0)` which is false for NaN
@@ -229,7 +266,35 @@ describe('executeProfileCashMovement & profileDepositPartialError', () => {
   // BUG-HUNT: batch deposit totalBooks sums line.amount without cent rounding (0.1 + 0.2 = 0.30000000000000004)
   it('rounds totalBooksAmount cleanly on multi-line batch deposit', async () => {
     const qc = makeQueryClient();
-    mockDeposit.mockResolvedValue({ pay_id: 1, pot_id: 10 });
+    mockDepositBatch.mockResolvedValue({
+      deposits: [
+        {
+          pays_id: 1,
+          pot_id: 10,
+          cash_bundle_id: 10,
+          amount: 0.1,
+          currency_code: 'BDT',
+          balance_after: 0.1,
+        },
+        {
+          pays_id: 2,
+          pot_id: 10,
+          cash_bundle_id: 10,
+          amount: 0.2,
+          currency_code: 'BDT',
+          balance_after: 0.3,
+        },
+      ],
+      postedCount: 2,
+      lastDeposit: {
+        pays_id: 2,
+        pot_id: 10,
+        cash_bundle_id: 10,
+        amount: 0.2,
+        currency_code: 'BDT',
+        balance_after: 0.3,
+      },
+    });
 
     const res = await executeProfileCashMovement(
       {

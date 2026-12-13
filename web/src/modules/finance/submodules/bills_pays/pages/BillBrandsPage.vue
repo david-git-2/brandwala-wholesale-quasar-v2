@@ -186,6 +186,8 @@ const route = useRoute();
 const router = useRouter();
 const queryClient = useQueryClient();
 
+const workspaceTenantId = computed(() => authStore.selectedTenant?.id ?? null);
+
 const tenantId = computed(() => {
   const t = authStore.selectedTenant;
   if (!t) return null;
@@ -278,11 +280,12 @@ const invalidate = () => {
 };
 
 const saveBrand = async () => {
-  if (!tenantId.value || !formName.value.trim()) return;
+  if (!workspaceTenantId.value || !tenantId.value || !formName.value.trim()) return;
   saving.value = true;
   try {
     if (editingId.value) {
       await billsRepository.updateBillBrand({
+        workspaceTenantId: workspaceTenantId.value,
         id: editingId.value,
         patch: {
           name: formName.value.trim(),
@@ -293,6 +296,7 @@ const saveBrand = async () => {
       showSuccessNotification('Brand updated.');
     } else {
       await billsRepository.createBillBrand({
+        workspaceTenantId: workspaceTenantId.value,
         tenant_id: tenantId.value,
         name: formName.value.trim(),
         address: formAddress.value.trim(),
@@ -348,12 +352,14 @@ const openTermEdit = (term: BillBrandTerm) => {
 };
 
 const saveTerm = async () => {
-  if (!tenantId.value || !termsBrand.value || !termFormTitle.value.trim()) return;
+  if (!workspaceTenantId.value || !tenantId.value || !termsBrand.value || !termFormTitle.value.trim()) return;
   termSaving.value = true;
   try {
     const body = termFormBody.value.trim();
     if (termEditingId.value) {
       await billsRepository.updateBillBrandTerm({
+        workspaceTenantId: workspaceTenantId.value,
+        invoiceBrandId: termsBrand.value.id,
         id: termEditingId.value,
         patch: {
           kind: termFormKind.value,
@@ -364,6 +370,7 @@ const saveTerm = async () => {
       showSuccessNotification('Term group updated.');
     } else {
       await billsRepository.createBillBrandTerm({
+        workspaceTenantId: workspaceTenantId.value,
         tenant_id: tenantId.value,
         invoice_brand_id: termsBrand.value.id,
         kind: termFormKind.value,
@@ -384,9 +391,12 @@ const saveTerm = async () => {
 
 const confirmDeleteTerm = async (term: BillBrandTerm) => {
   const ok = await requestConfirmation(`Delete “${term.title}”?`, 'Delete term group');
-  if (!ok || !termsBrand.value) return;
+  if (!ok || !termsBrand.value || !workspaceTenantId.value) return;
   try {
-    await billsRepository.deleteBillBrandTerm({ id: term.id });
+    await billsRepository.deleteBillBrandTerm({
+      workspaceTenantId: workspaceTenantId.value,
+      id: term.id,
+    });
     showSuccessNotification('Term group deleted.');
     void queryClient.invalidateQueries({ queryKey: billsQueryKeys.brandTerms(termsBrand.value.id) });
   } catch (err) {
@@ -396,9 +406,12 @@ const confirmDeleteTerm = async (term: BillBrandTerm) => {
 
 const confirmDelete = async (brand: InvoiceBrand) => {
   const ok = await requestConfirmation(`Delete “${brand.name}”?`, 'Delete brand');
-  if (!ok) return;
+  if (!ok || !workspaceTenantId.value) return;
   try {
-    await billsRepository.deleteBillBrand({ id: brand.id });
+    await billsRepository.deleteBillBrand({
+      workspaceTenantId: workspaceTenantId.value,
+      id: brand.id,
+    });
     showSuccessNotification('Brand deleted.');
     invalidate();
   } catch (err) {

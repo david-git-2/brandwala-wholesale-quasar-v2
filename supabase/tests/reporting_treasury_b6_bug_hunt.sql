@@ -7,7 +7,7 @@
 
 BEGIN;
 
-SELECT plan(20);
+SELECT plan(22);
 
 CREATE TEMP TABLE b6_ctx (
   tenant_a         bigint,
@@ -346,6 +346,57 @@ SELECT throws_ok(
   $$,
   'Not authorized',
   'B6-SEC-02: unprivileged/cross-tenant user cannot call get_tenant_invoice_book_report'
+);
+
+RESET ROLE;
+SELECT lives_ok(
+  $$
+    DO $do$
+    DECLARE v_ta bigint; v_mid bigint;
+    BEGIN
+      PERFORM public._test_pgtap_auth();
+      SELECT tenant_a INTO v_ta FROM b6_ctx;
+      INSERT INTO public.memberships (tenant_id, role, is_active, email)
+      VALUES (v_ta, 'staff', true, 'b6-reports-only@ta.test')
+      ON CONFLICT DO NOTHING;
+      SELECT id INTO v_mid
+      FROM public.memberships
+      WHERE tenant_id = v_ta AND lower(trim(email)) = 'b6-reports-only@ta.test';
+      PERFORM public.upsert_membership_grant(v_mid, 'reporting_treasury', 'view', 'allow');
+      PERFORM pg_temp._b6_set_auth(
+        '22222222-2222-2222-2222-222222222222'::uuid, 'b6-reports-only@ta.test', v_ta
+      );
+      PERFORM public.get_tenant_cash_in_report(v_ta, DATE '2026-12-01', DATE '2026-12-31');
+    END;
+    $do$;
+  $$,
+  'B6-SEC-03: reporting_treasury-only staff can call get_tenant_cash_in_report'
+);
+
+RESET ROLE;
+SELECT throws_ok(
+  $$
+    DO $do$
+    DECLARE v_ta bigint; v_tb bigint; v_mid bigint;
+    BEGIN
+      PERFORM public._test_pgtap_auth();
+      SELECT tenant_a, tenant_b INTO v_ta, v_tb FROM b6_ctx;
+      INSERT INTO public.memberships (tenant_id, role, is_active, email)
+      VALUES (v_tb, 'staff', true, 'b6-reports-only@tb.test')
+      ON CONFLICT DO NOTHING;
+      SELECT id INTO v_mid
+      FROM public.memberships
+      WHERE tenant_id = v_tb AND lower(trim(email)) = 'b6-reports-only@tb.test';
+      PERFORM public.upsert_membership_grant(v_mid, 'reporting_treasury', 'view', 'allow');
+      PERFORM pg_temp._b6_set_auth(
+        '33333333-3333-3333-3333-333333333333'::uuid, 'b6-reports-only@tb.test', v_tb
+      );
+      PERFORM public.get_tenant_cash_in_report(v_ta, DATE '2026-12-01', DATE '2026-12-31');
+    END;
+    $do$;
+  $$,
+  'Not authorized',
+  'B6-SEC-04: reporting_treasury staff on Tenant B cannot read Tenant A cash-in'
 );
 
 -- Switch to authorized Tenant A context for functional tests

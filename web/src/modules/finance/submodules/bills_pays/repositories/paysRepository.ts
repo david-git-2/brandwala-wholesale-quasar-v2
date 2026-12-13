@@ -116,10 +116,9 @@ export type PayDetail = PayListRow & {
 const listPays = async (params: ListPaysParams): Promise<{ data: PayListRow[]; total: number }> => {
   const { tenantId, page = 1, pageSize = 25, search, side } = params;
   const offset = (page - 1) * pageSize;
-  const booksTenantId = params.booksTenantId ?? tenantId;
 
   const { data, error } = await supabase.rpc('list_kernel_pays_desk', {
-    p_tenant_id: booksTenantId,
+    p_tenant_id: tenantId,
     p_side: side ?? undefined,
     p_search: search?.trim() || undefined,
     p_limit: pageSize,
@@ -139,88 +138,23 @@ const listPays = async (params: ListPaysParams): Promise<{ data: PayListRow[]; t
   return { data: rows, total: payload.total ?? rows.length };
 };
 
-const getPayById = async (payId: number, tenantId?: number): Promise<PayDetail> => {
-  if (tenantId != null && tenantId > 0) {
-    const { data, error } = await supabase.rpc('get_profile_kernel_pay_detail_for_staff', {
-      p_tenant_id: tenantId,
-      p_pays_id: payId,
-    });
-    if (!error && data && (data as { success?: boolean }).success !== false) {
-      return mapKernelPayDetailToPayDetail(data as Record<string, unknown>, tenantId);
-    }
+const getPayById = async (payId: number, workspaceTenantId: number): Promise<PayDetail> => {
+  if (!workspaceTenantId) {
+    throw new Error('Workspace tenant is required to load a payment.');
   }
-  const { data: pay, error: payError } = await supabase
-    .from('pays')
-    .select(
-      'id, payment_date, amount, unallocated_amount, source, method, reference, note, voided_at, profile_id, shop_order_id, tenant_id, customer_group_id, settlement_currency_code, foreign_amount, exchange_rate, cashbook_point_id, cashbook_point_pot_id, transaction_rate, source_currency_code, profiles:profiles!pays_profile_id_fkey(name)',
-    )
-    .eq('id', payId)
-    .single();
-  if (payError) throw payError;
 
-  const { data: instruments, error: instError } = await supabase
-    .from('pay_instruments')
-    .select(
-      'id, payment_method_code, amount, reference, cheque_number, cheque_date, bounced_at, bd_bank_id, bd_banks(name)',
-    )
-    .eq('payment_id', payId)
-    .order('sort_order', { ascending: true });
-  if (instError) throw instError;
+  const { data, error } = await supabase.rpc('get_profile_kernel_pay_detail_for_staff', {
+    p_tenant_id: workspaceTenantId,
+    p_pays_id: payId,
+  });
+  if (error) throw error;
 
-  const { data: allocations, error: allocError } = await supabase
-    .from('bill_settlements')
-    .select(
-      'id, pay_allocation_id, allocated_books_amount, bill_id, bills:bills!bill_settlements_bill_id_fkey(invoice_no)',
-    )
-    .eq('allocator_kind', 'pay')
-    .eq('allocator_id', payId);
-  if (allocError) throw allocError;
+  const payload = (data ?? {}) as { success?: boolean; error?: string };
+  if (payload.success === false) {
+    throw new Error(payload.error || 'Payment not found.');
+  }
 
-  const profile = Array.isArray(pay.profiles) ? pay.profiles[0] : pay.profiles;
-
-  return {
-    id: pay.id,
-    payment_date: pay.payment_date,
-    amount: pay.amount,
-    unallocated_amount: pay.unallocated_amount,
-    source: pay.source,
-    method: pay.method,
-    reference: pay.reference,
-    note: pay.note,
-    voided_at: pay.voided_at,
-    profile_id: pay.profile_id,
-    profile_name: profile?.name ?? null,
-    shop_order_id: pay.shop_order_id,
-    tenant_id: pay.tenant_id,
-    customer_group_id: pay.customer_group_id,
-    settlement_currency_code: pay.settlement_currency_code ?? 'BDT',
-    foreign_amount: pay.foreign_amount,
-    exchange_rate: pay.exchange_rate ?? 1,
-    cashbook_point_id: pay.cashbook_point_id ?? null,
-    cashbook_point_pot_id: pay.cashbook_point_pot_id ?? null,
-    transaction_rate: pay.transaction_rate ?? null,
-    source_currency_code: pay.source_currency_code ?? null,
-    instruments: (instruments ?? []).map((i) => {
-      const bank = Array.isArray(i.bd_banks) ? i.bd_banks[0] : i.bd_banks;
-      return {
-        id: i.id,
-        payment_method_code: i.payment_method_code,
-        amount: Number(i.amount),
-        reference: i.reference,
-        cheque_number: i.cheque_number,
-        cheque_date: i.cheque_date,
-        bounced_at: i.bounced_at ?? null,
-        bd_bank_id: i.bd_bank_id ?? null,
-        bd_bank_name: (bank as { name?: string } | null | undefined)?.name ?? null,
-      };
-    }),
-    allocations: ((allocations as any[]) ?? []).map((a) => ({
-      id: a.pay_allocation_id ?? a.id,
-      amount: Number(a.allocated_books_amount),
-      global_invoice_id: a.bill_id,
-      invoice_no: a.bills?.invoice_no ?? null,
-    })),
-  };
+  return mapKernelPayDetailToPayDetail(data as Record<string, unknown>, workspaceTenantId);
 };
 
 const listCustomerGroupsPaymentSummary = async (

@@ -7,7 +7,6 @@ import {
   applyDepositCacheUpdate,
   invalidateProfileCashbookStaffQueries,
 } from 'src/modules/finance/submodules/bills_pays/composables/applyDepositCacheUpdate';
-import { ProfileDepositPartialError } from './profileDepositPartialError';
 import type { DepositRpcResult } from 'src/modules/finance/submodules/bills_pays/repositories/moneyKernelRepository';
 import { cashbookQueryKeys } from 'src/modules/finance/submodules/bills_pays/services/cashbookQueryKeys';
 
@@ -63,64 +62,52 @@ export async function executeProfileCashMovement(
     const depositLines = payload.depositLines?.filter((l) => Number.isFinite(l.amount) && l.amount > 0) ?? [];
 
     if (depositLines.length > 0) {
-      let postedCount = 0;
-      let lastDeposit: DepositRpcResult | null = null;
-      const totalCount = depositLines.length;
-      try {
-        for (const line of depositLines) {
-          const linePayload: MoneyPaySubmitPayload = {
-            ...payload,
-            amount: line.amount,
-            methodCode: line.methodCode,
-            reference: line.reference ?? null,
-            note: line.note ?? null,
-            instrumentFields: line.instrumentFields,
-            paymentDate: line.paymentDate?.trim() || sharedDate,
-          };
-          const meta = buildKernelPayMovementMeta(linePayload, {
+      const lines = depositLines.map((line) => {
+        const linePayload: MoneyPaySubmitPayload = {
+          ...payload,
+          amount: line.amount,
+          methodCode: line.methodCode,
+          reference: line.reference ?? null,
+          note: line.note ?? null,
+          instrumentFields: line.instrumentFields,
+          paymentDate: line.paymentDate?.trim() || sharedDate,
+        };
+        return {
+          amount: line.amount,
+          meta: buildKernelPayMovementMeta(linePayload, {
             source: 'people_cash_movement',
-          });
-          const deposit = await moneyKernelRepository.deposit({
-            tenantId: booksTenantId,
-            profileId,
-            amount: line.amount,
-            currencyCode: currency,
-            potId: selectedPotId != null && selectedPotId > 0 ? selectedPotId : null,
-            locationCode: selectedPotId != null && selectedPotId > 0 ? null : locationCode,
-            booksRate: payload.legBooksRate ?? null,
-            meta,
-            idempotencyKey: createPayIdempotencyKey(),
-          });
-          applyDepositCacheUpdate(queryClient, {
-            booksTenantId,
-            profileId,
-            locationCode: locationCode ?? null,
-            legLocationPointId: payload.legLocationPointId,
-            legBooksRate: payload.legBooksRate ?? null,
-            deposit,
-          });
-          postedCount += 1;
-          lastDeposit = deposit;
-        }
-      } catch (error: unknown) {
-        const detail = error instanceof Error ? error.message : 'Could not post deposit.';
-        if (postedCount > 0) {
-          throw new ProfileDepositPartialError(
-            `Posted ${postedCount} of ${totalCount}. ${detail}`,
-            postedCount,
-            totalCount,
-          );
-        }
-        throw error;
+          }),
+        };
+      });
+      const batchKey = createPayIdempotencyKey();
+      const batch = await moneyKernelRepository.depositBatch({
+        tenantId: booksTenantId,
+        profileId,
+        currencyCode: currency,
+        potId: selectedPotId != null && selectedPotId > 0 ? selectedPotId : null,
+        locationCode: selectedPotId != null && selectedPotId > 0 ? null : locationCode,
+        booksRate: payload.legBooksRate ?? null,
+        lines,
+        batchIdempotencyKey: batchKey,
+      });
+      for (const deposit of batch.deposits) {
+        applyDepositCacheUpdate(queryClient, {
+          booksTenantId,
+          profileId,
+          locationCode: locationCode ?? null,
+          legLocationPointId: payload.legLocationPointId,
+          legBooksRate: payload.legBooksRate ?? null,
+          deposit,
+        });
       }
       const totalBooks =
         Math.round(depositLines.reduce((sum, l) => sum + l.amount, 0) * 100) / 100;
       return {
         kind: 'deposit',
         batch: true,
-        postedCount: totalCount,
+        postedCount: batch.postedCount,
         totalBooksAmount: totalBooks,
-        deposit: lastDeposit,
+        deposit: batch.lastDeposit,
         booksTenantId,
         profileId,
         locationCode: locationCode ?? null,

@@ -128,7 +128,7 @@ BEGIN
       JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public'
        AND p.proname IN (
-         'rpc_deposit', 'rpc_withdraw', 'rpc_transfer_same_profile', 'rpc_transfer_p2p',
+         'rpc_deposit', 'rpc_deposit_batch', 'rpc_withdraw', 'rpc_transfer_same_profile', 'rpc_transfer_p2p',
          'rpc_pay_bills', 'rpc_pay_bill', 'rpc_collect_and_pay_bills',
          'rpc_apply_document_settlement',
          'rpc_void_document_settlement', 'rpc_void_pays', 'rpc_revert_pays', 'rpc_update_pays',

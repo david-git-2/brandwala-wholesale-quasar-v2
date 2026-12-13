@@ -1,10 +1,12 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { billsRepository } from '../repositories/billsRepository';
+import { fifoFillByOldest } from '../utils/fifoBillAlloc';
 
 export type OpenBillAllocRow = {
   id: number;
   invoice_no: string;
   due_amount: number;
+  invoice_date: string | null;
   selected: boolean;
   allocAmount: number;
 };
@@ -34,12 +36,14 @@ export function useOpenBillAllocations(
         quickFilter: 'unpaid',
         invoiceType: invoiceType.value === 'ap' ? 'ap' : undefined,
         arSide: invoiceType.value === 'ap' ? 'we_owe' : 'they_owe',
+        orderBy: 'invoice_date ASC, id ASC',
         pageSize: 100,
       });
       rows.value = data.map((b) => ({
         id: b.id,
         invoice_no: b.invoice_no ?? `#${b.id}`,
         due_amount: Number(b.due_amount) || 0,
+        invoice_date: b.invoice_date || null,
         selected: false,
         allocAmount: Number(b.due_amount) || 0,
       }));
@@ -63,16 +67,11 @@ export function useOpenBillAllocations(
   );
 
   const fillOldestFirst = (cashTotal: number) => {
-    let remaining = cashTotal;
+    const filled = fifoFillByOldest(rows.value, cashTotal);
     for (const bill of rows.value) {
-      if (remaining <= 0) {
-        bill.selected = false;
-        continue;
-      }
-      const take = Math.min(bill.due_amount, remaining);
+      const take = filled.get(bill.id) ?? 0;
       bill.selected = take > 0;
       bill.allocAmount = take;
-      remaining -= take;
     }
   };
 

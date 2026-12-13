@@ -34,7 +34,9 @@ BEGIN
   END IF;
 
   IF NOT (
-    public.membership_has_module_action(p_tenant_id, 'cashbook', 'view')
+    public.membership_has_module_action(p_tenant_id, 'reporting_treasury', 'view')
+    OR public.membership_has_module_action(v_books_id, 'reporting_treasury', 'view')
+    OR public.membership_has_module_action(p_tenant_id, 'cashbook', 'view')
     OR public.membership_has_module_action(v_books_id, 'cashbook', 'view')
   ) THEN
     RAISE EXCEPTION 'Not authorized';

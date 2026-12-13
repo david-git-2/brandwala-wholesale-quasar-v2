@@ -14,9 +14,13 @@ export type CashbookEntityRow = {
   pending_balance: number;
   locked_balance: number;
   total_balance: number;
+  currency_code?: string | null;
   /** courier_services.id when entity_type is courier */
   source_uuid?: string | null;
 };
+
+export const cashbookEntityRowKey = (row: CashbookEntityRow): string =>
+  `${row.entity_type}-${row.entity_id}-${(row.currency_code ?? 'BDT').toUpperCase()}`;
 
 export type CashbookPartyDetail = {
   name: string;
@@ -88,12 +92,37 @@ const parseDetail = (data: unknown): CashbookPartyDetail => {
   };
 };
 
+const mapListEntityRow = (
+  row: CashbookEntityRow & { source_uuid?: string | null },
+): CashbookEntityRow => ({
+  entity_id: Number(row.entity_id),
+  entity_type: row.entity_type,
+  name: row.name,
+  code: row.code ?? null,
+  caption: row.caption ?? null,
+  available_balance: Number(row.available_balance ?? 0),
+  pending_balance: Number(row.pending_balance ?? 0),
+  locked_balance: Number(row.locked_balance ?? 0),
+  total_balance: Number(row.total_balance ?? 0),
+  currency_code: row.currency_code ? String(row.currency_code).toUpperCase() : 'BDT',
+  source_uuid: row.source_uuid ?? null,
+});
+
+const resolveListCurrencyRpcArg = (currencyCode?: string | null): string | null => {
+  if (currencyCode === undefined) return 'BDT';
+  if (currencyCode === null) return null;
+  const trimmed = currencyCode.trim();
+  return trimmed ? trimmed.toUpperCase() : null;
+};
+
 const listEntities = async (params: {
   tenantId: number;
   entityType: CashbookEntityType;
   search?: string;
   limit?: number;
   offset?: number;
+  /** Omit = BDT only; null = every currency with open lot balance */
+  currencyCode?: string | null;
 }): Promise<CashbookEntityRow[]> => {
   const { data, error } = await supabase.rpc('list_cashbook_entities_for_staff', {
     p_tenant_id: params.tenantId,
@@ -101,26 +130,35 @@ const listEntities = async (params: {
     p_search: params.search ?? null,
     p_limit: params.limit ?? 100,
     p_offset: params.offset ?? 0,
-    p_currency_code: 'BDT',
+    p_currency_code: resolveListCurrencyRpcArg(params.currencyCode),
   });
   if (error) throw error;
   return ((data as Array<CashbookEntityRow & { source_uuid?: string | null }> | null) ?? []).map(
-    (row) => ({
-      entity_id: Number(row.entity_id),
-      entity_type: row.entity_type,
-      name: row.name,
-      code: row.code ?? null,
-      caption: row.caption ?? null,
-      available_balance: Number(row.available_balance ?? 0),
-      pending_balance: Number(row.pending_balance ?? 0),
-      locked_balance: Number(row.locked_balance ?? 0),
-      total_balance: Number(row.total_balance ?? 0),
-      source_uuid: row.source_uuid ?? null,
-    }),
+    mapListEntityRow,
+  );
+};
+
+const listTenantCashRows = async (
+  tenantId: number,
+  booksTenantId: number,
+  currencyCode?: string | null,
+): Promise<CashbookEntityRow[]> => {
+  const { data, error } = await supabase.rpc('list_tenant_cashbook_currency_rows_for_staff', {
+    p_tenant_id: tenantId,
+    p_books_tenant_id: booksTenantId,
+    p_currency_code: resolveListCurrencyRpcArg(currencyCode),
+  });
+  if (error) throw error;
+  const payload = (data as { rows?: Array<Record<string, unknown>> | null } | null) ?? {};
+  const rows = payload.rows ?? [];
+  return rows.map((row) =>
+    mapListEntityRow(row as CashbookEntityRow & { source_uuid?: string | null }),
   );
 };
 
 const getTenantCashRow = async (tenantId: number, booksTenantId: number): Promise<CashbookEntityRow> => {
+  const rows = await listTenantCashRows(tenantId, booksTenantId, 'BDT');
+  if (rows[0]) return rows[0];
   const detail = await getPartyDetail(tenantId, 'tenant', booksTenantId);
   return {
     entity_id: booksTenantId,
@@ -132,6 +170,7 @@ const getTenantCashRow = async (tenantId: number, booksTenantId: number): Promis
     pending_balance: detail.pending_balance,
     locked_balance: detail.locked_balance,
     total_balance: detail.total_balance,
+    currency_code: 'BDT',
   };
 };
 
@@ -718,6 +757,7 @@ const getProfileKernelPayDetail = async (
 
 export const cashbookRepository = {
   listEntities,
+  listTenantCashRows,
   getTenantCashRow,
   getPartyDetail,
   getPaymentProfileForStaff,

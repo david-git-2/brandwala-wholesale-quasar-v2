@@ -1,5 +1,6 @@
 import { ref, type Ref, type ComputedRef } from 'vue';
 import { useQueryClient } from '@tanstack/vue-query';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { paysRepository, type PayDetail } from '../repositories/paysRepository';
 import { paysQueryKeys } from '../services/paysQueryKeys';
 import { buildPayCorrectionSnapshot } from '../utils/buildPayCorrectionSnapshot';
@@ -12,6 +13,7 @@ export function useCorrectPaymentFlow(options?: {
   onVoided?: (snapshot: PayCorrectionSnapshot) => void | Promise<void>;
 }) {
   const queryClient = useQueryClient();
+  const authStore = useAuthStore();
   const dialogOpen = ref(false);
   const voiding = ref(false);
   const displayPay = ref<PayDetail | null>(null);
@@ -19,7 +21,12 @@ export function useCorrectPaymentFlow(options?: {
 
   const openCorrect = async (paymentId: number) => {
     try {
-      const pay = await paysRepository.getPayById(paymentId);
+      const tenantId = authStore.selectedTenant?.id;
+      if (!tenantId) {
+        showErrorNotification('Select a workspace first.');
+        return;
+      }
+      const pay = await paysRepository.getPayById(paymentId, tenantId);
       if (
         !isPayVoidable({
           source: pay.source,

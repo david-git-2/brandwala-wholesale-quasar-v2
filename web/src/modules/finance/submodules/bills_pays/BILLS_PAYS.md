@@ -18,7 +18,7 @@ This is **not** proxy-purchase store AP/AR lists (module 43), **not** kernel int
 | Pay one bill | `/app/bills/:billId/pay` | `BillPayPage.vue` → `useRecordBillPaymentMutation` |
 | CN/DN | `/app/bills/:billId/adjustment` | `BillAdjustmentComposePage.vue` |
 | Payments | `/app/payments` | `PaymentsPage.vue` → `paysRepository.listPays` |
-| Pay detail | `/app/payments/:payId` | `PayDetailPage.vue` → `public.pays` |
+| Pay detail | `/app/payments/:payId` | `PayDetailPage.vue` → `get_profile_kernel_pay_detail_for_staff` |
 
 ## How money should move
 
@@ -47,7 +47,7 @@ flowchart LR
 
 ## Open gaps
 
-AR collect is two client RPCs (deposit then pay) — crash leaves cash with no allocation. Payments list still reads `public.pays`. Open-bill FIFO query asks for status `partially_paid` while kernel uses `partial`, so remaining due is missing. AP payout RPC is not `rpc_pay_bills`. Invoice brands are table writes. `listBills` has no cursor (`total: rows.length`).
+AR collect is two client RPCs (deposit then pay) — crash leaves cash with no allocation. AP payout RPC is not `rpc_pay_bills`. `listBills` has no cursor (`total: rows.length`).
 
 ## Tests already in repo
 

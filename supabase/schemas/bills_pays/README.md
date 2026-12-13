@@ -22,6 +22,8 @@
 | `10_returns_kernel.sql` | BP5 — `process_wholesale_invoice_return` CN path, dropship CN helper + `finalize_dropship_return` patch |
 | `11_pay_reverse.sql` | BP12 + BP11 custody apply + WA13 — `_kernel_reverse_payment`, `reverse_pay`, `bounce_cheque_instrument` (partial split tender), `_kernel_apply_custody_to_bill` |
 | `12_cashbook_wiring.sql` | BP15 + BP16 + BP21 — collect point/pot/FX, `account_class`, `list_books_exchange_rates`, wallet read patches |
+| `22_cashbook_list_multi_currency.sql` | Party list kernel lot rows per currency; `list_tenant_cashbook_currency_rows_for_staff` |
+| `24_invoice_brand_staff_rpcs.sql` | Tenant-checked save/delete for `invoice_brands` + `bill_brand_terms` |
 | `13_commission_payout.sql` | BP24 — `_kernel_post_commission_payout` (commission on `post_money_out`) |
 | `14_post_sales_invoice.sql` | BP17 — `post_sales_invoice` stock via `commit_sales_bill_stock` |
 | `15_pay_payout_alloc.sql` | BP18‑c — `post_ap_payout_with_allocations` (settlements-first alloc) |

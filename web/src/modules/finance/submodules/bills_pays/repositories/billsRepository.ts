@@ -20,6 +20,10 @@ import {
   buildKernelCreateBillPayload,
   buildKernelUpdateDraftPayload,
 } from '../utils/kernelComposeBillPayload';
+import {
+  deskInvoiceStatusFromKernelStatus,
+  kernelBillQueryStatusesForDeskInvoiceStatus,
+} from '../utils/kernelBillQueryStatuses';
 
 export type ListBillsParams = {
   tenantId?: number | null;
@@ -36,6 +40,7 @@ export type ListBillsParams = {
   quickFilter?: 'all' | 'paid' | 'unpaid';
   profileId?: number | null;
   arSide?: 'they_owe' | 'we_owe';
+  orderBy?: string;
 };
 
 export type PaginatedBills = {
@@ -372,14 +377,7 @@ const listBills = async (params: ListBillsParams): Promise<PaginatedBills> => {
     return { data: [], total: 0 };
   }
 
-  const statuses =
-    params.invoiceStatus === 'issued'
-      ? ['issued', 'partially_paid']
-      : params.invoiceStatus === 'draft'
-        ? ['draft']
-        : params.invoiceStatus
-          ? [params.invoiceStatus]
-          : undefined;
+  const statuses = kernelBillQueryStatusesForDeskInvoiceStatus(params.invoiceStatus);
 
   const hasDue =
     params.quickFilter === 'unpaid'
@@ -398,6 +396,7 @@ const listBills = async (params: ListBillsParams): Promise<PaginatedBills> => {
     p_has_due: hasDue,
     p_include_voided: params.invoiceStatus === 'voided',
     p_limit: params.pageSize ?? 50,
+    p_order_by: params.orderBy ?? 'invoice_date DESC, id DESC',
   });
   if (error) throw error;
 
@@ -427,7 +426,7 @@ const listBills = async (params: ListBillsParams): Promise<PaginatedBills> => {
       issued_by_tenant_id: Number(r.tenant_id),
       invoice_no: typeof r.invoice_no === 'string' ? r.invoice_no : `DRAFT-${billIdNum}`,
       invoice_type: kindToInvoiceType(r.kind as string | null),
-      invoice_status: status === 'partially_paid' ? 'issued' : status,
+      invoice_status: deskInvoiceStatusFromKernelStatus(status),
       payment_status: paymentStatus,
       invoice_date: typeof r.invoice_date === 'string' ? r.invoice_date : '',
       due_date: (r.due_date as string | null) ?? null,
@@ -795,33 +794,69 @@ const listBillBrands = async (
   return (data || []) as (BillBrand & { tenants?: { name: string } })[];
 };
 
-const createBillBrand = async (payload: CreateBillBrandInput): Promise<BillBrand> => {
-  const { data, error } = await supabase
-    .from('invoice_brands')
-    .insert([payload])
-    .select('*')
-    .single();
+const unwrapInvoiceBrandStaffRpc = (data: unknown): BillBrand => {
+  const payload = (data ?? {}) as { success?: boolean; error?: string; brand?: BillBrand };
+  if (payload.success === false) {
+    throw new Error(payload.error || 'Could not save invoice brand.');
+  }
+  if (!payload.brand) throw new Error('Could not save invoice brand.');
+  return payload.brand;
+};
+
+const unwrapBillBrandTermStaffRpc = (data: unknown): BillBrandTerm => {
+  const payload = (data ?? {}) as { success?: boolean; error?: string; term?: BillBrandTerm };
+  if (payload.success === false) {
+    throw new Error(payload.error || 'Could not save brand term.');
+  }
+  if (!payload.term) throw new Error('Could not save brand term.');
+  return payload.term;
+};
+
+const createBillBrand = async (payload: CreateBillBrandInput & { workspaceTenantId: number }): Promise<BillBrand> => {
+  const { workspaceTenantId, tenant_id: _tenantId, ...fields } = payload;
+  const { data, error } = await supabase.rpc('save_invoice_brand_for_staff', {
+    p_tenant_id: workspaceTenantId,
+    p_brand_id: null,
+    p_name: fields.name,
+    p_address: fields.address,
+    p_branch: fields.branch ?? null,
+    p_store: fields.store ?? null,
+    p_phone: fields.phone ?? null,
+    p_whatsapp: fields.whatsapp ?? null,
+    p_email: fields.email ?? null,
+  });
   if (error) throw error;
-  return data as BillBrand;
+  return unwrapInvoiceBrandStaffRpc(data);
 };
 
 const updateBillBrand = async (payload: {
+  workspaceTenantId: number;
   id: number;
   patch: Partial<Omit<BillBrand, 'id' | 'tenant_id' | 'created_at' | 'updated_at'>>;
 }): Promise<BillBrand> => {
-  const { data, error } = await supabase
-    .from('invoice_brands')
-    .update(payload.patch)
-    .eq('id', payload.id)
-    .select('*')
-    .single();
+  const { data, error } = await supabase.rpc('save_invoice_brand_for_staff', {
+    p_tenant_id: payload.workspaceTenantId,
+    p_brand_id: payload.id,
+    p_name: payload.patch.name,
+    p_address: payload.patch.address,
+    p_branch: payload.patch.branch ?? null,
+    p_store: payload.patch.store ?? null,
+    p_phone: payload.patch.phone ?? null,
+    p_whatsapp: payload.patch.whatsapp ?? null,
+    p_email: payload.patch.email ?? null,
+  });
   if (error) throw error;
-  return data as BillBrand;
+  return unwrapInvoiceBrandStaffRpc(data);
 };
 
-const deleteBillBrand = async (payload: { id: number }): Promise<void> => {
-  const { error } = await supabase.from('invoice_brands').delete().eq('id', payload.id);
+const deleteBillBrand = async (payload: { workspaceTenantId: number; id: number }): Promise<void> => {
+  const { data, error } = await supabase.rpc('delete_invoice_brand_for_staff', {
+    p_tenant_id: payload.workspaceTenantId,
+    p_brand_id: payload.id,
+  });
   if (error) throw error;
+  const result = (data ?? {}) as { success?: boolean; error?: string };
+  if (result.success === false) throw new Error(result.error || 'Could not delete brand.');
 };
 
 const listBillBrandTerms = async (payload: {
@@ -837,33 +872,50 @@ const listBillBrandTerms = async (payload: {
   return (data || []) as BillBrandTerm[];
 };
 
-const createBillBrandTerm = async (payload: CreateBillBrandTermInput): Promise<BillBrandTerm> => {
-  const { data, error } = await supabase
-    .from('bill_brand_terms')
-    .insert([payload])
-    .select('*')
-    .single();
+const createBillBrandTerm = async (
+  payload: CreateBillBrandTermInput & { workspaceTenantId: number },
+): Promise<BillBrandTerm> => {
+  const { workspaceTenantId, tenant_id: _tenantId, ...fields } = payload;
+  const { data, error } = await supabase.rpc('save_bill_brand_term_for_staff', {
+    p_tenant_id: workspaceTenantId,
+    p_invoice_brand_id: fields.invoice_brand_id,
+    p_term_id: null,
+    p_kind: fields.kind,
+    p_title: fields.title,
+    p_body_html: fields.body_html,
+    p_sort_order: fields.sort_order,
+  });
   if (error) throw error;
-  return data as BillBrandTerm;
+  return unwrapBillBrandTermStaffRpc(data);
 };
 
 const updateBillBrandTerm = async (payload: {
+  workspaceTenantId: number;
+  invoiceBrandId: number;
   id: number;
   patch: Partial<Omit<BillBrandTerm, 'id' | 'tenant_id' | 'invoice_brand_id' | 'created_at' | 'updated_at'>>;
 }): Promise<BillBrandTerm> => {
-  const { data, error } = await supabase
-    .from('bill_brand_terms')
-    .update(payload.patch)
-    .eq('id', payload.id)
-    .select('*')
-    .single();
+  const { data, error } = await supabase.rpc('save_bill_brand_term_for_staff', {
+    p_tenant_id: payload.workspaceTenantId,
+    p_invoice_brand_id: payload.invoiceBrandId,
+    p_term_id: payload.id,
+    p_kind: payload.patch.kind,
+    p_title: payload.patch.title,
+    p_body_html: payload.patch.body_html,
+    p_sort_order: payload.patch.sort_order,
+  });
   if (error) throw error;
-  return data as BillBrandTerm;
+  return unwrapBillBrandTermStaffRpc(data);
 };
 
-const deleteBillBrandTerm = async (payload: { id: number }): Promise<void> => {
-  const { error } = await supabase.from('bill_brand_terms').delete().eq('id', payload.id);
+const deleteBillBrandTerm = async (payload: { workspaceTenantId: number; id: number }): Promise<void> => {
+  const { data, error } = await supabase.rpc('delete_bill_brand_term_for_staff', {
+    p_tenant_id: payload.workspaceTenantId,
+    p_term_id: payload.id,
+  });
   if (error) throw error;
+  const result = (data ?? {}) as { success?: boolean; error?: string };
+  if (result.success === false) throw new Error(result.error || 'Could not delete term.');
 };
 
 const patchBillPrintFromDesk = async (params: {

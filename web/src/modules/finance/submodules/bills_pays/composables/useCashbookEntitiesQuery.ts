@@ -16,12 +16,14 @@ export type CashbookEntitiesParams = {
   search?: string;
   offset?: number;
   limit?: number;
+  /** null = all currencies with balance; omit elsewhere for BDT-only lists */
+  currencyCode?: string | null;
 };
 
 const entityListQueryKey = (
   tenantId: number,
   entityType: CashbookEntityType,
-  params: { search?: string; offset?: number; limit?: number },
+  params: { search?: string; offset?: number; limit?: number; currencyCode?: string | null },
 ) => cashbookQueryKeys.entities(tenantId, entityType, params);
 
 export function prefetchCashbookProfileLists(
@@ -58,10 +60,16 @@ export function prefetchCashbookProfileLists(
 export function useCashbookEntitiesQuery(params: Ref<CashbookEntitiesParams>) {
   const tenantCashQuery = useQuery({
     queryKey: computed(() =>
-      cashbookQueryKeys.tenantCash(params.value.tenantId, params.value.booksTenantId),
+      cashbookQueryKeys.tenantCash(params.value.tenantId, params.value.booksTenantId, {
+        currencyCode: params.value.currencyCode,
+      }),
     ),
     queryFn: () =>
-      cashbookRepository.getTenantCashRow(params.value.tenantId, params.value.booksTenantId),
+      cashbookRepository.listTenantCashRows(
+        params.value.tenantId,
+        params.value.booksTenantId,
+        params.value.currencyCode,
+      ),
     enabled: computed(() => params.value.entityType === 'tenant' && !!params.value.tenantId),
     staleTime: PROFILE_LIST_STALE_MS,
   });
@@ -72,6 +80,7 @@ export function useCashbookEntitiesQuery(params: Ref<CashbookEntitiesParams>) {
         search: params.value.search,
         offset: params.value.offset,
         limit: params.value.limit,
+        currencyCode: params.value.currencyCode,
       }),
     ),
     queryFn: () =>
@@ -81,6 +90,7 @@ export function useCashbookEntitiesQuery(params: Ref<CashbookEntitiesParams>) {
         search: params.value.search,
         offset: params.value.offset,
         limit: params.value.limit,
+        currencyCode: params.value.currencyCode,
       }),
     staleTime: PROFILE_LIST_STALE_MS,
     placeholderData: keepPreviousData,

@@ -4,6 +4,7 @@
  */
 export const MONEY_KERNEL_WRITE_RPC = {
   deposit: 'rpc_deposit',
+  depositBatch: 'rpc_deposit_batch',
   withdraw: 'rpc_withdraw',
   transferSameProfile: 'rpc_transfer_same_profile',
   transferP2p: 'rpc_transfer_p2p',

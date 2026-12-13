@@ -10,7 +10,7 @@
     </div>
     <div class="invoice-aside">
       <span class="text-weight-bold text-slate-800" style="font-size: 12px">
-        {{ formatAmountBdt(row.available_balance) }}
+        {{ formatCurrencyAmount(row.available_balance, row.currency_code) }}
       </span>
       <q-icon name="ph ph-caret-right" size="15px" class="invoice-chevron" />
     </div>
@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 import type { CashbookEntityRow } from '../repositories/cashbookRepository';
-import { formatAmountBdt } from 'src/utils/currency';
+import { formatCurrencyAmount } from 'src/utils/currency';
 
 defineProps<{ row: CashbookEntityRow }>();
 defineEmits<{ open: [row: CashbookEntityRow] }>();

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { mapKernelDeskPayToListRow } from '../utils/mapKernelPayListRow';
+import {
+  mapKernelDeskPayToListRow,
+  mapKernelPayDetailToPayDetail,
+} from '../utils/mapKernelPayListRow';
 
 describe('mapKernelDeskPayToListRow', () => {
   it('maps a kernel deposit onto the payments list row without public.pays fields', () => {
@@ -38,5 +41,31 @@ describe('mapKernelDeskPayToListRow', () => {
     });
     expect(row.voided_at).toBe('2026-12-13T12:00:00Z');
     expect(row.source).toBe('kernel_deposit');
+  });
+});
+
+describe('mapKernelPayDetailToPayDetail', () => {
+  it('maps kernel bill_settlements onto pay detail allocations', () => {
+    const detail = mapKernelPayDetailToPayDetail(
+      {
+        success: true,
+        id: 12,
+        kind: 'payment',
+        payment_date: '2026-12-13',
+        books_amount: 80,
+        currency_code: 'BDT',
+        to_profile_name: 'Customer',
+        allocations: [
+          { settlement_id: 901, bill_id: 44, invoice_no: 'INV-44', amount: 80 },
+        ],
+      },
+      7,
+    );
+    expect(detail.tenant_id).toBe(7);
+    expect(detail.allocations).toHaveLength(1);
+    expect(detail.allocations[0]?.global_invoice_id).toBe(44);
+    expect(detail.allocations[0]?.invoice_no).toBe('INV-44');
+    expect(detail.allocations[0]?.amount).toBe(80);
+    expect(detail.unallocated_amount).toBe(0);
   });
 });

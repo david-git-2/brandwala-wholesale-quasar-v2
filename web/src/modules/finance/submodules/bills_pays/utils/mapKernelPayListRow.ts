@@ -56,16 +56,23 @@ export function mapKernelPayDetailToPayDetail(
   });
   const allocations = Array.isArray(raw.allocations)
     ? (raw.allocations as Array<Record<string, unknown>>).map(
-        (a): PayAllocationRow => ({
-          id: Number(a.bill_id),
-          amount: Number(a.amount ?? 0),
+        (a, index): PayAllocationRow => ({
+          id: asNum(a.settlement_id) ?? Number(a.bill_id) ?? index + 1,
+          amount: Number(a.amount ?? a.allocated_amount ?? 0),
           global_invoice_id: Number(a.bill_id),
           invoice_no: (a.invoice_no as string | null) ?? null,
         }),
       )
     : [];
+  const allocTotal = allocations.reduce((sum, row) => sum + row.amount, 0);
+  const payAmount = Number(list.amount ?? 0);
+  const unallocated =
+    raw.unallocated_amount != null
+      ? Number(raw.unallocated_amount)
+      : Math.max(0, Math.round((payAmount - allocTotal) * 100) / 100);
   return {
     ...list,
+    unallocated_amount: unallocated,
     tenant_id: tenantId,
     customer_group_id: null,
     cashbook_point_id: null,

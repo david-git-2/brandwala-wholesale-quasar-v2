@@ -14,6 +14,13 @@
             ariaLabel="Cashbook party type"
             @update:model-value="setEntityType"
           />
+          <TfDrawerSectionTabs
+            v-model="currencyFilter"
+            :tabs="currencySectionTabs"
+            ariaLabel="Cashbook currency"
+            class="q-ml-sm"
+            @update:model-value="setCurrencyFilter"
+          />
         </template>
       </ProcurementOpsListToolbar>
 
@@ -39,7 +46,7 @@
 
       <div v-else class="invoice-list-card col">
         <div class="invoice-list-scroll">
-          <CashbookEntityRow v-for="row in rows" :key="`${row.entity_type}-${row.entity_id}`" :row="row" @open="openParty" />
+          <CashbookEntityRow v-for="row in rows" :key="entityRowKey(row)" :row="row" @open="openParty" />
           <div v-if="entityType !== 'tenant' && hasMore" class="row justify-center q-py-sm">
             <q-btn flat dense no-caps class="load-more-btn q-px-md" label="Load more" icon="ph ph-arrow-down" @click="offset += PAGE_SIZE" />
           </div>
@@ -58,11 +65,15 @@ import ProcurementOpsListToolbar from 'src/modules/procurement_stock/components/
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import CashbookEntityRow from '../components/CashbookEntityRow.vue';
 import { useCashbookEntitiesQuery } from '../composables/useCashbookEntitiesQuery';
-import type { CashbookEntityRow as EntityRow } from '../repositories/cashbookRepository';
+import {
+  cashbookEntityRowKey,
+  type CashbookEntityRow as EntityRow,
+} from '../repositories/cashbookRepository';
 
 const PAGE_SIZE = 50;
 
 type EntityPill = 'tenant' | 'customer' | 'courier' | 'vendor';
+type CurrencyPill = 'all' | 'BDT' | 'USD';
 
 const authStore = useAuthStore();
 const tenantStore = useTenantStore();
@@ -72,6 +83,7 @@ const router = useRouter();
 const searchText = ref('');
 const debouncedSearch = ref('');
 const entityType = ref<EntityPill>('tenant');
+const currencyFilter = ref<CurrencyPill>('all');
 const offset = ref(0);
 const accumulatedRows = ref<EntityRow[]>([]);
 
@@ -82,6 +94,10 @@ const booksTenantId = computed(() => {
   return t.parent_id ?? t.id;
 });
 
+const listCurrencyCode = computed((): string | null =>
+  currencyFilter.value === 'all' ? null : currencyFilter.value,
+);
+
 const queryParams = computed(() => ({
   tenantId: operatingTenantId.value,
   booksTenantId: booksTenantId.value,
@@ -89,12 +105,13 @@ const queryParams = computed(() => ({
   search: debouncedSearch.value || undefined,
   offset: offset.value,
   limit: PAGE_SIZE,
+  currencyCode: listCurrencyCode.value,
 }));
 
 const { tenantCashQuery, entitiesQuery } = useCashbookEntitiesQuery(queryParams);
 
 const booksTenantName = computed(() => {
-  const fromCashbook = tenantCashQuery.data.value?.name?.trim();
+  const fromCashbook = tenantCashQuery.data.value?.[0]?.name?.trim();
   if (fromCashbook) return fromCashbook;
   const t = authStore.selectedTenant;
   if (!t) return 'Tenant';
@@ -110,6 +127,14 @@ const typeSectionTabs = computed(() => [
   { name: 'courier' as EntityPill, label: 'Courier' },
   { name: 'vendor' as EntityPill, label: 'Vendor' },
 ]);
+
+const currencySectionTabs = [
+  { name: 'all' as CurrencyPill, label: 'All' },
+  { name: 'BDT' as CurrencyPill, label: 'BDT' },
+  { name: 'USD' as CurrencyPill, label: 'USD' },
+];
+
+const entityRowKey = cashbookEntityRowKey;
 
 const isPending = computed(() =>
   entityType.value === 'tenant' ? tenantCashQuery.isPending.value : entitiesQuery.isPending.value,
@@ -127,14 +152,17 @@ watch(
   () => (entityType.value === 'tenant' ? tenantCashQuery.data.value : entitiesQuery.data.value),
   (payload) => {
     if (entityType.value === 'tenant') {
-      accumulatedRows.value = payload ? [payload as EntityRow] : [];
+      accumulatedRows.value = (payload as EntityRow[] | undefined) ?? [];
       return;
     }
     const list = (payload as EntityRow[] | undefined) ?? [];
     if (offset.value === 0) accumulatedRows.value = list;
     else {
-      const ids = new Set(accumulatedRows.value.map((r) => r.entity_id));
-      accumulatedRows.value = [...accumulatedRows.value, ...list.filter((r) => !ids.has(r.entity_id))];
+      const keys = new Set(accumulatedRows.value.map((r) => entityRowKey(r)));
+      accumulatedRows.value = [
+        ...accumulatedRows.value,
+        ...list.filter((r) => !keys.has(entityRowKey(r))),
+      ];
     }
   },
 );
@@ -144,7 +172,7 @@ const hasMore = computed(
   () => entityType.value !== 'tenant' && (entitiesQuery.data.value?.length ?? 0) >= PAGE_SIZE,
 );
 
-watch([entityType, debouncedSearch], () => {
+watch([entityType, debouncedSearch, currencyFilter], () => {
   offset.value = 0;
   accumulatedRows.value = [];
 });
@@ -160,6 +188,10 @@ const onSearchTextUpdate = (value: string | null | undefined) => {
 
 const setEntityType = (value: string | number) => {
   entityType.value = value as EntityPill;
+};
+
+const setCurrencyFilter = (value: string | number) => {
+  currencyFilter.value = value as CurrencyPill;
 };
 
 const routeParams = () => {

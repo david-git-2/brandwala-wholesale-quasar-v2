@@ -805,6 +805,7 @@ BEGIN
   SELECT coalesce(
     jsonb_agg(
       jsonb_build_object(
+        'settlement_id', bs.id,
         'bill_id', bs.bill_id,
         'invoice_no', b.invoice_no,
         'amount', bs.allocated_amount

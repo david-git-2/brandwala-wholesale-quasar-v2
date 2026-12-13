@@ -141,8 +141,7 @@ const listError = computed(() => {
 
 const rows = computed<EntityRow[]>(() => {
   if (entityTab.value === 'tenant') {
-    const row = tenantCashQuery.data.value;
-    return row ? [row] : [];
+    return tenantCashQuery.data.value ?? [];
   }
   return entitiesQuery.data.value ?? [];
 });

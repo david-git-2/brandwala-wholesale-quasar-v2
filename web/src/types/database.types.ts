@@ -4745,6 +4745,9 @@ isOneToOne: false
 "_insert_bill_line_from_compose_payload":
 { Args: { "p_invoice_id": number,"p_item_elem": Json,"p_parent_id": number }; Returns: number
                            },
+"_invoice_brand_staff_can_edit":
+{ Args: { "p_workspace_tenant_id": number }; Returns: boolean
+                           },
 "_is_verbose":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -5002,6 +5005,11 @@ isOneToOne: false
                            },
 "_kernel_map_money_profile_id_to_public":
 { Args: { "p_books_tenant_id": number,"p_money_profile_id": number }; Returns: number
+                           },
+"_kernel_open_lot_rows_for_list":
+{ Args: { "p_books_id": number,"p_currency_code"?: string,"p_profile_id": number }; Returns: {
+              "amount": number,"currency_code": string
+            }[]
                            },
 "_kernel_open_lot_sum":
 { Args: { "p_books_id": number,"p_currency_code": string,"p_profile_id": number }; Returns: number
@@ -6949,6 +6957,9 @@ isOneToOne: false
 "default_stock_grade_tag_id":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"delete_bill_brand_term_for_staff":
+{ Args: { "p_tenant_id": number,"p_term_id": number }; Returns: Json
+                           },
 "delete_cashbook_point_for_staff":
 { Args: { "p_point_id": number,"p_tenant_id": number }; Returns: Json
                            },
@@ -6969,6 +6980,9 @@ isOneToOne: false
                            },
 "delete_global_stock_allocation":
 { Args: { "p_allocation_id": number }; Returns: undefined
+                           },
+"delete_invoice_brand_for_staff":
+{ Args: { "p_brand_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "delete_membership_grant":
 { Args: { "p_action": string,"p_membership_id": number,"p_module_key": string }; Returns: undefined
@@ -8049,7 +8063,7 @@ isOneToOne: false
                            },
 "list_cashbook_entities_for_staff":
 { Args: { "p_currency_code"?: string,"p_entity_type": string,"p_limit"?: number,"p_offset"?: number,"p_search"?: string,"p_tenant_id": number }; Returns: {
-              "available_balance": number,"caption": string,"code": string,"entity_id": number,"entity_type": string,"has_wallet_activity": boolean,"locked_balance": number,"name": string,"operating_tenant_id": number,"pending_balance": number,"source_uuid": string,"total_balance": number
+              "available_balance": number,"caption": string,"code": string,"currency_code": string,"entity_id": number,"entity_type": string,"has_wallet_activity": boolean,"locked_balance": number,"name": string,"operating_tenant_id": number,"pending_balance": number,"source_uuid": string,"total_balance": number
             }[]
                            },
 "list_cashbook_ledger_for_staff":
@@ -8580,6 +8594,9 @@ isOneToOne: false
                            },
 "list_tasks_cursor":
 { Args: { "p_assigned_user_id"?: string,"p_cursor_created_at"?: string,"p_cursor_id"?: number,"p_entry_type"?: string,"p_limit"?: number,"p_overdue"?: boolean,"p_priority"?: string,"p_project_slug"?: string,"p_search"?: string,"p_status"?: string,"p_tenant_id": number }; Returns: Json
+                           },
+"list_tenant_cashbook_currency_rows_for_staff":
+{ Args: { "p_books_tenant_id": number,"p_currency_code"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "list_tenant_module_submodules_for_superadmin":
 { Args: { "p_parent_module_key": string,"p_tenant_id": number }; Returns: {
@@ -9545,6 +9562,9 @@ isOneToOne: false
 "rpc_deposit":
 { Args: { "p_amount": number,"p_books_rate"?: number,"p_currency_code"?: string,"p_idempotency_key"?: string,"p_location_code"?: string,"p_meta"?: Json,"p_pot_id"?: number,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
                            },
+"rpc_deposit_batch":
+{ Args: { "p_batch_idempotency_key": string,"p_books_rate"?: number,"p_currency_code"?: string,"p_lines": Json,"p_location_code"?: string,"p_pot_id"?: number,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "rpc_get_bill":
 { Args: { "p_bill_id": number,"p_include"?: (string)[],"p_tenant_id": number }; Returns: Json
                            },
@@ -9633,6 +9653,9 @@ isOneToOne: false
                            } |
 { Args: { "": string }; Returns: string[]
                            },
+"save_bill_brand_term_for_staff":
+{ Args: { "p_body_html"?: string,"p_invoice_brand_id": number,"p_kind"?: Database["public"]['Enums']["bill_brand_term_kind"],"p_sort_order"?: number,"p_tenant_id": number,"p_term_id"?: number,"p_title"?: string }; Returns: Json
+                           },
 "save_dropship_management_list_settlement":
 { Args: { "p_order_id": number,"p_payload": Json,"p_tenant_id": number }; Returns: Json
                            },
@@ -9641,6 +9664,9 @@ isOneToOne: false
                            },
 "save_global_shipment_cost_entries":
 { Args: { "p_delete_ids"?: (number)[],"p_entries": Json,"p_received_weight"?: number,"p_shipment_id": number,"p_total_weight_kg"?: number }; Returns: Json
+                           },
+"save_invoice_brand_for_staff":
+{ Args: { "p_address"?: string,"p_branch"?: string,"p_brand_id"?: number,"p_email"?: string,"p_name"?: string,"p_phone"?: string,"p_store"?: string,"p_tenant_id": number,"p_whatsapp"?: string }; Returns: Json
                            },
 "save_my_push_subscription":
 { Args: { "p_fcm_token": string,"p_platform"?: string }; Returns: Json

@@ -244,6 +244,70 @@ export function parseDepositRpcResult(data: Record<string, unknown>): DepositRpc
   };
 }
 
+export type DepositBatchRpcResult = {
+  deposits: DepositRpcResult[];
+  postedCount: number;
+  lastDeposit: DepositRpcResult;
+  idempotent?: boolean;
+};
+
+export function parseDepositBatchRpcResult(data: Record<string, unknown>): DepositBatchRpcResult {
+  const rawDeposits = data.deposits;
+  const deposits: DepositRpcResult[] = [];
+  if (Array.isArray(rawDeposits)) {
+    for (const row of rawDeposits) {
+      if (row && typeof row === 'object') {
+        deposits.push(parseDepositRpcResult(row as Record<string, unknown>));
+      }
+    }
+  }
+  const lastRaw = (data.last_deposit ?? deposits[deposits.length - 1]) as
+    | Record<string, unknown>
+    | undefined;
+  const lastDeposit = lastRaw ? parseDepositRpcResult(lastRaw) : deposits[deposits.length - 1];
+  if (!lastDeposit) {
+    throw new Error('Deposit batch response missing lines.');
+  }
+  return {
+    deposits,
+    postedCount: Number(data.posted_count ?? deposits.length),
+    lastDeposit,
+    idempotent: data.idempotent === true,
+  };
+}
+
+const depositBatch = async (input: {
+  tenantId: number;
+  profileId: number;
+  currencyCode: string;
+  potId?: number | null;
+  locationCode?: string | null;
+  booksRate?: number | null;
+  lines: Array<{ amount: number; meta?: Record<string, unknown> }>;
+  batchIdempotencyKey: string;
+}): Promise<DepositBatchRpcResult> => {
+  const loc =
+    input.potId == null && input.locationCode?.trim()
+      ? input.locationCode.trim()
+      : undefined;
+  const { data, error } = await db.rpc(MONEY_KERNEL_WRITE_RPC.depositBatch, {
+    p_tenant_id: input.tenantId,
+    p_profile_id: input.profileId,
+    p_lines: input.lines.map((line) => ({
+      amount: line.amount,
+      meta: line.meta ?? {},
+    })),
+    p_batch_idempotency_key: input.batchIdempotencyKey,
+    p_currency_code: input.currencyCode,
+    p_pot_id: input.potId ?? undefined,
+    p_location_code: loc,
+    p_books_rate:
+      input.booksRate != null && input.booksRate > 0 ? input.booksRate : undefined,
+  });
+  if (error) throw error;
+  return parseDepositBatchRpcResult((data as Record<string, unknown> | null) ?? {});
+};
+
 const deposit = async (input: {
   tenantId: number;
   profileId: number;
@@ -428,6 +492,7 @@ export const moneyKernelRepository = {
   payBills,
   collectAndPayBills,
   deposit,
+  depositBatch,
   withdraw,
   revertPays,
   listProfileCashbookBundles,

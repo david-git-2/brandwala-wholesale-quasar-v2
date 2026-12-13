@@ -1,7 +1,7 @@
 -- Party cashbook available = open kernel lots (not cashbook_accounts buckets).
 BEGIN;
 
-SELECT plan(4);
+SELECT plan(5);
 
 DO $$
 DECLARE
@@ -16,6 +16,7 @@ DECLARE
   v_list_bdt numeric;
   v_list_usd numeric;
   v_lot_sum numeric;
+  v_all_rows bigint;
 BEGIN
   v_ctx := public._test_money_kernel_bootstrap();
   v_tenant := (v_ctx ->> 'tenant_id')::bigint;
@@ -65,6 +66,13 @@ BEGIN
   IF v_list_usd IS DISTINCT FROM 25.0000 THEN
     RAISE EXCEPTION 'USD list available %, expected 25 (must not hide USD behind BDT account)', v_list_usd;
   END IF;
+
+  SELECT count(*)::bigint INTO v_all_rows
+  FROM public.list_cashbook_entities_for_staff(v_tenant, 'customer', 'pgTAP Customer', 20, 0, NULL) r
+  WHERE r.entity_id = v_cust;
+  IF v_all_rows <> 2 THEN
+    RAISE EXCEPTION 'all-currency list expected 2 rows (BDT+USD), got %', v_all_rows;
+  END IF;
 END;
 $$;
 
@@ -72,6 +80,7 @@ SELECT pass('kernel BDT deposit matches cashbook party available');
 SELECT pass('pending is 0 (no kernel pending bucket)');
 SELECT pass('list BDT available is lot sum, not mixed with USD');
 SELECT pass('list USD shows USD lots even if account row is BDT');
+SELECT pass('list with null currency returns separate BDT and USD rows');
 
 SELECT * FROM finish();
 ROLLBACK;

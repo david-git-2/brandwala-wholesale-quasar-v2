@@ -1,7 +1,7 @@
 -- Payments desk lists kernel pays without a public.pays shadow row.
 BEGIN;
 
-SELECT plan(3);
+SELECT plan(5);
 
 DO $$
 DECLARE
@@ -13,6 +13,11 @@ DECLARE
   v_desk jsonb;
   v_found boolean := false;
   v_row jsonb;
+  v_bill_id bigint;
+  v_pay_out jsonb;
+  v_pays_payment bigint;
+  v_detail jsonb;
+  v_inv text;
 BEGIN
   v_ctx := public._test_money_kernel_bootstrap();
   v_tenant := (v_ctx ->> 'tenant_id')::bigint;
@@ -61,6 +66,54 @@ BEGIN
   IF NOT v_found THEN
     RAISE EXCEPTION 'voided kernel deposit disappeared from desk';
   END IF;
+
+  PERFORM public.rpc_deposit(
+    v_tenant, v_cust, 200.0000, 'BDT', v_lot, '{}'::jsonb, 'desk-dep-paybill'
+  );
+  PERFORM money_kernel.flush_deferred_pays();
+
+  v_bill_id := public._test_issue_ar_bill(v_tenant, v_cust, 80.0000, 'DESK-AR-80');
+  SELECT b.invoice_no INTO v_inv FROM money_kernel.bills b WHERE b.id = v_bill_id;
+  v_pay_out := public.rpc_pay_bills(
+    v_tenant,
+    v_cust,
+    v_lot,
+    80.0000,
+    jsonb_build_array(jsonb_build_object('bill_id', v_bill_id, 'amount', 80.0000))
+  );
+  PERFORM money_kernel.flush_deferred_pays();
+  v_pays_payment := (v_pay_out ->> 'pays_id')::bigint;
+  IF v_pays_payment IS NULL THEN
+    RAISE EXCEPTION 'rpc_pay_bills missing pays_id: %', v_pay_out;
+  END IF;
+
+  v_desk := public.list_kernel_pays_desk(v_tenant, NULL, v_pays_payment::text, 50, 0);
+  v_found := false;
+  FOR v_row IN SELECT * FROM jsonb_array_elements(v_desk -> 'rows') LOOP
+    IF (v_row ->> 'id')::bigint = v_pays_payment THEN
+      v_found := true;
+      IF coalesce(v_row ->> 'related_invoice_no', '') <> coalesce(v_inv, '') THEN
+        RAISE EXCEPTION 'desk row invoice % expected %', v_row ->> 'related_invoice_no', v_inv;
+      END IF;
+    END IF;
+  END LOOP;
+  IF NOT v_found THEN
+    RAISE EXCEPTION 'kernel bill payment missing from desk list';
+  END IF;
+
+  v_detail := public.get_profile_kernel_pay_detail_for_staff(v_tenant, v_pays_payment);
+  IF coalesce((v_detail ->> 'success')::boolean, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'pay detail failed: %', v_detail;
+  END IF;
+  IF jsonb_array_length(v_detail -> 'allocations') <> 1 THEN
+    RAISE EXCEPTION 'expected one allocation, got %', v_detail -> 'allocations';
+  END IF;
+  IF (v_detail -> 'allocations' -> 0 ->> 'bill_id')::bigint <> v_bill_id THEN
+    RAISE EXCEPTION 'allocation bill mismatch';
+  END IF;
+  IF (v_detail -> 'allocations' -> 0 ->> 'invoice_no') <> v_inv THEN
+    RAISE EXCEPTION 'allocation invoice_no mismatch';
+  END IF;
 END;
 $$;
 
@@ -74,6 +127,8 @@ SELECT ok(
   ),
   'list_kernel_pays_desk exists'
 );
+SELECT pass('kernel bill payment lists related invoice number');
+SELECT pass('pay detail allocations match money_kernel.bill_settlements');
 
 SELECT * FROM finish();
 ROLLBACK;
