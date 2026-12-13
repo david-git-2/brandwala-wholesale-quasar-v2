@@ -186,15 +186,24 @@ export type SettingsHubItemDef = {
 export const SETTINGS_HUB_ITEMS: readonly SettingsHubItemDef[] = [
   {
     weight: 1,
+    key: 'module-features',
+    title: 'Module Features',
+    caption: 'Enable workspace features for this tenant.',
+    icon: 'ph ph-squares-four',
+    routeSegment: 'settings/module-features',
+    adminOnly: true,
+  },
+  {
+    weight: 2,
     key: 'access-control',
-    title: 'Tenant Access Control',
-    caption: 'Roles, team, modules, and customer groups',
+    title: 'Role Based Access Control',
+    caption: 'Roles and permissions',
     icon: 'ph ph-shield-check',
     routeSegment: 'access-control',
     adminOnly: true,
   },
   {
-    weight: 2,
+    weight: 3,
     key: 'reference',
     title: 'Reference',
     caption: 'Currencies, markets, payment methods, and units',

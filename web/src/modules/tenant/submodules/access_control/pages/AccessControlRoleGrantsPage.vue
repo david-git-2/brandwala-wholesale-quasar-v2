@@ -30,7 +30,7 @@
 
     <!-- Grant Matrix Grouped by Module -->
     <div v-else-if="groupedActions.length === 0" class="text-center text-grey-6 q-my-xl">
-      No enabled modules for this tenant. Add modules under Access Control → Modules first.
+      No enabled modules for this tenant. Add modules under Settings → Module Features first.
     </div>
 
     <div v-else class="row q-col-gutter-md">
@@ -137,7 +137,7 @@ const authStore = useAuthStore();
 usePageBreadcrumbs(() => {
   const tenantSlug =
     authStore.tenantSlug || (route.params.tenantSlug as string | undefined) || null;
-  const hubPath = tenantSlug ? `/${tenantSlug}/app/access-control` : '/app/access-control';
+  const settingsPath = tenantSlug ? `/${tenantSlug}/app/settings` : '/app/settings';
   const rolesPath = tenantSlug ? `/${tenantSlug}/app/access-control/roles` : '/app/access-control/roles';
 
   return [
@@ -145,8 +145,8 @@ usePageBreadcrumbs(() => {
       label: authStore.selectedTenant?.name || 'Workspace',
       icon: 'ph ph-buildings',
     },
-    { label: 'Access Control', to: hubPath },
-    { label: 'Roles', to: rolesPath },
+    { label: 'Settings', to: settingsPath },
+    { label: 'Role Based Access Control', to: rolesPath },
     { label: role.value?.name || 'Role' },
     { label: 'Grants' },
   ];

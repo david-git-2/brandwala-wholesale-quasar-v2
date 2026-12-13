@@ -300,15 +300,17 @@ const goToSection = (
   if (section === 'preferences') {
     const base = slug ? `/${slug}/app/tenants/${tenantId.value}` : `/app/tenants/${tenantId.value}`;
     void router.push(`${base}/preferences`);
+  } else if (section === 'modules') {
+    const base = slug ? `/${slug}/app/settings/module-features` : '/app/settings/module-features';
+    void router.push(base);
   } else {
-    // Map section to corresponding access control tab name
     const tabMap = {
       'customer-groups': 'customer-groups',
       staff: 'team',
       investors: 'investors',
-      modules: 'modules',
-    };
-    const tab = tabMap[section] || 'modules';
+    } as const;
+    const tab = tabMap[section as keyof typeof tabMap];
+    if (!tab) return;
     const base = slug ? `/${slug}/app/access-control` : '/app/access-control';
     void router.push(`${base}/${tab}`);
   }

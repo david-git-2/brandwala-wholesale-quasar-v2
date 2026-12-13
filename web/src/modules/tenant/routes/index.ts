@@ -113,9 +113,8 @@ const tenantRoutes: RouteRecordRaw[] = [
         name: 'admin-tenant-customer-groups',
         redirect: (to) => {
           const tenantSlug = getTenantSlugFromRoute(to);
-          return tenantSlug
-            ? `/${tenantSlug}/app/access-control/customer-groups`
-            : '/app/access-control/customer-groups';
+          const path = tenantSlug ? `/${tenantSlug}/app/people` : '/app/people';
+          return { path, query: { tab: 'customer' } };
         },
       },
       {
@@ -123,7 +122,7 @@ const tenantRoutes: RouteRecordRaw[] = [
         name: 'admin-tenant-staff',
         redirect: (to) => {
           const tenantSlug = getTenantSlugFromRoute(to);
-          return tenantSlug ? `/${tenantSlug}/app/access-control/team` : '/app/access-control/team';
+          return tenantSlug ? `/${tenantSlug}/app/people` : '/app/people';
         },
       },
       {
@@ -142,8 +141,8 @@ const tenantRoutes: RouteRecordRaw[] = [
         redirect: (to) => {
           const tenantSlug = getTenantSlugFromRoute(to);
           return tenantSlug
-            ? `/${tenantSlug}/app/access-control/modules`
-            : '/app/access-control/modules';
+            ? `/${tenantSlug}/app/settings/module-features`
+            : '/app/settings/module-features';
         },
       },
       {
@@ -207,6 +206,19 @@ const tenantRoutes: RouteRecordRaw[] = [
           requireTenantContext: true,
         }),
         meta: { title: 'Settings', headerTitle: 'Settings' },
+      },
+      {
+        path: 'module-features',
+        name: 'app-settings-module-features',
+        component: () =>
+          import('src/modules/tenant/submodules/settings/pages/TenantModuleFeaturesPage.vue'),
+        beforeEnter: createAccessGuard({
+          loginRoute: 'admin-login-page',
+          requiredScope: 'app',
+          allowedRoles: ['admin'],
+          requireTenantContext: true,
+        }),
+        meta: { title: 'Module Features', headerTitle: 'Module Features' },
       },
       {
         path: 'roles',

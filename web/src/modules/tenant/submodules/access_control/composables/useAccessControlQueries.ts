@@ -38,15 +38,6 @@ export function useTenantRolesQuery(
   });
 }
 
-export function useMemberOverrideIdsQuery(tenantId: Ref<number | null>, enabled: Ref<boolean>) {
-  return useQuery({
-    queryKey: computed(() => accessControlQueryKeys.memberOverrideIds(tenantId.value || 0)),
-    queryFn: () => accessControlRepository.fetchMembershipOverrideIds(tenantId.value!),
-    enabled: computed(() => enabled.value && !!tenantId.value),
-    staleTime: STALE_5_MIN,
-  });
-}
-
 export function useTenantMembersQuery(tenantId: Ref<number | null>, enabled: Ref<boolean>) {
   return useQuery({
     queryKey: computed(() => accessControlQueryKeys.tenantMembers(tenantId.value || 0)),
@@ -56,38 +47,11 @@ export function useTenantMembersQuery(tenantId: Ref<number | null>, enabled: Ref
   });
 }
 
-export function useCustomerGroupsQuery(tenantId: Ref<number | null>, enabled: Ref<boolean>) {
-  return useQuery({
-    queryKey: computed(() => accessControlQueryKeys.customerGroups(tenantId.value || 0)),
-    queryFn: () => accessControlRepository.fetchCustomerGroups(tenantId.value!),
-    enabled: computed(() => enabled.value && !!tenantId.value),
-    staleTime: STALE_5_MIN,
-  });
-}
-
-export function useCustomerGroupMembersQuery(groupId: Ref<number | null>, enabled: Ref<boolean>) {
-  return useQuery({
-    queryKey: computed(() => accessControlQueryKeys.customerGroupMembers(groupId.value || 0)),
-    queryFn: () => accessControlRepository.fetchCustomerGroupMembers(groupId.value!),
-    enabled: computed(() => enabled.value && !!groupId.value),
-    staleTime: STALE_5_MIN,
-  });
-}
-
 export function useInvestorsQuery(enabled: Ref<boolean>) {
   return useQuery({
     queryKey: computed(() => accessControlQueryKeys.investors()),
     queryFn: () => accessControlRepository.fetchInvestors(),
     enabled,
-    staleTime: STALE_5_MIN,
-  });
-}
-
-export function useCgmOverrideIdsQuery(groupId: Ref<number | null>, enabled: Ref<boolean>) {
-  return useQuery({
-    queryKey: computed(() => accessControlQueryKeys.cgmOverrideIds(groupId.value || 0)),
-    queryFn: () => accessControlRepository.fetchCgmOverrideIds(groupId.value!),
-    enabled: computed(() => enabled.value && !!groupId.value),
     staleTime: STALE_5_MIN,
   });
 }

@@ -34,8 +34,8 @@ const DOMAIN_GROUPS: Record<string, string> = {
   costing: 'Costing Files',
   'global-reference': 'Global Reference',
   settings: 'Settings',
-  access_control: 'Access Control',
-  'access-control': 'Access Control',
+  access_control: 'Role Based Access Control',
+  'access-control': 'Role Based Access Control',
   membership: 'Memberships',
   customers: 'Customers',
   capital: 'Capital',
@@ -90,6 +90,7 @@ const ENTITY_MAP: Record<
   tasks: { label: 'Tasks', singular: 'Task' },
   tenants: { label: 'Company', singular: 'Company' },
   roles: { label: 'Roles', singular: 'Role' },
+  'module-features': { label: 'Module Features', singular: 'Module Feature' },
   investors: { label: 'Investors', singular: 'Investor' },
   'customer-payments': { label: 'Customer Payments', singular: 'Profile' },
   admin: { label: 'Admin', singular: 'Costing File' },
@@ -183,6 +184,77 @@ function isEffectiveLeaf(remainingSegments: string[], index: number): boolean {
   return true;
 }
 
+function appendSegmentCrumbs(
+  items: BreadcrumbItem[],
+  router: Router,
+  remainingSegments: string[],
+  pathBeforeSegments: string,
+): void {
+  let accumulatedPath = pathBeforeSegments;
+  let lastEntitySingular = 'Item';
+  let skipIdCrumb = false;
+
+  for (let i = 0; i < remainingSegments.length; i++) {
+    const seg = remainingSegments[i] || '';
+    if (!seg) continue;
+
+    accumulatedPath += `/${seg}`;
+
+    if (HIDDEN_SEGMENTS.has(seg)) {
+      continue;
+    }
+
+    const isLeaf = isEffectiveLeaf(remainingSegments, i);
+    const parentSeg = i > 0 ? remainingSegments[i - 1] : undefined;
+    const isIdParam = isNumericOrId(seg);
+    const metaLabel = metaLabelForPath(router, accumulatedPath, isIdParam);
+
+    if (isIdParam) {
+      if (skipIdCrumb) {
+        continue;
+      }
+
+      const label = metaLabel || `${lastEntitySingular} Details`;
+
+      items.push({
+        label,
+        to: isLeaf ? undefined : accumulatedPath,
+      });
+    } else if (ENTITY_MAP[seg]) {
+      const entity = ENTITY_MAP[seg]!;
+      lastEntitySingular = entity.singular;
+      skipIdCrumb = Boolean(entity.skipIdCrumb);
+
+      let entityTo: string | undefined;
+      if (isLeaf) {
+        entityTo = undefined;
+      } else if (entity.defaultSubPath) {
+        entityTo = `${accumulatedPath}/${entity.defaultSubPath}`;
+      } else {
+        entityTo = accumulatedPath;
+      }
+
+      items.push({
+        label: metaLabel || entity.label,
+        to: entityTo,
+      });
+    } else {
+      const actionLabel = resolveActionLabel(seg, parentSeg);
+      if (actionLabel) {
+        items.push({
+          label: metaLabel || actionLabel,
+          to: crumbLink(accumulatedPath, seg, isLeaf),
+        });
+      } else {
+        items.push({
+          label: metaLabel || prettifySegment(seg),
+          to: crumbLink(accumulatedPath, seg, isLeaf),
+        });
+      }
+    }
+  }
+}
+
 export function useBreadcrumbs() {
   const route = useRoute();
   const router = useRouter();
@@ -261,6 +333,29 @@ export function useBreadcrumbs() {
       (tenantSlug ? `/${tenantSlug}${scopePrefix.slice(0, -1)}` : scopePrefix.slice(0, -1)) +
       (skippedPrefixes.length ? `/${skippedPrefixes.join('/')}` : '');
 
+    if (isAppScope && segments[0] === 'access-control') {
+      const settingsPath = `${prefix}/settings`;
+      const rolesListPath = `${prefix}/access-control/roles`;
+      const rbacLabel = DOMAIN_GROUPS['access-control'] ?? 'Role Based Access Control';
+
+      items.push({ label: DOMAIN_GROUPS.settings ?? 'Settings', to: settingsPath });
+
+      let trail = segments.slice(1);
+      if (trail.length === 0 || (trail.length === 1 && trail[0] === 'roles')) {
+        items.push({ label: rbacLabel });
+        return items;
+      }
+
+      items.push({ label: rbacLabel, to: rolesListPath });
+
+      if (trail[0] === 'roles') {
+        trail = trail.slice(1);
+      }
+
+      appendSegmentCrumbs(items, router, trail, rolesListPath);
+      return items;
+    }
+
     const firstSeg = segments[0] || '';
     const isDomainGroup = Boolean(firstSeg && DOMAIN_GROUPS[firstSeg]);
 
@@ -280,71 +375,10 @@ export function useBreadcrumbs() {
       });
     }
 
-    // Process remaining entity/sub-path segments
+  // Process remaining entity/sub-path segments
     const remainingSegments = isDomainGroup ? segments.slice(1) : segments;
-    let accumulatedPath = isDomainGroup ? `${prefix}/${firstSeg}` : prefix;
-    let lastEntitySingular = 'Item';
-    let skipIdCrumb = false;
-
-    for (let i = 0; i < remainingSegments.length; i++) {
-      const seg = remainingSegments[i] || '';
-      if (!seg) continue;
-
-      accumulatedPath += `/${seg}`;
-
-      if (HIDDEN_SEGMENTS.has(seg)) {
-        continue;
-      }
-
-      const isLeaf = isEffectiveLeaf(remainingSegments, i);
-      const parentSeg = i > 0 ? remainingSegments[i - 1] : undefined;
-      const isIdParam = isNumericOrId(seg);
-      const metaLabel = metaLabelForPath(router, accumulatedPath, isIdParam);
-
-      if (isIdParam) {
-        if (skipIdCrumb) {
-          continue;
-        }
-
-        const label = metaLabel || `${lastEntitySingular} Details`;
-
-        items.push({
-          label,
-          to: isLeaf ? undefined : accumulatedPath,
-        });
-      } else if (ENTITY_MAP[seg]) {
-        const entity = ENTITY_MAP[seg]!;
-        lastEntitySingular = entity.singular;
-        skipIdCrumb = Boolean(entity.skipIdCrumb);
-
-        let entityTo: string | undefined;
-        if (isLeaf) {
-          entityTo = undefined;
-        } else if (entity.defaultSubPath) {
-          entityTo = `${accumulatedPath}/${entity.defaultSubPath}`;
-        } else {
-          entityTo = accumulatedPath;
-        }
-
-        items.push({
-          label: metaLabel || entity.label,
-          to: entityTo,
-        });
-      } else {
-        const actionLabel = resolveActionLabel(seg, parentSeg);
-        if (actionLabel) {
-          items.push({
-            label: metaLabel || actionLabel,
-            to: crumbLink(accumulatedPath, seg, isLeaf),
-          });
-        } else {
-          items.push({
-            label: metaLabel || prettifySegment(seg),
-            to: crumbLink(accumulatedPath, seg, isLeaf),
-          });
-        }
-      }
-    }
+    const accumulatedPath = isDomainGroup ? `${prefix}/${firstSeg}` : prefix;
+    appendSegmentCrumbs(items, router, remainingSegments, accumulatedPath);
 
     return items;
   });
