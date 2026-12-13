@@ -550,28 +550,6 @@ const listCustomerShopOrders = async (
   return (data as CustomerOrderListItem[] | null) ?? [];
 };
 
-const listShopOrdersForStaff = async (
-  tenantId: number,
-  opts: {
-    limit?: number;
-    offset?: number;
-    search?: string | null;
-    status?: string | null;
-    shopId?: number | null;
-  } = {},
-): Promise<ShopOrder[]> => {
-  const { data, error } = await supabase.rpc('list_shop_orders_for_staff', {
-    p_tenant_id: tenantId,
-    p_limit: opts.limit ?? 20,
-    p_offset: opts.offset ?? 0,
-    p_search: opts.search ?? null,
-    p_status: opts.status ?? null,
-    p_shop_id: opts.shopId ?? null,
-  });
-  if (error) throw error;
-  return (data as ShopOrder[] | null) ?? [];
-};
-
 const listShopOrdersStaffPage = async (
   tenantId: number,
   opts: {
@@ -2437,7 +2415,6 @@ export const shopOrderRepository = {
   staffCloseCatalogProcurement,
   listCustomerOrderBacklogItems,
   listCustomerShopOrders,
-  listShopOrdersForStaff,
   listShopOrdersStaffPage,
   listDropshipShopOrdersForStaff,
   getShopOrderById,

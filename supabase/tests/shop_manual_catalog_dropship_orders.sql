@@ -9,7 +9,7 @@
 
 BEGIN;
 
-SELECT plan(19);
+SELECT plan(21);
 
 CREATE TEMP TABLE _manual_order_test_ctx (
   tenant_id bigint,
@@ -354,6 +354,33 @@ BEGIN
 END $$;
 SELECT pass('Test 5: staff_create_dropship_order creates confirmed order and deducts global_stocks + listing override');
 
+-- Test 5b–5d: generic status override cannot skip dropship workflow (confirmed order)
+DO $$
+DECLARE
+  v_ctx _manual_order_test_ctx%rowtype;
+  v_err text;
+  v_status text;
+BEGIN
+  SELECT * INTO v_ctx FROM _manual_order_test_ctx;
+  FOREACH v_status IN ARRAY ARRAY['processing', 'ready_for_pickup', 'shipped'] LOOP
+    BEGIN
+      PERFORM public.update_shop_order_status_for_staff(
+        v_ctx.tenant_id,
+        v_ctx.dropship_order_id,
+        v_status
+      );
+      RAISE EXCEPTION 'Expected override to % to be rejected', v_status;
+    EXCEPTION
+      WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS v_err = MESSAGE_TEXT;
+        IF v_err NOT LIKE '%advance_dropship_order_status%' THEN
+          RAISE EXCEPTION 'Unexpected error for override to %: %', v_status, v_err;
+        END IF;
+    END;
+  END LOOP;
+END $$;
+SELECT pass('Test 5b–5d: update_shop_order_status_for_staff rejects dropship skip overrides from confirmed');
+
 -- Test 6: advance_dropship_order_status blocks confirmed -> processing without recipient verification
 DO $$
 DECLARE
@@ -402,6 +429,37 @@ BEGIN
   END IF;
 END $$;
 SELECT pass('Test 7: dropship transitions confirmed -> processing -> ready_for_pickup and records status_set_at');
+
+-- Test 7b: generic override cannot jump ready_for_pickup -> shipped on dropship
+DO $$
+DECLARE
+  v_ctx _manual_order_test_ctx%rowtype;
+  v_err text;
+  v_order public.shop_orders%rowtype;
+BEGIN
+  SELECT * INTO v_ctx FROM _manual_order_test_ctx;
+
+  BEGIN
+    PERFORM public.update_shop_order_status_for_staff(
+      v_ctx.tenant_id,
+      v_ctx.dropship_order_id,
+      'shipped'
+    );
+    RAISE EXCEPTION 'Expected ready_for_pickup -> shipped override to be rejected';
+  EXCEPTION
+    WHEN OTHERS THEN
+      GET STACKED DIAGNOSTICS v_err = MESSAGE_TEXT;
+      IF v_err NOT LIKE '%advance_dropship_order_status%' THEN
+        RAISE EXCEPTION 'Unexpected error for ready -> shipped override: %', v_err;
+      END IF;
+  END;
+
+  SELECT * INTO v_order FROM public.shop_orders WHERE id = v_ctx.dropship_order_id;
+  IF v_order.status::text <> 'ready_for_pickup' THEN
+    RAISE EXCEPTION 'Override must not change status (got %)', v_order.status;
+  END IF;
+END $$;
+SELECT pass('Test 7b: update_shop_order_status_for_staff rejects dropship ready_for_pickup -> shipped');
 
 -- Test 8: advance_dropship_order_status blocks direct advance to delivered/shipped
 DO $$

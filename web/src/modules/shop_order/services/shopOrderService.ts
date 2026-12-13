@@ -188,27 +188,6 @@ const fetchCustomerOrders = async (
   }
 };
 
-const fetchStaffOrders = async (
-  tenantId: number,
-  opts?: {
-    limit?: number;
-    offset?: number;
-    search?: string | null;
-    status?: string | null;
-    shopId?: number | null;
-  },
-): Promise<ShopServiceResult<ShopOrder[]>> => {
-  try {
-    const data = await shopOrderRepository.listShopOrdersForStaff(tenantId, opts);
-    return { success: true, data };
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to list staff orders.',
-    };
-  }
-};
-
 const fetchDropshipStaffOrders = async (
   tenantId: number,
   opts?: {
@@ -631,7 +610,6 @@ export const shopOrderService = {
   customerConfirmCatalogOrder,
   getOrderDetails,
   fetchCustomerOrders,
-  fetchStaffOrders,
   fetchDropshipStaffOrders,
   fetchDropshipManagementOrder,
   saveDropshipSettlementDraft,

@@ -188,26 +188,6 @@ export const useShopOrderStore = defineStore('shopOrder', {
       }
     },
 
-    async fetchStaffOrders(
-      tenantId: number,
-      opts?: { limit?: number; offset?: number; search?: string | null; status?: string | null; shopId?: number | null },
-    ) {
-      this.loading = true;
-      this.error = null;
-      try {
-        const res = await shopOrderService.fetchStaffOrders(tenantId, opts);
-        if (!res.success) {
-          this.error = res.error;
-          handleApiFailure(res, res.error);
-          return res;
-        }
-        this.orders = res.data;
-        return res;
-      } finally {
-        this.loading = false;
-      }
-    },
-
     async priceOrder(
       orderId: number,
       items: Array<{ id: number; staff_offer_amount: number; staff_offer_currency_id: number }>,

@@ -14,7 +14,6 @@ export function useProcessDropshipOrderMutation() {
     onSuccess: (res, orderId) => {
       if (res.success) {
         showSuccessNotification('Order opened for processing.');
-        void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
         void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
         void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
         const tenantId = useAuthStore().tenantId ?? 0;
@@ -44,8 +43,7 @@ export function useUpdateOrderStatusMutation() {
       if (tenantId && data) {
         applyStaffOrderDetailToCache(queryClient, tenantId, variables.orderId, data);
       }
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
-        void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: any) => {
       handleApiFailure({ success: false }, err.message || 'Failed to update order status');
@@ -80,8 +78,7 @@ export function useSubmitStaffPricingMutation() {
       } else if (!data) {
         void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
       }
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
-        void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: any) => {
       handleApiFailure({ success: false }, err.message || 'Failed to submit pricing');
@@ -97,8 +94,7 @@ export function useConfirmShopOrderMutation() {
     onSuccess: (_, orderId) => {
       showSuccessNotification('Order confirmed successfully.');
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
-        void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: any) => {
       handleApiFailure({ success: false }, err.message || 'Failed to confirm order');
@@ -114,8 +110,7 @@ export function usePlaceOrderForProcurementMutation() {
     onSuccess: (_, orderId) => {
       showSuccessNotification('Order placed for procurement.');
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
-        void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: any) => {
       handleApiFailure({ success: false }, err.message || 'Failed to place order for procurement');
@@ -131,8 +126,7 @@ export function useFulfillOrderToInvoiceMutation() {
     onSuccess: (_, orderId) => {
       showSuccessNotification('Order fulfilled to invoice successfully.');
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
-        void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: any) => {
       handleApiFailure({ success: false }, err.message || 'Failed to fulfill order to invoice');
@@ -185,8 +179,7 @@ export function useDeleteShopOrderMutation() {
     onSuccess: (_, orderId) => {
       showSuccessNotification('Order deleted successfully.');
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
-        void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: any) => {
       handleApiFailure({ success: false }, err.message || 'Failed to delete order');
@@ -206,7 +199,6 @@ export function useDeleteShopOrdersForStaffMutation() {
         n === 1 ? 'Deleted 1 cancelled order.' : `Deleted ${n} cancelled orders.`,
       );
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: any) => {
@@ -231,7 +223,6 @@ export function useCancelShopOrderMutation() {
     onSuccess: () => {
       showSuccessNotification('Order cancelled.');
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: unknown) => {
@@ -255,8 +246,7 @@ export function useCancelDropshipOrderMutation() {
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.orderDetailRoot() });
       const tenantId = authStore.tenantId ?? 0;
       if (tenantId > 0) invalidateDropshipOrderDetailV2(tenantId, variables.orderId);
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
-        void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
+      void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: unknown) => {
       handleApiFailure(

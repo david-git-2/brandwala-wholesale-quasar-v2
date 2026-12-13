@@ -85,7 +85,6 @@ export function useStaffPriceCatalogOrderMutation() {
     onSuccess: (data, variables) => {
       patchStaffOrderDetailCache(queryClient, variables.orderId, data);
       showSuccessNotification('Costing and staff offer prices saved (Priced)');
-      void queryClient.invalidateQueries({ queryKey: ['shopOrder', 'staffOrders'] });
       void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.staffOrdersPageRoot() });
     },
     onError: (err: any) => {
