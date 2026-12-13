@@ -17,18 +17,30 @@ interface CustomerGroup {
 const listCustomerGroupsByBooksTenantId = async (
   booksTenantId: number,
 ): Promise<CustomerGroup[]> => {
-  const { data, error } = await supabase
-    .from('customer_groups')
-    .select('id, name, is_active, accent_color')
-    .eq('tenant_id', booksTenantId)
-    .is('deleted_at', null)
-    .order('name', { ascending: true });
+  const { data, error } = await supabase.rpc('list_customer_accounts', {
+    p_tenant_id: booksTenantId,
+    p_search: null,
+  });
 
   if (error) {
     throw error;
   }
 
-  return data ?? [];
+  const rows = (data ?? []) as Array<{
+    customer_group_id: number;
+    group_name: string;
+    is_active: boolean;
+    accent_color: string | null;
+  }>;
+
+  return rows
+    .map((row) => ({
+      id: row.customer_group_id,
+      name: row.group_name,
+      is_active: row.is_active,
+      accent_color: row.accent_color ?? null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 };
 
 const getProfile = async (

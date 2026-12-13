@@ -238,6 +238,8 @@ export default {
       'You have unsaved changes. Save before leaving, or discard them.',
     save_cart_changes: 'Save changes',
     cart_price_below_floor: 'A selling price is below the minimum',
+    cart_over_credit_limit: 'Your group is over the shop credit limit',
+    cart_place_order_not_allowed: 'Your group is not allowed to place orders for this shop',
     cart_place_order_banner: 'This places your order directly. There is no delivery form.',
     estimated_charges: 'Estimated charges',
     charges_finalized_checkout: 'Finalized at checkout',

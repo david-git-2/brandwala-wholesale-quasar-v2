@@ -32,18 +32,18 @@
       "title": "Save customer group edits with the same company check as create",
       "description": "## Summary\nNew groups go through a checked create RPC. Edits write the group table and then every profile on that group. A bad id can rename another company’s group or overwrite every member’s name and phone.\n\n## Implementation Context\n- **Repro / Trigger:** `customerRepository.updateCustomer` updates `customer_groups` by id, then `profiles` `.eq('customer_group_id', …)` with admin name/phone/email.\n- **Actual vs. Expected:** Create uses `create_customer_account`. Expected: `update_customer_account_for_scope` (or equivalent) that checks `can_manage_customer_group(tenant_id)` and updates the **billing** profile only, not all members.\n- **Suspected Location:** `web/src/modules/people/submodules/customer/repositories/customerRepository.ts` `updateCustomer`; `CustomerDetailDrawer.vue`.\n",
       "acceptance_note": "- [ ] Another company cannot rename this group by id\n- [ ] Saving the group does not rewrite every member’s name and phone\n- [ ] Verification: Vitest on repository + pgTAP cross-tenant update\n",
-      "resolution_note": null,
+      "resolution_note": "update_customer_account_for_staff RPC; customerRepository uses it; pgTAP 3/3; Vitest updateCustomer RPC test.",
       "external_ref": null,
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 45,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 50,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:29:37.584+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:52:53.200902+00:00",
-      "updated_at": "2026-12-13T15:52:53.200902+00:00"
+      "updated_at": "2026-12-13T19:29:37.680977+00:00"
     },
     {
       "id": 108,
@@ -70,18 +70,18 @@
       "title": "Show a newly created customer on the list without a refresh",
       "description": "## Summary\nAfter adding a customer, pickers and some lists still show the old set until a full reload. Staff think the save failed.\n\n## Implementation Context\n- **Repro / Trigger:** `useCustomerAccounts` → `customerAccountsStore.ensureLoaded`. Once `loadedTenantIds[tenantId]` is true, it never calls `list_customer_accounts` again. Create dialog does not invalidate the store.\n- **Actual vs. Expected:** After `create_customer_account` (and delete), drop that tenant’s cache or prepend the new row. Overview page that uses paginated list should also refetch.\n- **Suspected Location:** `web/src/modules/people/submodules/customer/stores/customerAccountsStore.ts`; `CreateCustomerDialog.vue`; `useCustomerAccounts.ts`.\n",
       "acceptance_note": "- [ ] New group appears in customer pickers immediately\n- [ ] Deleted group disappears without a full page reload\n- [ ] Verification: `pnpm --filter web exec vitest run src/modules/people/submodules/customer`\n",
-      "resolution_note": null,
+      "resolution_note": "Pinia upsert/remove on create/delete; vue-query invalidate unchanged; customerAccountsStore.spec.ts.",
       "external_ref": null,
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 20,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 25,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:37:46.421+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:52:54.412183+00:00",
-      "updated_at": "2026-12-13T15:52:54.412183+00:00"
+      "updated_at": "2026-12-13T19:37:46.491807+00:00"
     },
     {
       "id": 110,
@@ -95,12 +95,12 @@
       "tag": "bug",
       "estimated_minutes": 20,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:48:21.283+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:52:55.040074+00:00",
-      "updated_at": "2026-12-13T15:52:55.040074+00:00"
+      "updated_at": "2026-12-13T19:48:21.345705+00:00"
     },
     {
       "id": 111,
@@ -114,12 +114,12 @@
       "tag": "bug",
       "estimated_minutes": 30,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:51:14.674+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:52:55.674506+00:00",
-      "updated_at": "2026-12-13T15:52:55.674506+00:00"
+      "updated_at": "2026-12-13T19:51:14.738134+00:00"
     }
   ]
 }

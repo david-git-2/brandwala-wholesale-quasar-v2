@@ -122,6 +122,7 @@ const setupLogic = (opts: {
   itemCount?: number;
   printCharge?: number;
   packingCharge?: number;
+  permissions?: { is_over_credit_limit?: boolean; can_place_order?: boolean };
 }) => {
   const items = ref<ShopCartItem[]>(opts.items ?? [makeItem()]);
   const itemCount = ref(opts.itemCount ?? items.value.reduce((s, i) => s + i.quantity, 0));
@@ -136,6 +137,7 @@ const setupLogic = (opts: {
   const isCartsLoading = ref(false);
   const cartTotal = ref(1000);
   const buyerCartTotal = ref(600);
+  const permissions = ref(opts.permissions ?? null);
 
   return useShopCartPageLogic(
     activeCarts,
@@ -145,6 +147,7 @@ const setupLogic = (opts: {
     itemCount,
     cartTotal,
     buyerCartTotal,
+    permissions,
   );
 };
 
@@ -196,6 +199,34 @@ describe('useShopCartPageLogic (ShopCartPage.vue)', () => {
     expect(submitOrderMock).not.toHaveBeenCalled();
     expect(unsavedLeaveGuardArgs.length).toBeGreaterThan(0);
     expect(unsavedLeaveGuardArgs[0].isDirty.value).toBe(true);
+  });
+
+  it('TC-PLR-01: disables checkout when can_place_order is false', async () => {
+    const logic = setupLogic({
+      shopType: 'fixed_price',
+      itemCount: 2,
+      permissions: { can_place_order: false },
+    });
+
+    expect(logic.checkoutDisabled.value).toBe(true);
+    expect(logic.checkoutDisabledReason.value).toBe('shop.cart_place_order_not_allowed');
+
+    await logic.handleButtonClick();
+    expect(submitOrderMock).not.toHaveBeenCalled();
+  });
+
+  it('TC-CRD-01: disables checkout when group is over shop credit limit', async () => {
+    const logic = setupLogic({
+      shopType: 'fixed_price',
+      itemCount: 2,
+      permissions: { is_over_credit_limit: true },
+    });
+
+    expect(logic.checkoutDisabled.value).toBe(true);
+    expect(logic.checkoutDisabledReason.value).toBe('shop.cart_over_credit_limit');
+
+    await logic.handleButtonClick();
+    expect(submitOrderMock).not.toHaveBeenCalled();
   });
 
   it('TC-PRC-01: blocks save and disables checkout on dropship price floor violation', async () => {

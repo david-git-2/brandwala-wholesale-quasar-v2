@@ -19,12 +19,12 @@
       "tag": "bug",
       "estimated_minutes": 35,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:50:32.466+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:56:38.5079+00:00",
-      "updated_at": "2026-12-13T15:56:38.5079+00:00"
+      "updated_at": "2026-12-13T19:50:32.549833+00:00"
     },
     {
       "id": 119,
@@ -32,18 +32,18 @@
       "title": "Show the right dropship screen for packed, cancelled, and other leftover statuses",
       "description": "## Summary\nA dropship order that is packed, cancelled, or still submitted opens the “confirmed” packing screen. Staff think they must confirm again, or they cannot see cancel/return actions in the right place.\n\n## Implementation Context\n- **Repro / Trigger:** Open `/app/shop/orders/:id` for a dropship order with status `packed`, `cancelled`, or `submitted`. `ShopOrderDetailHostPage` `activePage`: if `resolveDropshipOrderDetailView` is null (except `resell_discount_requested`), it still mounts `DropshipOrderDetailV2Page`.\n- **Actual vs. Expected:** `resolveDropshipOrderDetailView` only maps confirmed / processing / ready-set. Expected: cancelled and packed get an explicit view (staff page or a cancelled V2 state), not the confirm CTA.\n- **Suspected Location:** `web/src/modules/shop_order/pages/orders/ShopOrderDetailHostPage.vue`; `composables/useDropshipOrderStatusRedirect.ts`.\n",
       "acceptance_note": "- [ ] A cancelled dropship order does not show the confirm-handoff screen\n- [ ] Packed / leftover statuses have a defined page, not a silent fallback\n- [ ] Verification: `pnpm --filter web exec vitest run src/modules/shop_order` covering host/status redirect\n",
-      "resolution_note": null,
+      "resolution_note": "resolveDropshipOrderDetailView staff for cancelled/packed/submitted; host mounts StaffOrderDetailPage; Vitest useDropshipOrderStatusRedirect.spec.ts.",
       "external_ref": null,
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 40,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 35,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:45:02.445+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:56:39.153753+00:00",
-      "updated_at": "2026-12-13T15:56:39.153753+00:00"
+      "updated_at": "2026-12-13T19:45:02.513594+00:00"
     },
     {
       "id": 120,

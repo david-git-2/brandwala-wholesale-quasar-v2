@@ -458,7 +458,7 @@ async function onAddToCart() {
   await addItemMutation.mutateAsync({
     shopId: shopDetails.value.id,
     productId: product.value.product_id,
-    globalStockAllocationId: product.value.global_stock_id ?? null,
+    globalStockAllocationId: product.value.global_stock_allocation_id ?? null,
     globalStockId: product.value.global_stock_id ?? null,
     listingId: product.value.listing_id ?? listingId.value,
     gradeSlug: product.value.stock_grade?.slug ?? null,

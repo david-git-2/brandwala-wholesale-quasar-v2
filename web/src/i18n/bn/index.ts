@@ -242,6 +242,8 @@ export default {
     save_cart_changes: 'পরিবর্তন সংরক্ষণ',
     update_cart: 'কার্ট আপডেট',
     cart_price_below_floor: 'একটি বিক্রয়মূল্য ন্যূনতমের নিচে',
+    cart_over_credit_limit: 'আপনার গ্রুপের শপ ক্রেডিট সীমা অতিক্রম করেছে',
+    cart_place_order_not_allowed: 'আপনার গ্রুপ এই শপে অর্ডার দিতে পারবে না',
     cart_place_order_banner: 'এতে সরাসরি অর্ডার পাঠানো হয়। ডেলিভারি ফর্ম নেই।',
     estimated_charges: 'আনুমানিক চার্জ',
     charges_finalized_checkout: 'চেকআউটে চূড়ান্ত হবে',

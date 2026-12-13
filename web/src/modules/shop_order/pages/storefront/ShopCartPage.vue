@@ -174,6 +174,7 @@ const logic = useShopCartPageLogic(
   itemCount,
   cartTotal,
   buyerCartTotal,
+  permissions,
 );
 
 watch(logic.selectedShopId, (val) => {

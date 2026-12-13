@@ -407,7 +407,7 @@ const onAddToCart = async (item: ShopCatalogItem) => {
     await addItemMutation.mutateAsync({
       shopId: shopDetails.value.id,
       productId: item.product_id,
-      globalStockAllocationId: item.global_stock_id ?? null,
+      globalStockAllocationId: item.global_stock_allocation_id ?? null,
       globalStockId: item.global_stock_id ?? null,
       listingId: item.listing_id ?? null,
       gradeSlug: item.stock_grade?.slug ?? null,

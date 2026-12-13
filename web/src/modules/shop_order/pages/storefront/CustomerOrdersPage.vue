@@ -7,10 +7,10 @@
             {{ $t('shop_admin.my_orders') }}
           </h1>
           <span
-            v-if="!isLoading && !isError && orders.length > 0"
+            v-if="!isLoading && !isError && loadedOrderCount > 0"
             class="customer-orders-header__count tf-num"
           >
-            {{ orders.length }}
+            {{ headerOrderCountLabel }}
           </span>
         </div>
         <q-chip
@@ -137,17 +137,29 @@
           />
         </div>
 
-        <CustomerOrdersList
-          v-else
-          layout="page"
-          :orders="listRows"
-          show-order-details-columns
-          :show-pricing-badge="true"
-          pricing-badge-variant="badge"
-          pricing-badge-subtle-fixed
-          :show-copy-button="true"
-          @select="goToOrderDetails"
-        />
+        <template v-else>
+          <CustomerOrdersList
+            layout="page"
+            :orders="listRows"
+            show-order-details-columns
+            :show-pricing-badge="true"
+            pricing-badge-variant="badge"
+            pricing-badge-subtle-fixed
+            :show-copy-button="true"
+            @select="goToOrderDetails"
+          />
+          <div v-if="hasNextPage" class="row justify-center q-pt-md">
+            <q-btn
+              flat
+              no-caps
+              color="primary"
+              :loading="isFetchingNextPage"
+              :label="$t('shop_admin.storefront_load_more')"
+              data-test="orders-load-more"
+              @click="loadMoreOrders"
+            />
+          </div>
+        </template>
       </div>
     </div>
   </q-page>
@@ -179,11 +191,34 @@ const shopIdFilter = computed(() => {
   const parsed = Number(route.query.shopId);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 });
-const { data: rawOrders, isLoading, isError, error } = useCustomerOrdersQuery(statusBucket);
+const {
+  orders: rawOrders,
+  isLoading,
+  isError,
+  error,
+  hasNextPage,
+  isFetchingNextPage,
+  fetchNextPage,
+} = useCustomerOrdersQuery(statusBucket);
+
+const loadedOrderCount = computed(() => rawOrders.value.length);
+
+const headerOrderCountLabel = computed(() => {
+  const n = loadedOrderCount.value;
+  if (hasNextPage.value) {
+    return `${n}+`;
+  }
+  return String(n);
+});
+
+const loadMoreOrders = async () => {
+  if (!hasNextPage.value || isFetchingNextPage.value) return;
+  await fetchNextPage();
+};
 
 const availableShops = computed(() => {
   const map = new Map<number, string>();
-  (rawOrders.value ?? []).forEach((order) => {
+  rawOrders.value.forEach((order) => {
     if (order.shop_id && order.shop_name && !map.has(order.shop_id)) {
       map.set(order.shop_id, order.shop_name);
     }
@@ -197,7 +232,7 @@ const shopFilterOptions = computed(() => [
 ]);
 
 const orders = computed(() => {
-  let list = rawOrders.value ?? [];
+  let list = rawOrders.value;
   if (shopIdFilter.value) {
     list = list.filter((order) => order.shop_id === shopIdFilter.value);
   }
@@ -213,7 +248,7 @@ const orders = computed(() => {
 });
 
 const shopFilterLabel = computed(() => {
-  const matched = (rawOrders.value ?? []).find((o) => o.shop_id === shopIdFilter.value);
+  const matched = rawOrders.value.find((o) => o.shop_id === shopIdFilter.value);
   return matched?.shop_name ?? `Shop #${shopIdFilter.value}`;
 });
 
@@ -222,8 +257,8 @@ const selectedBucket = computed(() => statusBucket.value ?? 'all');
 const glanceCounts = computed(() => {
   if (selectedBucket.value !== 'all') return null;
   const scoped = shopIdFilter.value
-    ? (rawOrders.value ?? []).filter((o) => o.shop_id === shopIdFilter.value)
-    : (rawOrders.value ?? []);
+    ? rawOrders.value.filter((o) => o.shop_id === shopIdFilter.value)
+    : rawOrders.value;
   return countOrderGlance(scoped);
 });
 

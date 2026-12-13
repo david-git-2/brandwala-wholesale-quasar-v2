@@ -6,6 +6,7 @@ import { useUnsavedLeaveGuard } from 'src/composables/useUnsavedLeaveGuard';
 import { useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import type { ActiveCartItem, ShopCartItem } from '../repositories/shopCartRepository';
+import type { CustomerShopPermissions } from './useCustomerShopPermissionsQuery';
 import { useShopCartMutations } from './useShopCartMutations';
 import { useShopCartSelection } from './useShopCartSelection';
 import { useShopOrderStore } from '../stores/shopOrderStore';
@@ -41,6 +42,7 @@ export function useShopCartPageLogic(
   itemCount: Ref<number>,
   cartTotal: Ref<number>,
   buyerCartTotal: Ref<number>,
+  permissions: Ref<CustomerShopPermissions | null | undefined> = ref(null),
 ) {
   const route = useRoute();
   const router = useRouter();
@@ -207,15 +209,25 @@ export function useShopCartPageLogic(
 
   const hasFloorViolation = computed(() => items.value.some((item) => isItemPriceBelowFloor(item)));
 
+  const isOverCreditLimit = computed(() => !!permissions.value?.is_over_credit_limit);
+
+  const isPlaceOrderBlocked = computed(
+    () => permissions.value?.can_place_order === false,
+  );
+
   const checkoutDisabled = computed(
     () =>
       itemCount.value === 0 ||
       isSaving.value ||
       placingOrder.value ||
-      hasFloorViolation.value,
+      hasFloorViolation.value ||
+      isOverCreditLimit.value ||
+      isPlaceOrderBlocked.value,
   );
 
   const checkoutDisabledReason = computed(() => {
+    if (isOverCreditLimit.value) return 'shop.cart_over_credit_limit';
+    if (isPlaceOrderBlocked.value) return 'shop.cart_place_order_not_allowed';
     if (hasFloorViolation.value) return 'shop.cart_price_below_floor';
     if (itemCount.value === 0) return 'shop.cart_empty';
     return '';
@@ -231,7 +243,14 @@ export function useShopCartPageLogic(
   );
 
   const handleButtonClick = async () => {
-    if (itemCount.value === 0 || isSaving.value || placingOrder.value || hasFloorViolation.value) {
+    if (
+      itemCount.value === 0 ||
+      isSaving.value ||
+      placingOrder.value ||
+      hasFloorViolation.value ||
+      isOverCreditLimit.value ||
+      isPlaceOrderBlocked.value
+    ) {
       return;
     }
 

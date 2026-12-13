@@ -15,14 +15,23 @@ const isGroupNameTaken = async (
   groupName: string,
   excludeCustomerGroupId?: number,
 ): Promise<boolean> => {
-  const needle = groupName.trim().toLowerCase();
-  if (!needle) return false;
-  const rows = await listCustomers(tenantId);
-  return rows.some(
-    (row) =>
-      row.group_name.trim().toLowerCase() === needle &&
-      row.customer_group_id !== excludeCustomerGroupId,
-  );
+  const trimmed = groupName.trim();
+  if (!trimmed) return false;
+
+  const { data, error } = await supabase.rpc('find_customer_create_conflict', {
+    p_tenant_id: tenantId,
+    p_phone: null,
+    p_phone_country_code: null,
+    p_group_name: trimmed,
+    p_exclude_customer_group_id: excludeCustomerGroupId ?? null,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  const row = (data ?? {}) as { name_group_name?: string | null };
+  return !!row.name_group_name;
 };
 
 const listCustomers = async (tenantId: number, search?: string): Promise<CustomerAccount[]> => {
@@ -101,31 +110,21 @@ const createCustomer = async (input: CreateCustomerInput): Promise<CustomerAccou
 };
 
 const updateCustomer = async (input: UpdateCustomerInput): Promise<void> => {
-  // 1. Update customer_groups
-  const { error: groupError } = await supabase
-    .from('customer_groups')
-    .update({
-      name: input.group_name.trim(),
-      accent_color: input.accent_color?.trim() || null,
-      is_active: input.is_active ?? true,
-    })
-    .eq('id', input.customer_group_id);
+  const { error } = await supabase.rpc('update_customer_account_for_staff', {
+    p_tenant_id: input.tenant_id,
+    p_customer_group_id: input.customer_group_id,
+    p_group_name: input.group_name.trim(),
+    p_phone: input.phone?.trim() || null,
+    p_phone_country_code: input.phone_country_code?.trim() || '+880',
+    p_address: input.address?.trim() || null,
+    p_accent_color: input.accent_color?.trim() || null,
+    p_is_active: input.is_active ?? null,
+    p_profile_id: input.profile_id ?? null,
+    p_admin_name: input.admin_name.trim(),
+    p_email: input.email !== undefined ? input.email?.trim() || null : null,
+  });
 
-  if (groupError) throw groupError;
-
-  // 2. Update profiles
-  const { error: bpError } = await supabase
-    .from('profiles')
-    .update({
-      name: input.admin_name.trim(),
-      email: input.email?.trim() || null,
-      phone: input.phone?.trim() || null,
-      phone_country_code: input.phone_country_code?.trim() || '+880',
-      address: input.address?.trim() || null,
-    })
-    .eq('customer_group_id', input.customer_group_id);
-
-  if (bpError) throw bpError;
+  if (error) throw error;
 };
 
 const listCustomerMembers = async (

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/vue-query';
 import type { ShopType } from 'src/modules/shop_order/types';
 import { shopOrderRepository } from 'src/modules/shop_order/repositories/shopOrderRepository';
 import { shopOrderQueryKeys } from 'src/modules/shop_order/shared/queryKeys/shopOrderQueryKeys';
+import { fetchAllCustomerShopOrdersPages } from 'src/modules/shop_order/utils/customerOrdersPagination';
 
 export function useCustomerShopPortalStatsQuery(
   tenantId: Ref<number | null>,
@@ -18,10 +19,13 @@ export function useCustomerShopPortalStatsQuery(
       if (!tenantId.value || !type) {
         return Promise.resolve([]);
       }
-      return shopOrderRepository.listCustomerShopOrders(Number(tenantId.value), {
-        limit: 100,
-        shopType: type,
-      });
+      const tenant = Number(tenantId.value);
+      return fetchAllCustomerShopOrdersPages((offset) =>
+        shopOrderRepository.listCustomerShopOrders(tenant, {
+          shopType: type,
+          offset,
+        }),
+      );
     },
     enabled: computed(() => !!tenantId.value && !!shopType.value),
     staleTime: 60_000,

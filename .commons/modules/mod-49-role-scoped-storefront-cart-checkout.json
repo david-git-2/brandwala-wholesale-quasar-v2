@@ -51,18 +51,18 @@
       "title": "Pass stock lot id and allocation id as the fields they are",
       "description": "## Summary\nAdd to cart sends a stock id in the allocation slot (and the reverse). The database then treats them as the same. A buyer can attach the wrong lot or skip the shop’s allocation.\n\n## Implementation Context\n- **Repro / Trigger:** `shopCartRepository.addToCart` sets `p_global_stock_allocation_id: globalStockAllocationId ?? globalStockId` and `p_global_stock_id: globalStockId ?? globalStockAllocationId`. SQL `add_to_shop_cart` does `v_global_stock_id := coalesce(p_global_stock_id, p_global_stock_allocation_id)`.\n- **Actual vs. Expected:** Allocation id is `global_stock_allocations.id`. Stock id is `global_stocks.id`. Do not coalesce them. Stock shops must require a lot in this shop’s allocation (module 46 ATP).\n- **Suspected Location:** `web/src/modules/shop_order/repositories/shopCartRepository.ts`; `add_to_shop_cart` in `supabase/schemas/public.sql` (~3102, ~3295).\n",
       "acceptance_note": "- [ ] Add-to-cart for a stock shop stores the chosen lot, not an allocation id as a lot\n- [ ] A lot from another shop/group cannot be added\n- [ ] Verification: pgTAP add_to_shop_cart with distinct stock vs allocation ids\n",
-      "resolution_note": null,
+      "resolution_note": "_resolve_shop_cart_stock_pins; 9-arg add_to_shop_cart lot pins; drop 7-arg overload; shopCartRepository + storefront; pgTAP 4/4 + checkout 17/17.",
       "external_ref": null,
       "source": "api",
       "tag": "bug",
       "estimated_minutes": 45,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 55,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:44:09.043+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:55:17.328151+00:00",
-      "updated_at": "2026-12-13T15:55:17.328151+00:00"
+      "updated_at": "2026-12-13T19:44:09.106212+00:00"
     },
     {
       "id": 115,
@@ -76,12 +76,12 @@
       "tag": "bug",
       "estimated_minutes": 25,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:49:10.699+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:55:18.012935+00:00",
-      "updated_at": "2026-12-13T15:55:18.012935+00:00"
+      "updated_at": "2026-12-13T19:49:10.765024+00:00"
     },
     {
       "id": 116,
@@ -95,12 +95,12 @@
       "tag": "bug",
       "estimated_minutes": 60,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-13T19:47:25.374+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:55:18.589802+00:00",
-      "updated_at": "2026-12-13T15:55:18.589802+00:00"
+      "updated_at": "2026-12-13T19:47:25.456722+00:00"
     },
     {
       "id": 117,

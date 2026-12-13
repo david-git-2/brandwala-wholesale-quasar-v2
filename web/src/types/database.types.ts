@@ -5562,6 +5562,9 @@ isOneToOne: false
 "_resolve_shipment_cost_ap_kernel_parties":
 { Args: { "p_shipment_id": number }; Returns: Json
                            },
+"_resolve_shop_cart_stock_pins":
+{ Args: { "p_global_stock_allocation_id": number,"p_global_stock_id": number }; Returns: Record<string, unknown>
+                           },
 "_retval":
 { Args: { "": string }; Returns: string
                            },
@@ -5951,8 +5954,6 @@ isOneToOne: false
 { Args: { "p_from_availability"?: Database["public"]['Enums']["stock_availability"],"p_from_grade_tag_id"?: number,"p_from_location_id"?: number,"p_movement_id": number,"p_quantity": number,"p_stock_id": number,"p_to_availability"?: Database["public"]['Enums']["stock_availability"],"p_to_grade_tag_id"?: number,"p_to_location_id"?: number }; Returns: Json
                            },
 "add_to_shop_cart":
-{ Args: { "p_customer_sell_price_amount"?: number,"p_customer_sell_price_currency_id"?: number,"p_global_stock_allocation_id"?: number,"p_global_stock_id"?: number,"p_product_id": number,"p_quantity"?: number,"p_shop_id": number }; Returns: Json
-                           } |
 { Args: { "p_customer_sell_price_amount"?: number,"p_customer_sell_price_currency_id"?: number,"p_global_stock_allocation_id"?: number,"p_global_stock_id"?: number,"p_grade_slug"?: string,"p_listing_id"?: number,"p_product_id": number,"p_quantity"?: number,"p_shop_id": number }; Returns: Json
                            },
 "adjust_inventory_reserved_for_product":
@@ -6129,6 +6130,9 @@ isOneToOne: false
                            },
 "assert_kernel_money_access":
 { Args: { "p_action"?: string,"p_profile_id"?: number,"p_tenant_id": number }; Returns: undefined
+                           },
+"assert_shop_customer_group_within_credit_limit":
+{ Args: { "p_customer_group_id": number,"p_shop_id": number }; Returns: undefined
                            },
 "assert_staff_can_place_catalog_order_on_behalf":
 { Args: { "p_customer_group_id": number,"p_shop_id": number }; Returns: undefined
@@ -7256,7 +7260,7 @@ isOneToOne: false
 { Args: { "p_email": string,"p_exclude_billing_profile_id"?: number,"p_exclude_customer_group_id"?: number,"p_exclude_member_id"?: number,"p_tenant_id": number }; Returns: string
                            },
 "find_customer_create_conflict":
-{ Args: { "p_group_name"?: string,"p_phone"?: string,"p_phone_country_code"?: string,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_exclude_customer_group_id"?: number,"p_group_name"?: string,"p_phone"?: string,"p_phone_country_code"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "findfuncs":
 { Args: { "": string }; Returns: (string)[]
@@ -10149,6 +10153,9 @@ isOneToOne: false
 { Args: { "p_id": number,"p_status": Database["public"]['Enums']["costing_file_status"] }; Returns: {
               "id": number,"status": Database["public"]['Enums']["costing_file_status"],"updated_at": string
             }[]
+                           },
+"update_customer_account_for_staff":
+{ Args: { "p_accent_color"?: string,"p_address"?: string,"p_admin_name"?: string,"p_customer_group_id": number,"p_email"?: string,"p_group_name": string,"p_is_active"?: boolean,"p_phone"?: string,"p_phone_country_code"?: string,"p_profile_id"?: number,"p_tenant_id": number }; Returns: undefined
                            },
 "update_customer_group_member_for_staff":
 { Args: { "p_clear_tenant_role_id"?: boolean,"p_customer_group_id": number,"p_email"?: string,"p_is_active"?: boolean,"p_member_id": number,"p_name"?: string,"p_role"?: Database["public"]['Enums']["customer_group_role"],"p_tenant_id": number,"p_tenant_role_id"?: number }; Returns: Json

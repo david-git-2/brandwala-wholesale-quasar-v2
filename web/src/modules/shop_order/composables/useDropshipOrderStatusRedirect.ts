@@ -7,7 +7,7 @@ import {
   DROPSHIP_ORDER_DETAIL_READY_FOR_PICKUP_ROUTE,
 } from './dropshipOrderDetailRoutes';
 
-export type DropshipOrderDetailView = 'confirmed' | 'processing' | 'ready';
+export type DropshipOrderDetailView = 'confirmed' | 'processing' | 'ready' | 'staff';
 
 const READY_STATUSES = new Set<ShopOrderStatus>([
   'ready_for_pickup',
@@ -15,6 +15,28 @@ const READY_STATUSES = new Set<ShopOrderStatus>([
   'delivered',
   'payment_received',
   'reseller_paid',
+]);
+
+/** Dropship orders in these statuses use staff order detail (not the confirm-handoff V2 page). */
+const STAFF_DROPSHIP_DETAIL_STATUSES = new Set<ShopOrderStatus>([
+  'cancelled',
+  'returned',
+  'submitted',
+  'draft',
+  'placed',
+  'packed',
+  'priced',
+  'negotiating',
+  'costing_pending',
+  'countered',
+  'final_offered',
+  'procuring',
+  'ordered',
+  'revised',
+  'rejected',
+  'expired',
+  'fulfilled',
+  'resell_discount_requested',
 ]);
 
 export function isDropshipResellDiscountReviewStatus(
@@ -27,17 +49,20 @@ export function resolveDropshipOrderDetailView(
   status: ShopOrderStatus | null | undefined,
 ): DropshipOrderDetailView | null {
   if (!status) return null;
-  if (isDropshipResellDiscountReviewStatus(status)) return null;
+  if (STAFF_DROPSHIP_DETAIL_STATUSES.has(status)) return 'staff';
   if (status === 'confirmed') return 'confirmed';
   if (status === 'processing') return 'processing';
   if (READY_STATUSES.has(status)) return 'ready';
-  return null;
+  return 'staff';
 }
 
 export function resolveDropshipOrderDetailRouteName(
   status: ShopOrderStatus | null | undefined,
 ): string | null {
-  if (!resolveDropshipOrderDetailView(status)) return null;
+  const view = resolveDropshipOrderDetailView(status);
+  if (!view) return null;
+  if (view === 'processing') return DROPSHIP_ORDER_DETAIL_PROCESSING_ROUTE;
+  if (view === 'ready') return DROPSHIP_ORDER_DETAIL_READY_FOR_PICKUP_ROUTE;
   return DROPSHIP_ORDER_DETAIL_ROUTE;
 }
 
@@ -55,6 +80,9 @@ export function useDropshipOrderStatusRedirect(options: {
     ([status, enabled, orderId]) => {
       if (!enabled || !status || !orderId) return;
 
+      const targetView = resolveDropshipOrderDetailView(status);
+      if (!targetView || targetView === 'staff') return;
+
       const targetRouteName = resolveDropshipOrderDetailRouteName(status);
       if (!targetRouteName) return;
 
@@ -65,7 +93,7 @@ export function useDropshipOrderStatusRedirect(options: {
             ? DROPSHIP_ORDER_DETAIL_PROCESSING_ROUTE
             : DROPSHIP_ORDER_DETAIL_READY_FOR_PICKUP_ROUTE;
 
-      if (targetRouteName === expectedRouteName) return;
+      if (targetView === options.expectedView || targetRouteName === expectedRouteName) return;
 
       void router.replace({
         name: targetRouteName,

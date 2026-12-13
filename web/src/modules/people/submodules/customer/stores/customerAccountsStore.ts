@@ -44,5 +44,41 @@ export const useCustomerAccountsStore = defineStore('customerAccounts', {
       loadPromises.set(tenantId, promise);
       return promise;
     },
+
+    invalidateTenant(tenantId: number) {
+      delete this.loadedTenantIds[tenantId];
+      delete this.byTenantId[tenantId];
+      loadPromises.delete(tenantId);
+    },
+
+    upsertAccount(tenantId: number, account: CustomerAccount) {
+      if (!this.loadedTenantIds[tenantId]) {
+        return;
+      }
+      const existing = this.byTenantId[tenantId] ?? [];
+      const index = existing.findIndex(
+        (row) => row.customer_group_id === account.customer_group_id,
+      );
+      if (index >= 0) {
+        const next = [...existing];
+        next[index] = account;
+        this.byTenantId[tenantId] = next;
+        return;
+      }
+      this.byTenantId[tenantId] = [account, ...existing];
+    },
+
+    removeAccount(tenantId: number, customerGroupId: number) {
+      if (!this.loadedTenantIds[tenantId]) {
+        return;
+      }
+      const existing = this.byTenantId[tenantId];
+      if (!existing?.length) {
+        return;
+      }
+      this.byTenantId[tenantId] = existing.filter(
+        (row) => row.customer_group_id !== customerGroupId,
+      );
+    },
   },
 });

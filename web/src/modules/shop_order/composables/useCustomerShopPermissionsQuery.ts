@@ -13,6 +13,9 @@ export interface CustomerShopPermissions {
   can_negotiate?: boolean;
   can_view_quantity?: boolean;
   can_set_dropship_price?: boolean;
+  credit_limit_amount?: number | null;
+  credit_still_due_bdt?: number | null;
+  is_over_credit_limit?: boolean;
 }
 
 export function useCustomerShopPermissionsQuery(shopId: Ref<number | null>) {

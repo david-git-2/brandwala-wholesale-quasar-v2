@@ -2,6 +2,7 @@ import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tansta
 import { computed, type Ref } from 'vue';
 import { customerRepository } from '../repositories/customerRepository';
 import { customerQueryKeys } from '../services/customerQueryKeys';
+import { useCustomerAccountsStore } from '../stores/customerAccountsStore';
 import type {
   CreateCustomerInput,
   UpdateCustomerInput,
@@ -149,7 +150,8 @@ export function useCustomerMutations() {
 
   const createCustomerMutation = useMutation({
     mutationFn: (input: CreateCustomerInput) => customerRepository.createCustomer(input),
-    onSuccess: () => {
+    onSuccess: (account, input) => {
+      useCustomerAccountsStore().upsertAccount(input.tenant_id, account);
       void queryClient.invalidateQueries({
         queryKey: customerQueryKeys.root,
       });
@@ -211,7 +213,8 @@ export function useCustomerMutations() {
   const deleteCustomerGroupMutation = useMutation({
     mutationFn: (input: { id: number; tenant_id: number }) =>
       customerRepository.deleteCustomerGroup(input.id),
-    onSuccess: () => {
+    onSuccess: (_, input) => {
+      useCustomerAccountsStore().removeAccount(input.tenant_id, input.id);
       void queryClient.invalidateQueries({
         queryKey: customerQueryKeys.root,
       });
