@@ -145,6 +145,7 @@ import {
 const props = defineProps<{
   modelValue: boolean;
   movementId: number | null;
+  tenantId: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -157,15 +158,15 @@ const posting = ref(false);
 const detail = ref<StockMovementDetail | null>(null);
 
 watch(
-  [() => props.modelValue, () => props.movementId],
+  [() => props.modelValue, () => props.movementId, () => props.tenantId],
   async ([open, id]) => {
-    if (!open || !id) {
+    if (!open || !id || !props.tenantId) {
       detail.value = null;
       return;
     }
     loading.value = true;
     try {
-      detail.value = await stockMovementRepository.getMovementDetail(id);
+      detail.value = await stockMovementRepository.getMovementDetail(props.tenantId, id);
     } catch (err) {
       showErrorNotification(err instanceof Error ? err.message : 'Failed to load movement');
     } finally {
@@ -228,7 +229,10 @@ const confirmPost = async () => {
     await stockMovementRepository.postMovement(detail.value.movement.id);
     showSuccessNotification('Movement posted');
     emit('posted');
-    detail.value = await stockMovementRepository.getMovementDetail(detail.value.movement.id);
+    detail.value = await stockMovementRepository.getMovementDetail(
+      props.tenantId!,
+      detail.value.movement.id,
+    );
   } catch (err) {
     showErrorNotification(err instanceof Error ? err.message : 'Failed to post movement');
   } finally {

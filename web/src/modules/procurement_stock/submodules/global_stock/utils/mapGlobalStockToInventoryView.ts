@@ -13,13 +13,16 @@ export const mapGlobalStockToInventoryView = (
   row: GlobalStockRow,
   shipment?: Shipment | null,
 ): InventoryItemWithStock => {
-  const available = row.excellent_qty;
+  const hasAtp = row.available_atp != null && Number.isFinite(row.available_atp);
+  const available = hasAtp ? Math.max(0, Math.floor(row.available_atp as number)) : row.excellent_qty;
   const reserved = row.reserved_qty;
   const damaged = row.box_damage_qty;
   const stolen = row.stolen_qty;
   const expired = row.expired_qty;
   const openBox = row.box_less_qty;
-  const usable = calculateUsableQuantity({ available, reserved, damaged, stolen });
+  const usable = hasAtp
+    ? available
+    : calculateUsableQuantity({ available, reserved, damaged, stolen });
 
   return {
     id: row.id,
@@ -63,5 +66,7 @@ export const mapGlobalStockToInventoryView = (
       expired,
       open_box: openBox,
     },
+    ...(row.available_atp !== undefined ? { available_atp: row.available_atp } : {}),
+    ...(row.is_pickable !== undefined ? { is_pickable: row.is_pickable } : {}),
   };
 };

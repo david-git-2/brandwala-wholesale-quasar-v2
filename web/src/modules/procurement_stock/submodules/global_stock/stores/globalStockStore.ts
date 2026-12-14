@@ -68,16 +68,5 @@ export const useGlobalStockStore = defineStore('globalStock', {
       }
     },
 
-    async deleteGlobalStock(id: number) {
-      try {
-        await globalRepository.deleteGlobalStock(id);
-        return { success: true as const };
-      } catch (error) {
-        return {
-          success: false as const,
-          error: error instanceof Error ? error.message : 'Failed to delete stock item.',
-        };
-      }
-    },
   },
 });

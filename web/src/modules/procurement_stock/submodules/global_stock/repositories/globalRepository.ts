@@ -89,11 +89,6 @@ const listGlobalStockPage = async (payload: GlobalStockListQuery): Promise<Globa
   };
 };
 
-const deleteGlobalStock = async (id: number): Promise<void> => {
-  const { error } = await supabase.from('global_stocks').delete().eq('id', id);
-  if (error) throw error;
-};
-
 const listChildStockAllocations = async (
   tenantId: number,
   status: StockNetworkQuery['status'] = 'excellent',
@@ -156,7 +151,6 @@ const upsertChildStockAllocation = async (payload: {
 export const globalRepository = {
   searchStockNetwork,
   listGlobalStockPage,
-  deleteGlobalStock,
   getAllocationReconciliation,
   listChildStockAllocations,
   upsertChildStockAllocation,

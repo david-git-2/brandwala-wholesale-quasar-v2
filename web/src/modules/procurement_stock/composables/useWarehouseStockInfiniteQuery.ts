@@ -6,6 +6,8 @@ import {
   type GlobalStock,
   type GlobalStockListCursor,
 } from '../repositories/globalStockRepository';
+import { globalRepository } from '../submodules/global_stock/repositories/globalRepository';
+import { mapStockNetworkToWarehouseLot } from '../submodules/global_stock/utils/mapStockNetworkRow';
 import { procurementStockQueryKeys } from '../shared/queryKeys/procurementStockQueryKeys';
 import { STALE_STANDARD } from 'src/query/staleTimes';
 
@@ -24,6 +26,8 @@ export function useWarehouseStockInfiniteQuery(options: {
   groupBy?: Ref<string | null | undefined> | ComputedRef<string | null | undefined>;
   groupKey?: Ref<string | null | undefined> | ComputedRef<string | null | undefined>;
   enabled?: Ref<boolean> | ComputedRef<boolean>;
+  /** Child shop: allocated ATP via search_stock_network, not parent on-hand. */
+  allocatedOnly?: Ref<boolean> | ComputedRef<boolean>;
   limit?: number;
 }) {
   const resolvedTenantId = computed(() => {
@@ -73,6 +77,28 @@ export function useWarehouseStockInfiniteQuery(options: {
       if (!tenantId) {
         throw new Error('Warehouse stock query is missing tenant');
       }
+      if (unref(options.allocatedOnly)) {
+        const page = typeof pageParam === 'number' ? pageParam : 1;
+        const availability = unref(options.availability) ?? null;
+        const result = await globalRepository.searchStockNetwork({
+          context_tenant_id: tenantId,
+          mode: 'page',
+          search: resolvedSearch.value,
+          shipment_id: resolvedShipmentId.value,
+          status: (availability ?? 'all') as 'excellent',
+          exclude_zero_qty: unref(options.hideZeroStock) ?? true,
+          page,
+          page_size: pageSize,
+        });
+        return {
+          data: result.data.map(mapStockNetworkToWarehouseLot),
+          meta: {
+            has_more: page * pageSize < result.meta.total,
+            next_cursor: null,
+            total: result.meta.total,
+          },
+        };
+      }
       const cursor = (pageParam as GlobalStockListCursor | null) ?? null;
       return globalStockRepository.listCursor(tenantId, {
         limit: pageSize,
@@ -90,7 +116,11 @@ export function useWarehouseStockInfiniteQuery(options: {
         includeTotal: cursor == null,
       });
     },
-    getNextPageParam: (lastPage) => {
+    getNextPageParam: (lastPage, _pages, lastParam) => {
+      if (unref(options.allocatedOnly)) {
+        if (!lastPage.meta.has_more) return undefined;
+        return typeof lastParam === 'number' ? lastParam + 1 : 2;
+      }
       if (!lastPage.meta.has_more || !lastPage.meta.next_cursor) return undefined;
       const id = Number(lastPage.meta.next_cursor.id);
       return Number.isFinite(id) ? { id } : undefined;

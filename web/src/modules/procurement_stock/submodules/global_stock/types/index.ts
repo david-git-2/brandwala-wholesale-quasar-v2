@@ -132,6 +132,9 @@ export type GlobalStockRow = GlobalStockCostingInput & {
   stolen_qty: number;
   reserved_qty: number;
   total_qty: number;
+  /** Shared ATP when the row came from network search. */
+  available_atp?: number | null;
+  is_pickable?: boolean;
 };
 
 export type GlobalLedgerRow = {
@@ -253,4 +256,6 @@ export type InventoryItemWithStock = {
     expired: number;
     open_box: number;
   };
+  available_atp?: number | null;
+  is_pickable?: boolean;
 };

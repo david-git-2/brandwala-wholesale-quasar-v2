@@ -129,6 +129,7 @@
     <StockMovementDetailDialog
       v-model="detailDialogOpen"
       :movement-id="selectedMovementId"
+      :tenant-id="authStore.tenantId"
       @posted="loadMovements"
     />
   </q-page>

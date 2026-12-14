@@ -5,8 +5,6 @@ export type ShipmentItemsMarkdownRow = {
   quantity: number;
   /** Line gross weight in kg */
   weightKg: number;
-  /** Line landed cost total in cost currency */
-  cost: number;
 };
 
 const escapeMdCell = (value: string): string =>
@@ -19,10 +17,9 @@ const fmt = (n: number, digits = 2): string => {
 
 export function buildShipmentItemsMarkdownTable(
   rows: ShipmentItemsMarkdownRow[],
-  options?: { purchaseSymbol?: string; costSymbol?: string },
+  options?: { purchaseSymbol?: string },
 ): string {
   const purchaseSym = options?.purchaseSymbol?.trim() || '';
-  const costSym = options?.costSymbol?.trim() || '';
 
   const header = [
     'SL',
@@ -30,7 +27,6 @@ export function buildShipmentItemsMarkdownTable(
     `Price${purchaseSym ? ` (${purchaseSym})` : ''}`,
     'Qty',
     'Weight (kg)',
-    `Cost${costSym ? ` (${costSym})` : ''}`,
   ];
 
   const lines: string[] = [
@@ -42,7 +38,7 @@ export function buildShipmentItemsMarkdownTable(
 
   for (const row of rows) {
     lines.push(
-      `| ${row.sl} | ${escapeMdCell(row.name)} | ${fmt(row.price)} | ${row.quantity} | ${fmt(row.weightKg, 3)} | ${fmt(row.cost)} |`,
+      `| ${row.sl} | ${escapeMdCell(row.name)} | ${fmt(row.price)} | ${row.quantity} | ${fmt(row.weightKg, 3)} |`,
     );
   }
 

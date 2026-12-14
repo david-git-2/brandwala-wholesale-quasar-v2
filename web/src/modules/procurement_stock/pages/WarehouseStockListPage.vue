@@ -21,6 +21,7 @@
               @update:model-value="setQuickAvailability"
             />
             <q-select
+              v-if="!isWarehouseReadOnly"
               v-model="groupBy"
               :options="groupByOptions"
               dense
@@ -365,7 +366,8 @@ const {
   refetch,
   error: stockListError,
 } = useWarehouseStockInfiniteQuery({
-  tenantId: warehouseTenantId,
+  tenantId: computed(() => (isWarehouseReadOnly.value ? authStore.tenantId : warehouseTenantId.value)),
+  allocatedOnly: isWarehouseReadOnly,
   search: searchText,
   shipmentId: shipmentIdFilter,
   shipmentStatus: shipmentStatusFilter,
@@ -394,7 +396,7 @@ const {
   availability: availabilityFilter,
   gradeTagId: gradeTagIdFilter,
   hideZeroStock: hideZeroStockFilter,
-  enabled: computed(() => groupBy.value != null),
+  enabled: computed(() => groupBy.value != null && !isWarehouseReadOnly.value),
 });
 
 const listHasMore = computed(() => (groupBy.value ? groupsHasMore.value : hasMore.value));

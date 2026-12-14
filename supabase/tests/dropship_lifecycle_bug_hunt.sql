@@ -462,6 +462,17 @@ SELECT throws_ok(
   '10. Security: mark_dropship_order_delivered denies cross-tenant user'
 );
 
+-- 11. advance_dropship_order_status denies anon role
+SELECT pg_temp.set_anon();
+SELECT ok(
+  (
+    SELECT NOT COALESCE((public.advance_dropship_order_status(c.order3_id, 'cancelled'::public.shop_order_status)->>'success')::boolean, false)
+    FROM pg_temp.ctx c
+  ),
+  '11. Security: advance_dropship_order_status denies anon role'
+);
+SELECT pg_temp.set_auth('outsider@evil.test');
+
 -- 12. record_dropship_courier_remittance denies cross-tenant user (tested on unremitted order4)
 SELECT throws_like(
   format(
@@ -662,6 +673,14 @@ DECLARE
   v_inv bigint;
 BEGIN
   SELECT * INTO v_c FROM pg_temp.ctx LIMIT 1;
+  UPDATE public.shop_orders
+  SET payout_settlement_status = 'paid',
+      payout_settled_amount = coalesce(payout_settled_amount, 0)
+  WHERE tenant_id = v_c.tenant_id
+    AND profile_id = v_c.merchant_profile_id
+    AND shop_type_snapshot = 'dropship'
+    AND coalesce(payout_settlement_status, 'unpaid') IN ('unpaid', 'partial');
+
   SELECT global_invoice_id INTO v_inv FROM public.shop_orders WHERE id = v_c.order1_id;
   FOR v_n IN 1..2 LOOP
     INSERT INTO public.shop_orders (

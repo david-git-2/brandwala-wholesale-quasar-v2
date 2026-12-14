@@ -84,83 +84,24 @@ const getMovementLines = async (movementId: number): Promise<StockMovementLine[]
   return (data ?? []) as StockMovementLine[];
 };
 
-const getMovementDetail = async (movementId: number): Promise<StockMovementDetail> => {
-  const { data: movement, error: movError } = await supabase
-    .from('stock_movements')
-    .select('*')
-    .eq('id', movementId)
-    .single();
-
-  if (movError) throw movError;
-
-  const { data: rawLines, error: linesError } = await supabase
-    .from('stock_movement_lines')
-    .select(`
-      *,
-      global_stocks (
-        id,
-        quantity,
-        global_shipment_items ( name, product_code )
-      )
-    `)
-    .eq('movement_id', movementId)
-    .order('id', { ascending: true });
-
-  if (linesError) throw linesError;
-
-  const linesData = rawLines ?? [];
-
-  const locationIds = new Set<number>();
-  for (const line of linesData) {
-    if (line.from_location_id) locationIds.add(line.from_location_id);
-    if (line.to_location_id) locationIds.add(line.to_location_id);
-  }
-
-  const locationMap = new Map<number, string>();
-  if (locationIds.size > 0) {
-    const { data: locations } = await supabase
-      .from('stock_locations')
-      .select('id, name, code')
-      .in('id', Array.from(locationIds));
-
-    for (const loc of locations ?? []) {
-      locationMap.set(loc.id, loc.name || loc.code || `#${loc.id}`);
-    }
-  }
-
-  const mappedLines: StockMovementLineView[] = linesData.map((line) => {
-    const stockRow = line.global_stocks as unknown as {
-      id: number;
-      quantity: number;
-      global_shipment_items: { name: string; product_code: string | null } | null;
-    } | null;
-
-    let stockLabel: string | null = null;
-    if (stockRow?.global_shipment_items) {
-      const gsi = stockRow.global_shipment_items;
-      stockLabel = `${gsi.name}${gsi.product_code ? ` (${gsi.product_code})` : ''}`;
-    } else if (line.stock_id) {
-      stockLabel = `Stock #${line.stock_id}`;
-    }
-
-    return {
-      id: line.id,
-      movement_id: line.movement_id,
-      stock_id: line.stock_id,
-      quantity: line.quantity,
-      from_location_id: line.from_location_id,
-      to_location_id: line.to_location_id,
-      from_availability: line.from_availability as StockAvailability | null,
-      to_availability: line.to_availability as StockAvailability | null,
-      stock_label: stockLabel,
-      from_location_label: line.from_location_id ? (locationMap.get(line.from_location_id) ?? null) : null,
-      to_location_label: line.to_location_id ? (locationMap.get(line.to_location_id) ?? null) : null,
-    };
+const getMovementDetail = async (
+  tenantId: number,
+  movementId: number,
+): Promise<StockMovementDetail> => {
+  const { data, error } = await supabase.rpc('get_stock_movement_for_tenant', {
+    p_tenant_id: tenantId,
+    p_movement_id: movementId,
   });
+  if (error) throw error;
+
+  const parsed = (data ?? {}) as { movement?: StockMovement; lines?: StockMovementLineView[] };
+  if (!parsed.movement) {
+    throw new Error('movement not found');
+  }
 
   return {
-    movement: movement as StockMovement,
-    lines: mappedLines,
+    movement: parsed.movement,
+    lines: parsed.lines ?? [],
   };
 };
 

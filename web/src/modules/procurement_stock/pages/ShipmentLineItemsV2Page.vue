@@ -2525,11 +2525,9 @@ const copyShipmentItemsMarkdown = async () => {
       price: Number(row.price) || 0,
       quantity: Number(row.quantity) || 0,
       weightKg: calculateLineGrossWeightKg(row.rawItem),
-      cost: Number(row.cost) || 0,
     })),
     {
       purchaseSymbol: currentPurchaseCurrencySymbol.value,
-      costSymbol: currentCostCurrencySymbol.value,
     },
   );
   try {

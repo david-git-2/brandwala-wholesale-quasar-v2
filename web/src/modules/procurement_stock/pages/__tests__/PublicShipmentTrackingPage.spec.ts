@@ -101,6 +101,24 @@ describe('PublicShipmentTrackingPage.vue', () => {
     expect(wrapper.text()).toContain('Link not found');
   });
 
+  it('shows link not found when a revoked token returns no shipment', async () => {
+    getShipmentPublicStatusMock.mockResolvedValueOnce(null);
+    const wrapper = mount(PublicShipmentTrackingPage, {
+      global: {
+        plugins: [Quasar],
+        stubs: { QPage: qPageStub },
+      },
+    });
+    await flushPromises();
+
+    expect(getShipmentPublicStatusMock).toHaveBeenCalledWith('tok-valid-123');
+    const text = wrapper.text();
+    expect(text).toContain('Link not found');
+    expect(text).not.toContain('Secret Supplier');
+    expect(text).not.toContain('landed');
+    expect(text).not.toContain('@');
+  });
+
   it('shows link not found when RPC throws or returns null without leaking error details', async () => {
     getShipmentPublicStatusMock.mockRejectedValueOnce(new Error('permission denied for table shipments'));
     const wrapper = mount(PublicShipmentTrackingPage, {

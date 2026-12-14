@@ -8222,6 +8222,12 @@ BEGIN
     RETURN NULL;
   END IF;
 
+  -- Placement already checked tenant membership. Bind the books tenant when the
+  -- request has no session tenant so the draft bill can be saved.
+  IF public.auth_tenant_id() IS NULL THEN
+    PERFORM set_config('request.jwt.claim.tenant_id', p_tenant_id::text, true);
+  END IF;
+
   SELECT b.id, b.currency_code, b.note, b.invoice_date
   INTO v_draft_bill_id, v_draft_ccy, v_draft_note, v_draft_date
   FROM money_kernel.bills b

@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS "public"."shop_orders" (
     "return_ref" "text",
     "collection_source" "public"."collection_source_type",
     "payout_settlement_status" "text",
+    "payout_settled_amount" numeric(12,2) DEFAULT 0 NOT NULL,
     "profit_basis" "text" DEFAULT 'total_cost'::"text",
     "first_offer_rate" numeric,
     "final_offer_rate" numeric,
@@ -3230,10 +3231,21 @@ $$;
 ALTER FUNCTION "public"."add_to_shop_cart"("p_shop_id" bigint, "p_product_id" bigint, "p_global_stock_allocation_id" bigint, "p_quantity" integer, "p_customer_sell_price_amount" numeric, "p_customer_sell_price_currency_id" bigint, "p_global_stock_id" bigint) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."add_to_shop_cart"("p_shop_id" bigint, "p_product_id" bigint, "p_global_stock_allocation_id" bigint DEFAULT NULL::bigint, "p_quantity" integer DEFAULT 1, "p_customer_sell_price_amount" numeric DEFAULT NULL::numeric, "p_customer_sell_price_currency_id" bigint DEFAULT NULL::bigint, "p_global_stock_id" bigint DEFAULT NULL::bigint, "p_listing_id" bigint DEFAULT NULL::bigint, "p_grade_slug" "text" DEFAULT NULL::"text") RETURNS "jsonb"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
-    AS $$
+CREATE OR REPLACE FUNCTION public.add_to_shop_cart(
+  p_shop_id bigint,
+  p_product_id bigint,
+  p_global_stock_allocation_id bigint DEFAULT NULL::bigint,
+  p_quantity integer DEFAULT 1,
+  p_customer_sell_price_amount numeric DEFAULT NULL::numeric,
+  p_customer_sell_price_currency_id bigint DEFAULT NULL::bigint,
+  p_global_stock_id bigint DEFAULT NULL::bigint,
+  p_listing_id bigint DEFAULT NULL::bigint,
+  p_grade_slug text DEFAULT NULL::text
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO public
+AS $$
 DECLARE
   v_cart_res jsonb;
   v_cart_id bigint;
@@ -3249,6 +3261,7 @@ DECLARE
   v_prod_price_currency_id bigint;
   v_listing_id bigint;
   v_global_stock_id bigint;
+  v_global_stock_allocation_id bigint;
   v_grade_tag_id bigint;
   v_sell_price_amount numeric;
   v_sell_price_currency_id bigint;
@@ -3266,7 +3279,16 @@ DECLARE
   v_customer_sell_price_currency_id bigint;
   v_min_available_units integer;
   v_product_available_units integer;
+  v_price_tier_code text;
+  v_listing_sell_amount numeric;
+  v_pin_stock_id bigint;
+  v_pin_allocation_id bigint;
+  v_lot_pinned boolean := false;
 BEGIN
+  IF p_quantity IS NULL OR p_quantity <= 0 THEN
+    RAISE EXCEPTION 'quantity must be greater than zero';
+  END IF;
+
   v_cart_res := public.get_or_create_shop_cart(p_shop_id);
   v_cart_id := (v_cart_res->'cart'->>'id')::bigint;
 
@@ -3283,6 +3305,13 @@ BEGIN
     RAISE EXCEPTION 'cart additions not allowed';
   END IF;
 
+  SELECT nullif(trim(sca.price_tier_code), '')
+  INTO v_price_tier_code
+  FROM public.shop_customer_group_access sca
+  WHERE sca.shop_id = p_shop_id
+    AND sca.customer_group_id = public.current_customer_group_id(v_tenant_id)
+    AND sca.status IS TRUE;
+
   SELECT name, image_url, list_price_amount, list_price_currency_id, available_units
   INTO v_prod_name, v_prod_image, v_prod_price_amount, v_prod_price_currency_id, v_product_available_units
   FROM public.products
@@ -3292,7 +3321,12 @@ BEGIN
     RAISE EXCEPTION 'product not found';
   END IF;
 
-  v_global_stock_id := coalesce(p_global_stock_id, p_global_stock_allocation_id);
+  SELECT pins.o_global_stock_allocation_id, pins.o_global_stock_id
+  INTO v_global_stock_allocation_id, v_global_stock_id
+  FROM public._resolve_shop_cart_stock_pins(p_global_stock_allocation_id, p_global_stock_id) AS pins;
+
+  v_pin_stock_id := v_global_stock_id;
+  v_pin_allocation_id := v_global_stock_allocation_id;
 
   IF v_shop_type IN ('fixed_price', 'dropship') THEN
     IF p_listing_id IS NOT NULL THEN
@@ -3308,12 +3342,7 @@ BEGIN
         AND l.shop_id = p_shop_id
         AND l.product_id = p_product_id
         AND l.is_active = TRUE;
-    ELSIF v_global_stock_id IS NOT NULL THEN
-      SELECT coalesce(gs_ref.grade_tag_id, public.default_stock_grade_tag_id())
-      INTO v_grade_tag_id
-      FROM public.global_stocks gs_ref
-      WHERE gs_ref.id = v_global_stock_id;
-
+    ELSIF v_global_stock_allocation_id IS NOT NULL THEN
       SELECT
         l.id, coalesce(l.grade_tag_id, gs.grade_tag_id), l.sell_price_amount, l.sell_price_currency_id,
         l.minimum_sell_price_amount, l.minimum_sell_price_currency_id, l.display_quantity_override
@@ -3324,10 +3353,53 @@ BEGIN
       LEFT JOIN public.global_stocks gs ON gs.id = l.global_stock_id
       WHERE l.shop_id = p_shop_id
         AND l.product_id = p_product_id
+        AND l.global_stock_allocation_id = v_global_stock_allocation_id
+        AND l.is_active = TRUE;
+
+      IF v_listing_id IS NOT NULL THEN
+        v_lot_pinned := true;
+      END IF;
+    ELSIF v_global_stock_id IS NOT NULL THEN
+      SELECT
+        l.id, coalesce(l.grade_tag_id, gs.grade_tag_id), l.sell_price_amount, l.sell_price_currency_id,
+        l.minimum_sell_price_amount, l.minimum_sell_price_currency_id, l.display_quantity_override
+      INTO
+        v_listing_id, v_grade_tag_id, v_sell_price_amount, v_sell_price_currency_id,
+        v_min_sell_price_amount, v_min_sell_price_currency_id, v_display_qty_override
+      FROM public.shop_product_listings l
+      LEFT JOIN public.global_stocks gs ON gs.id = l.global_stock_id
+      WHERE l.shop_id = p_shop_id
+        AND l.product_id = p_product_id
+        AND l.global_stock_id = v_global_stock_id
         AND l.is_active = TRUE
-        AND coalesce(l.grade_tag_id, gs.grade_tag_id) = v_grade_tag_id
       ORDER BY l.id ASC
       LIMIT 1;
+
+      IF v_listing_id IS NOT NULL THEN
+        v_lot_pinned := true;
+      END IF;
+
+      IF v_listing_id IS NULL THEN
+        SELECT coalesce(gs_ref.grade_tag_id, public.default_stock_grade_tag_id())
+        INTO v_grade_tag_id
+        FROM public.global_stocks gs_ref
+        WHERE gs_ref.id = v_global_stock_id;
+
+        SELECT
+          l.id, coalesce(l.grade_tag_id, gs.grade_tag_id), l.sell_price_amount, l.sell_price_currency_id,
+          l.minimum_sell_price_amount, l.minimum_sell_price_currency_id, l.display_quantity_override
+        INTO
+          v_listing_id, v_grade_tag_id, v_sell_price_amount, v_sell_price_currency_id,
+          v_min_sell_price_amount, v_min_sell_price_currency_id, v_display_qty_override
+        FROM public.shop_product_listings l
+        LEFT JOIN public.global_stocks gs ON gs.id = l.global_stock_id
+        WHERE l.shop_id = p_shop_id
+          AND l.product_id = p_product_id
+          AND l.is_active = TRUE
+          AND coalesce(l.grade_tag_id, gs.grade_tag_id) = v_grade_tag_id
+        ORDER BY l.id ASC
+        LIMIT 1;
+      END IF;
     ELSIF p_grade_slug IS NOT NULL AND trim(p_grade_slug) <> '' THEN
       SELECT
         l.id, coalesce(l.grade_tag_id, gs.grade_tag_id), l.sell_price_amount, l.sell_price_currency_id,
@@ -3352,16 +3424,33 @@ BEGIN
       RAISE EXCEPTION 'active product listing not found on this shop';
     END IF;
 
+    IF v_shop_type = 'dropship' AND EXISTS (
+      SELECT 1
+      FROM public.shop_listing_group_hides h
+      WHERE h.listing_id = v_listing_id
+        AND h.customer_group_id = public.current_customer_group_id(v_tenant_id)
+    ) THEN
+      RAISE EXCEPTION 'product not available for this customer';
+    END IF;
+
+    v_listing_sell_amount := v_sell_price_amount;
+
     v_grade_tag_id := coalesce(v_grade_tag_id, public.default_stock_grade_tag_id());
 
     IF v_grade_tag_id IS NULL THEN
       RAISE EXCEPTION 'listing grade required';
     END IF;
 
-    v_global_stock_id := NULL;
-
-    SELECT public.shop_product_grade_avg_landed_cost(v_tenant_id, p_product_id, v_grade_tag_id)
-    INTO v_landed_cost;
+    IF v_lot_pinned THEN
+      SELECT coalesce(gsi.landed_cost_bdt, public.calculate_landed_unit_cost(gs.shipment_item_id))
+      INTO v_landed_cost
+      FROM public.global_stocks gs
+      JOIN public.global_shipment_items gsi ON gsi.id = gs.shipment_item_id
+      WHERE gs.id = v_pin_stock_id;
+    ELSE
+      SELECT public.shop_product_grade_avg_landed_cost(v_tenant_id, p_product_id, v_grade_tag_id)
+      INTO v_landed_cost;
+    END IF;
 
     IF v_shop_type = 'fixed_price' THEN
       IF v_pricing_method = 'markup' THEN
@@ -3371,15 +3460,41 @@ BEGIN
       END IF;
     END IF;
 
-    v_available_to_sell := public.shop_product_grade_available_units(v_tenant_id, p_product_id, v_grade_tag_id);
-    IF v_display_qty_override IS NOT NULL THEN
-      v_available_to_sell := v_display_qty_override;
+    v_sell_price_amount := public.resolve_shop_customer_tier_sell_amount(
+      v_price_tier_code,
+      v_listing_id,
+      v_sell_price_amount,
+      v_listing_sell_amount,
+      v_min_sell_price_amount
+    );
+
+    IF v_lot_pinned THEN
+      v_available_to_sell := greatest(0, floor(public.global_stock_atp_qty(v_pin_stock_id))::integer);
+    ELSE
+      v_available_to_sell := public.shop_product_grade_available_units(v_tenant_id, p_product_id, v_grade_tag_id);
+      IF v_display_qty_override IS NOT NULL THEN
+        v_available_to_sell := v_display_qty_override;
+      END IF;
     END IF;
 
-    SELECT id, quantity INTO v_existing_item_id, v_existing_item_qty
-    FROM public.shop_cart_items
-    WHERE cart_id = v_cart_id
-      AND listing_id = v_listing_id;
+    IF v_lot_pinned THEN
+      IF v_pin_allocation_id IS NOT NULL THEN
+        SELECT id, quantity INTO v_existing_item_id, v_existing_item_qty
+        FROM public.shop_cart_items
+        WHERE cart_id = v_cart_id
+          AND global_stock_allocation_id = v_pin_allocation_id;
+      ELSE
+        SELECT id, quantity INTO v_existing_item_id, v_existing_item_qty
+        FROM public.shop_cart_items
+        WHERE cart_id = v_cart_id
+          AND global_stock_id = v_pin_stock_id;
+      END IF;
+    ELSE
+      SELECT id, quantity INTO v_existing_item_id, v_existing_item_qty
+      FROM public.shop_cart_items
+      WHERE cart_id = v_cart_id
+        AND listing_id = v_listing_id;
+    END IF;
 
     v_existing_item_qty := coalesce(v_existing_item_qty, 0);
     v_target_qty := v_existing_item_qty + p_quantity;
@@ -3402,7 +3517,11 @@ BEGIN
           v_customer_sell_price_currency_id := v_sell_price_currency_id;
         END IF;
 
-        IF v_customer_sell_price_currency_id = v_min_sell_price_currency_id
+        IF (
+             v_customer_sell_price_currency_id IS NOT DISTINCT FROM v_min_sell_price_currency_id
+             OR v_customer_sell_price_currency_id IS NULL
+           )
+           AND coalesce(v_min_sell_price_amount, 0) > 0
            AND v_customer_sell_price_amount < v_min_sell_price_amount THEN
           RAISE EXCEPTION 'price cannot be lower than the minimum sell price %', v_min_sell_price_amount;
         END IF;
@@ -3445,7 +3564,9 @@ BEGIN
       name, image_url
     )
     VALUES (
-      v_cart_id, p_product_id, v_listing_id, v_grade_tag_id, NULL, NULL,
+      v_cart_id, p_product_id, v_listing_id, v_grade_tag_id,
+      CASE WHEN v_lot_pinned THEN v_pin_stock_id ELSE NULL END,
+      CASE WHEN v_lot_pinned THEN v_pin_allocation_id ELSE NULL END,
       p_quantity, 1,
       CASE WHEN v_shop_type = 'dropship' THEN coalesce(v_landed_cost, v_prod_price_amount) ELSE v_prod_price_amount END,
       CASE WHEN v_shop_type = 'dropship' THEN v_buy_currency_id ELSE v_prod_price_currency_id END,
@@ -4064,8 +4185,9 @@ declare
   v_books_tenant_id bigint;
   r record;
   v_hold numeric;
-  v_paid numeric;
   v_outstanding numeric;
+  v_apply numeric;
+  v_new_settled numeric;
 begin
   if v_remaining <= 0 then
     return;
@@ -4074,7 +4196,9 @@ begin
   v_books_tenant_id := public.resolve_books_tenant_id(p_tenant_id);
 
   for r in
-    select o.id
+    select
+      o.id,
+      coalesce(o.payout_settled_amount, 0) as payout_settled_amount
     from public.shop_orders o
     where o.profile_id = p_profile_id
       and o.shop_type_snapshot = 'dropship'
@@ -4098,35 +4222,25 @@ begin
       and u.type = 'credit'
       and coalesce(u.metadata->>'transaction_type', '') = 'dropship_profit';
 
-    select coalesce(sum(u.amount), 0)
-    into v_paid
-    from public.cashbook_entries u
-    where u.tenant_id = v_books_tenant_id
-      and u.entity_type in ('middleman', 'customer')
-      and u.entity_id = p_profile_id
-      and u.type = 'debit'
-      and coalesce(u.metadata->>'transaction_type', '') = 'profit_paid_out'
-      and coalesce(u.metadata->>'shop_order_id', u.metadata->>'order_id', '') = r.id::text;
-
-    v_outstanding := greatest(v_hold - v_paid, 0);
+    v_outstanding := greatest(v_hold - r.payout_settled_amount, 0);
 
     if v_outstanding <= 0 then
       continue;
     end if;
 
-    if v_remaining >= v_outstanding then
-      update public.shop_orders
-      set payout_settlement_status = 'paid',
-          updated_at = now()
-      where id = r.id;
-      v_remaining := v_remaining - v_outstanding;
-    else
-      update public.shop_orders
-      set payout_settlement_status = 'partial',
-          updated_at = now()
-      where id = r.id;
-      v_remaining := 0;
-    end if;
+    v_apply := least(v_remaining, v_outstanding);
+    v_new_settled := r.payout_settled_amount + v_apply;
+
+    update public.shop_orders o
+    set payout_settled_amount = round(v_new_settled, 2),
+        payout_settlement_status = case
+          when v_new_settled >= v_hold and v_hold > 0 then 'paid'
+          else 'partial'
+        end,
+        updated_at = now()
+    where o.id = r.id;
+
+    v_remaining := v_remaining - v_apply;
   end loop;
 end;
 $$;
@@ -35099,6 +35213,72 @@ $$;
 ALTER FUNCTION "public"."list_stock_movements"("p_tenant_id" bigint, "p_limit" integer, "p_offset" integer) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."get_stock_movement_for_tenant"("p_tenant_id" bigint, "p_movement_id" bigint) RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_movement public.stock_movements%rowtype;
+  v_lines jsonb;
+begin
+  if p_tenant_id is null or p_movement_id is null then
+    raise exception 'movement not found';
+  end if;
+
+  if not public.has_active_tenant_membership(p_tenant_id)
+     and not public.is_superadmin() then
+    raise exception 'not authorized';
+  end if;
+
+  select * into v_movement
+  from public.stock_movements m
+  where m.id = p_movement_id
+    and m.tenant_id = p_tenant_id;
+
+  if not found then
+    raise exception 'movement not found';
+  end if;
+
+  select coalesce(jsonb_agg(line_json order by line_id), '[]'::jsonb)
+  into v_lines
+  from (
+    select
+      l.id as line_id,
+      jsonb_build_object(
+        'id', l.id,
+        'movement_id', l.movement_id,
+        'stock_id', l.stock_id,
+        'quantity', l.quantity,
+        'from_location_id', l.from_location_id,
+        'to_location_id', l.to_location_id,
+        'from_availability', l.from_availability,
+        'to_availability', l.to_availability,
+        'stock_label', coalesce(
+          nullif(btrim(gsi.name), '') || case
+            when nullif(btrim(gsi.product_code), '') is not null then ' (' || btrim(gsi.product_code) || ')'
+            else ''
+          end,
+          case when l.stock_id is not null then 'Stock #' || l.stock_id::text else null end
+        ),
+        'from_location_label', coalesce(fl.name, fl.code),
+        'to_location_label', coalesce(tl.name, tl.code)
+      ) as line_json
+    from public.stock_movement_lines l
+    left join public.global_stocks gs on gs.id = l.stock_id
+    left join public.global_shipment_items gsi on gsi.id = gs.shipment_item_id
+    left join public.stock_locations fl on fl.id = l.from_location_id
+    left join public.stock_locations tl on tl.id = l.to_location_id
+    where l.movement_id = v_movement.id
+  ) lines;
+
+  return jsonb_build_object('movement', to_jsonb(v_movement), 'lines', v_lines);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."get_stock_movement_for_tenant"("p_tenant_id" bigint, "p_movement_id" bigint) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."list_store_product_pricing"("p_tenant_id" bigint, "p_store_id" bigint, "p_page" integer DEFAULT 1, "p_page_size" integer DEFAULT 10, "p_search" "text" DEFAULT NULL::"text", "p_shipment_id" bigint DEFAULT NULL::bigint) RETURNS "jsonb"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -49265,7 +49445,8 @@ begin
   select * into v_cart from public.shop_carts c
   where c.shop_id = p_shop_id
     and c.customer_group_id = v_customer_group_id and c.status = 'active'
-  order by c.id desc limit 1;
+  order by c.id desc limit 1
+  for update;
 
   if v_cart.id is null then raise exception 'active cart not found'; end if;
   v_order_tenant_id := public.resolve_books_tenant_id(v_cart.tenant_id);
@@ -49289,6 +49470,23 @@ begin
       and coalesce(ci.customer_sell_price_amount, ci.unit_sell_price_amount, 0) < ci.unit_minimum_sell_price_amount
   ) then
     raise exception 'price floor violation: some items are priced below the minimum sell price';
+  end if;
+
+  if exists (
+    select 1
+    from public.shop_cart_items ci
+    left join public.shop_product_listings l on l.id = ci.listing_id
+    where ci.cart_id = v_cart.id
+      and ci.quantity > coalesce(
+        l.display_quantity_override,
+        public.shop_product_grade_available_units(
+          v_cart.tenant_id,
+          ci.product_id,
+          coalesce(ci.grade_tag_id, l.grade_tag_id, public.default_stock_grade_tag_id())
+        )
+      )
+  ) then
+    raise exception 'insufficient stock at checkout';
   end if;
 
   v_profile_id := p_profile_id;
@@ -49467,7 +49665,7 @@ declare
   v_rem_override_qty integer;
   v_order_tenant_id bigint;
 begin
-  select * into v_cart from public.shop_carts where id = p_cart_id and status = 'active';
+  select * into v_cart from public.shop_carts where id = p_cart_id and status = 'active' for update;
   if v_cart.id is null then
     raise exception 'active cart not found';
   end if;
@@ -49499,7 +49697,7 @@ begin
     if exists (
       select 1 from public.shop_cart_items ci
       where ci.cart_id = p_cart_id
-        and ci.customer_sell_price_currency_id = ci.unit_minimum_sell_price_currency_id
+        and coalesce(ci.unit_minimum_sell_price_amount, 0) > 0
         and ci.customer_sell_price_amount < ci.unit_minimum_sell_price_amount
     ) then
       raise exception 'price floor violation: some items are priced below the minimum sell price';

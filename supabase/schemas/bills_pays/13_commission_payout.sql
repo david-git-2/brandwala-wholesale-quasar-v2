@@ -38,6 +38,9 @@ declare
   v_ledger_source_id text;
   v_method text := coalesce(nullif(btrim(p_payout_method), ''), 'bank_transfer');
   v_paid_on date := coalesce(p_paid_on, current_date);
+  v_earned numeric;
+  v_paid_out numeric;
+  v_remaining_earned numeric;
 begin
   if p_tenant_id is null then
     raise exception 'Tenant ID is required';
@@ -111,6 +114,31 @@ begin
   end if;
 
   perform public._kernel_lock_cashbook_point_pots(p_cashbook_point_id);
+
+  select coalesce(sum(u.amount), 0)
+  into v_earned
+  from public.cashbook_entries u
+  where u.tenant_id = v_books_tenant_id
+    and u.entity_type in ('middleman', 'customer')
+    and u.entity_id = p_profile_id
+    and u.type = 'credit'
+    and coalesce(u.metadata->>'section', '') = 'payout_earned';
+
+  select coalesce(sum(u.amount), 0)
+  into v_paid_out
+  from public.cashbook_entries u
+  where u.tenant_id = v_books_tenant_id
+    and u.entity_type in ('middleman', 'customer')
+    and u.entity_id = p_profile_id
+    and u.type = 'debit'
+    and coalesce(u.metadata->>'transaction_type', '') = 'profit_paid_out';
+
+  v_remaining_earned := greatest(round(v_earned - v_paid_out, 2), 0);
+
+  if round(p_amount, 2) > v_remaining_earned then
+    raise exception 'Payout amount % exceeds remaining earned balance %',
+      round(p_amount, 2), v_remaining_earned;
+  end if;
 
   insert into public.pays (
     tenant_id,
