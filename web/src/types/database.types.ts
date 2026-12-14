@@ -6752,6 +6752,39 @@ isOneToOne: false
 "create_pp_shipment":
 { Args: { "p_name": string,"p_pp_cargo_group_id"?: number,"p_tenant_id": number }; Returns: Json
                            },
+"create_product_based_costing_file_for_tenant":
+{ Args: { "p_payload": Json }; Returns: {
+              "buy_currency_code": string,
+"buy_currency_id": number,
+"cargo_rate_kg_gbp": number | null,
+"conversion_rate": number | null,
+"created_at": string,
+"customer_group_id": number | null,
+"default_shipment_id": number | null,
+"id": number,
+"invoice_id": number | null,
+"market_code": string | null,
+"name": string | null,
+"note": string | null,
+"offer_pricing_mode": Database["public"]['Enums']["pbc_offer_pricing_mode"],
+"order_for": string | null,
+"profile_id": number | null,
+"profit_rate": number | null,
+"sell_currency_code": string,
+"sell_currency_id": number,
+"status": string | null,
+"tenant_id": number | null,
+"updated_at": string,
+"vat_rate": number | null,
+"vendor_code": string | null,
+"vendor_id": number | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "product_based_costing_files"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "create_sales_invoice":
 { Args: { "p_due_date"?: string,"p_invoice_date"?: string,"p_invoice_no"?: string,"p_invoice_type"?: Database["public"]['Enums']["global_invoice_type"],"p_note"?: string,"p_profile_id"?: number,"p_recipient_address"?: string,"p_recipient_name"?: string,"p_recipient_phone"?: string,"p_recipient_profile_id"?: number,"p_retail_billing_mode"?: Database["public"]['Enums']["retail_billing_mode"],"p_tenant_id": number }; Returns: {
               "ap_kind": string | null,
@@ -7087,6 +7120,39 @@ isOneToOne: false
 "delete_pp_shipment":
 { Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: undefined
                            },
+"delete_product_based_costing_file_for_tenant":
+{ Args: { "p_file_id": number }; Returns: {
+              "buy_currency_code": string,
+"buy_currency_id": number,
+"cargo_rate_kg_gbp": number | null,
+"conversion_rate": number | null,
+"created_at": string,
+"customer_group_id": number | null,
+"default_shipment_id": number | null,
+"id": number,
+"invoice_id": number | null,
+"market_code": string | null,
+"name": string | null,
+"note": string | null,
+"offer_pricing_mode": Database["public"]['Enums']["pbc_offer_pricing_mode"],
+"order_for": string | null,
+"profile_id": number | null,
+"profit_rate": number | null,
+"sell_currency_code": string,
+"sell_currency_id": number,
+"status": string | null,
+"tenant_id": number | null,
+"updated_at": string,
+"vat_rate": number | null,
+"vendor_code": string | null,
+"vendor_id": number | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "product_based_costing_files"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "delete_shipment":
 { Args: { "p_id": number }; Returns: undefined
                            },

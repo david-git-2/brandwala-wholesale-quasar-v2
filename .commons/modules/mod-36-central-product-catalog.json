@@ -5,7 +5,7 @@
   "description": "## Purpose\nOne master product list per company books tenant: name, barcode, product code, vendor, market, list price, image URL, and brand/category labels. Used to cost, stock, shop, and receive supplier feeds.\n\n- **Users:** Merchandising, sourcing, storefront ops.\n- **Not in schema yet:** variants / size SKUs as child rows. Identity is `barcode` + `product_code` + `vendor_id` + `market_code` on `products`.\n\n## Surfaces\n| Screen | Path | Notes |\n| --- | --- | --- |\n| Hub | `/app/products` | Cards: catalog, brands, categories |\n| List | `/app/products/list` | Infinite list via `list_products_paginated` |\n| Details | `/app/products/:id` | Edit / delete |\n| Brands | `/app/products/brands` | `product_brands` rows |\n| Categories | `/app/products/categories` | `product_categories` rows |\n\nGuard: `requiredModule: 'products'`, roles `admin`/`staff` (`web/src/modules/shop_order/submodules/products/routes/index.ts`). Product **rows** need `products` **edit** (`can_manage_products_for_books_tenant`). Brand/category **writes** are currently open to any signed-in user (bug).\n\n## Data\n- `products`: scoped by `tenant_id` (books parent). Unique index `uq_products_vendor_catalog_full_key` only if vendor_id, tenant, market, barcode, **and** product_code are all set.\n- `source` may only be `website` or `excel`.\n- Lookups: `product_brands` / `product_categories` (per vendor). Products also store free-text `brand` / `category` — two lists can drift.\n- List RPC: `list_products_paginated`. Get RPC: `get_product_for_tenant`. Writes today: direct table insert/update/delete (`productRepository.ts`).\n- Create dialog sends `vendor_code` but often **not** `vendor_id`, so the unique key may not apply.\n\n```mermaid\nflowchart TB\n  Hub[Products hub] --> List[ProductsPage infinite query]\n  Hub --> Brands[ProductBrandsPage]\n  Hub --> Cats[ProductCategoriesPage]\n  List --> Create[ProductCreateDialog]\n  List --> Details[ProductDetailsPage]\n  Create --> Repo[productRepository]\n  Repo --> Products[(products text brand/category)]\n  Repo --> Lookups[(product_brands / product_categories)]\n  Feeds[UK scrapers / Excel] --> Products\n```\n\n## Rules that must stay true\n1. Catalog rows belong on the parent books tenant (`resolve_books_tenant_id`).\n2. Load a product only with `get_product_for_tenant` — never by id alone.\n3. Brand and category **writes** use the same tenant manage check as products.\n4. Create/bulk-import set `vendor_id` when a vendor is chosen; duplicate tenant+vendor+market+barcode+code is rejected.\n5. Filters and create-product use the same brand/category list as the Brands/Categories pages.\n6. After save or bulk import, brand lists and product list refresh (no 20-minute brand cache).\n7. Do not mix this catalog with `koba_products` or `thrift_*`.\n\n## Feeds\nUK/specialty scrapers write this catalog (except Koba → `koba_products`). Index: `python/scripts/uk/SUPPLIER_FEEDS.md`. Brand Factory (BF / vendor 22) is the new feed.\n\n## Open gaps (tasks on this module)\nBrand/category RLS, vendor_id uniqueness, one taxonomy, tenant-scoped get, brand cache, Vitest, pgTAP, split oversized pages. See tasks 56–63. Variant/SKU child rows and image galleries are **out of scope** until a later milestone.\n\n## Code roots\n`web/src/modules/shop_order/submodules/products/`.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T04:18:58.510233+00:00",
+  "updated_at": "2026-12-14T06:20:03.178329+00:00",
   "tasks": [
     {
       "id": 56,
@@ -19,13 +19,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 75,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:20:03.714+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:39:57.066231+00:00",
-      "updated_at": "2026-12-14T04:18:59.189829+00:00"
+      "updated_at": "2026-12-14T06:20:03.770886+00:00"
     },
     {
       "id": 57,
@@ -39,13 +39,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 90,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 25,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:20:04.294+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:39:57.637725+00:00",
-      "updated_at": "2026-12-14T04:18:59.766146+00:00"
+      "updated_at": "2026-12-14T06:20:04.35601+00:00"
     },
     {
       "id": 58,
@@ -65,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-13T15:39:58.231269+00:00",
-      "updated_at": "2026-12-14T04:19:00.415522+00:00"
+      "updated_at": "2026-12-14T06:20:04.996456+00:00"
     },
     {
       "id": 59,
@@ -79,13 +79,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 30,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 15,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:20:05.546+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:39:58.80491+00:00",
-      "updated_at": "2026-12-14T04:19:01.001216+00:00"
+      "updated_at": "2026-12-14T06:20:05.604519+00:00"
     },
     {
       "id": 60,
@@ -105,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:39:59.472796+00:00",
-      "updated_at": "2026-12-14T04:19:01.564105+00:00"
+      "updated_at": "2026-12-14T06:20:06.208219+00:00"
     },
     {
       "id": 61,
@@ -125,14 +125,14 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:40:00.08141+00:00",
-      "updated_at": "2026-12-14T04:19:02.100673+00:00"
+      "updated_at": "2026-12-14T06:20:06.776907+00:00"
     },
     {
       "id": 62,
       "module_id": 36,
       "title": "Add database tests for catalog access, uniqueness, and lists",
-      "description": "## Summary\nThe database must prove that one company cannot edit another’s brands, that duplicate supplier products are blocked, and that the product list only returns this company’s rows.\n\n## Implementation Context\n- **Target Files & Symbols:** `[NEW] supabase/tests/product_catalog.sql`. Cover: `product_brands` / `product_categories` write RLS; `uq_products_vendor_catalog_full_key`; `list_products_paginated` tenant scope; `get_product_for_tenant`; child tenant resolves via `resolve_books_tenant_id` to parent books products.\n- **Out of Scope:** Shop `vendor_catalog` storefront RPCs, Koba/Thrift tables, scrapers.\n- **Invariant:** Do not change RPC signatures; tests only unless a failing invariant is already assigned to a bug task.",
-      "acceptance_note": "- [ ] Tests cover brand/category RLS, duplicate vendor catalog key, tenant-scoped list and get, child workspace seeing parent books products\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/product_catalog.sql`",
+      "description": "## Summary\nThe database must prove that one company cannot edit another’s brands, that duplicate supplier products are blocked, and that the product list only returns this company’s rows.\n\n## Implementation Context\n- **Target Files & Symbols:** `[NEW] supabase/tests/product_catalog.sql`. Cover: `product_brands` / `product_categories` write RLS; `uq_products_vendor_catalog_full_key`; `list_products_paginated` tenant scope; `get_product_for_tenant`; child tenant resolves via `resolve_books_tenant_id` to parent books products.\n- **Out of Scope:** Shop `vendor_catalog` storefront RPCs, Koba/Thrift tables, scrapers.\n- **Invariant:** Do not change RPC signatures; tests only unless a failing invariant is already assigned to a bug task.\n- **Also cover once the list bug is fixed:** `list_products_paginated` with `p_tenant_id` null must not return every company’s products (it is `SECURITY DEFINER` and granted to `anon`).\n",
+      "acceptance_note": "- [ ] Tests cover a product list call with no company id\n- [ ] Tests cover brand/category RLS, duplicate vendor catalog key, tenant-scoped list and get, child workspace seeing parent books products\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/product_catalog.sql`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -145,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-13T15:40:00.680142+00:00",
-      "updated_at": "2026-12-14T04:19:02.689669+00:00"
+      "updated_at": "2026-12-14T06:20:07.437695+00:00"
     },
     {
       "id": 63,
@@ -165,7 +165,87 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-13T15:40:01.302578+00:00",
-      "updated_at": "2026-12-14T04:19:03.245294+00:00"
+      "updated_at": "2026-12-14T06:20:08.021093+00:00"
+    },
+    {
+      "id": 175,
+      "module_id": 36,
+      "title": "A product list with no company must not show every catalog",
+      "description": "## Summary\nCalling the product list without a company returns every company’s products, including prices and barcodes. Someone who is not signed in can do that.\n\n## Implementation Context\n- **Repro / Trigger:** Call `list_products_paginated` with `p_tenant_id` null (or omitted). The function is `SECURITY DEFINER` and `GRANT ALL` to `anon` and `authenticated` in `supabase/schemas/public.sql`.\n- **Actual vs. Expected:** The access check runs only when `p_tenant_id is not null` (`user_can_access_tenant_fetch`). Then `v_scope_tenant_id` is null and the query is `(v_scope_tenant_id is null or p.tenant_id = v_scope_tenant_id)`, so every row matches. `get_product_for_tenant` already rejects a null tenant. Expected: null tenant is refused; a signed-out caller cannot list products; a signed-in user only sees books products for a company they can access (`resolve_books_tenant_id`).\n- **Suspected Location:** `public.list_products_paginated` around the `p_tenant_id` check and the `where` clause; its grants.\n",
+      "acceptance_note": "- [ ] A signed-out caller cannot list the catalog\n- [ ] A list call with no company id is refused and returns no rows\n- [ ] A user still sees their own company’s products, including from a child workspace that resolves to the parent books tenant\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/product_catalog.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:20:08.601562+00:00",
+      "updated_at": "2026-12-14T06:20:08.601562+00:00"
+    },
+    {
+      "id": 176,
+      "module_id": 36,
+      "title": "Deleting a catalog product must not erase shop orders",
+      "description": "## Summary\nDeleting a product from the catalog also deletes shop order lines and cart lines that use it. A mistaken delete removes customer orders, not just the master row.\n\n## Implementation Context\n- **Repro / Trigger:** On `/app/products/:id`, confirm delete (`ProductDetailsPage.vue` `onDelete` → `productRepository.deleteProduct`, `.delete().eq('id', id)`). The product is on a `shop_order_items` or `shop_cart_items` row.\n- **Actual vs. Expected:** `shop_order_items_product_id_fkey` and `shop_cart_items_product_id_fkey` are ON DELETE CASCADE (`supabase/schemas/public.sql`). `shop_product_listings` and `customer_order_backlog_items` also cascade. Expected: refuse the delete while orders, carts, or listings still point at the product, and say so. Shipment lines that only SET NULL may stay, but order history must not disappear. Do not change Koba or Thrift tables.\n- **Suspected Location:** those foreign keys; `web/src/modules/shop_order/submodules/products/repositories/productRepository.ts` `deleteProduct`; confirm copy in `ProductDetailsPage.vue`.\n",
+      "acceptance_note": "- [ ] Deleting a product that is on a shop order or cart is refused and the order lines stay\n- [ ] Deleting a product that nothing references still removes it\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/product_catalog.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 60,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 9,
+      "created_at": "2026-12-14T06:20:09.147432+00:00",
+      "updated_at": "2026-12-14T06:20:09.147432+00:00"
+    },
+    {
+      "id": 177,
+      "module_id": 36,
+      "title": "The same barcode must not be saved twice because of letter case or a blank code",
+      "description": "## Summary\nTwo catalog rows can still be the same supplier product. A barcode typed in different capital letters, or a missing product code, slips past the duplicate check. Staff then pick the wrong row when costing or receiving.\n\n## Implementation Context\n- **Repro / Trigger:** Create two products for the same tenant, vendor, and market: barcodes `abc` and `ABC` with the same product code. Then two products with the same barcode and a blank product code.\n- **Actual vs. Expected:** Unique index `uq_products_vendor_catalog_full_key` compares `barcode` and `product_code` as stored, and the WHERE clause skips rows when `btrim(barcode)` or `btrim(product_code)` is empty (`supabase/schemas/public.sql`). Task 57 already stores `vendor_id` on create. Expected: treat barcode and product code as the same ignoring case and surrounding spaces, and do not allow a second row when product code is blank but tenant, vendor, market, and barcode match. Show a clear duplicate message from `ProductCreateDialog.vue` / `productRepository.createProduct`.\n- **Suspected Location:** index `uq_products_vendor_catalog_full_key`; create path in `ProductCreateDialog.vue` and `productRepository.ts`.\n",
+      "acceptance_note": "- [ ] `ABC` and `abc` for the same vendor, market, and product code are one product\n- [ ] A second product with the same barcode and no product code is rejected\n- [ ] A genuinely different product code with the same barcode is still allowed\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/product_catalog.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "medium",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 10,
+      "created_at": "2026-12-14T06:20:09.725395+00:00",
+      "updated_at": "2026-12-14T06:20:09.725395+00:00"
+    },
+    {
+      "id": 178,
+      "module_id": 36,
+      "title": "Keep the brand and category lock in the schema files",
+      "description": "## Summary\nBrand and category edits were locked to the company that owns them, but the schema file still says any signed-in user may change them. The next schema sync can open that hole again.\n\n## Implementation Context\n- **Repro / Trigger:** Compare `supabase/schemas/public.sql` policies `product_brands_insert_authenticated`, `product_brands_update_authenticated`, `product_brands_delete_authenticated`, and the matching `product_categories_*` policies (`WITH CHECK (true)` / `USING (true)`) with `supabase/migrations/20261214149000_product_brand_category_write_rls.sql` (`can_manage_products_for_books_tenant(tenant_id)`).\n- **Actual vs. Expected:** Task 56 is done in the migration. Declarative schema is what `pnpm run backend:schema:sync` diffs. Expected: `public.sql` matches the migration so a sync does not recreate the open policies. Do not edit the already applied migration. Do not change product row policies.\n- **Suspected Location:** `supabase/schemas/public.sql` around those six policies.\n",
+      "acceptance_note": "- [ ] Schema policies for brand and category writes use `can_manage_products_for_books_tenant`, matching the migration\n- [ ] A schema diff does not restore `WITH CHECK (true)` on those tables\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/product_catalog.sql` if that file exists, otherwise confirm the policy definitions in `public.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 30,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 11,
+      "created_at": "2026-12-14T06:20:10.333504+00:00",
+      "updated_at": "2026-12-14T06:20:10.333504+00:00"
     }
   ]
 }

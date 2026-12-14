@@ -70,7 +70,23 @@ vi.mock('../../composables/useAppTenantMembers', () => ({
   }),
 }));
 
+const routerReplaceMock = vi.fn();
+
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ replace: routerReplaceMock }),
+}));
+
 import TasksPage from '../TasksPage.vue';
+import WorkspaceTasksPanel from '../../components/WorkspaceTasksPanel.vue';
+
+function workspaceVm(wrapper: ReturnType<typeof mountPage>) {
+  return wrapper.findComponent(WorkspaceTasksPanel).vm as unknown as {
+    filters: { assignedUserId: string | null; overdue: boolean };
+    groupBy: string;
+    onChangeStatus: (t: unknown, s: string) => void;
+  };
+}
 
 const makeTask = (overrides: Record<string, unknown> = {}) => ({
   id: 1,
@@ -96,6 +112,8 @@ const mountPage = () =>
       plugins: [Quasar],
       stubs: {
         QPage: { template: '<div><slot /></div>' },
+        TfDrawerSectionTabs: true,
+        CommonsTasksPanel: true,
         FilterSidebar: true,
         TaskDetailDrawer: true,
         TaskConfigDialog: true,
@@ -148,16 +166,11 @@ describe('TasksPage', () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    (wrapper.vm as unknown as { onChangeStatus: (t: any, s: string) => void }).onChangeStatus(
-      task,
-      'todo',
-    );
+    const panel = workspaceVm(wrapper);
+    panel.onChangeStatus(task, 'todo');
     expect(updateMutateMock).not.toHaveBeenCalled();
 
-    (wrapper.vm as unknown as { onChangeStatus: (t: any, s: string) => void }).onChangeStatus(
-      task,
-      'in_progress',
-    );
+    panel.onChangeStatus(task, 'in_progress');
     expect(updateMutateMock).toHaveBeenCalledWith({ taskId: 12, status: 'in_progress' });
   });
 
@@ -210,21 +223,21 @@ describe('TasksPage', () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    const vm = wrapper.vm as unknown as { filters: { assignedUserId: string | null; overdue: boolean } };
-    expect(vm.filters.assignedUserId).toBeNull();
-    expect(vm.filters.overdue).toBe(false);
+    const panel = workspaceVm(wrapper);
+    expect(panel.filters.assignedUserId).toBeNull();
+    expect(panel.filters.overdue).toBe(false);
 
     await wrapper.find('[data-test="tasks-filter-me"]').trigger('click');
-    expect(vm.filters.assignedUserId).toBe('u-me');
+    expect(panel.filters.assignedUserId).toBe('u-me');
 
     await wrapper.find('[data-test="tasks-filter-me"]').trigger('click');
-    expect(vm.filters.assignedUserId).toBeNull();
+    expect(panel.filters.assignedUserId).toBeNull();
 
     await wrapper.find('[data-test="tasks-filter-overdue"]').trigger('click');
-    expect(vm.filters.overdue).toBe(true);
+    expect(panel.filters.overdue).toBe(true);
 
     await wrapper.find('[data-test="tasks-filter-overdue"]').trigger('click');
-    expect(vm.filters.overdue).toBe(false);
+    expect(panel.filters.overdue).toBe(false);
   });
 
   it('disables Me when there is no signed-in user id', async () => {
@@ -236,8 +249,7 @@ describe('TasksPage', () => {
     expect(me.attributes('disable') !== undefined || me.attributes('disabled') !== undefined).toBe(true);
 
     await me.trigger('click');
-    const vm = wrapper.vm as unknown as { filters: { assignedUserId: string | null } };
-    expect(vm.filters.assignedUserId).toBeNull();
+    expect(workspaceVm(wrapper).filters.assignedUserId).toBeNull();
   });
 
   it('disables bulk delete when only open tasks are selected', async () => {
@@ -286,7 +298,7 @@ describe('TasksPage', () => {
     const wrapper = mountPage();
     await flushPromises();
 
-    (wrapper.vm as unknown as { groupBy: string }).groupBy = 'status';
+    workspaceVm(wrapper).groupBy = 'status';
     await flushPromises();
 
     expect(wrapper.text()).toContain('todo');

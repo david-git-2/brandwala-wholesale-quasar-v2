@@ -136,7 +136,7 @@ const listProducts = async (
 
 const getProductById = async (
   id: number,
-  tenantId?: number | null,
+  tenantId: number,
 ): Promise<ProductServiceResult<Product>> => {
   try {
     const data = await productRepository.getProductById(id, tenantId);

@@ -366,6 +366,16 @@ def resolve_gbp_currency_id(client: SupabaseRestClient) -> int:
     return int(gbp_currency_rows[0]["id"])
 
 
+def missing_scoped_product_ids(existing_ids: list[int], updated_ids: set[int]) -> list[int]:
+    """Ids in the vendor scope that this file did not update."""
+    return [item_id for item_id in existing_ids if item_id not in updated_ids]
+
+
+def hide_missing_after_sync(update_failures: int, insert_failures: int) -> bool:
+    """Hide absent SKUs only after every write in this run succeeded."""
+    return update_failures == 0 and insert_failures == 0
+
+
 def chunked(items: list[dict[str, Any]], size: int) -> list[list[dict[str, Any]]]:
     return [items[i : i + size] for i in range(0, len(items), size)]
 

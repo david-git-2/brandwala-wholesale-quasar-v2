@@ -95,8 +95,8 @@ export const shopOrderQueryKeys = {
     ['shopOrder', 'storefrontListingPriceCalc', { shopId, listingId }] as const,
   storefrontCatalogSearch: (tenantId: number, search: string) =>
     ['shopOrder', 'storefrontCatalogSearch', { tenantId, search }] as const,
-  shopAllocatedStock: (shopId: number, search: string) =>
-    ['shopOrder', 'shopAllocatedStock', { shopId, search }] as const,
+  shopAllocatedStock: (shopId: number, search: string, page: number) =>
+    ['shopOrder', 'shopAllocatedStock', { shopId, search, page }] as const,
   shopCustomerStocks: (shopId: number, customerGroupId?: number | null) =>
     ['shopOrder', 'shopCustomerStocks', { shopId, customerGroupId: customerGroupId ?? null }] as const,
   shopAutoGifts: (shopId: number) => ['shopOrder', 'shopAutoGifts', { shopId }] as const,

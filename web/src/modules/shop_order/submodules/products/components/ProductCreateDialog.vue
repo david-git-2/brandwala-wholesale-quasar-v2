@@ -673,6 +673,8 @@ const onCreateProduct = async () => {
       reference_cost_currency_id: createForm.reference_cost_currency_id,
       image_url: createForm.image_url.trim() || null,
       vendor_code: createForm.vendor_code?.trim() || null,
+      vendor_id:
+        vendorStore.items.find((vendor) => vendor.code === createForm.vendor_code)?.id ?? null,
       market_code: createForm.market_code?.trim() || null,
       is_available: createForm.is_available,
       product_weight: cleanNumber(createForm.product_weight),

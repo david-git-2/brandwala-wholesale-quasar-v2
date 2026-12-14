@@ -21,6 +21,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 import sys
 sys.path.insert(0, str(SCRIPT_DIR))
 from catalog_refresh_lib import log_upload
+from product_sync_lib import hide_missing_after_sync, missing_scoped_product_ids
 ROOT_DIR = SCRIPT_DIR.parents[2]
 WEB_ENV_FILE = ROOT_DIR / "web" / ".env"
 ROOT_ENV_FILE = ROOT_DIR / ".env"
@@ -263,15 +264,7 @@ def main():
             continue
         existing_by_key.setdefault(key, []).append(int(item["id"]))
 
-    # 3. Apply availability reset: mark all existing products as unavailable first
-    print("Applying availability reset (setting is_available=False for all existing scoped products)...")
-    client.update_rows("products", {
-        "vendor_id": f"eq.{PC_VENDOR_ID}",
-        "market_code": f"eq.{MARKET_CODE}",
-        "tenant_id": f"eq.{TENANT_ID}",
-    }, {"is_available": False})
-
-    # 4. Prepare updates and inserts
+    # 3. Prepare updates and inserts. Missing SKUs are hidden only after writes succeed.
     updates: list[tuple[int, dict[str, Any]]] = []
     inserts: list[dict[str, Any]] = []
 
@@ -377,6 +370,22 @@ def main():
             if failures > 0:
                 print(f"⚠️ Warning: {failures} insert batches failed.")
             insert_failures = failures
+
+    if hide_missing_after_sync(update_failures, insert_failures):
+        updated_ids = {row_id for row_id, _payload in updates}
+        existing_ids = [int(item["id"]) for item in existing_rows if item.get("id") is not None]
+        missing_ids = missing_scoped_product_ids(existing_ids, updated_ids)
+        print(f"Marking {len(missing_ids)} products missing from this scrape unavailable...")
+        for start in range(0, len(missing_ids), 200):
+            batch = missing_ids[start : start + 200]
+            client.update_rows("products", {
+                "vendor_id": f"eq.{PC_VENDOR_ID}",
+                "market_code": f"eq.{MARKET_CODE}",
+                "tenant_id": f"eq.{TENANT_ID}",
+                "id": f"in.({','.join(str(item_id) for item_id in batch)})",
+            }, {"is_available": False})
+    else:
+        print("Skipping missing-SKU reset because writes failed.")
 
     products_updated = max(0, len(updates) - update_failures)
     if insert_failures == 0:

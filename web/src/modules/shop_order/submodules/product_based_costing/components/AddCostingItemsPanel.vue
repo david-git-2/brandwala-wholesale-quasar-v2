@@ -574,10 +574,21 @@ const addProductToFile = async (product: ProductItem) => {
     return;
   }
 
+  const qty = Math.floor(Number(getBrowseRowQty(product.id)));
+  if (!Number.isFinite(qty) || qty < 1) {
+    $q.notify({ type: 'warning', message: 'Quantity must be at least 1.' });
+    return;
+  }
+  const price = Number(product.list_price_amount ?? 0);
+  if (Number.isFinite(price) && price < 0) {
+    $q.notify({ type: 'warning', message: 'Price cannot be negative.' });
+    return;
+  }
+
   addingProductId.value = product.id;
   submitting.value = true;
   try {
-    await persistProductToFile(product, clampAddQty(getBrowseRowQty(product.id)));
+    await persistProductToFile(product, qty);
   } finally {
     addingProductId.value = null;
     submitting.value = false;

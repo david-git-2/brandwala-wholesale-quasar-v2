@@ -5,7 +5,7 @@
   "description": "## Overview\nProvides reconciled financial reporting across all proxy-purchase operations—combining customer receivables, supplier payables, cargo costs, and commission margins into auditable snapshots.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance & Operations Leadership** | View billing reports, inspect customer and AP bill snapshots, verify net margins, and audit unsettled balances. |\n\n## Core Relationships\n- **Report Snapshot Meta → Customer Snapshots:** Captures point-in-time summaries of each Customer Group's billed totals, payments, and outstanding receivables.\n- **Report Snapshot Meta → AP Bill Snapshots:** Captures point-in-time summaries of supplier payables alongside billed order-line totals.\n\n## Reconciliation Flow\n```mermaid\nflowchart LR\n  A[Customer AR Bills] --> C[Billing Report Snapshot]\n  B[Supplier AP Bills] --> C\n  D[Cargo & Profit Rates] --> C\n  C --> E[Customer Receivable Summary]\n  C --> F[Supplier Payable Summary]\n  C --> G[Net Margin & Settlement Audit]\n```\n\n## Key Business Rules & Invariants\n- Report snapshots reconcile Customer AR totals against Supplier AP totals and configured group profit rates.\n- Historical snapshots preserve point-in-time auditability even as new orders and bills are created.",
   "sort_order": 4,
   "status": "pending",
-  "updated_at": "2026-12-14T04:20:27.526484+00:00",
+  "updated_at": "2026-12-14T06:33:15.623698+00:00",
   "tasks": [
     {
       "id": 42,
@@ -22,10 +22,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:28.008+00:00",
+      "completed_at": "2026-12-14T06:33:16.17+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:25:42.238465+00:00",
-      "updated_at": "2026-12-14T04:20:28.068547+00:00"
+      "updated_at": "2026-12-14T06:33:16.238303+00:00"
     },
     {
       "id": 43,
@@ -42,10 +42,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:28.561+00:00",
+      "completed_at": "2026-12-14T06:33:16.806+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T12:25:42.884514+00:00",
-      "updated_at": "2026-12-14T04:20:28.621101+00:00"
+      "updated_at": "2026-12-14T06:33:16.879007+00:00"
     },
     {
       "id": 44,
@@ -62,10 +62,10 @@
       "actual_minutes": 5,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:29.103+00:00",
+      "completed_at": "2026-12-14T06:33:17.447+00:00",
       "sort_order": 2,
       "created_at": "2026-12-11T12:25:43.755446+00:00",
-      "updated_at": "2026-12-14T04:20:29.163721+00:00"
+      "updated_at": "2026-12-14T06:33:17.514987+00:00"
     },
     {
       "id": 45,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:25:44.623899+00:00",
-      "updated_at": "2026-12-14T04:20:29.70144+00:00"
+      "updated_at": "2026-12-14T06:33:18.106627+00:00"
     },
     {
       "id": 46,
@@ -105,7 +105,67 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-11T12:25:45.467514+00:00",
-      "updated_at": "2026-12-14T04:20:30.262373+00:00"
+      "updated_at": "2026-12-14T06:33:18.71412+00:00"
+    },
+    {
+      "id": 200,
+      "module_id": 68,
+      "title": "The margin report must count purchase-batch lines in one currency",
+      "description": "## Summary\nThe billing report can show no item cost for a supplier bill that was saved from a purchase batch, and it can add pounds and dollars together as if they were the same currency.\n\n## Implementation Context\n- **Repro / Trigger:** Refresh billing snapshots after `create_pp_ap_bill_from_lines` stores `source_entity` `public.pp_purchase_batches`. Also open a customer whose order lines use more than one `currency_code`.\n- **Actual vs. Expected:** `_refresh_pp_billing_snapshots_core` in `supabase/schemas/proxy_purchase/03_rpcs.sql` builds `ap_cust_lines` only where `bill_lines.source_entity = 'public.pp_order_lines'` and `source_id` is the order line id. Batch-backed lines are skipped, so `items_count` and `items_source_cost` stay 0. `order_line_stats` sums `COALESCE(web_purchase_price, unit_price, 0) * qty` across every currency into one number. Expected: item cost follows the batch meta `pp_order_line_id` when the source is a purchase batch, and each currency is totaled separately.\n- **Suspected Location:** `_refresh_pp_billing_snapshots_core`, CTEs `ap_cust_lines` and `order_line_stats`.\n",
+      "acceptance_note": "- [ ] A supplier bill created from a purchase batch shows the item count and item cost\n- [ ] Pound lines and dollar lines are not added into one cost figure\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 60,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 5,
+      "created_at": "2026-12-14T06:32:00.656478+00:00",
+      "updated_at": "2026-12-14T06:33:19.309532+00:00"
+    },
+    {
+      "id": 201,
+      "module_id": 68,
+      "title": "Store-fee profit must not subtract pounds from taka",
+      "description": "## Summary\nThe report's store-fee profit subtracts the supplier's shipping and tax, often in pounds, from the amount collected on the customer bill in taka. The profit number is then meaningless.\n\n## Implementation Context\n- **Repro / Trigger:** Refresh snapshots for a supplier bill in GBP with shipping, and a customer bill that collected those extras in BDT. Read `net_extras_profit` on `get_pp_billing_reconciliation_report`.\n- **Actual vs. Expected:** The insert into `pp_report_ap_bill_snapshot` sets `net_extras_profit` to `total_extras_collected_ar` minus `shipping_paid + tax_paid + other_paid`. Collected AR is in bill taka. Supplier extras stay in the AP currency. Expected: profit is computed only after both sides are in the same currency, or the report shows the two amounts separately and does not subtract them.\n- **Suspected Location:** `_refresh_pp_billing_snapshots_core` insert into `public.pp_report_ap_bill_snapshot`.\n",
+      "acceptance_note": "- [ ] Store-fee profit is not a taka amount minus a pound amount\n- [ ] Shipping collected and shipping paid are still both visible\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:32:01.209598+00:00",
+      "updated_at": "2026-12-14T06:33:19.896699+00:00"
+    },
+    {
+      "id": 202,
+      "module_id": 68,
+      "title": "Tests for mixed-currency margin snapshots",
+      "description": "## Summary\nAdd database tests so the billing report keeps purchase-batch item costs and does not subtract a pound fee from a taka collection.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW]` cases in `supabase/tests/` covering `_refresh_pp_billing_snapshots_core` (the proxy purchase report suite, run with `pnpm run backend:test:proxy_purchase`)\n  - Behaviors in tasks 200 and 201: batch `source_entity` `public.pp_purchase_batches` still counts items; `order_line_stats` does not add GBP and USD into one cost; `net_extras_profit` does not subtract AP currency extras from BDT collected\n- **Out of Scope:** The report page layout and portal refresh (tasks 45 and 46).\n- **Invariant:** A refresh after these cases still marks the snapshot fresh and does not drop other customers' rows.\n",
+      "acceptance_note": "- [ ] A purchase-batch supplier bill still shows item count and item cost after refresh\n- [ ] Two currencies are not summed into one source cost\n- [ ] Store-fee profit is not taka minus pounds\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:33:20.528373+00:00",
+      "updated_at": "2026-12-14T06:33:20.528373+00:00"
     }
   ]
 }

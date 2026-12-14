@@ -12,7 +12,7 @@
 
 BEGIN;
 
-SELECT plan(42);
+SELECT plan(44);
 
 CREATE TEMP TABLE costing_tc_ctx (
   t_a             bigint,
@@ -220,7 +220,7 @@ BEGIN
   VALUES (
     v_t_a, v_cg_a, 'PBC File A',
     10.00, 25.00, 140.00, 20.00,
-    'landed_cost_plus', 'draft',
+    'landed_cost_plus', 'pending',
     v_curr_gbp_id, 'GBP', v_curr_bdt_id, 'BDT'
   )
   RETURNING id INTO v_pbc_file_id;
@@ -374,11 +374,18 @@ SELECT is(
 );
 
 -- 10. Product-based costing: gbp_vat_then_profit mode
--- price=10, vat=20%, profit=25% => marked_gbp = round(10 * 1.20 * 1.25, 2) = 15.00, fx=140 => 2100 => 2100
+-- price=10, vat=20% => 12; cargo on 500g at 10 => 5; landed GBP=17; fx=140 => 2380; profit 25% => 2975
 SELECT is(
   public.pbc_calculated_offer_price_bdt(10.00, 400, 100, 10.00, 140.00, 25.00, 20.00, 'gbp_vat_then_profit'),
-  2100::numeric,
-  'T10: pbc_calculated_offer_price_bdt gbp_vat_then_profit applies VAT then profit in GBP before FX & 0/5 rounding'
+  2975::numeric,
+  'T10: pbc_calculated_offer_price_bdt gbp_vat_then_profit applies VAT, then cargo, FX, and profit on BDT'
+);
+
+-- Same screen fixture: £20, VAT 20%, 600g, cargo 10, FX 150, profit 10% => 4950
+SELECT is(
+  public.pbc_calculated_offer_price_bdt(20.00, 500, 100, 10.00, 150.00, 10.00, 20.00, 'gbp_vat_then_profit'),
+  4950::numeric,
+  'T10b: VAT-then-profit screen example matches SQL'
 );
 
 -- 11. get_product_based_costing_file_summary totals & manual offer 0/5 rounding & incomplete line count
@@ -437,13 +444,19 @@ SELECT throws_ok(
   'T14: validate_costing_file_customer_group rejects customer_group_id from another tenant'
 );
 
--- 15. BUG-HUNT: product_based_costing_items lacks CHECK constraint on negative price_gbp / quantity
+-- 15. product_based_costing_items rejects quantity <= 0 and a negative price
 SELECT throws_ok(
   $$ INSERT INTO public.product_based_costing_items (product_based_costing_file_id, name, quantity, price_gbp)
-     VALUES ((SELECT pbc_file_id FROM costing_tc_ctx), 'Neg PBC', -5, -10.00) $$,
+     VALUES ((SELECT pbc_file_id FROM costing_tc_ctx), 'Zero PBC', 0, 1.00) $$,
   '23514', NULL,
-  -- BUG-HUNT: product_based_costing_items has no CHECK constraints for quantity > 0 or price_gbp >= 0.
-  'T15 [BUG-HUNT]: product_based_costing_items rejects negative quantity and negative price_gbp'
+  'T15: product_based_costing_items rejects quantity <= 0'
+);
+
+SELECT throws_ok(
+  $$ INSERT INTO public.product_based_costing_items (product_based_costing_file_id, name, quantity, price_gbp)
+     VALUES ((SELECT pbc_file_id FROM costing_tc_ctx), 'Neg Price PBC', 1, -10.00) $$,
+  '23514', NULL,
+  'T15b: product_based_costing_items rejects a negative price_gbp'
 );
 
 -- 16. normalize_costing_file_status_po_placed rewrites 'completed' -> 'po_placed'

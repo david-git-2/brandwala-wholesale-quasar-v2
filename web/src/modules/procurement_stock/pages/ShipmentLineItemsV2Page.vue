@@ -1644,7 +1644,7 @@ const displayedItems = computed(() => {
         unitCost,
         unitCostTooltip,
         image_url: item.image_url,
-        image: item.image_url || 'https://images.unsplash.com/photo-1601924994987-69e26d50dc26?w=100&auto=format&fit=crop&q=60',
+        image: item.image_url || null,
         rawItem: item,
       };
     });

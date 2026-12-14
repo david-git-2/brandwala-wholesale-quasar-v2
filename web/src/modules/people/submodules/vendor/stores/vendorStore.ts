@@ -9,9 +9,16 @@ import type {
   VendorUpdateInput,
 } from '../types';
 
+function vendorTenantKey(tenantId?: number | null): string {
+  if (tenantId === undefined) return 'unset';
+  if (tenantId === null) return 'null';
+  return String(tenantId);
+}
+
 export const useVendorStore = defineStore('vendor', {
   state: (): VendorStoreState => ({
     items: [],
+    loadedTenantKey: null,
     markets: [],
     loading: false,
     saving: false,
@@ -24,8 +31,12 @@ export const useVendorStore = defineStore('vendor', {
     },
 
     async fetchVendors(tenantId?: number | null, forceReload = false) {
-      if (!forceReload && this.items.length > 0) {
+      const key = vendorTenantKey(tenantId);
+      if (!forceReload && this.loadedTenantKey === key) {
         return { success: true, data: this.items };
+      }
+      if (this.loadedTenantKey !== key) {
+        this.items = [];
       }
       this.loading = true;
       this.error = null;
@@ -40,6 +51,7 @@ export const useVendorStore = defineStore('vendor', {
         }
 
         this.items = result.data ?? [];
+        this.loadedTenantKey = key;
         return result;
       } finally {
         this.loading = false;
@@ -97,7 +109,7 @@ export const useVendorStore = defineStore('vendor', {
           return result;
         }
 
-        if (result.data) {
+        if (result.data && this.loadedTenantKey === vendorTenantKey(payload.tenant_id)) {
           this.items.push(result.data);
         }
         showSuccessNotification('Vendor created successfully.');
@@ -120,7 +132,7 @@ export const useVendorStore = defineStore('vendor', {
           return result;
         }
 
-        if (result.data) {
+        if (result.data && this.loadedTenantKey === vendorTenantKey(payload.tenant_id)) {
           const index = this.items.findIndex((item) => item.id === result.data?.id);
 
           if (index >= 0) {
@@ -148,7 +160,9 @@ export const useVendorStore = defineStore('vendor', {
           return result;
         }
 
-        this.items = this.items.filter((item) => item.id !== payload.id);
+        if (this.loadedTenantKey === vendorTenantKey(payload.tenant_id)) {
+          this.items = this.items.filter((item) => item.id !== payload.id);
+        }
         showSuccessNotification('Vendor deleted successfully.');
         return result;
       } finally {

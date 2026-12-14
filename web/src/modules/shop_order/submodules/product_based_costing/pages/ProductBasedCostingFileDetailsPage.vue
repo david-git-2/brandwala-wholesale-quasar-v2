@@ -1830,6 +1830,17 @@ async function saveDraftValue(
     return;
   }
 
+  if (field === 'quantity' && (parsedVal === null || Number(parsedVal) <= 0)) {
+    delete draftValues[row.id][field];
+    $q.notify({ type: 'warning', message: 'Quantity must be at least 1.' });
+    return;
+  }
+  if (field === 'price_gbp' && parsedVal != null && Number(parsedVal) < 0) {
+    delete draftValues[row.id][field];
+    $q.notify({ type: 'warning', message: 'Price cannot be negative.' });
+    return;
+  }
+
   const previousItem = { ...row.raw };
   const optimisticItem: ProductBasedCostingItem = {
     ...row.raw,
@@ -2162,8 +2173,15 @@ async function applyBulkPaste() {
     if (!raw.trim()) return null;
     const val = Number(raw.replace(/[^0-9.-]/g, ''));
     if (Number.isNaN(val)) return null;
-    if (field === 'price_gbp') return Number(val.toFixed(2));
-    if (field === 'quantity') return Math.max(1, Math.round(val));
+    if (field === 'price_gbp') {
+      if (val < 0) return null;
+      return Number(val.toFixed(2));
+    }
+    if (field === 'quantity') {
+      const qty = Math.round(val);
+      if (qty < 1) return null;
+      return qty;
+    }
     if (field === 'offer_price') return normalizeOfferPriceBdt(val);
     if (field === 'product_weight' || field === 'package_weight') return Number(val.toFixed(3));
     return val;
@@ -2245,9 +2263,15 @@ async function applyBulkPaste() {
   }
 
   if (updates.length === 0) {
+    const rule =
+      field === 'quantity'
+        ? 'Quantity must be at least 1.'
+        : field === 'price_gbp'
+          ? 'Price cannot be negative.'
+          : null;
     $q.notify({
       type: 'warning',
-      message: skipped > 0 ? `No rows updated (${skipped} unmatched)` : 'No valid numeric values found.',
+      message: skipped > 0 ? `No rows updated (${skipped} unmatched)` : (rule ?? 'No valid numeric values found.'),
     });
     return;
   }

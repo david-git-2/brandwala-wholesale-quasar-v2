@@ -89,44 +89,72 @@ const listGlobalStockPage = async (payload: GlobalStockListQuery): Promise<Globa
   };
 };
 
+type AllocationListPayload = {
+  data?: Array<Record<string, unknown>>;
+  meta?: { total_pages?: number };
+};
+
+const mapAllocationRow = (row: Record<string, unknown>): ChildStockAllocationRow => ({
+  id: Number(row.id),
+  tenant_id: Number(row.tenant_id),
+  child_tenant_id: Number(row.child_tenant_id),
+  stock_id: Number(row.stock_id),
+  status: typeof row.status === 'string' ? row.status : '',
+  quantity: Number(row.quantity ?? 0),
+  is_display_only: row.is_display_only === true,
+  created_at: typeof row.created_at === 'string' ? row.created_at : '',
+  updated_at: typeof row.updated_at === 'string' ? row.updated_at : '',
+});
+
 const listChildStockAllocations = async (
   tenantId: number,
-  status: StockNetworkQuery['status'] = 'excellent',
 ): Promise<ChildStockAllocationRow[]> => {
-  const { data, error } = await supabase
-    .from('child_tenant_stock_allocations')
-    .select(
-      'id, tenant_id, child_tenant_id, stock_id, status, quantity, is_display_only, created_at, updated_at',
-    )
-    .eq('tenant_id', tenantId)
-    .eq('status', status ?? 'excellent');
+  const pageSize = 200;
+  const rows: ChildStockAllocationRow[] = [];
+  let page = 1;
+  let totalPages = 1;
 
-  if (error) throw error;
-  return data ?? [];
+  while (page <= totalPages) {
+    const { data, error } = await supabase.rpc('list_global_stock_allocations_paginated', {
+      p_tenant_id: tenantId,
+      p_page: page,
+      p_page_size: pageSize,
+    });
+
+    if (error) throw error;
+
+    const payload = (data ?? {}) as AllocationListPayload;
+    const batch = payload.data ?? [];
+    rows.push(...batch.map(mapAllocationRow));
+    totalPages = Number(payload.meta?.total_pages ?? 0);
+    if (!batch.length) break;
+    page += 1;
+  }
+
+  return rows;
 };
 
 const getAllocationReconciliation = async (
   stockId: number,
-  status: StockNetworkQuery['status'] = 'excellent',
 ): Promise<AllocationReconciliationRow> => {
   const { data, error } = await supabase.rpc('get_allocation_reconciliation', {
     p_stock_id: stockId,
-    p_status: status ?? 'excellent',
   });
 
   if (error) throw error;
-  const rows = (data as AllocationReconciliationRow[] | null) ?? [];
-  if (!rows.length) {
+  const rows = (data as Omit<AllocationReconciliationRow, 'status'>[] | null) ?? [];
+  const row = rows[0];
+  if (!row) {
     return {
       stock_id: stockId,
-      status: status ?? 'excellent',
+      status: '',
       global_qty: 0,
       allocated_qty: 0,
       unallocated_qty: 0,
       is_reconciled: true,
     };
   }
-  return rows[0]!;
+  return { ...row, status: '' };
 };
 
 const upsertChildStockAllocation = async (payload: {

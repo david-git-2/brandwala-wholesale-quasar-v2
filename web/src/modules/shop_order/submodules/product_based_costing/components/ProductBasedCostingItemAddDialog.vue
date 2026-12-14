@@ -781,6 +781,22 @@ const submitForm = async () => {
     return;
   }
 
+  if (!Number.isFinite(Number(form.quantity)) || Number(form.quantity) <= 0) {
+    handleApiFailure(
+      { success: false, error: 'Quantity must be at least 1.' },
+      'Quantity must be at least 1.',
+    );
+    return;
+  }
+
+  if (form.price_gbp != null && Number(form.price_gbp) < 0) {
+    handleApiFailure(
+      { success: false, error: 'Price cannot be negative.' },
+      'Price cannot be negative.',
+    );
+    return;
+  }
+
   const marketCode = resolvedMarketCode.value;
 
   if (isEditMode.value && props.itemData?.id) {

@@ -47,6 +47,8 @@ export type VendorServiceResult<T> = {
 
 export type VendorStoreState = {
   items: Vendor[];
+  /** Tenant the current `items` were loaded for. Null until the first successful load. */
+  loadedTenantKey: string | null;
   markets: VendorMarket[];
   loading: boolean;
   saving: boolean;

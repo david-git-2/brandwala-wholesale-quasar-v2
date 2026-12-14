@@ -5,19 +5,19 @@
   "description": "## Purpose\nOperators and customer groups build a **preorder costing file**: product links and quantities, then landed cost in GBP/BDT (weight, cargo £/kg, FX, admin profit). The customer sees an **offer price** (and their sell price). This is the **legacy** `costing_files` product. **Preorder-Z** (module 69) is the replacement on new tables — do not mix the two.\n\n- **Users:** Internal admin/staff, assigned **viewers** (late statuses only), shop **customer group** members.\n- **Not this module:** Product-based costing (`product_based_costing_*`, module 41) or Preorder-Z (`preorder_z_*`).\n\n## Surfaces\n| Role | App path | Shop path |\n| --- | --- | --- |\n| Admin | `/app/costing/admin`, `/:id`, `/viewers`, `/preview` | — |\n| Staff | `/app/costing/staff`, `/:id` | — |\n| Viewer | `/app/costing/viewer`, `/:id` | — |\n| Customer | — | `/shop/:tenantSlug/:shopType/costing` |\n\nLanding `/app/costing` picks admin/staff/viewer from `matchedRole`. Module key `costing_file` (`moduleRegistry.ts`). Schema: `supabase/schemas/costing/`.\n\n## File & item lifecycle\n```mermaid\nstateDiagram-v2\n  [*] --> draft\n  draft --> customer_submitted\n  customer_submitted --> in_review\n  in_review --> priced\n  priced --> offered\n  offered --> accepted\n  accepted --> po_placed\n  po_placed --> completed\n  draft --> cancelled\n  customer_submitted --> cancelled\n  in_review --> cancelled\n  offered --> cancelled\n```\n\n- File: `draft` → `customer_submitted` → `in_review` → `priced` → `offered` → `accepted` → `po_placed` → `completed` (`cancelled` exits).\n- Item: `pending` / `accepted` / `rejected`.\n- Viewer grant (`costing_file_viewers`) may see a file only in `po_placed` or `completed`.\n- Customer access: group member + creator, draft, group admin/negotiator, or `offered` from an internal creator (`can_view_costing_file`).\n\n## Pricing (must match UI and DB)\nBDT amounts round **up to 0 or 5**. GBP to 2 decimals. Weight = truncated product + package grams (floored at 0).\n\n1. Auxiliary GBP from web+delivery: ≤£10 → 0; ≤£100 → £2; else £2 + £1 per £50 over £100.\n2. **+ £3** if item type is watch or perfume.\n3. Item GBP = web + delivery + auxiliary (including surcharge).\n4. Cargo £/kg: 2 kg tier if item GBP > 10, else 1 kg; manual `cargo_rate` wins when flagged.\n5. Costing GBP = item GBP + (weight/1000)×cargo. Costing BDT = costing GBP × FX (round 0/5).\n6. Offer BDT = costing BDT × (1 + admin profit %). Manual `offer_price_override_bdt` wins.\n7. Buyer sell BDT = offer × (1 + customer profit %). Customer must **not** see cargo, FX, or admin profit (file get for customer strips those fields; item list uses a safe column set).\n\nTruth in DB: trigger `trg_costing_file_items_apply_calculations` / `apply_costing_item_calculations`. UI: `web/src/modules/preorder_costing_file/utils/costingCalculations.ts`.\n\n## Rules that must stay true\n1. Tenant isolation; `customer_group_id` required on every file.\n2. Website URL not blank; quantity > 0; money and weights ≥ 0.\n3. Writes that change RLS-sensitive fields go through RPCs (`create_costing_file`, `update_costing_file`, `update_costing_file_status`, `update_costing_file_pricing`, item request/enrichment/offer/status RPCs).\n4. Customers never receive admin profit, cargo rates, or costing GBP on shop screens.\n5. Do not write Preorder-Z tables from this module.\n\n## Code roots\n`web/src/modules/preorder_costing_file/`. Tests: `costingCalculations.spec.ts`, `costingRoleVisibility.ui.spec.ts`, `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:09.819622+00:00",
+  "updated_at": "2026-12-14T06:25:59.222124+00:00",
   "tasks": [
     {
       "id": 72,
       "module_id": 40,
       "title": "Watch and perfume extra £3 must be in the database price, not only the screen",
-      "description": "## Summary\nThe screen adds £3 for watches and perfumes. The database trigger does not. Saved offer prices for those items are too low after save.\n\n## Implementation Context\n- **Repro / Trigger:** Admin sets item type `watch` or `perfume`, saves. Compare UI `calculateCostingItem` vs row in `costing_file_items` after `apply_costing_item_calculations`.\n- **Actual vs. Expected:** TS `calculateItemTypeSurchargeGbp` adds 3 into auxiliary (`costingCalculations.ts`). SQL trigger only calls `calculate_costing_auxiliary_price_gbp` and never `calculate_costing_item_type_surcharge_gbp` (`supabase/schemas/costing/03_rpcs.sql`). Expected: trigger auxiliary = fee tier + surcharge, matching the UI.\n- **Suspected Location:** `apply_costing_item_calculations` in `supabase/schemas/costing/03_rpcs.sql`.",
+      "description": "## Summary\nLegacy screen only. Preorder-Z (module 69) replaced this costing-file product. Do not treat this as current preorder work.\n\nThe screen adds £3 for watches and perfumes. The database trigger does not. Saved offer prices for those items are too low after save.\n\n## Implementation Context\n- **Repro / Trigger:** Admin sets item type `watch` or `perfume`, saves. Compare UI `calculateCostingItem` vs row in `costing_file_items` after `apply_costing_item_calculations`.\n- **Actual vs. Expected:** TS `calculateItemTypeSurchargeGbp` adds 3 into auxiliary (`costingCalculations.ts`). SQL trigger only calls `calculate_costing_auxiliary_price_gbp` and never `calculate_costing_item_type_surcharge_gbp` (`supabase/schemas/costing/03_rpcs.sql`). Expected: trigger auxiliary = fee tier + surcharge, matching the UI.\n- **Suspected Location:** `apply_costing_item_calculations` in `supabase/schemas/costing/03_rpcs.sql`.",
       "acceptance_note": "- [ ] A watch or perfume line saves with £3 extra in auxiliary and in offer price, same as the screen\n- [ ] Other item types are unchanged\n- [ ] Verification: `node scripts/test-backend.mjs --file supabase/tests/costing_preorder_and_pbc_bug_hunt.sql` and `pnpm --filter web exec vitest run src/modules/preorder_costing_file`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
       "tag": "bug",
-      "priority": "high",
+      "priority": "low",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -25,19 +25,19 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:43:48.404911+00:00",
-      "updated_at": "2026-12-14T04:19:10.386615+00:00"
+      "updated_at": "2026-12-14T06:25:59.812488+00:00"
     },
     {
       "id": 73,
       "module_id": 40,
       "title": "Delete a costing file and set its shipment only through allowed RPCs",
-      "description": "## Summary\nDeleting a file or attaching a default shipment goes straight to the table. That can skip the same permission checks as create and status changes.\n\n## Implementation Context\n- **Repro / Trigger:** Call `costingFileRepository.deleteCostingFile` or update `default_shipment_id` as staff/customer.\n- **Actual vs. Expected:** `deleteCostingFile` uses `.from('costing_files').delete()`. `updateCostingFile` patches `default_shipment_id` with `.update()` when that field is set (`costingFileRepository.ts`). Other fields use `update_costing_file` RPC. Item delete is also a table delete (`costingFileItemRepository.ts`). Expected: RPC (or RLS that matches `can_admin_manage_costing_file` / staff rules) for delete and shipment attach.\n- **Suspected Location:** `web/src/modules/preorder_costing_file/repositories/costingFileRepository.ts`, `costingFileItemRepository.ts`; `supabase/schemas/costing/`.",
+      "description": "## Summary\nLegacy screen only. Preorder-Z (module 69) replaced this costing-file product. Do not treat this as current preorder work.\n\nDeleting a file or attaching a default shipment goes straight to the table. That can skip the same permission checks as create and status changes.\n\n## Implementation Context\n- **Repro / Trigger:** Call `costingFileRepository.deleteCostingFile` or update `default_shipment_id` as staff/customer.\n- **Actual vs. Expected:** `deleteCostingFile` uses `.from('costing_files').delete()`. `updateCostingFile` patches `default_shipment_id` with `.update()` when that field is set (`costingFileRepository.ts`). Other fields use `update_costing_file` RPC. Item delete is also a table delete (`costingFileItemRepository.ts`). Expected: RPC (or RLS that matches `can_admin_manage_costing_file` / staff rules) for delete and shipment attach.\n- **Suspected Location:** `web/src/modules/preorder_costing_file/repositories/costingFileRepository.ts`, `costingFileItemRepository.ts`; `supabase/schemas/costing/`.",
       "acceptance_note": "- [ ] Only allowed roles can delete a file or change default shipment\n- [ ] Customers cannot delete another group’s file by id\n- [ ] Verification: pgTAP on costing file delete/shipment + `pnpm --filter web exec vitest run src/modules/preorder_costing_file`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
       "tag": "bug",
-      "priority": "high",
+      "priority": "low",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -45,19 +45,19 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:43:48.996061+00:00",
-      "updated_at": "2026-12-14T04:19:10.959917+00:00"
+      "updated_at": "2026-12-14T06:26:00.426431+00:00"
     },
     {
       "id": 74,
       "module_id": 40,
       "title": "Keep customer shop costing from seeing cargo rates and admin profit",
-      "description": "## Summary\nCustomers should see offer and their sell price only. Any path that loads `select('*')` on items can leak cargo, FX, and admin profit into the shop.\n\n## Implementation Context\n- **Repro / Trigger:** Open `/shop/:tenantSlug/catalog/costing/:id` as a customer. Inspect network payloads. Compare `listCostingFileItems` (`select('*')`) vs `listCostingFileItemsForCustomer` (safe columns) in `costingFileItemRepository.ts`. File get for customer already nulls rates in `getCostingFileByIdForCustomer`.\n- **Actual vs. Expected:** Shop pages must use the customer list/get helpers only. RLS on `costing_files` / items must not expose `admin_profit_rate`, cargo, conversion, or costing GBP to customer roles if a buggy client selects `*`.\n- **Suspected Location:** `CustomerCostingFileDetailsPage.vue`, `costingFileItemRepository.ts`, `supabase/schemas/costing/04_rls.sql`.",
+      "description": "## Summary\nLegacy screen only. Preorder-Z (module 69) replaced this costing-file product. Do not treat this as current preorder work.\n\nCustomers should see offer and their sell price only. Any path that loads `select('*')` on items can leak cargo, FX, and admin profit into the shop.\n\n## Implementation Context\n- **Repro / Trigger:** Open `/shop/:tenantSlug/catalog/costing/:id` as a customer. Inspect network payloads. Compare `listCostingFileItems` (`select('*')`) vs `listCostingFileItemsForCustomer` (safe columns) in `costingFileItemRepository.ts`. File get for customer already nulls rates in `getCostingFileByIdForCustomer`.\n- **Actual vs. Expected:** Shop pages must use the customer list/get helpers only. RLS on `costing_files` / items must not expose `admin_profit_rate`, cargo, conversion, or costing GBP to customer roles if a buggy client selects `*`.\n- **Suspected Location:** `CustomerCostingFileDetailsPage.vue`, `costingFileItemRepository.ts`, `supabase/schemas/costing/04_rls.sql`.",
       "acceptance_note": "- [ ] Shop costing responses omit cargo rates, FX, admin profit, and costing GBP\n- [ ] Customer still sees offer price and buyer sell price\n- [ ] Verification: `costingRoleVisibility.ui.spec.ts` plus pgTAP customer column/RLS cases",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
       "tag": "bug",
-      "priority": "high",
+      "priority": "low",
       "estimated_minutes": 60,
       "actual_minutes": 0,
       "status": "todo",
@@ -65,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-13T15:43:49.572983+00:00",
-      "updated_at": "2026-12-14T04:19:11.558017+00:00"
+      "updated_at": "2026-12-14T06:26:01.064729+00:00"
     },
     {
       "id": 75,
@@ -85,13 +85,13 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:43:50.178079+00:00",
-      "updated_at": "2026-12-14T04:19:12.174087+00:00"
+      "updated_at": "2026-12-14T06:26:01.640161+00:00"
     },
     {
       "id": 76,
       "module_id": 40,
       "title": "Add tests that UI and database preorder prices stay the same",
-      "description": "## Summary\nCalculation unit tests exist on the frontend. The database trigger can still disagree (watch surcharge, weight trunc). Tests should fail if UI and SQL drift.\n\n## Implementation Context\n- **Target Files & Symbols:** Extend `web/src/modules/preorder_costing_file/utils/__tests__/costingCalculations.spec.ts` and `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql` (T08 offer override; add watch/perfume surcharge; trunc weight). Shared cases: £10 / £100 / £150 web price, perfume +3, conversion 150, admin 10%, offer override.\n- **Out of Scope:** Preorder-Z, PBC modes except existing PBC rows in that SQL file.\n- **Invariant:** Round BDT to 0 or 5; non-negative money.",
+      "description": "## Summary\nCalculation unit tests exist on the frontend. The database trigger can still disagree (watch surcharge, weight trunc). Tests should fail if UI and SQL drift.\n\n## Implementation Context\n- **Target Files & Symbols:** Extend `web/src/modules/preorder_costing_file/utils/__tests__/costingCalculations.spec.ts` and `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql` (T08 offer override; add watch/perfume surcharge; trunc weight). Shared cases: £10 / £100 / £150 web price, perfume +3, conversion 150, admin 10%, offer override.\n- **Out of Scope:** Preorder-Z, PBC modes except existing PBC rows in that SQL file.\n- **Invariant:** Round BDT to 0 or 5; non-negative money.\n- **Also cover:** create stays `draft`; a file FX/cargo/profit change reprices lines; an omitted offer override does not clear a manual offer.\n",
       "acceptance_note": "- [ ] Same fixture numbers match in Vitest and pgTAP for auxiliary, cargo tier, FX, offer, watch surcharge\n- [ ] Verification: `pnpm --filter web exec vitest run src/modules/preorder_costing_file` and `node scripts/test-backend.mjs --file supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`",
       "resolution_note": null,
       "external_ref": null,
@@ -105,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:43:50.770306+00:00",
-      "updated_at": "2026-12-14T04:19:12.739747+00:00"
+      "updated_at": "2026-12-14T06:26:02.205202+00:00"
     },
     {
       "id": 77,
@@ -125,7 +125,67 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:43:51.369019+00:00",
-      "updated_at": "2026-12-14T04:19:13.326883+00:00"
+      "updated_at": "2026-12-14T06:26:02.777321+00:00"
+    },
+    {
+      "id": 185,
+      "module_id": 40,
+      "title": "A new costing file must start as a draft",
+      "description": "## Summary\nSomeone who can open a customer group can create a costing file that is already offered, accepted, or completed. They skip review, and a viewer can then see a file that was never priced.\n\n## Implementation Context\n- **Repro / Trigger:** Call the 5-argument `create_costing_file` (`p_customer_group_id`, `p_market`, `p_name`, `p_status`, `p_tenant_id`) with `p_status` `offered`, `po_placed`, or `completed`. A customer who passes `can_customer_access_costing_file` is allowed.\n- **Actual vs. Expected:** `supabase/schemas/costing/03_rpcs.sql` inserts `coalesce(p_status, 'draft')` with no check that the status is `draft`. `update_costing_file_status` already limits customers to draft → submitted and offered → accepted. Expected: create always stores `draft`. Later status changes go through `update_costing_file_status`. Do not change Preorder-Z tables.\n- **Suspected Location:** the 5-argument `public.create_costing_file` in `supabase/schemas/costing/03_rpcs.sql`. The 4-argument overload already omits status.\n",
+      "acceptance_note": "- [ ] A customer or staff member cannot create a costing file already offered, accepted, or completed\n- [ ] A new file is draft, and the existing status RPC still moves draft to submitted\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:26:03.360756+00:00",
+      "updated_at": "2026-12-14T06:26:03.360756+00:00"
+    },
+    {
+      "id": 186,
+      "module_id": 40,
+      "title": "Changing the file exchange rate must reprice every line",
+      "description": "## Summary\nStaff can change the exchange rate, cargo, or profit on a costing file and the line offers stay at the old number. If the rate was missing when the line was saved, that offer can be zero.\n\n## Implementation Context\n- **Repro / Trigger:** Add a line while `conversion_rate` is null, then set FX with `update_costing_file_pricing`. Compare `costing_file_items.offer_price_bdt` before and after.\n- **Actual vs. Expected:** `apply_costing_item_calculations` runs only on item insert/update and uses `coalesce(v_conversion_rate, 0)`, so a missing rate stores offer 0. `update_costing_file_pricing` updates `costing_files` only and does not touch items. Expected: after cargo, FX, or admin profit changes, every non-overridden line is recalculated with the new rates. A missing rate must not silently price the line at zero; leave the offer unset or refuse until FX is set. Manual `offer_price_override_bdt` stays. Do not change Preorder-Z.\n- **Suspected Location:** `update_costing_file_pricing` and `apply_costing_item_calculations` in `supabase/schemas/costing/03_rpcs.sql`.\n",
+      "acceptance_note": "- [ ] Saving a new exchange rate, cargo rate, or admin profit updates each line’s offer\n- [ ] A line saved before any exchange rate is not stored as a zero offer\n- [ ] A manual offer override is unchanged\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 60,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:26:03.947219+00:00",
+      "updated_at": "2026-12-14T06:26:03.947219+00:00"
+    },
+    {
+      "id": 187,
+      "module_id": 40,
+      "title": "Changing cargo or cost must not wipe a manual offer",
+      "description": "## Summary\nStaff set a special offer on a line, then adjust cargo or cost. The special offer disappears and the calculated price comes back.\n\n## Implementation Context\n- **Repro / Trigger:** Set `offer_price_override_bdt` on a line. Call `update_costing_file_item_offer` with a new `p_cargo_rate` and omit `p_offer_price_override_bdt`.\n- **Actual vs. Expected:** The function assigns `offer_price_override_bdt = p_offer_price_override_bdt`, and that argument defaults to null (`supabase/schemas/costing/03_rpcs.sql`). The trigger then sets `offer_price_bdt` from the calculation because the override is null. Expected: omit means keep the current override; pass null only when staff clear it on purpose (use a separate clear flag, or only update the override when the key is present). Other cost fields still save.\n- **Suspected Location:** `public.update_costing_file_item_offer`; trigger `apply_costing_item_calculations`.\n",
+      "acceptance_note": "- [ ] Updating cargo or costing price keeps the existing manual offer\n- [ ] Staff can still clear the manual offer on purpose\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "medium",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:26:04.54359+00:00",
+      "updated_at": "2026-12-14T06:26:04.54359+00:00"
     }
   ]
 }

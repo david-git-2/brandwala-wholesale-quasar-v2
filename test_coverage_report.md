@@ -7,7 +7,7 @@
 | Layer | Runner / Location | Current Coverage | Notable Gaps |
 | :--- | :--- | :--- | :--- |
 | **Backend SQL / RPC** | `pnpm run backend:test` (`supabase/tests/*.sql`) | **54 SQL test files** — strong coverage on `money_kernel_v2`, `bills_pays`, `shipment` costing, `proxy_purchase` (`pp_00`–`pp_06`), and `auth_login_membership_security.sql`. | Zero SQL tests for `investor_capital`, `preorder_costing_file`, `product_based_costing`, `tasks`, `comments`, `notifications`, and `shop_order` storefront/checkout. |
-| **Backend Edge Functions** | `supabase/functions/*` | **0 automated tests** for `cloudinary-delete`, `dispatch-notification`, `drive-delete`, `drive-sync-shipment`, `drive-upload`, `image-proxy`. | Auth/CORS, webhook payloads, and external API failure handling are untested. |
+| **Backend Edge Functions** | `supabase/functions/*` | Deno tests exist for `cloudinary-delete`, `dispatch-notification`, and `image-proxy`. | Auth/CORS, webhook payloads, and external API failure handling still need review. `process-money-outbox` has no Deno tests. |
 | **Frontend Unit / Component** | `pnpm --filter web test` (`vitest`, `environment: 'node'`) | **36 test files** (including 5 `thrift` files) — focused on pure math/utils in `proxy_purchase` (13), `procurement_stock` (8), `shared/shipment-engine` (3), `bills_pays` (2), `workspace/auth` (2), `reporting_treasury` (1), `shop_order` Excel (1), `currency` (1). | **0 component tests** (`@vue/test-utils` / `jsdom` not configured) and **0 composable/store/repository tests** outside `useShipmentReportView.goldenS54.test.ts`. |
 | **End-to-End (E2E)** | None in `web/` | **0 E2E tests** (`.venv/bin/playwright` is only for Python scrapers). | No browser-level verification of auth flows, multi-step forms, checkout, or print previews. |
 
@@ -74,9 +74,9 @@
 
 ### Group B8 — Supabase Edge Functions (Priority 3)
 - **Baseline:** 0 tests
-- **Targets:** `supabase/functions/*` (`cloudinary-delete`, `drive-delete`, `drive-upload`, `drive-sync-shipment`, `image-proxy`, `dispatch-notification`)
+- **Targets:** `supabase/functions/*` (`cloudinary-delete`, `image-proxy`, `dispatch-notification`, `process-money-outbox`)
 - **One-Shot Checklist:**
-  - JWT/auth verification, missing param `400` responses, and upstream `4xx`/`5xx` error handling for Cloudinary and Drive functions.
+  - JWT/auth verification, missing param `400` responses, and upstream `4xx`/`5xx` error handling for Cloudinary.
   - URL allowlist / SSRF protection, content-type validation, and timeout handling for `image-proxy`.
   - Opt-out enforcement and dispatch payload formatting for `dispatch-notification`.
 

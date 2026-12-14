@@ -91,7 +91,7 @@ export function isPbcTerminalStatus(status: string | null | undefined): boolean 
 
 export function isPbcRatesEditable(status: string | null | undefined): boolean {
   const st = normalizePbcFileStatus(status);
-  return st === 'pending';
+  return st === 'pending' || st === 'cancelled';
 }
 
 /** Quasar button color token for header workflow chips */

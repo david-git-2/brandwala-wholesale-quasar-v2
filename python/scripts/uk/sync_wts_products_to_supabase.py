@@ -26,7 +26,9 @@ from product_sync_lib import (
     env_int,
     fetch_all_scoped_products_full,
     get_vendor_by_id,
+    hide_missing_after_sync,
     load_products,
+    missing_scoped_product_ids,
     normalize_nullable_text,
     print_progress,
     resolve_gbp_currency_id,
@@ -446,10 +448,6 @@ def main() -> int:
         print("Dry run complete. No DB writes.")
         return 0
 
-    print("Applying scope reset (is_available=false, hazardous=false)...", flush=True)
-    client.update_rows("products", scope_params, {"is_available": False, "hazardous": False})
-    print("Scope reset complete.", flush=True)
-
     ensure_lookup_rows_for_new_inserts(
         client=client,
         vendor_id=resolved_vendor_id,
@@ -519,6 +517,23 @@ def main() -> int:
         f"update_failures={update_failures}, insert_failures={insert_failures}",
         flush=True,
     )
+    if hide_missing_after_sync(update_failures, insert_failures):
+        updated_ids = {row_id for row_id, _payload in updates}
+        existing_ids = [int(item["id"]) for item in existing_rows if item.get("id") is not None]
+        missing_ids = missing_scoped_product_ids(existing_ids, updated_ids)
+        print(
+            f"Marking {len(missing_ids)} products missing from this file unavailable...",
+            flush=True,
+        )
+        for start in range(0, len(missing_ids), 200):
+            batch = missing_ids[start : start + 200]
+            client.update_rows(
+                "products",
+                {**scope_params, "id": f"in.({','.join(str(item_id) for item_id in batch)})"},
+                {"is_available": False, "hazardous": False},
+            )
+    else:
+        print("Skipping missing-SKU reset because writes failed.", flush=True)
     products_updated = max(0, len(updates) - update_failures)
     if insert_failures == 0:
         products_updated += len(inserts)

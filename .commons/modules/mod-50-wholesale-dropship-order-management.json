@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/shop_order/ORDER_MGMT.md`.\n\n## Purpose\nAfter checkout, staff confirm, pack, and dispatch wholesale and dropship orders. Buyers see their own order list and detail on the shop.\n\n- **Users:** Fulfillment / shop ops on `/app`; buyer group members on `/shop`.\n- **Not this module:** Cart checkout (49), PBC files, Koba/Thrift orders.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Staff list | `/app/shop/orders` |\n| Staff detail | `/app/shop/orders/:id` (`ShopOrderDetailHostPage`) |\n| Buyer list / detail | `/shop/:tenantSlug/:shopType/orders` |\n\nCatalog uses `StaffOrderDetailPage`. Dropship uses V2 pages when status is confirmed / processing / ready.\n\n## Data\n`shop_orders` / `shop_order_items`. Staff: `list_shop_orders_staff_page`, `get_shop_order_for_staff`, `get_dropship_order_detail_v2`, `update_shop_order_status_for_staff`, `advance_dropship_order_status`, `cancel_shop_order_dropship`. Buyer: `list_customer_shop_orders`, `get_customer_shop_order`.\n\n```mermaid\nstateDiagram-v2\n  [*] --> confirmed\n  confirmed --> processing: advance_dropship_order_status\n  processing --> ready_for_pickup\n  confirmed --> cancelled: cancel_shop_order_dropship\n```\n\n## Rules that must stay true\n1. Buyers only see their group’s orders; hidden orders stay off the shop list.\n2. Dropship cancel restores reserved stock.\n3. Dropship advance cannot skip the status guards.\n4. Bulk delete is cancelled orders only.\n5. Do not mix Koba/Thrift orders.\n\n## Open gaps (tasks on this module)\nBuyer list capped at 20; dropship statuses without a V2 view show the confirmed page; staff status override can skip cancel stock release; catalog has no cancel RPC; leftover unpaged staff list helper.\n",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:48.608796+00:00",
+  "updated_at": "2026-12-14T06:37:58.907251+00:00",
   "tasks": [
     {
       "id": 118,
@@ -22,10 +22,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:49.174+00:00",
+      "completed_at": "2026-12-14T06:37:59.449+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:56:38.5079+00:00",
-      "updated_at": "2026-12-14T04:19:49.236372+00:00"
+      "updated_at": "2026-12-14T06:37:59.50688+00:00"
     },
     {
       "id": 119,
@@ -42,10 +42,10 @@
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:49.747+00:00",
+      "completed_at": "2026-12-14T06:38:00.014+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:56:39.153753+00:00",
-      "updated_at": "2026-12-14T04:19:49.809303+00:00"
+      "updated_at": "2026-12-14T06:38:00.075135+00:00"
     },
     {
       "id": 120,
@@ -62,10 +62,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:50.287+00:00",
+      "completed_at": "2026-12-14T06:38:00.592+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:56:39.780302+00:00",
-      "updated_at": "2026-12-14T04:19:50.348606+00:00"
+      "updated_at": "2026-12-14T06:38:00.653577+00:00"
     },
     {
       "id": 121,
@@ -82,10 +82,10 @@
       "actual_minutes": 75,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:50.869+00:00",
+      "completed_at": "2026-12-14T06:38:01.276+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:56:40.359228+00:00",
-      "updated_at": "2026-12-14T04:19:50.946366+00:00"
+      "updated_at": "2026-12-14T06:38:01.338076+00:00"
     },
     {
       "id": 122,
@@ -102,10 +102,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:51.448+00:00",
+      "completed_at": "2026-12-14T06:38:01.919+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:56:40.938149+00:00",
-      "updated_at": "2026-12-14T04:19:51.512397+00:00"
+      "updated_at": "2026-12-14T06:38:01.980701+00:00"
     },
     {
       "id": 123,
@@ -122,10 +122,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:52.044+00:00",
+      "completed_at": "2026-12-14T06:38:02.594+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:56:41.547207+00:00",
-      "updated_at": "2026-12-14T04:19:52.106793+00:00"
+      "updated_at": "2026-12-14T06:38:02.652748+00:00"
     },
     {
       "id": 165,
@@ -142,10 +142,70 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:30:12.071+00:00",
+      "completed_at": "2026-12-14T06:38:03.224+00:00",
       "sort_order": 6,
       "created_at": "2026-12-13T20:00:19.501684+00:00",
-      "updated_at": "2026-12-14T04:30:12.152429+00:00"
+      "updated_at": "2026-12-14T06:38:03.286374+00:00"
+    },
+    {
+      "id": 219,
+      "module_id": 50,
+      "title": "Tests for order status jumps and confirming a cancelled order",
+      "description": "## Summary\nAdd database tests so staff cannot jump a dropship order to delivered, and cannot confirm an order that is already cancelled.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] supabase/tests/shop_order_status_jumps.sql`\n  - `update_shop_order_status_for_staff` refuses `delivered` from `submitted` and refuses `cancelled`\n  - `confirm_shop_order` refuses a cancelled or delivered order\n- **Out of Scope:** The list paging and screen labels already done in tasks 118 and 119.\n- **Invariant:** A packed dropship order can still move to the next allowed step, and a submitted wholesale order can still be confirmed.\n",
+      "acceptance_note": "- [ ] Setting a submitted dropship order straight to delivered is refused\n- [ ] Typing cancelled through the status update is refused\n- [ ] Confirming a cancelled order is refused and the status stays cancelled\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/shop_order_status_jumps.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:38:03.88134+00:00",
+      "updated_at": "2026-12-14T06:38:03.88134+00:00"
+    },
+    {
+      "id": 220,
+      "module_id": 50,
+      "title": "Staff cannot jump a dropship order to delivered or cancelled",
+      "description": "## Summary\nStaff can set any order status in one step, including delivered or cancelled. Cancelling this way does not put the stock back, and delivered skips packing.\n\n## Implementation Context\n- **Repro / Trigger:** Call `update_shop_order_status_for_staff` with `p_status` `delivered` on a submitted dropship order, or `cancelled` on any open order.\n- **Actual vs. Expected:** The function in `supabase/schemas/public.sql` checks `is_tenant_staff` and then sets `status = p_status` with no allowed-step check. Task 123 is already marked done, but this function still has no transition rule. Expected: refuse `cancelled` (use `cancel_shop_order` or `cancel_shop_order_dropship`). Refuse skipping from submitted to packed, shipped, or delivered. Revoke the grant from `anon`.\n- **Suspected Location:** `public.update_shop_order_status_for_staff`.\n",
+      "acceptance_note": "- [ ] A submitted dropship order cannot be set to delivered in one call\n- [ ] Cancelled is refused here and stock is unchanged\n- [ ] The next allowed status still saves\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/shop_order_status_jumps.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:38:04.438287+00:00",
+      "updated_at": "2026-12-14T06:38:04.438287+00:00"
+    },
+    {
+      "id": 221,
+      "module_id": 50,
+      "title": "A cancelled order cannot be confirmed",
+      "description": "## Summary\nStaff can confirm an order that was already cancelled or delivered. Confirming it marks the order confirmed again and rewrites the line prices.\n\n## Implementation Context\n- **Repro / Trigger:** Call `confirm_shop_order` on an order whose status is `cancelled` or `delivered`.\n- **Actual vs. Expected:** `confirm_shop_order` in `supabase/schemas/public.sql` checks `is_tenant_staff`, then sets every line's final price and sets the order status to `confirmed`. It does not read the current status. It is granted to `anon`. Expected: only confirm from `submitted` or `negotiating`. Leave cancelled and delivered orders unchanged. Revoke `anon`.\n- **Suspected Location:** `public.confirm_shop_order`.\n",
+      "acceptance_note": "- [ ] Confirming a cancelled or delivered order is refused\n- [ ] A submitted order can still be confirmed\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/shop_order_status_jumps.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 30,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 9,
+      "created_at": "2026-12-14T06:38:05.009466+00:00",
+      "updated_at": "2026-12-14T06:38:05.009466+00:00"
     }
   ]
 }

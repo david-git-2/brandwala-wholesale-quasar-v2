@@ -5,7 +5,7 @@
   "description": "## Overview\nManages the core buying queue for each requested item—from initial order line intake through supplier/store assignment, cart addition, order placement, and actual purchase price recording.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Operations / Purchasing Staff** | Review requested order lines, assign stores/suppliers, track placement status, export order sheets, and handle cancellations. |\n| **Supplier Partner (Admin / Staff)** | View assigned buying queues, add items to cart, confirm supplier orders placed, and record actual purchase prices. |\n\n## Core Relationships\n- **Purchase Request → Main Order Line:** Each line tracks both commercial `Request Status` (`Draft`, `Requested`, `Processing`, `Done`, `Cancelled`) and operational `Placement Status` (`None`, `Added to Cart`, `Order Placed`, and downstream shipping/delivery stages).\n- **Main Order Line → Supplier / Store:** Links each line to the overseas store or supplier partner fulfilling it, along with actual web purchase price and placed quantity.\n\n## Supplier Placement Flow\n```mermaid\nstateDiagram-v2\n  [*] --> None: Line requested\n  None --> AddedToCart: Supplier adds item to cart\n  AddedToCart --> OrderPlaced: Supplier places order & records price\n  OrderPlaced --> Shipped: Assigned to Shipment\n  None --> Cancelled: Out of stock / cancelled\n  AddedToCart --> Cancelled: Cancelled before purchase\n```\n\n## Key Business Rules & Invariants\n- Actual web purchase price must be non-negative when recorded.\n- Placement status changes automatically synchronize downstream billing eligibility and request progress summaries.\n- Cancelled order lines cannot be placed or billed.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-14T04:20:22.506555+00:00",
+  "updated_at": "2026-12-14T06:29:28.961468+00:00",
   "tasks": [
     {
       "id": 31,
@@ -22,10 +22,10 @@
       "actual_minutes": 5,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:22.993+00:00",
+      "completed_at": "2026-12-14T06:29:29.569+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:17:53.231871+00:00",
-      "updated_at": "2026-12-14T04:20:23.056779+00:00"
+      "updated_at": "2026-12-14T06:29:29.629692+00:00"
     },
     {
       "id": 32,
@@ -45,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-11T12:17:54.087485+00:00",
-      "updated_at": "2026-12-14T04:20:23.595304+00:00"
+      "updated_at": "2026-12-14T06:29:30.270056+00:00"
     },
     {
       "id": 33,
@@ -65,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:17:54.699078+00:00",
-      "updated_at": "2026-12-14T04:20:24.158792+00:00"
+      "updated_at": "2026-12-14T06:29:30.881164+00:00"
     },
     {
       "id": 34,
@@ -85,7 +85,67 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:17:55.29348+00:00",
-      "updated_at": "2026-12-14T04:20:24.732309+00:00"
+      "updated_at": "2026-12-14T06:29:31.546855+00:00"
+    },
+    {
+      "id": 191,
+      "module_id": 66,
+      "title": "Placing several lines at once must record each purchase",
+      "description": "## Summary\nWhen a supplier places several lines together, the lines look ordered but the purchase record is missing. A single-line place creates that record. The group place does not, so the supplier bill never starts.\n\n## Implementation Context\n- **Repro / Trigger:** On the supplier portal, select several cart lines and confirm place (`ProxyDashboardPage.vue` `confirmBulkPlace` → `bulk_place_pp_order_lines_supplier`).\n- **Actual vs. Expected:** `bulk_place_pp_order_lines_supplier` in `supabase/schemas/proxy_purchase/03_rpcs.sql` sets `placement_status = 'order_placed'` and returns. It never calls `_pp_upsert_purchase_batch`. `update_pp_order_line_supplier` does call it when the line is placed, which is what starts the purchase batch and the draft supplier bill. Expected: each placed line gets a purchase batch with its own quantity, order number, and payment reference.\n- **Suspected Location:** `public.bulk_place_pp_order_lines_supplier`; compare with `public.update_pp_order_line_supplier`.\n",
+      "acceptance_note": "- [ ] Placing several lines creates a purchase batch for each line\n- [ ] Placing one line still creates one batch, as it does today\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 4,
+      "created_at": "2026-12-14T06:29:32.140855+00:00",
+      "updated_at": "2026-12-14T06:29:32.140855+00:00"
+    },
+    {
+      "id": 192,
+      "module_id": 66,
+      "title": "One placed quantity must not be copied onto every line",
+      "description": "## Summary\nIf the supplier types one quantity while placing several lines, every line is saved with that same quantity. A line that needed 2 and a line that needed 10 both become that one number.\n\n## Implementation Context\n- **Repro / Trigger:** `confirmBulkPlace` in `web/src/modules/proxy_purchase/pages/portal/ProxyDashboardPage.vue` sends `placedQty: bulkPlaceQty.value` for all `lineIds`.\n- **Actual vs. Expected:** `bulk_place_pp_order_lines_supplier` sets `placed_qty = p_placed_qty` on every selected row when that argument is not null. Expected: leave the quantity empty to use each line's own needed quantity, and do not apply one typed quantity to every line. Each line keeps its own placed quantity.\n- **Suspected Location:** `public.bulk_place_pp_order_lines_supplier`; `ProxyDashboardPage.vue` bulk place dialog.\n",
+      "acceptance_note": "- [ ] Placing several lines keeps each line's own quantity\n- [ ] A typed quantity cannot overwrite every selected line with the same number\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 5,
+      "created_at": "2026-12-14T06:29:32.71468+00:00",
+      "updated_at": "2026-12-14T06:29:32.71468+00:00"
+    },
+    {
+      "id": 193,
+      "module_id": 66,
+      "title": "Staff cannot cancel a line that is already placed or shipped",
+      "description": "## Summary\nStaff can mark a line cancelled even after the supplier has placed it or the goods are on a shipment. The line then shows as cancelled while the purchase still exists.\n\n## Implementation Context\n- **Repro / Trigger:** Call `update_pp_order_line_staff` or `bulk_update_pp_order_lines_staff` with `placement_status` `cancelled` or `draft` on a line whose placement is `order_placed` or later.\n- **Actual vs. Expected:** In `update_pp_order_line_staff` (`supabase/schemas/proxy_purchase/03_rpcs.sql`), `cancelled` and `draft` skip `_pp_derive_placement_from_quantities` and are stored as-is. Expected: refuse cancel or draft once the line is placed, on a shipment, or already billed. Use the existing unplaced-quantity cancel path for quantity that was never bought. Do not change shipment receiving in this task.\n- **Suspected Location:** `public.update_pp_order_line_staff` and `public.bulk_update_pp_order_lines_staff`.\n",
+      "acceptance_note": "- [ ] A placed or shipped line cannot be set to cancelled or draft from the staff update\n- [ ] A line that was never placed can still be cancelled\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:29:33.275131+00:00",
+      "updated_at": "2026-12-14T06:29:33.275131+00:00"
     }
   ]
 }

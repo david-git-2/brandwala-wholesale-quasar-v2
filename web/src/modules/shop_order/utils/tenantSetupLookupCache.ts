@@ -35,6 +35,10 @@ export function seedTenantSetupLookups(
   queryClient.setQueryData(shopOrderQueryKeys.tenantBrandsByVendor(tenantId), lookups.brandsByVendor);
 }
 
+export function dropTenantSetupLookups(tenantId: number) {
+  memoryByTenant.delete(tenantId);
+}
+
 export function invalidateTenantSetupLookups(queryClient: QueryClient, tenantId: number) {
   memoryByTenant.delete(tenantId);
   void queryClient.invalidateQueries({ queryKey: shopOrderQueryKeys.categories(tenantId) });

@@ -1,4 +1,5 @@
 import { supabase } from 'src/boot/supabase';
+import { dropTenantSetupLookups } from 'src/modules/shop_order/utils/tenantSetupLookupCache';
 
 import type {
   Vendor,
@@ -12,6 +13,15 @@ const normalizeVendorCode = (code: string) => code.trim().toUpperCase();
 
 const VENDORS_CACHE_TTL_MS = 20 * 60 * 1000;
 const vendorsByTenantCache = new Map<number, { fetchedAt: number; rows: Vendor[] }>();
+
+function invalidateVendorListCache(tenantId?: number | null) {
+  if (typeof tenantId === 'number') {
+    vendorsByTenantCache.delete(tenantId);
+    dropTenantSetupLookups(tenantId);
+    return;
+  }
+  vendorsByTenantCache.clear();
+}
 
 const listVendors = async (tenantId?: number | null): Promise<Vendor[]> => {
   if (typeof tenantId === 'number') {
@@ -105,58 +115,81 @@ const isVendorCodeAvailable = async (
   excludeId?: number | null,
 ): Promise<boolean> => {
   const candidateCode = normalizeVendorCode(code);
-  let query = supabase
-    .from('vendors')
-    .select('id', { count: 'exact', head: true })
-    .eq('code', candidateCode);
+  if (!candidateCode) return false;
 
-  if (typeof tenantId === 'number') {
-    query = query.eq('tenant_id', tenantId);
-  } else if (tenantId === null) {
-    query = query.is('tenant_id', null);
-  }
-
-  if (typeof excludeId === 'number') {
-    query = query.neq('id', excludeId);
-  }
-
-  const { count, error } = await query;
+  const { data, error } = await supabase.rpc('list_vendors_for_tenant', {
+    p_tenant_id: typeof tenantId === 'number' ? tenantId : (null as unknown as number),
+  });
 
   if (error) {
     throw error;
   }
 
-  return (count ?? 0) === 0;
+  const rows = (data ?? []) as Array<{ id: number; code: string | null }>;
+  return !rows.some((row) => {
+    if (typeof excludeId === 'number' && row.id === excludeId) return false;
+    return (row.code ?? '').trim().toUpperCase() === candidateCode;
+  });
+};
+
+const throwVendorCreateError = (error: { message?: string }): never => {
+  const message = error.message ?? '';
+  if (/DEFAULT is reserved/i.test(message)) {
+    throw new Error('The code DEFAULT is reserved for the system default vendor.');
+  }
+  if (/vendor code .+ already exists/i.test(message)) {
+    throw new Error('A vendor with this code already exists.');
+  }
+  if (/vendor email .+ already exists/i.test(message)) {
+    throw new Error('A vendor with this email already exists.');
+  }
+  throw error;
 };
 
 const createVendor = async (payload: VendorCreateInput): Promise<Vendor> => {
   const vendorCode = normalizeVendorCode(payload.code);
-  const { data, error } = await supabase
-    .from('vendors')
-    .insert([
-      {
-        name: payload.name.trim(),
-        code: vendorCode,
-        market_code: payload.market_code.trim().toUpperCase(),
-        tenant_id: payload.tenant_id,
-        email: payload.email?.trim() || null,
-        phone: payload.phone?.trim() || null,
-        address: payload.address?.trim() || null,
-        website: payload.website?.trim() || null,
-      },
-    ])
-    .select()
-    .single();
+  if (typeof payload.tenant_id !== 'number') {
+    const { data, error } = await supabase
+      .from('vendors')
+      .insert([
+        {
+          name: payload.name.trim(),
+          code: vendorCode,
+          market_code: payload.market_code.trim().toUpperCase(),
+          tenant_id: payload.tenant_id,
+          email: payload.email?.trim() || null,
+          phone: payload.phone?.trim() || null,
+          address: payload.address?.trim() || null,
+          website: payload.website?.trim() || null,
+        },
+      ])
+      .select()
+      .single();
 
-  if (error) {
-    throw error;
+    if (error) throw error;
+    if (!data) throw new Error('Vendor was not created.');
+    return data as Vendor;
   }
 
-  if (!data) {
-    throw new Error('Vendor was not created.');
-  }
+  const { data, error } = await supabase.rpc('create_vendor_with_wallet', {
+    p_tenant_id: payload.tenant_id,
+    p_name: payload.name.trim(),
+    p_code: vendorCode,
+    p_market_code: payload.market_code.trim().toUpperCase(),
+    p_email: payload.email?.trim() || undefined,
+    p_phone: payload.phone?.trim() || undefined,
+    p_address: payload.address?.trim() || undefined,
+    p_website: payload.website?.trim() || undefined,
+    p_currency_code: 'BDT',
+  });
 
-  return data as Vendor;
+  if (error) throwVendorCreateError(error);
+
+  const vendor = (data as { vendor?: Vendor } | null)?.vendor;
+  if (!vendor) throw new Error('Vendor was not created.');
+
+  invalidateVendorListCache(payload.tenant_id);
+  return vendor;
 };
 
 const updateVendor = async (payload: VendorUpdateInput): Promise<Vendor> => {
@@ -191,6 +224,7 @@ const updateVendor = async (payload: VendorUpdateInput): Promise<Vendor> => {
     throw new Error('Vendor was not updated.');
   }
 
+  invalidateVendorListCache(payload.tenant_id);
   return data as Vendor;
 };
 
@@ -206,8 +240,20 @@ const deleteVendor = async (payload: VendorDeleteInput): Promise<void> => {
   const { error } = await query;
 
   if (error) {
+    const code = (error as { code?: string }).code;
+    const message = String((error as { message?: string }).message ?? '');
+    if (code === '23503' || /global_shipments_vendor_id_fkey|global_shipment_sections_vendor_id_fkey/i.test(message)) {
+      throw new Error(
+        'This vendor still has shipments. Reassign those shipments before deleting the vendor.',
+      );
+    }
+    if (/default vendor cannot be deleted/i.test(message)) {
+      throw new Error('The default vendor cannot be deleted.');
+    }
     throw error;
   }
+
+  invalidateVendorListCache(payload.tenant_id);
 };
 
 const recordVendorPayment = async (payload: {

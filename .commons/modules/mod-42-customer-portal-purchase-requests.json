@@ -5,7 +5,7 @@
   "description": "## Overview\nProvides a dedicated portal where wholesale and proxy-purchase customers create, submit, and monitor their purchase requests without seeing internal supplier details.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Customer Admin** | Create/edit/delete draft requests, submit requests, and view all group requests, progress summaries, and customer bills (group membership is managed solely by internal Admins). |\n| **Customer Staff** | Create draft requests, add product lines (URLs, quantities, target prices), submit requests, and track progress for their group. |\n| **Operations Team** | Review submitted requests, move lines into processing, and communicate status or cancellations. |\n\n## Core Relationships\n- **Customer Group → Members:** Every customer belongs to a Customer Group (with `Admin` or `Staff` role) and a configured profit/commission rate.\n- **Purchase Request → Main Order Lines:** One Purchase Request (`Draft` → `Requested`, assigned a request number) contains one or more Main Order Lines.\n- **Portal Visibility:** Customers see live progress summaries per request and order line, plus their Customer Bills (AR) and customer-safe AR bill print preview (never internal supplier or actual cost bills).\n\n## End-to-End Customer Request Flow\n```mermaid\nflowchart TD\n  A[Customer creates Draft Request] --> B[Add Main Order Lines: URL, Qty, Target Price]\n  B --> C{Submit Request?}\n  C -- Keep editing --> B\n  C -- Submit --> D[Request Status: Requested]\n  D --> E[Operations reviews & starts Processing]\n  E --> F[Live Progress Summary visible in Portal]\n  F --> G[Delivered / Done or Cancelled]\n```\n\n## Key Business Rules & Invariants\n- Every order line requires a non-blank product URL and a positive needed quantity.\n- Customers only access their own Customer Group's requests, progress summaries, and bills.\n- Draft requests can be edited before submission; once submitted, fulfillment is controlled by Operations.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:20.775844+00:00",
+  "updated_at": "2026-12-14T06:33:23.090151+00:00",
   "tasks": [
     {
       "id": 27,
@@ -22,10 +22,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:21.318+00:00",
+      "completed_at": "2026-12-14T06:33:23.625+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T11:56:44.816113+00:00",
-      "updated_at": "2026-12-14T04:19:21.383081+00:00"
+      "updated_at": "2026-12-14T06:33:23.690434+00:00"
     },
     {
       "id": 28,
@@ -42,10 +42,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:21.957+00:00",
+      "completed_at": "2026-12-14T06:33:24.204+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T11:56:45.534065+00:00",
-      "updated_at": "2026-12-14T04:19:22.020793+00:00"
+      "updated_at": "2026-12-14T06:33:24.267615+00:00"
     },
     {
       "id": 29,
@@ -62,10 +62,10 @@
       "actual_minutes": 3,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:22.554+00:00",
+      "completed_at": "2026-12-14T06:33:24.841+00:00",
       "sort_order": 2,
       "created_at": "2026-12-11T11:56:46.146254+00:00",
-      "updated_at": "2026-12-14T04:19:22.616364+00:00"
+      "updated_at": "2026-12-14T06:33:24.901433+00:00"
     },
     {
       "id": 30,
@@ -85,7 +85,67 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T11:56:46.711843+00:00",
-      "updated_at": "2026-12-14T04:19:23.234609+00:00"
+      "updated_at": "2026-12-14T06:33:25.523898+00:00"
+    },
+    {
+      "id": 203,
+      "module_id": 42,
+      "title": "Tests for customer portal line privacy and group choice",
+      "description": "## Summary\nAdd database tests so a customer does not receive supplier prices, and a person in two customer groups can work in the group they picked.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW]` cases in the proxy purchase pgTAP suite (`pnpm run backend:test:proxy_purchase`)\n  - `list_pp_order_lines_for_customer` and `list_pp_order_lines_for_customer_page` must omit `web_purchase_price`, `payment_ref`, `pp_supplier_group_id`, and `origin_order_number`\n  - `_pp_resolve_proxy_customer_member` must follow the selected group, not only the lowest `pp_people_group.id`\n- **Out of Scope:** The browser journey in task 30.\n- **Invariant:** A customer still sees their own link, quantity, and request status. Another group's lines stay hidden.\n",
+      "acceptance_note": "- [ ] The customer line payload has no supplier, store price, payment reference, or store order number\n- [ ] A member of two groups can load and edit the second group's draft\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 4,
+      "created_at": "2026-12-14T06:33:26.151578+00:00",
+      "updated_at": "2026-12-14T06:33:26.151578+00:00"
+    },
+    {
+      "id": 204,
+      "module_id": 42,
+      "title": "Customers must not see the supplier price or payment",
+      "description": "## Summary\nA customer opening their request list also receives the store purchase price, the supplier, the payment reference, and the store order number. Those are internal buying details.\n\n## Implementation Context\n- **Repro / Trigger:** Call `list_pp_order_lines_for_customer` or `list_pp_order_lines_for_customer_page` after staff have placed the line.\n- **Actual vs. Expected:** Both functions return `public._pp_order_line_to_json` (`supabase/schemas/proxy_purchase/03_rpcs.sql`), which includes `web_purchase_price`, `payment_ref`, `pp_supplier_group_id`, and `origin_order_number`. Expected: the customer payload keeps the product link, quantity, description, and progress, and omits those buying fields. Staff and supplier reads can keep them.\n- **Suspected Location:** `_pp_order_line_to_json` as used by the two customer list functions. Do not change the staff list.\n",
+      "acceptance_note": "- [ ] A customer list does not include store price, supplier, payment reference, or store order number\n- [ ] Staff still see those fields on the operations list\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 5,
+      "created_at": "2026-12-14T06:33:26.86762+00:00",
+      "updated_at": "2026-12-14T06:33:26.86762+00:00"
+    },
+    {
+      "id": 205,
+      "module_id": 42,
+      "title": "A customer in two groups must open the group they picked",
+      "description": "## Summary\nSomeone who belongs to two customer groups only sees and edits the older group. Requests for the other group look missing, and posting them is refused.\n\n## Implementation Context\n- **Repro / Trigger:** One email is an active member of two `pp_people_group` rows with `type` customer. Select the group with the higher id on the portal, then load lines or post a draft in that group.\n- **Actual vs. Expected:** `_pp_resolve_proxy_customer_member` orders by `g.id ASC` and `LIMIT 1`, and it takes no selected member id. Supplier resolve already accepts `p_people_group_member_id`. Expected: customer reads and draft edits use the group the user selected. The other group's rows stay hidden.\n- **Suspected Location:** `public._pp_resolve_proxy_customer_member` and callers `_pp_assert_customer_request_access`, `list_pp_order_lines_for_customer`, and `list_pp_order_lines_for_customer_page`.\n",
+      "acceptance_note": "- [ ] After picking the second group, its drafts load and can be posted\n- [ ] The first group's lines are not mixed into that view\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:33:27.41898+00:00",
+      "updated_at": "2026-12-14T06:33:27.41898+00:00"
     }
   ]
 }

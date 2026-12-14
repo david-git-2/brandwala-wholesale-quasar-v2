@@ -59,6 +59,7 @@ describe('productRepository & productService', () => {
         product_code: null,
         barcode: '12345',
         vendor_code: 'VND',
+        vendor_id: 42,
         market_code: 'BD',
         list_price_amount: 0,
         available_units: 0,
@@ -118,5 +119,14 @@ describe('productRepository & productService', () => {
       p_id: 7,
       p_tenant_id: 10,
     });
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+
+  it('getProductById refuses to load a product by id alone', async () => {
+    await expect(productRepository.getProductById(7, undefined as unknown as number)).rejects.toThrow(
+      'A company is required to load a product.',
+    );
+    expect(fromMock).not.toHaveBeenCalled();
+    expect(rpcMock).not.toHaveBeenCalled();
   });
 });

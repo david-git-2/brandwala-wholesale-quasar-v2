@@ -4,7 +4,10 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 
 const rootDir = import.meta.dirname;
+const repoRootDir = path.resolve(rootDir, '..');
 const resolveSrc = (subpath = '') => path.resolve(rootDir, './src', subpath);
+
+const viteFsAllow = { server: { fs: { allow: [rootDir, repoRootDir] } } };
 
 const sharedResolve = {
   alias: {
@@ -28,9 +31,11 @@ const jsdomTestIncludes = [
 ];
 
 export default defineConfig({
+  ...viteFsAllow,
   test: {
     projects: [
       {
+        ...viteFsAllow,
         resolve: sharedResolve,
         test: {
           name: 'node',
@@ -40,6 +45,7 @@ export default defineConfig({
         },
       },
       {
+        ...viteFsAllow,
         plugins: [
           vue({
             template: { transformAssetUrls },

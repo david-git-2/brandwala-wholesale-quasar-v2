@@ -36,7 +36,9 @@ from product_sync_lib import (
     env_int,
     fetch_all_scoped_products_full,
     get_vendor_by_id,
+    hide_missing_after_sync,
     load_env_file,
+    missing_scoped_product_ids,
     load_products,
     normalize_nullable_text,
     print_progress,
@@ -555,21 +557,6 @@ def main() -> int:
         print("Dry run complete. No DB writes.")
         return 0
 
-    # Scope reset:
-    # 1) Mark every scoped product unavailable and non-hazardous.
-    # 2) Products in current JSON are updated/inserted with is_available=true
-    #    and hazardous=true only when marked yes in Excel.
-    print("Applying scope reset (is_available=false, hazardous=false)...", flush=True)
-    reset_ids = [int(item["id"]) for item in existing_rows if item.get("id") is not None]
-    apply_scope_reset(
-        client=client,
-        scope_params=scope_params,
-        product_ids=reset_ids,
-        chunk_size=max(1, args.chunk_size),
-        write_retries=max(1, args.write_retries),
-    )
-    print("Scope reset complete.", flush=True)
-
     ensure_lookup_rows_for_new_inserts(
         client=client,
         vendor_id=resolved_vendor_id,
@@ -633,6 +620,21 @@ def main() -> int:
                     print(f"Insert batch failed: {exc}", flush=True)
                 if done % 5 == 0 or done == batch_total:
                     print_progress("Insert batches", done, batch_total, batch_start)
+
+    if hide_missing_after_sync(update_failures, insert_failures):
+        updated_ids = {row_id for row_id, _payload in updates}
+        existing_ids = [int(item["id"]) for item in existing_rows if item.get("id") is not None]
+        missing_ids = missing_scoped_product_ids(existing_ids, updated_ids)
+        print(f"Marking {len(missing_ids)} products missing from this file unavailable...", flush=True)
+        apply_scope_reset(
+            client=client,
+            scope_params=scope_params,
+            product_ids=missing_ids,
+            chunk_size=max(1, args.chunk_size),
+            write_retries=max(1, args.write_retries),
+        )
+    else:
+        print("Skipping missing-SKU reset because writes failed.", flush=True)
 
     image_uploaded = 0
     image_failed = 0

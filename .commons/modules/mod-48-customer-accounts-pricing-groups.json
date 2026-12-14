@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/people/submodules/customer/CUSTOMER_ACCOUNTS.md`.\n\n## Purpose\nA customer is a **buyer group**. Staff create the group, members sign in, the group gets shop access, credit, and (intended) a price tier.\n\n- **Users:** Sales / customer ops; shop staff with `shop_permissions`.\n- **Not this module:** Storefront cart (49), vendors (35), Koba/Thrift customers.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Desk | `/app/customers` |\n| Access / flags / tier / credit | `/app/shop/shops/:shopId/access` |\n\n## Data\n- `customer_groups`, `customer_group_members`, `profiles`\n- Shop: `shop_customer_group_access` (`price_tier_code`, credit, can_see_* flags), `customer_group_shop_profiles`, listing visibility RPCs\n- Create/list: `create_customer_account`, `list_customer_accounts(_paginated)`, `get_customer_account_summary_for_staff`\n- Catalog: `browse_shop_catalog_for_customer` — does **not** use `price_tier_code`\n\n```mermaid\nflowchart LR\n  Group[customer_groups] --> Access[shop_customer_group_access]\n  Access --> Browse[catalog browse]\n  Access -.-> Tier[price_tier_code unused]\n```\n\n## Rules that must stay true\n1. Books `tenant_id` isolation.\n2. Only parent books admin creates/deletes groups.\n3. Listing hide is per group.\n4. Public/shop catalog must not show another group’s prices or hidden listings.\n\n## Open gaps (tasks on this module)\nTier code unused; table writes for update/members; stale customer cache; full-list name check; access matrix reads `customer_groups` directly.\n",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:39.38751+00:00",
+  "updated_at": "2026-12-14T06:36:25.129688+00:00",
   "tasks": [
     {
       "id": 106,
@@ -22,10 +22,10 @@
       "actual_minutes": 90,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:39.881+00:00",
+      "completed_at": "2026-12-14T06:36:25.777+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:52:52.582341+00:00",
-      "updated_at": "2026-12-14T04:19:39.943832+00:00"
+      "updated_at": "2026-12-14T06:36:25.839168+00:00"
     },
     {
       "id": 107,
@@ -42,10 +42,10 @@
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:40.468+00:00",
+      "completed_at": "2026-12-14T06:36:26.336+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:52:53.200902+00:00",
-      "updated_at": "2026-12-14T04:19:40.53215+00:00"
+      "updated_at": "2026-12-14T06:36:26.397532+00:00"
     },
     {
       "id": 108,
@@ -62,10 +62,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:41.095+00:00",
+      "completed_at": "2026-12-14T06:36:26.925+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:52:53.815604+00:00",
-      "updated_at": "2026-12-14T04:19:41.160138+00:00"
+      "updated_at": "2026-12-14T06:36:26.983892+00:00"
     },
     {
       "id": 109,
@@ -82,10 +82,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:41.727+00:00",
+      "completed_at": "2026-12-14T06:36:27.497+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:52:54.412183+00:00",
-      "updated_at": "2026-12-14T04:19:41.790956+00:00"
+      "updated_at": "2026-12-14T06:36:27.55678+00:00"
     },
     {
       "id": 110,
@@ -102,10 +102,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:42.298+00:00",
+      "completed_at": "2026-12-14T06:36:28.047+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:52:55.040074+00:00",
-      "updated_at": "2026-12-14T04:19:42.371828+00:00"
+      "updated_at": "2026-12-14T06:36:28.109688+00:00"
     },
     {
       "id": 111,
@@ -122,10 +122,70 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:42.948+00:00",
+      "completed_at": "2026-12-14T06:36:28.623+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:52:55.674506+00:00",
-      "updated_at": "2026-12-14T04:19:43.011992+00:00"
+      "updated_at": "2026-12-14T06:36:28.684204+00:00"
+    },
+    {
+      "id": 213,
+      "module_id": 48,
+      "title": "Tests for shop access saves and which customer group can be linked",
+      "description": "## Summary\nAdd database tests so saving a group's shop access does not wipe permissions that were left blank, and a group from another company cannot be linked.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] supabase/tests/customer_group_shop_access.sql` covering `public.upsert_shop_customer_group_access`\n  - Omit `p_can_browse` and confirm the stored flag stays as it was\n  - Reject a `customer_group_id` whose `tenant_id` is not the shop's books tenant\n  - Reject a negative `p_credit_limit_amount`\n- **Out of Scope:** Catalog price math already covered by task 106.\n- **Invariant:** A manager of the shop's company can still turn access on and set a real price tier.\n",
+      "acceptance_note": "- [ ] A partial save keeps the browse, cart, and order flags already stored\n- [ ] A group from another company is refused\n- [ ] A negative credit limit is refused\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/customer_group_shop_access.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:36:29.240464+00:00",
+      "updated_at": "2026-12-14T06:36:29.240464+00:00"
+    },
+    {
+      "id": 214,
+      "module_id": 48,
+      "title": "Saving shop access must not clear flags that were left blank",
+      "description": "## Summary\nUpdating a customer group's shop access turns off browse, cart, and order when those switches are not sent again. The group loses access they already had.\n\n## Implementation Context\n- **Repro / Trigger:** Call `upsert_shop_customer_group_access` for an existing row and pass only `p_status` and `p_price_tier_code`, leaving the permission arguments null.\n- **Actual vs. Expected:** In `supabase/schemas/public.sql` the `ON CONFLICT` update sets `can_browse = excluded.can_browse` and the same for the other flags. Those arguments default to null, so the stored flags become null. Expected: null means keep the current value. Only an explicit true or false changes the flag.\n- **Suspected Location:** `public.upsert_shop_customer_group_access`.\n",
+      "acceptance_note": "- [ ] Updating the price tier or status keeps existing browse, cart, and order permissions\n- [ ] Passing false still turns a permission off\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/customer_group_shop_access.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:36:29.823057+00:00",
+      "updated_at": "2026-12-14T06:36:29.823057+00:00"
+    },
+    {
+      "id": 215,
+      "module_id": 48,
+      "title": "A shop can only use a customer group from its own company",
+      "description": "## Summary\nStaff can attach a customer group from another company to their shop, and they can store a negative credit limit. That group would then be treated as a buyer of the wrong company.\n\n## Implementation Context\n- **Repro / Trigger:** Call `upsert_shop_customer_group_access` with a `p_customer_group_id` whose `customer_groups.tenant_id` is not `resolve_books_tenant_id` of the shop. Also pass `p_credit_limit_amount` less than zero with a currency id.\n- **Actual vs. Expected:** The function checks the caller can manage the shop, then inserts the pair with no group-tenant check and no sign check on the credit limit. Expected: the group must belong to the shop's books tenant and must not be deleted. The credit limit must be zero or positive. An unknown price tier code is refused.\n- **Suspected Location:** `public.upsert_shop_customer_group_access` in `supabase/schemas/public.sql`.\n",
+      "acceptance_note": "- [ ] Linking a customer group from another company is refused\n- [ ] A negative credit limit is refused\n- [ ] A group in the same company can still be linked\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/customer_group_shop_access.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 35,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:36:30.371114+00:00",
+      "updated_at": "2026-12-14T06:36:30.371114+00:00"
     }
   ]
 }

@@ -71,7 +71,7 @@
                   <q-avatar square class="bg-grey-2 item-avatar full-width full-height">
                     <img
                       v-if="item.image_url"
-                      :src="toDirectGoogleImageUrl(item.image_url)"
+                      :src="item.image_url || ''"
                       referrerpolicy="no-referrer"
                       style="object-fit: contain"
                     />
@@ -524,15 +524,6 @@ onMounted(async () => {
     districtOptions.value = currentDistrictList.value;
   }
 });
-
-function toDirectGoogleImageUrl(url: string | null) {
-  if (!url) return '';
-  const m1 = url.match(/[?&]id=([^&]+)/);
-  const m2 = url.match(/\/file\/d\/([^/]+)/);
-  const fileId = m1?.[1] || m2?.[1];
-  if (!fileId) return url;
-  return `https://lh3.googleusercontent.com/d/${fileId}`;
-}
 
 function getDraftQty(item: KobaCartItem): number {
   const val = draftQty.value[item.id];

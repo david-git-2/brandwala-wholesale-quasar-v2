@@ -73,6 +73,7 @@ const buildProductPayload = (payload: ProductCreateInput) => ({
   product_weight: payload.product_weight ?? null,
   package_weight: payload.package_weight ?? null,
   vendor_code: normalizeText(payload.vendor_code)?.toUpperCase() ?? null,
+  vendor_id: payload.vendor_id ?? null,
   market_code: normalizeText(payload.market_code)?.toUpperCase() ?? null,
   is_available: payload.is_available ?? null,
 });
@@ -162,6 +163,10 @@ const buildProductUpdatePayload = (payload: Omit<ProductUpdateInput, 'id'>) => {
 
   if ('vendor_code' in payload) {
     updateData.vendor_code = normalizeText(payload.vendor_code)?.toUpperCase() ?? null;
+  }
+
+  if ('vendor_id' in payload) {
+    updateData.vendor_id = payload.vendor_id ?? null;
   }
 
   if ('market_code' in payload) {
@@ -444,8 +449,34 @@ const listProducts = async ({
   };
 };
 
+const duplicateProductMessage =
+  'A product with this vendor, market, barcode, and product code already exists.';
+
+const throwProductWriteError = (error: { code?: string; message?: string }) => {
+  if (error.code === '23505') {
+    throw new Error(duplicateProductMessage);
+  }
+  throw error;
+};
+
+const attachVendorId = async (payload: ProductCreateInput): Promise<ProductCreateInput> => {
+  if (payload.vendor_id != null) return payload;
+  const vendorCode = normalizeText(payload.vendor_code)?.toUpperCase() ?? null;
+  if (!vendorCode || payload.tenant_id == null) return payload;
+
+  const { data, error } = await supabase
+    .from('vendors')
+    .select('id')
+    .eq('tenant_id', payload.tenant_id)
+    .eq('code', vendorCode)
+    .maybeSingle();
+
+  if (error) throw error;
+  return { ...payload, vendor_id: data?.id ?? null };
+};
+
 const createProduct = async (payload: ProductCreateInput): Promise<Product> => {
-  const scoped = await applyProductInsertScope(payload, new Map());
+  const scoped = await attachVendorId(await applyProductInsertScope(payload, new Map()));
   const { data, error } = await supabase
     .from('products')
     .insert([buildProductPayload(scoped)])
@@ -453,7 +484,7 @@ const createProduct = async (payload: ProductCreateInput): Promise<Product> => {
     .single();
 
   if (error) {
-    throw error;
+    throwProductWriteError(error);
   }
 
   if (!data) {
@@ -467,37 +498,27 @@ const bulkCreateProducts = async (payloads: ProductCreateInput[]): Promise<Produ
   const parentCache = new Map<number, number>();
   const formatted: ReturnType<typeof buildProductPayload>[] = [];
   for (const payload of payloads) {
-    const scoped = await applyProductInsertScope(payload, parentCache);
+    const scoped = await attachVendorId(await applyProductInsertScope(payload, parentCache));
     formatted.push(buildProductPayload(scoped));
   }
   const { data, error } = await supabase.from('products').insert(formatted).select();
 
   if (error) {
-    throw error;
+    throwProductWriteError(error);
   }
 
   return (data as Product[]) ?? [];
 };
 
-const getProductById = async (id: number, tenantId?: number | null): Promise<Product> => {
-  if (typeof tenantId === 'number') {
-    const { data, error } = await supabase.rpc('get_product_for_tenant', {
-      p_id: id,
-      p_tenant_id: tenantId,
-    });
-
-    if (error) {
-      throw error;
-    }
-
-    if (!data) {
-      throw new Error('Product not found.');
-    }
-
-    return data as Product;
+const getProductById = async (id: number, tenantId: number): Promise<Product> => {
+  if (typeof tenantId !== 'number') {
+    throw new Error('A company is required to load a product.');
   }
 
-  const { data, error } = await supabase.from('products').select('*').eq('id', id).single();
+  const { data, error } = await supabase.rpc('get_product_for_tenant', {
+    p_id: id,
+    p_tenant_id: tenantId,
+  });
 
   if (error) {
     throw error;

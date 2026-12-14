@@ -181,19 +181,6 @@ const syncLoadingFromDom = () => {
   }
 };
 
-const getDriveFileId = (url: string) => {
-  const m1 = url.match(/[?&]id=([^&]+)/);
-  const m2 = url.match(/\/file\/d\/([^/]+)/);
-  return m1?.[1] || m2?.[1] || null;
-};
-
-const toDirectGoogleImageUrl = (url: string | null | undefined) => {
-  if (!url) return '';
-  const fileId = getDriveFileId(url);
-  if (!fileId) return url;
-  return `https://lh3.googleusercontent.com/d/${fileId}`;
-};
-
 const toProxyImageUrl = (url: string | null | undefined) => {
   if (!url) return '';
   const trimmed = url.trim();
@@ -226,10 +213,9 @@ const imageCandidates = computed(() => {
   if (props.singleSource) {
     return [original];
   }
-  const direct = toDirectGoogleImageUrl(original);
-  const proxied = toProxyImageUrl(direct || original);
-  // Put direct URL & original first so standard valid image URLs load instantly without proxy delay
-  return [...new Set([direct, original, proxied].filter(Boolean))];
+  const proxied = toProxyImageUrl(original);
+  // Original first so a normal image URL loads without waiting on the proxy
+  return [...new Set([original, proxied].filter(Boolean))];
 });
 
 const currentImageSrc = computed(() => {
@@ -239,9 +225,8 @@ const currentImageSrc = computed(() => {
 const previewAttempt = ref(0);
 const previewCandidates = computed(() => {
   const original = newUrl.value || '';
-  const direct = toDirectGoogleImageUrl(original);
-  const proxied = toProxyImageUrl(direct || original);
-  return [...new Set([proxied, direct, original].filter(Boolean))];
+  const proxied = toProxyImageUrl(original);
+  return [...new Set([proxied, original].filter(Boolean))];
 });
 const previewImageSrc = computed(() => {
   return previewCandidates.value[previewAttempt.value] || '';

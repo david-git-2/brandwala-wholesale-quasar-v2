@@ -85,6 +85,9 @@ verify_jwt = false
 [functions.process-money-outbox]
 verify_jwt = false
 
+[functions.cloudinary-delete]
+verify_jwt = true
+
 [edge_runtime]
 enabled = true
 policy = "oneshot"

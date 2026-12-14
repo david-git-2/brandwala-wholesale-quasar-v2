@@ -54,7 +54,7 @@ Use this map when authoring or solving tasks so every task points to real paths,
 | **Generated DB Types** | `web/src/types/database.types.ts` | Generated via `pnpm run backend:local` or `pnpm run backend:types` — **grep only; never full-read or hand-edit** |
 | **DB Declarative Schemas** | `supabase/schemas/<domain>/` | Domains: `bills_pays`, `comments`, `costing`, `global_reference`, `money_kernel_v2`, `permissions`, `proxy_purchase`, `reporting`, `shop`, `tag`, `tasks`, `tenants`, `thrift`, `wallet`, `wms` (+ legacy `public.sql` — never full-read) |
 | **DB Migrations** | `supabase/migrations/YYYYMMDDHHMMSS_description.sql` | Create unique timestamp via `pnpm run backend:new-migration <name>`; snake_case SQL; RPCs named `verb_noun_for_scope` |
-| **Edge Functions** | `supabase/functions/<fn-name>/` | `cloudinary-delete`, `dispatch-notification`, `drive-delete`, `drive-sync-shipment`, `drive-upload`, `image-proxy`, `_shared` |
+| **Edge Functions** | `supabase/functions/<fn-name>/` | `cloudinary-delete`, `dispatch-notification`, `image-proxy`, `process-money-outbox` |
 | **Python Pipelines** | `python/` (`scripts/uk/`, `*_uploader/`, `check_fresh/`) | Supplier catalog scraping, normalization, Excel uploaders (`pc`, `wts`, `elf`, `koba`, `lavishta`) |
 | **Tests** | `web/src/**/__tests__/*.{test,spec}.ts`, `web/e2e/*.spec.ts`, `supabase/tests/*.sql` | Co-located Vitest unit tests, Playwright E2E specs, and pgTAP database test suites |
 

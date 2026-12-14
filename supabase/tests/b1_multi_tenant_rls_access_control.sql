@@ -283,7 +283,7 @@ BEGIN
     tenant_id, name, status,
     buy_currency_id, buy_currency_code, sell_currency_id, sell_currency_code
   ) VALUES (
-    v_t_a, 'B1 PBC A', 'draft', v_curr, 'BDT', v_curr, 'BDT'
+    v_t_a, 'B1 PBC A', 'pending', v_curr, 'BDT', v_curr, 'BDT'
   ) RETURNING id INTO v_pbc_a;
 
   INSERT INTO public.task_projects (tenant_id, name, slug)
@@ -759,7 +759,7 @@ SELECT throws_ok(
       SELECT * INTO c FROM b1_ctx;
       PERFORM pg_temp._b1_set_user(c.u_b_staff, 'b1-staff@tb.com');
       INSERT INTO public.product_based_costing_files (tenant_id, name, status, buy_currency_id, buy_currency_code, sell_currency_id, sell_currency_code)
-      VALUES (c.t_a, 'Hack PBC', 'draft', c.curr_bdt, 'BDT', c.curr_bdt, 'BDT');
+      VALUES (c.t_a, 'Hack PBC', 'pending', c.curr_bdt, 'BDT', c.curr_bdt, 'BDT');
     END $blk$;
   $$,
   '42501', NULL,

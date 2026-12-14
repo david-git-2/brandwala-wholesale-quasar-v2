@@ -70,6 +70,38 @@ export function getLeafLocations(locations: StockLocation[]): StockLocation[] {
   );
 }
 
+function isUnderReturnsArea(locations: StockLocation[], loc: StockLocation): boolean {
+  const byId = new Map(locations.map((row) => [row.id, row]));
+  let cur: StockLocation | undefined = loc;
+  const seen = new Set<number>();
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    if (cur.kind === 'returns') return true;
+    cur = cur.parent_location_id != null ? byId.get(cur.parent_location_id) : undefined;
+  }
+  return false;
+}
+
+/** True when an active returns-area root exists. */
+export function hasReturnsArea(locations: StockLocation[]): boolean {
+  return locations.some((loc) => loc.is_active && loc.kind === 'returns');
+}
+
+/**
+ * Return-inbound destinations: active leaf bins under a returns root.
+ * If no returns tree exists, all active leaves (never warehouse/zone parents).
+ */
+export function getReturnInboundDestinations(locations: StockLocation[]): StockLocation[] {
+  const leaves = getLeafLocations(locations);
+  const underReturns = leaves.filter((loc) => isUnderReturnsArea(locations, loc));
+  const list = underReturns.length > 0 ? underReturns : leaves;
+  return [...list].sort((a, b) => {
+    if (a.is_default !== b.is_default) return a.is_default ? -1 : 1;
+    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+    return a.code.localeCompare(b.code);
+  });
+}
+
 /**
  * Resolves the default put-away location ID from active leaf locations.
  * Rule: is_default first, fallback first active pickable leaf.

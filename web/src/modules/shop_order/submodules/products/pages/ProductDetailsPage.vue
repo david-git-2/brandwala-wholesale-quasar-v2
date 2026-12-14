@@ -699,6 +699,7 @@ const onSave = async () => {
       product_weight: cleanNumber(form.product_weight),
       package_weight: cleanNumber(form.package_weight),
       vendor_code: form.vendor_code.trim() || null,
+      vendor_id: vendorStore.items.find((vendor) => vendor.code === form.vendor_code)?.id ?? null,
       market_code: form.market_code.trim() || null,
       is_available: form.is_available,
     });
@@ -733,6 +734,11 @@ onMounted(async () => {
         .map((c) => ({ label: `${c.code} (${c.symbol})`, value: c.id }));
     } catch (e) {
       console.error('Error fetching currencies:', e);
+    }
+
+    if (typeof authStore.tenantId !== 'number') {
+      error.value = 'A company is required to load a product.';
+      return;
     }
 
     const result = await productService.getProductById(id, authStore.tenantId);

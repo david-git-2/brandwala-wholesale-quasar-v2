@@ -147,6 +147,61 @@ shop_unit     = final_case ÷ units_per_case
 
 ---
 
+## Plain-English Formula & Worked Examples (For Anyone to Follow)
+
+### Key Terms (What Everything Means)
+
+- **Unit (Single Item):** One individual item the customer buys (e.g., **1 can** of 7UP, or **1 box** of chocolates).
+- **Case (Outer Box):** A wholesale box containing multiple units (e.g., **1 case** of 7UP = **24 cans**). Brand Factory sells by the case.
+- **Pallet:** A large wooden shipping platform stacked with many cases for lorry delivery (e.g., **120 cases** stacked on one pallet). The supplier charges delivery **per pallet** (e.g., **£85** per pallet).
+- **Cases per Pallet:** How many outer cases fit onto one full pallet.
+- **+15% Rounding Buffer:** Suppliers always charge for **whole pallets**—if an order fills 1.2 pallets, they still charge for 2 full pallets. Adding 15% covers that extra cost.
+- **3.5% Minimum Floor:** Expensive items (like £145 chocolate) take up very little pallet cost compared to their price (~£0.98/case), which isn't enough on small orders. A 3.5% minimum ensures high-value items chip in fairly.
+- **Shop Markup:** Your store’s profit margin added on top of the total cost.
+
+---
+
+### The Formula in 4 Simple Steps
+
+In one sentence: **For every case, we add whichever is higher—its real pallet delivery cost (+15%) or 3.5% of the case price—then add your store's profit markup.**
+
+1. **Delivery cost per case:** `(Pallet Delivery Fee ÷ Cases per Pallet) × 1.15`
+   *(If the supplier didn't list how many cases fit on a pallet, we estimate it from the typical £ value of a pallet in that category.)*
+2. **Minimum 3.5% check:** `Supplier Case Price × 3.5%`
+3. **Total cost per case:** `Supplier Case Price + whichever is higher (Step 1 or Step 2)`
+4. **Final shop price:** `Total Cost per Case × (1 + Store Markup %)`
+   - Divide by the number of units in the case to get the **single item price** (never below your minimum sell price).
+
+---
+
+### Worked Examples (Assuming **£85 per pallet** and **20% store markup**)
+
+#### Example A: Cheap & Bulky — 7UP (24 cans in 1 case)
+- **Supplier charges:** £8.04 per case · **Pallet capacity:** 120 cases fit on 1 pallet
+1. **Delivery cost per case:** `(£85 ÷ 120 cases) × 1.15` = **£0.81 per case**
+2. **Minimum 3.5% check:** `£8.04 × 3.5%` = **£0.28 per case**
+3. **Pick the higher one (£0.81):** `£8.04 + £0.81` = **£8.85 total cost per case**
+   *(Drinks are heavy and bulky, so they pay their real pallet space.)*
+4. **Add 20% store markup:** `£8.85 × 1.20` = **£10.62 per case** → **£0.44 per can** (24 cans)
+
+#### Example B: Expensive & Compact — Lilly O’Brien’s Chocolate (12 boxes in 1 case)
+- **Supplier charges:** £145.00 per case · **Pallet capacity:** 100 cases fit on 1 pallet
+1. **Delivery cost per case:** `(£85 ÷ 100 cases) × 1.15` = **£0.98 per case**
+2. **Minimum 3.5% check:** `£145.00 × 3.5%` = **£5.08 per case**
+3. **Pick the higher one (£5.08):** `£145.00 + £5.08` = **£150.08 total cost per case**
+   *(Pallet space is cheap here compared to the £145 price, so the 3.5% minimum kicks in.)*
+4. **Add 20% store markup:** `£150.08 × 1.20` = **£180.10 per case** → **£15.01 per box** (12 boxes)
+
+#### Example C: Missing Pallet Capacity — Sweets (20 packs in 1 case)
+- **Supplier charges:** £20.00 per case · **Pallet capacity:** Not listed *(typical pallet in this category holds £2,400 worth of stock)*
+1. **Estimate cases per pallet:** `£2,400 ÷ £20.00` = **120 cases on 1 pallet**
+   **Delivery cost per case:** `(£85 ÷ 120 cases) × 1.15` = **£0.81 per case**
+2. **Minimum 3.5% check:** `£20.00 × 3.5%` = **£0.70 per case**
+3. **Pick the higher one (£0.81):** `£20.00 + £0.81` = **£20.81 total cost per case**
+4. **Add 20% store markup:** `£20.81 × 1.20` = **£24.97 per case** → **£1.25 per pack** (20 packs)
+
+---
+
 ## Matrix (on the **store**, rows per **vendor** the store uses)
 
 Owned by the shop. One row per vendor the store sells (e.g. shop X × vendor BF). Do not put this on the vendor record.

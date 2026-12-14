@@ -665,6 +665,10 @@ const onImport = async () => {
         reference_cost_currency_id: null,
         image_url: item.image_url || null,
         vendor_code: item.vendor_code || defaultVendor.value || null,
+        vendor_id:
+          vendorStore.items.find(
+            (vendor) => vendor.code === (item.vendor_code || defaultVendor.value || null),
+          )?.id ?? null,
         market_code: defaultMarket.value || null,
         is_available: defaultIsAvailable.value,
         product_weight: item.product_weight,

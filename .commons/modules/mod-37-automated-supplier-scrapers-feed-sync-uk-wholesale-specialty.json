@@ -5,7 +5,7 @@
   "description": "- **Purpose:** Automates collecting, cleaning, and syncing product data and spreadsheets from UK and international wholesale suppliers.\n- **Users:** Sourcing operations and data administrators.\n- **Scope:** Handles scheduled scraping, VAT/unit name normalization, image syncing, freshness checks, and bulk catalog uploads into the central catalog.\n\n## Feed index\nSee `python/scripts/uk/SUPPLIER_FEEDS.md`. Feeds: WTS, PriceCheck, ELF, Koba retail/wholesale (`koba_products`), **Brand Factory (new, vendor BF / 22)**, Lavishta CSV.\n\n## Brand Factory shop extra-charge engine (not built yet)\nPallet / extra cost must fold into shop listing `sell_price` (not a checkout line). Specs: `python/scripts/uk/bf_shop_price_engine.md`, `python/scripts/uk/bf_shop_price_engine_stakeholder.md`.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:03.761336+00:00",
+  "updated_at": "2026-12-14T06:16:16.96328+00:00",
   "tasks": [
     {
       "id": 64,
@@ -25,14 +25,14 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:41:14.04282+00:00",
-      "updated_at": "2026-12-14T04:19:04.30392+00:00"
+      "updated_at": "2026-12-14T06:16:17.564865+00:00"
     },
     {
       "id": 65,
       "module_id": 37,
       "title": "Do not keep the Brand Factory catalog link or vendor id in the script",
-      "description": "## Summary\nThe Brand Factory scraper ships with a live catalog URL, and several feeds hard-code production vendor and tenant ids. A leaked link or a local run can write to the wrong company.\n\n## Implementation Context\n- **Repro / Trigger:** Open `python/scripts/uk/scrape_brandfactory.py` `DEFAULT_LINK`. Run any UK sync without env overrides.\n- **Actual vs. Expected:** Default OrderLink `/c/<token>` is in source. Fallbacks: BF vendor **22**, WTS **4**, ELF **5**, tenant **15**, Koba tenant **13**. Expected: URL and password only from `BF_ORDERLINK_URL` / `BF_PASSWORD`; vendor/tenant only from env/flags with no prod id as a silent default (fail if unset).\n- **Suspected Location:** `scrape_brandfactory.py`; `sync_bf_products_to_supabase.py`; `sync_wts_products_to_supabase.py`; `sync_elf_excel_to_supabase.py`; `export_koba_wholesale_data.py`.",
-      "acceptance_note": "- [ ] No OrderLink catalog token remains in git\n- [ ] Sync scripts refuse to run without explicit tenant and vendor (env or flag)\n- [ ] Verification: grep the python tree for `orderlink.brandfactory` tokens and hardcoded `VENDOR_ID = 22`",
+      "description": "## Summary\nThe Brand Factory scraper ships with a live catalog URL, and several feeds hard-code production vendor and tenant ids. A leaked link or a local run can write to the wrong company.\n\n## Implementation Context\n- **Repro / Trigger:** Open `python/scripts/uk/scrape_brandfactory.py` `DEFAULT_LINK`. Run any UK sync without env overrides.\n- **Actual vs. Expected:** Default OrderLink `/c/<token>` is in source. Fallbacks: BF vendor **22**, WTS **4**, ELF **5**, tenant **15**, Koba tenant **13**. Expected: URL and password only from `BF_ORDERLINK_URL` / `BF_PASSWORD`; vendor/tenant only from env/flags with no prod id as a silent default (fail if unset).\n- **Suspected Location:** `scrape_brandfactory.py`; `sync_bf_products_to_supabase.py`; `sync_wts_products_to_supabase.py`; `sync_pc_products_to_supabase.py` (`PC_VENDOR_ID = 3`, tenant fallback 15); `sync_scraped_pc_to_supabase.py` (`PC_VENDOR_ID = 3`, `TENANT_ID = 15`, `INSERTED_BY_TENANT_ID = 10`); `sync_elf_excel_to_supabase.py`; `export_koba_wholesale_data.py`; `check_wts_duplicate_barcodes.py`.",
+      "acceptance_note": "- [ ] No OrderLink catalog token remains in git\n- [ ] Sync scripts refuse to run without explicit tenant and vendor (env or flag)\n- [ ] PriceCheck scrape sync (`sync_scraped_pc_to_supabase.py`) also refuses to run without an explicit tenant and vendor\n- [ ] Verification: grep the python tree for `orderlink.brandfactory` tokens and hardcoded `VENDOR_ID = 22` / `PC_VENDOR_ID = 3` / `TENANT_ID = 15`",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -45,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:41:14.673134+00:00",
-      "updated_at": "2026-12-14T04:19:04.877412+00:00"
+      "updated_at": "2026-12-14T06:16:18.137157+00:00"
     },
     {
       "id": 66,
@@ -59,13 +59,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 90,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 30,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:16:18.662+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:41:15.277552+00:00",
-      "updated_at": "2026-12-14T04:19:05.419841+00:00"
+      "updated_at": "2026-12-14T06:16:18.721073+00:00"
     },
     {
       "id": 67,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:41:15.892387+00:00",
-      "updated_at": "2026-12-14T04:19:06.033357+00:00"
+      "updated_at": "2026-12-14T06:16:19.300715+00:00"
     },
     {
       "id": 68,
@@ -105,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:41:16.496249+00:00",
-      "updated_at": "2026-12-14T04:19:06.668636+00:00"
+      "updated_at": "2026-12-14T06:16:19.919416+00:00"
     },
     {
       "id": 69,
@@ -125,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:41:17.068636+00:00",
-      "updated_at": "2026-12-14T04:19:07.278246+00:00"
+      "updated_at": "2026-12-14T06:16:20.510085+00:00"
     },
     {
       "id": 70,
@@ -145,14 +145,14 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-13T15:41:17.692542+00:00",
-      "updated_at": "2026-12-14T04:19:07.83641+00:00"
+      "updated_at": "2026-12-14T06:16:21.115452+00:00"
     },
     {
       "id": 71,
       "module_id": 37,
       "title": "Keep the supplier feed index up to date when a new scraper is added",
-      "description": "## Summary\nOperators need one place that lists every supplier feed, where it writes, and which Brand Factory docs to read. A new scraper that is only in a folder is easy to miss.\n\n## Implementation Context\n- **Target Files & Symbols:** `python/scripts/uk/SUPPLIER_FEEDS.md` (index already added). Engine specs `bf_shop_price_engine.md` and `bf_shop_price_engine_stakeholder.md`. When adding a scraper: update the feed table, refresh-log source, and vendor id notes.\n- **Out of Scope:** Rewriting individual exporter scripts.\n- **Invariant:** Do not publish OrderLink tokens or passwords.",
-      "acceptance_note": "- [ ] `SUPPLIER_FEEDS.md` lists WTS, PC, ELF, Koba, Brand Factory, and Lavishta with script paths\n- [ ] Brand Factory engine specs are linked from that index\n- [ ] No catalog token is copied into the markdown",
+      "description": "## Summary\nOperators need one place that lists every supplier feed, where it writes, and which Brand Factory docs to read. A new scraper that is only in a folder is easy to miss.\n\n## Implementation Context\n- **Target Files & Symbols:** `python/scripts/uk/SUPPLIER_FEEDS.md` (index already added). Engine specs `bf_shop_price_engine.md` and `bf_shop_price_engine_stakeholder.md`. When adding a scraper: update the feed table, refresh-log source, and vendor id notes.\n- **Out of Scope:** Rewriting individual exporter scripts.\n- **Invariant:** Do not publish OrderLink tokens or passwords.\n- **Stale lines to fix:** `python/scripts/uk/SUPPLIER_FEEDS.md` still says a full Brand Factory run sets every scoped row unavailable **before** updates, and lists “scope reset runs before updates” under shared pitfalls. Current `sync_bf_products_to_supabase.py` / WTS / PC hide missing SKUs only after writes succeed (`hide_missing_after_sync`). The index must match that. Leave the `source = orderlink` pitfall until task 64 is done, and say so.\n",
+      "acceptance_note": "- [ ] `SUPPLIER_FEEDS.md` lists WTS, PC, ELF, Koba, Brand Factory, and Lavishta with script paths\n- [ ] Brand Factory engine specs are linked from that index\n- [ ] The index no longer says a full sync blanks the catalog before the new rows are saved\n- [ ] No catalog token is copied into the markdown",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -165,7 +165,67 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-13T15:41:18.307328+00:00",
-      "updated_at": "2026-12-14T04:19:08.394698+00:00"
+      "updated_at": "2026-12-14T06:16:21.73281+00:00"
+    },
+    {
+      "id": 169,
+      "module_id": 37,
+      "title": "Hiding a dropped product must not clear its hazardous flag",
+      "description": "## Summary\nWhen a product disappears from a supplier file, the shop correctly hides it. The same step also marks it as not hazardous. Staff can then treat a dangerous item as safe if it comes back, or if another screen still shows it.\n\n## Implementation Context\n- **Repro / Trigger:** A scoped product has `hazardous = true`. Run a successful WTS or PriceCheck Excel sync whose file does not include that barcode. Inspect the row after “Marking N products missing from this file unavailable”.\n- **Actual vs. Expected:** `sync_wts_products_to_supabase.py` updates missing ids with `{\"is_available\": False, \"hazardous\": False}` (around the missing-SKU loop). `apply_scope_reset` in `sync_pc_products_to_supabase.py` uses the same payload. Expected: set `is_available` false only. `sync_bf_products_to_supabase.py` `apply_scope_reset` already sends `{\"is_available\": False}` — match that. Do not change task 66’s rule: skip this step when writes failed (`hide_missing_after_sync`).\n- **Suspected Location:** `python/scripts/uk/sync_wts_products_to_supabase.py`; `python/scripts/uk/sync_pc_products_to_supabase.py` `apply_scope_reset`.\n",
+      "acceptance_note": "- [ ] A product left out of a successful WTS or PriceCheck file becomes unavailable and keeps `hazardous = true`\n- [ ] A product still in the file keeps the hazardous value from that file\n- [ ] A failed sync still does not hide the whole vendor\n- [ ] Verification: dry-run or a small local vendor where one hazardous row is omitted from the JSON\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:16:22.392293+00:00",
+      "updated_at": "2026-12-14T06:16:22.392293+00:00"
+    },
+    {
+      "id": 170,
+      "module_id": 37,
+      "title": "Two products that share a barcode must both stay in the catalog",
+      "description": "## Summary\nWholesale Trading Supplies and PriceCheck can turn two real products into one when they share a barcode. The second product is updated onto the first, or hidden as if the supplier dropped it. Buyers then order the wrong item or cannot see it.\n\n## Implementation Context\n- **Repro / Trigger:** WTS: two file rows with the same barcode and different `product_code`. `sync_wts_products_to_supabase.py` dedupes with `deduped_inserts[barcode_key] = insert_payload` (last row wins) and matches with `resolve_existing_items_by_barcode`, which falls back to `pick_best_barcode_match` when the code does not match. The other database row is then in the missing-SKU list. PriceCheck: `sync_pc_products_to_supabase.py` falls back to key `(barcode, \"\")` and writes `product_code` onto that one row for every file code with that barcode.\n- **Actual vs. Expected:** Expected: match on barcode **and** product code. Do not attach a new code to a different existing row. Insert the second SKU. Do not mark the unmatched sibling unavailable just because the barcode appeared on another line. `check_wts_duplicate_barcodes.py` only reports duplicates; it does not fix the sync. Out of scope: changing prices on an existing WTS row (that script currently drops `list_price_amount` on update on purpose).\n- **Suspected Location:** `sync_wts_products_to_supabase.py` (`deduped_inserts`, `resolve_existing_items_by_barcode`, `pick_best_barcode_match`); `sync_pc_products_to_supabase.py` (fallback_key `(key[0], \"\")`).\n",
+      "acceptance_note": "- [ ] Two WTS rows with the same barcode and different product codes stay as two products\n- [ ] Two PriceCheck rows do not overwrite one blank product code with whichever row is last\n- [ ] A product whose barcode and code both match still updates in place\n- [ ] Verification: a small JSON fixture through both sync scripts in `--dry-run`, plus the duplicate-barcode checker still runs\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 75,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 9,
+      "created_at": "2026-12-14T06:16:22.959356+00:00",
+      "updated_at": "2026-12-14T06:16:22.959356+00:00"
+    },
+    {
+      "id": 171,
+      "module_id": 37,
+      "title": "A failed supplier sync must not look successful",
+      "description": "## Summary\nIf saving products fails partway, Wholesale Trading Supplies and PriceCheck still tell the operator the sync succeeded, and the shop still shows a fresh “last updated” time. People trust a catalog that did not finish saving.\n\n## Implementation Context\n- **Repro / Trigger:** Force an insert batch to fail (bad row or revoked key) in `sync_wts_products_to_supabase.py`, `sync_pc_products_to_supabase.py`, or `sync_scraped_pc_to_supabase.py`.\n- **Actual vs. Expected:** WTS and PriceCheck Excel `main` end with `return 0` even when `update_failures` or `insert_failures` is non-zero, and still call `log_upload`. The PriceCheck website sync prints “Database sync complete successfully!” and calls `log_upload` with no failure exit (`sync_scraped_pc_to_supabase.py`). Expected: exit code non-zero, and no refresh log, when any write batch failed. Mirror `sync_bf_products_to_supabase.py`, which `return 1`s when `update_failures or insert_failures`.\n- **Suspected Location:** those three scripts’ tails (`log_upload`, final `return`). Do not change Brand Factory’s exit behavior except to keep it as the pattern.\n",
+      "acceptance_note": "- [ ] WTS, PriceCheck Excel, and PriceCheck website sync exit with a failure code when a write batch fails\n- [ ] Shop last-refresh is not updated for that failed run\n- [ ] A clean run still logs a refresh and exits 0\n- [ ] Verification: run each script against a fixture that fails one batch (or a unit test of the exit/log decision) and confirm no success log\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "medium",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 10,
+      "created_at": "2026-12-14T06:16:23.506754+00:00",
+      "updated_at": "2026-12-14T06:16:23.506754+00:00"
     }
   ]
 }

@@ -17,7 +17,7 @@
                 class="text-h6 text-weight-bold text-ellipsis overflow-hidden"
                 style="white-space: nowrap"
               >
-                {{ isEdit ? 'Edit Vendor Details' : 'Loading...' }}
+                {{ !isEdit ? 'Loading...' : canManageVendors ? 'Edit Vendor Details' : 'Vendor Details' }}
               </div>
               <div
                 class="text-caption text-grey-8 text-ellipsis overflow-hidden"
@@ -38,13 +38,14 @@
               class="pill-btn slim-btn"
               label="Delete Vendor"
               @click="openDeleteDialog = true"
-              v-if="vendorData"
+              v-if="canManageVendors && vendorData && !isDefaultVendor"
             />
             <q-btn
               color="primary"
               no-caps
               size="sm"
               class="pill-btn slim-btn"
+              v-if="canManageVendors"
               label="Save Changes"
               :disable="Boolean(validationMessage) || checkingCode || codeAvailable === false"
               @click="onSave"
@@ -71,7 +72,7 @@
 
             <div class="row q-col-gutter-md">
               <div class="col-12 col-sm-6 col-md-4">
-                <q-input v-model="form.name" label="Name" outlined dense>
+                <q-input v-model="form.name" label="Name" outlined dense :readonly="!canManageVendors">
                   <template #prepend><q-icon name="ph ph-storefront" /></template>
                 </q-input>
               </div>
@@ -85,6 +86,7 @@
                   maxlength="40"
                   hint="Code must be unique."
                   :loading="checkingCode"
+                  :readonly="!canManageVendors"
                   @update:model-value="onCodeInput"
                 >
                   <template #prepend><q-icon name="ph ph-identification-badge" /></template>
@@ -118,6 +120,7 @@
                   emit-value
                   map-options
                   label="Market"
+                  :readonly="!canManageVendors"
                   :options="marketOptions"
                 >
                   <template #prepend><q-icon name="ph ph-globe" /></template>
@@ -125,25 +128,25 @@
               </div>
 
               <div class="col-12 col-sm-6 col-md-4">
-                <q-input v-model="form.email" label="Email" outlined dense>
+                <q-input v-model="form.email" label="Email" outlined dense :readonly="!canManageVendors">
                   <template #prepend><q-icon name="ph ph-envelope-simple" /></template>
                 </q-input>
               </div>
 
               <div class="col-12 col-sm-6 col-md-4">
-                <q-input v-model="form.phone" label="Phone" outlined dense>
+                <q-input v-model="form.phone" label="Phone" outlined dense :readonly="!canManageVendors">
                   <template #prepend><q-icon name="ph ph-phone" /></template>
                 </q-input>
               </div>
 
               <div class="col-12 col-sm-6 col-md-4">
-                <q-input v-model="form.website" label="Website" outlined dense>
+                <q-input v-model="form.website" label="Website" outlined dense :readonly="!canManageVendors">
                   <template #prepend><q-icon name="ph ph-globe" /></template>
                 </q-input>
               </div>
 
               <div class="col-12">
-                <q-input v-model="form.address" label="Address" type="textarea" autogrow outlined>
+                <q-input v-model="form.address" label="Address" type="textarea" autogrow outlined :readonly="!canManageVendors">
                   <template #prepend><q-icon name="ph ph-map-pin" /></template>
                 </q-input>
               </div>
@@ -159,7 +162,7 @@
           <q-card-section>
             <div class="text-subtitle1 text-weight-bold q-mb-md">Associated Brands</div>
 
-            <div class="row q-col-gutter-sm q-mb-md items-center">
+            <div v-if="canManageVendors" class="row q-col-gutter-sm q-mb-md items-center">
               <div class="col">
                 <q-input
                   v-model="newBrandName"
@@ -193,7 +196,7 @@
                 <q-item-section>
                   <q-item-label>{{ brand.name }}</q-item-label>
                 </q-item-section>
-                <q-item-section side>
+                <q-item-section v-if="canManageVendors" side>
                   <q-btn
                     flat
                     round
@@ -215,7 +218,7 @@
           <q-card-section>
             <div class="text-subtitle1 text-weight-bold q-mb-md">Associated Categories</div>
 
-            <div class="row q-col-gutter-sm q-mb-md items-center">
+            <div v-if="canManageVendors" class="row q-col-gutter-sm q-mb-md items-center">
               <div class="col">
                 <q-input
                   v-model="newCategoryName"
@@ -251,7 +254,7 @@
                 <q-item-section>
                   <q-item-label>{{ cat.name }}</q-item-label>
                 </q-item-section>
-                <q-item-section side>
+                <q-item-section v-if="canManageVendors" side>
                   <q-btn
                     flat
                     round
@@ -298,6 +301,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { useCanAdministerCustomerGroup } from 'src/modules/people/submodules/customer/composables/useCanAdministerCustomerGroup';
 import { useVendorStore } from '../stores/vendorStore';
 import { productService } from 'src/modules/shop_order/submodules/products/services/productService';
 import type { Vendor, VendorUpdateInput, VendorDeleteInput } from '../types';
@@ -305,6 +309,7 @@ import type { ProductBrand, ProductCategory } from 'src/modules/shop_order/submo
 import { handleApiFailure, showSuccessNotification } from 'src/utils/appFeedback';
 
 const authStore = useAuthStore();
+const canManageVendors = useCanAdministerCustomerGroup();
 const vendorStore = useVendorStore();
 const route = useRoute();
 const router = useRouter();
@@ -541,6 +546,7 @@ const deleteCategory = async (id: number) => {
 };
 
 const onSave = async () => {
+  if (!canManageVendors.value) return;
   if (validationMessage.value || checkingCode.value || codeAvailable.value === false) return;
 
   const payload: VendorUpdateInput = {
@@ -565,8 +571,14 @@ const onSave = async () => {
   }
 };
 
+const isDefaultVendor = computed(() => {
+  const vendor = vendorData.value;
+  if (!vendor) return false;
+  return vendor.is_default === true || vendor.code.trim().toUpperCase() === 'DEFAULT';
+});
+
 const confirmDeleteVendor = async () => {
-  if (!vendorData.value) return;
+  if (!canManageVendors.value || !vendorData.value || isDefaultVendor.value) return;
 
   isDeletingVendor.value = true;
   const payload: VendorDeleteInput = {

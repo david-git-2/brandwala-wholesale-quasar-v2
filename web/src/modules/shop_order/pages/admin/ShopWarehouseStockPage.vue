@@ -179,13 +179,24 @@
             </q-td>
           </template>
         </q-table>
+
+        <q-card-section v-if="!isLoading && !isError && totalPages > 1" class="row justify-center">
+          <q-pagination
+            v-model="page"
+            :max="totalPages"
+            :max-pages="7"
+            boundary-numbers
+            direction-links
+            color="primary"
+          />
+        </q-card-section>
       </q-card>
     </section>
   </component>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { useI18n } from 'vue-i18n';
@@ -222,19 +233,26 @@ const shopIdRef = computed(() => shopId.value);
 const enabledRef = computed(() => props.enabled);
 
 const search = ref('');
+const page = ref(1);
 const selectedShipment = ref<number | 'all'>('all');
 const listedFilter = ref<'all' | 'listed' | 'unlisted'>('all');
 const addingStockId = ref<number | null>(null);
+
+watch(search, () => {
+  page.value = 1;
+});
 
 const { data: stockResult, isLoading, isError, error } = useShopAllocatedStockQuery(
   shopIdRef,
   search,
   enabledRef,
+  page,
 );
 const { data: pricingRule } = useShopPricingRuleQuery(shopIdRef);
 const { mutate: addListing } = useAddShopStorefrontListingMutation();
 
 const rows = computed(() => stockResult.value?.data ?? []);
+const totalPages = computed(() => stockResult.value?.meta?.total_pages ?? 1);
 
 const shipmentOptions = computed(() => {
   const ids = new Set<number>();

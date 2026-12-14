@@ -261,18 +261,9 @@ const cartStore = useKobaCartStore();
 // --- image ---
 const imageFailed = ref(false);
 
-function toGoogleDirectUrl(url: string | null | undefined): string {
-  if (!url) return '';
-  const m1 = url.match(/[?&]id=([^&]+)/);
-  const m2 = url.match(/\/file\/d\/([^/]+)/);
-  const fileId = m1?.[1] || m2?.[1];
-  if (!fileId) return url;
-  return `https://lh3.googleusercontent.com/d/${fileId}`;
-}
-
 const imageUrl = computed(() => {
   if (imageFailed.value || !props.product.image_url) return '';
-  return toGoogleDirectUrl(props.product.image_url);
+  return props.product.image_url;
 });
 
 function onImageError() {

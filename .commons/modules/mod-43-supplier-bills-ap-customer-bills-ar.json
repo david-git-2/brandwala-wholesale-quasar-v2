@@ -5,7 +5,7 @@
   "description": "## Overview\nConnects Main Order Lines and delivered goods to formal financial documents—managing both Supplier Payables (AP Bills) and Customer Receivables (AR Bills) without double-billing or orphaned balances.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance / Billing Admin** | Create, edit, and review Store AP Bills, General AP Bills, and Customer AR Bills; print customer invoices. |\n| **Supplier Partner (Admin)** | Submit or review store-level AP bills for orders they placed. |\n| **Customer Admin** | View and download/print their Customer AR Bills in the portal. |\n\n## Core Relationships\n- **Main Order Line ↔ Supplier Bill (AP):** Store AP Bills and general AP Bills reference specific order lines and billed quantities so every supplier payable traces back to an actual order.\n- **Order Line / Bundle Delivery ↔ Customer Bill (AR):** Customer AR Bills aggregate item purchase costs, Customer Group profit/commission rates, and cargo/weight charges into printable invoices.\n\n## Order Line ↔ Bill Relationship Flow\n```mermaid\nflowchart TD\n  A[Main Order Line: Order Placed] --> B[Calculate Remaining Unbilled Qty]\n  B --> C[Create / Edit Supplier Bill AP]\n  C --> D{Placement Cancelled or Qty Reduced?}\n  D -- Yes --> E[Sync / Prevent Dangling AP Payable]\n  D -- No --> F[AP Bill Validated]\n  A --> G[Received / Packed for Customer]\n  G --> H[Generate Customer Bill AR]\n  H --> I[Printable Customer Invoice]\n```\n\n## Key Business Rules & Invariants\n- **No Double-Billing:** Total billed quantity across all AP bills for an order line cannot exceed its placed/ordered quantity.\n- **No Dangling Payables:** Changes or cancellations on order-line placement automatically synchronize with linked AP bills so unbacked payables cannot remain open.\n- **Traceable AR Invoicing:** Every Customer AR Bill line links back to its underlying order line and Customer Group pricing/profit rules.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:23.720503+00:00",
+  "updated_at": "2026-12-14T06:31:08.402271+00:00",
   "tasks": [
     {
       "id": 35,
@@ -22,10 +22,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:24.323+00:00",
+      "completed_at": "2026-12-14T06:31:08.922+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:21:58.799154+00:00",
-      "updated_at": "2026-12-14T04:19:24.392836+00:00"
+      "updated_at": "2026-12-14T06:31:08.981396+00:00"
     },
     {
       "id": 36,
@@ -42,10 +42,10 @@
       "actual_minutes": 5,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:24.89+00:00",
+      "completed_at": "2026-12-14T06:31:09.499+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T12:22:00.140118+00:00",
-      "updated_at": "2026-12-14T04:19:24.959464+00:00"
+      "updated_at": "2026-12-14T06:31:09.560392+00:00"
     },
     {
       "id": 37,
@@ -65,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:22:00.803484+00:00",
-      "updated_at": "2026-12-14T04:19:25.587572+00:00"
+      "updated_at": "2026-12-14T06:31:10.142313+00:00"
     },
     {
       "id": 38,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:22:01.420017+00:00",
-      "updated_at": "2026-12-14T04:19:26.164165+00:00"
+      "updated_at": "2026-12-14T06:31:10.72257+00:00"
     },
     {
       "id": 162,
@@ -102,10 +102,70 @@
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T05:17:09.432+00:00",
+      "completed_at": "2026-12-14T06:31:11.241+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T20:00:17.509627+00:00",
-      "updated_at": "2026-12-14T05:17:09.515758+00:00"
+      "updated_at": "2026-12-14T06:31:11.300008+00:00"
+    },
+    {
+      "id": 197,
+      "module_id": 43,
+      "title": "A supplier bill cannot charge more than was bought",
+      "description": "## Summary\nStaff can put a larger quantity on a supplier bill than the store order still has left to bill. The supplier is then owed for pieces that were not purchased.\n\n## Implementation Context\n- **Repro / Trigger:** Call `create_pp_ap_bill_from_lines` or `update_pp_ap_bill_draft` with `p_quantities` set above `_pp_order_line_ap_billable_qty_for_update` for that line.\n- **Actual vs. Expected:** Both functions in `supabase/schemas/proxy_purchase/03_rpcs.sql` take the caller quantity when it is present and only reject it when it is null or not positive. `create_pp_ar_bill_from_lines` already rejects `v_qty > v_avail`. Expected: supplier bill quantity cannot exceed the remaining billable quantity for that line. Editing a draft uses the same cap, counting the quantity already on that draft.\n- **Suspected Location:** `public.create_pp_ap_bill_from_lines` and `public.update_pp_ap_bill_draft`.\n",
+      "acceptance_note": "- [ ] Creating a supplier bill with a quantity above the remaining bought quantity is refused\n- [ ] Editing a draft supplier bill cannot raise the quantity above what is still unbilled\n- [ ] A quantity within the remaining amount still saves\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 5,
+      "created_at": "2026-12-14T06:31:11.867778+00:00",
+      "updated_at": "2026-12-14T06:31:11.867778+00:00"
+    },
+    {
+      "id": 198,
+      "module_id": 43,
+      "title": "A customer bill must not assume an exchange rate of 1",
+      "description": "## Summary\nIf staff create a customer bill without typing the exchange rate, a pound or dollar price is treated as one taka. The customer is billed far too little.\n\n## Implementation Context\n- **Repro / Trigger:** Call `create_pp_ar_bill_from_lines` with `p_books_exchange_rate` null on a line whose `currency_code` is not BDT.\n- **Actual vs. Expected:** The function sets `v_rate := coalesce(p_books_exchange_rate, 1)` and then `v_unit_bdt := round(v_billed_src * v_rate, 4)`. BDT lines correctly force the rate to 1. Expected: a non-BDT line refuses to bill until a positive exchange rate is passed. Do not invent a rate.\n- **Suspected Location:** `public.create_pp_ar_bill_from_lines` in `supabase/schemas/proxy_purchase/03_rpcs.sql`.\n",
+      "acceptance_note": "- [ ] A customer bill in pounds or dollars is refused when the exchange rate is missing\n- [ ] A taka line can still be billed without an extra rate\n- [ ] A positive rate still converts the line into taka\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:31:12.477411+00:00",
+      "updated_at": "2026-12-14T06:31:12.477411+00:00"
+    },
+    {
+      "id": 199,
+      "module_id": 43,
+      "title": "A supplier bill must use the store order currency",
+      "description": "## Summary\nStaff can save a supplier bill in taka while the store prices are in pounds. The same numbers are then owed in the wrong currency.\n\n## Implementation Context\n- **Repro / Trigger:** Call `create_pp_ap_bill_from_lines` with `p_currency_code` `BDT` while the purchase batch and order line currency is `GBP`.\n- **Actual vs. Expected:** The function uses `upper(btrim(COALESCE(p_currency_code, 'BDT')))` and does not compare it to `pp_order_lines.currency_code` or the purchase batch currency. Expected: the bill currency must match the line currency. If the caller omits it, use the line currency, not BDT. Mixed currencies on one bill stay refused.\n- **Suspected Location:** `public.create_pp_ap_bill_from_lines` and `public.update_pp_ap_bill_draft`.\n",
+      "acceptance_note": "- [ ] A supplier bill cannot be stored in a different currency from the store order\n- [ ] Omitting the currency uses the order line currency\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:31:13.039819+00:00",
+      "updated_at": "2026-12-14T06:31:13.039819+00:00"
     }
   ]
 }

@@ -9,6 +9,7 @@
         </div>
         <div class="col-auto">
           <q-btn
+            v-if="canManageVendors"
             color="primary"
             unelevated
             no-caps
@@ -100,11 +101,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { useCanAdministerCustomerGroup } from 'src/modules/people/submodules/customer/composables/useCanAdministerCustomerGroup';
 import AddVendorDialog from '../components/AddVendorDialog.vue';
 import VendorCardView from '../components/VendorCardView.vue';
 import VendorSkeleton from '../components/VendorSkeleton.vue';
@@ -112,6 +114,7 @@ import { useVendorStore } from '../stores/vendorStore';
 import type { Vendor, VendorCreateInput, VendorUpdateInput } from '../types';
 
 const authStore = useAuthStore();
+const canManageVendors = useCanAdministerCustomerGroup();
 const vendorStore = useVendorStore();
 const router = useRouter();
 const route = useRoute();
@@ -142,6 +145,7 @@ const refresh = async () => {
 };
 
 const onClickAddVendor = () => {
+  if (!canManageVendors.value) return;
   selectedVendor.value = null;
   openEditDialog.value = true;
 };
@@ -163,6 +167,7 @@ const checkVendorCodeAvailability = async (code: string, excludeId?: number | nu
 };
 
 const handleSaveVendor = async (payload: VendorCreateInput & { id?: number }) => {
+  if (!canManageVendors.value) return;
   if (typeof payload.id === 'number') {
     const updatePayload: VendorUpdateInput = {
       id: payload.id,
@@ -178,9 +183,9 @@ const handleSaveVendor = async (payload: VendorCreateInput & { id?: number }) =>
   await vendorStore.createVendor(createPayload);
 };
 
-onMounted(() => {
+watch(resolvedTenantId, () => {
   void refresh();
-});
+}, { immediate: true });
 </script>
 
 <style scoped>

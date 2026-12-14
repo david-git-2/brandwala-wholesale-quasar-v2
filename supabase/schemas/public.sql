@@ -11830,6 +11830,7 @@ declare
   v_vendor public.vendors%rowtype;
   v_wallet public.cashbook_accounts%rowtype;
   v_currency_code text := coalesce(nullif(trim(p_currency_code), ''), 'BDT');
+  v_books_id bigint;
 begin
   if p_tenant_id is null then
     raise exception 'p_tenant_id is required';
@@ -11843,16 +11844,15 @@ begin
       from public.memberships m
       where m.tenant_id = p_tenant_id
         and lower(trim(m.email)) = public.current_user_email()
-        and m.role in ('admin', 'staff')
+        and m.role in ('owner', 'manager', 'admin', 'staff')
         and m.is_active = true
     )
   ) then
     raise exception 'not allowed';
   end if;
 
-  if exists (
-    select 1 from public.tenants t where t.id = p_tenant_id and t.parent_id is not null
-  ) then
+  v_books_id := public.resolve_books_tenant_id(p_tenant_id);
+  if v_books_id is null then
     raise exception 'vendors belong on parent tenants only';
   end if;
 
@@ -11875,7 +11875,7 @@ begin
   if exists (
     select 1
     from public.vendors v
-    where v.tenant_id = p_tenant_id
+    where v.tenant_id = v_books_id
       and upper(trim(v.code)) = upper(trim(p_code))
   ) then
     raise exception 'vendor code % already exists for this tenant', upper(trim(p_code));
@@ -11885,7 +11885,7 @@ begin
     if exists (
       select 1
       from public.vendors v
-      where v.tenant_id = p_tenant_id
+      where v.tenant_id = v_books_id
         and lower(trim(v.email)) = lower(trim(p_email))
     ) then
       raise exception 'vendor email % already exists for this tenant', lower(trim(p_email));
@@ -11903,7 +11903,7 @@ begin
     website
   )
   values (
-    p_tenant_id,
+    v_books_id,
     trim(p_name),
     upper(trim(p_code)),
     upper(trim(p_market_code)),
@@ -11924,7 +11924,7 @@ begin
     locked_balance
   )
   values (
-    p_tenant_id,
+    v_books_id,
     'vendor',
     v_vendor.id,
     v_currency_code,
@@ -11942,6 +11942,8 @@ begin
   );
 end;
 $$;
+
+
 
 
 ALTER FUNCTION "public"."create_vendor_with_wallet"("p_tenant_id" bigint, "p_name" "text", "p_code" "text", "p_market_code" "text", "p_email" "text", "p_phone" "text", "p_address" "text", "p_website" "text", "p_currency_code" "text") OWNER TO "postgres";

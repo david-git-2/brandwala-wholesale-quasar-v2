@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from '#q-app';
 
 const quasarConfigDir = dirname(fileURLToPath(import.meta.url));
+const repoRootDir = join(quasarConfigDir, '..');
 const appReleaseVersion = (() => {
   const fromEnv = process.env.VITE_APP_VERSION?.trim();
   if (fromEnv) {
@@ -171,6 +172,11 @@ export default defineConfig((ctx) => {
           },
           optimizeDeps: {
             include: ['mermaid'],
+          },
+          server: {
+            fs: {
+              allow: [quasarConfigDir, repoRootDir],
+            },
           },
         };
       },

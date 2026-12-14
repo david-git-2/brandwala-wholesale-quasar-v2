@@ -28,6 +28,7 @@ const {
   cartItemsRef,
   dropshipReturnOrderRef,
   stockRowsRef,
+  stockMetaRef,
   accessBundleRef,
 } = vi.hoisted(() => ({
   routerPushMock: vi.fn(),
@@ -55,6 +56,7 @@ const {
   cartItemsRef: { value: [] as any[] },
   dropshipReturnOrderRef: { value: null as any },
   stockRowsRef: { value: [] as any[] },
+  stockMetaRef: { value: { total: 0, page: 1, page_size: 200, total_pages: 1 } },
   accessBundleRef: { value: null as any },
 }));
 
@@ -241,7 +243,7 @@ vi.mock('../../utils/resolveMainCashbookPointId', () => ({
 
 vi.mock('../../composables/useShopAllocatedStockQuery', () => ({
   useShopAllocatedStockQuery: () => ({
-    data: ref({ data: stockRowsRef.value }),
+    data: ref({ data: stockRowsRef.value, meta: stockMetaRef.value }),
     isLoading: ref(false),
     isError: ref(false),
     error: ref(null),
@@ -343,6 +345,7 @@ describe('Group F2 Page Logic & Bug-Hunt Tests', () => {
     cartItemsRef.value = [];
     dropshipReturnOrderRef.value = null;
     stockRowsRef.value = [];
+    stockMetaRef.value = { total: 0, page: 1, page_size: 200, total_pages: 1 };
     accessBundleRef.value = null;
   });
 
@@ -595,6 +598,18 @@ describe('Group F2 Page Logic & Bug-Hunt Tests', () => {
       (wrapper.vm as any).listedFilter = 'unlisted';
       expect((wrapper.vm as any).filteredRows).toHaveLength(1);
       expect((wrapper.vm as any).filteredRows[0].global_stock_id).toBe(2);
+    });
+
+    it('shows the next server page when more than 200 lots exist', async () => {
+      stockMetaRef.value = { total: 250, page: 1, page_size: 200, total_pages: 2 };
+      stockRowsRef.value = [
+        { global_stock_id: 1, shipment_id: 100, is_listed_on_shop: true, item_name: 'A', available_atp: 5, unit_cost_amount: 100 },
+      ];
+      const wrapper = mountPage(ShopWarehouseStockPage, { shop: shopProp, tenantId: 1 });
+      await flushPromises();
+
+      expect(wrapper.find('.q-pagination').exists()).toBe(true);
+      expect((wrapper.vm as any).page).toBe(1);
     });
 
     // BUG-HUNT: addToStorefront does not guard `if (addingStockId.value !== null) return;`, allowing duplicate addListing mutations on rapid clicks

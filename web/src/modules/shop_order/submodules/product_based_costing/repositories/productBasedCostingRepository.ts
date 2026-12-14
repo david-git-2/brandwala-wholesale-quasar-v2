@@ -1,4 +1,5 @@
 import { supabase } from 'src/boot/supabase';
+import { assertPbcItemQtyAndPrice } from '../utils/pbcItemQtyPrice';
 
 import type {
   ProductBasedCostingFile,
@@ -16,6 +17,35 @@ import type {
   PbcFileDetailsBundlePage,
   PbcFileDetailsBundleProductCatalogRow,
 } from '../types';
+
+const PBC_FILE_STATUSES = new Set([
+  'pending',
+  'offered',
+  'confirmed',
+  'procuring',
+  'dispatch',
+  'delivered',
+  'closed',
+  'cancelled',
+]);
+
+const PBC_STATUS_ALIASES: Record<string, string> = {
+  placing_order: 'procuring',
+  packed: 'dispatch',
+  ready_for_shipment: 'dispatch',
+  invoicing: 'delivered',
+  completed: 'closed',
+};
+
+const canonicalPbcFileStatus = (value: string | null | undefined) => {
+  const raw = normalizeText(value);
+  if (!raw) return raw;
+  const mapped = PBC_STATUS_ALIASES[raw.toLowerCase()] ?? raw.toLowerCase();
+  if (!PBC_FILE_STATUSES.has(mapped)) {
+    throw new Error(`Unknown costing file status: ${raw}`);
+  }
+  return mapped;
+};
 
 const normalizeText = (value: string | null | undefined) => {
   if (typeof value !== 'string') {
@@ -42,7 +72,7 @@ const buildProductBasedCostingFileCreatePayload = (
   vat_rate: payload.vat_rate ?? null,
   offer_pricing_mode: payload.offer_pricing_mode ?? 'landed_cost_plus',
   conversion_rate: payload.conversion_rate ?? null,
-  status: normalizeText(payload.status),
+  status: canonicalPbcFileStatus(payload.status),
   default_shipment_id: payload.default_shipment_id ?? null,
   buy_currency_id: payload.buy_currency_id ?? null,
   sell_currency_id: payload.sell_currency_id ?? null,
@@ -102,7 +132,7 @@ const buildProductBasedCostingFileUpdatePayload = (
   }
 
   if (payload.status !== undefined) {
-    updatePayload.status = normalizeText(payload.status);
+    updatePayload.status = canonicalPbcFileStatus(payload.status);
   }
 
   if (payload.default_shipment_id !== undefined) {
@@ -283,11 +313,9 @@ const listProductBasedCostingFiles = async (
 const createProductBasedCostingFile = async (
   payload: ProductBasedCostingFileCreateInput,
 ): Promise<ProductBasedCostingFile> => {
-  const { data, error } = await supabase
-    .from('product_based_costing_files')
-    .insert([buildProductBasedCostingFileCreatePayload(payload)])
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('create_product_based_costing_file_for_tenant', {
+    p_payload: buildProductBasedCostingFileCreatePayload(payload),
+  });
 
   if (error) {
     throw error;
@@ -324,12 +352,9 @@ const updateProductBasedCostingFile = async (
 };
 
 const deleteProductBasedCostingFile = async (id: number): Promise<ProductBasedCostingFile> => {
-  const { data, error } = await supabase
-    .from('product_based_costing_files')
-    .delete()
-    .eq('id', id)
-    .select()
-    .single();
+  const { data, error } = await supabase.rpc('delete_product_based_costing_file_for_tenant', {
+    p_file_id: id,
+  });
 
   if (error) {
     throw error;
@@ -541,6 +566,8 @@ const reorderProductBasedCostingItemToPosition = async (
 const createProductBasedCostingItem = async (
   payload: ProductBasedCostingItemCreateInput,
 ): Promise<ProductBasedCostingItem> => {
+  assertPbcItemQtyAndPrice({ quantity: payload.quantity, price_gbp: payload.price_gbp });
+
   const { data, error } = await supabase
     .from('product_based_costing_items')
     .insert([buildProductBasedCostingItemCreatePayload(payload)])
@@ -562,6 +589,10 @@ const updateProductBasedCostingItem = async (
   payload: ProductBasedCostingItemUpdateInput,
 ): Promise<ProductBasedCostingItem> => {
   const { id, ...rest } = payload;
+  assertPbcItemQtyAndPrice({
+    quantity: rest.quantity,
+    price_gbp: rest.price_gbp,
+  });
 
   const { data, error } = await supabase
     .from('product_based_costing_items')
@@ -590,6 +621,7 @@ const updateProductBasedCostingItemsBulk = async (
 
   const items = payloads.map((payload) => {
     const { id, ...rest } = payload;
+    assertPbcItemQtyAndPrice({ quantity: rest.quantity, price_gbp: rest.price_gbp });
     return { id, ...buildProductBasedCostingItemUpdatePayload(rest) };
   });
 

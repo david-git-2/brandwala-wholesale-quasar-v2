@@ -5,14 +5,14 @@
   "description": "## Specification\nFull spec: `web/src/modules/procurement_stock/WMS.md`.\n\n## Purpose\nKeep system qty aligned with the shelf: bins, warehouse list, movements, receive putaway, and cycle counts.\n\n- **Users:** Warehouse staff and inventory managers on the books tenant.\n- **Not this module:** Demand/PO/shipment files (44), shop ATP/allocations (46), child-tenant Stock (`inventory`), Koba/Thrift stock.\n\n## Surfaces\n| Screen | Path | Guard |\n| --- | --- | --- |\n| Warehouse | `/app/procurement/stock` | `global_stock` |\n| Locations | `/app/procurement/locations` | `global_stock_location` |\n| Movements | `/app/procurement/movements` | `global_stock_movement` |\n| Receive | `/app/procurement/shipment/:id/receive` | `global_shipment` |\n| Physical counts | **no UI** | RPCs only |\n\nCode: `web/src/modules/procurement_stock/`.\n\n## Location tree\n`stock_locations`: warehouse or returns → zone → shelf → level → **bin**. Stock sits in pickable bins. RPCs `list_stock_locations`, `upsert_stock_location`, `set_default_stock_location`, `delete_stock_location`.\n\n## On-hand lots\n`global_stocks`: `quantity`, `location_id`, `availability` (`sellable`/`held`/`unsellable`), grade tag, shipment item/outcome. Receive posts with `post_shipment_outcome_stock`.\n\n## Movements\n`stock_movements` + `stock_movement_lines`. Draft then `post_stock_movement`. Types: `receive_putaway`, `location_transfer`, `availability_transfer`, `grade_change`, `adjustment`, `return_inbound`, `receive_rollback`, `issue_outbound`, `vendor_return`. Helper `create_and_post_stock_movement`. Destination must be an active same-tenant leaf bin. Qty must not go negative.\n\n## Physical counts\nTables `stock_physical_counts` / `stock_physical_count_lines`. Status: `draft` → `counting` → `pending_approval` → `posted` (`cancelled` exit).\n\n```mermaid\nstateDiagram-v2\n  [*] --> draft\n  draft --> counting\n  counting --> pending_approval: submit\n  pending_approval --> posted: approve\n  draft --> cancelled\n```\n\nRPCs: `create_stock_physical_count`, `upsert_stock_physical_count_line`, `submit_stock_physical_count`, `approve_stock_physical_count`. Recount qty wins over counted qty. Variance posts an `adjustment` and sets `movement_id`; zero variance leaves `movement_id` null. Re-approve is blocked. No list/cancel RPC and no Vue page yet.\n\n## Rules that must stay true\n1. `tenant_id` isolation; no cross-tenant bin or lot.\n2. Stock lives in bins, not parent location rows.\n3. Posted qty never goes negative.\n4. Count approve once per session.\n5. Do not mix `koba_*` / `thrift_*`.\n\n## Tests\n`ReceiveAndWarehousePages.spec.ts`; `supabase/tests/wms_receiving_variance_physical_count_tracking_bug_hunt.sql` (counts T12–T17).\n\n## Open gaps (tasks on this module)\nNo count UI, receive bin choice, return-inbound leaf dest, locations tenant reload, movement detail RPC, list pagination. See tasks on this module.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:27.707683+00:00",
+  "updated_at": "2026-12-14T06:18:23.909068+00:00",
   "tasks": [
     {
       "id": 89,
       "module_id": 45,
       "title": "Let staff count a bin in the app and post the difference",
-      "description": "## Summary\nWarehouse staff can count a shelf in the database, but there is no screen for it. They cannot start a count, type what they see, send it for approval, or post the difference so the system matches the shelf.\n\n## Implementation Context\n- **Surface & Route:** `app` — `[NEW] /app/procurement/counts` (and `:id`) in `web/src/modules/procurement_stock/routes/index.ts`. Guard with `global_stock` or `global_stock_movement`. Add a More hub link in `config/procurementHubConfig.ts`.\n- **Files & Symbols:**\n  - `[NEW] web/src/modules/procurement_stock/pages/PhysicalCountListPage.vue` / `PhysicalCountDetailPage.vue`\n  - `[NEW] repositories/stockPhysicalCountRepository.ts` calling `create_stock_physical_count`, `upsert_stock_physical_count_line`, `submit_stock_physical_count`, `approve_stock_physical_count`\n  - Pattern: `StockMovementsPage.vue` + `StockMovementDetailDialog.vue`\n- **Data / Schema / RPC Impact:** Add `list_stock_physical_counts` (and get-one) plus `cancel_stock_physical_count` if status `cancelled` is in-product. Seed lines from `global_stocks` on the chosen **leaf** bin. Location must be same tenant. No Koba/Thrift tables.\n",
-      "acceptance_note": "- [ ] Staff can open a count for a bin, enter counted qty (and recount), submit, and approve\n- [ ] Approve updates on-hand qty once; a second approve does not change qty again\n- [ ] Zero-difference counts post with no movement\n- [ ] Verification: `pnpm --filter web exec vitest run src/modules/procurement_stock` and `node scripts/test-backend.mjs --file supabase/tests/wms_receiving_variance_physical_count_tracking_bug_hunt.sql`\n",
+      "description": "## Summary\nWarehouse staff can count a shelf in the database, but there is no screen for it. They cannot start a count, type what they see, send it for approval, or post the difference so the system matches the shelf.\n\n## Implementation Context\n- **Surface & Route:** `app` — `[NEW] /app/procurement/counts` (and `:id`) in `web/src/modules/procurement_stock/routes/index.ts`. Guard with `global_stock` or `global_stock_movement`. Add a More hub link in `config/procurementHubConfig.ts`.\n- **Files & Symbols:**\n  - `[NEW] web/src/modules/procurement_stock/pages/PhysicalCountListPage.vue` / `PhysicalCountDetailPage.vue`\n  - `[NEW] repositories/stockPhysicalCountRepository.ts` calling `create_stock_physical_count`, `upsert_stock_physical_count_line`, `submit_stock_physical_count`, `approve_stock_physical_count`\n  - Pattern: `StockMovementsPage.vue` + `StockMovementDetailDialog.vue`\n- **Data / Schema / RPC Impact:** Add `list_stock_physical_counts` (and get-one) plus `cancel_stock_physical_count` if status `cancelled` is in-product. Seed lines from `global_stocks` on the chosen **leaf** bin. Location must be same tenant. No Koba/Thrift tables.\n- **RPC constraint:** `create_stock_physical_count` in `supabase/migrations/20261209271200_fix_stock_physical_count_auth_loc_qty.sql` accepts any active location on the tenant, including a warehouse or zone, and `p_location_id` may be null (then lines are not limited to one bin). Reject unless `public._stock_location_is_leaf` is true for that id. Do not allow a company-wide count.\n",
+      "acceptance_note": "- [ ] Starting a count requires an active leaf bin; a warehouse, zone, or empty location is refused\n- [ ] Staff can open a count for a bin, enter counted qty (and recount), submit, and approve\n- [ ] Approve updates on-hand qty once; a second approve does not change qty again\n- [ ] Zero-difference counts post with no movement\n- [ ] Verification: `pnpm --filter web exec vitest run src/modules/procurement_stock` and `node scripts/test-backend.mjs --file supabase/tests/wms_receiving_variance_physical_count_tracking_bug_hunt.sql`\n",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -25,7 +25,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:47:53.628473+00:00",
-      "updated_at": "2026-12-14T04:19:28.266121+00:00"
+      "updated_at": "2026-12-14T06:18:24.527906+00:00"
     },
     {
       "id": 90,
@@ -45,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:47:54.282198+00:00",
-      "updated_at": "2026-12-14T04:19:28.811066+00:00"
+      "updated_at": "2026-12-14T06:18:25.1568+00:00"
     },
     {
       "id": 91,
@@ -59,20 +59,20 @@
       "tag": "bug",
       "priority": "medium",
       "estimated_minutes": 45,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:18:25.772+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:47:54.913226+00:00",
-      "updated_at": "2026-12-14T04:19:29.379748+00:00"
+      "updated_at": "2026-12-14T06:18:25.829571+00:00"
     },
     {
       "id": 92,
       "module_id": 45,
       "title": "Reload warehouse locations when the company changes",
-      "description": "## Summary\nThe locations tree loads once. After switching company, staff can still see and edit the previous company’s shelves.\n\n## Implementation Context\n- **Repro / Trigger:** Open `/app/procurement/locations` as tenant 10. Change `authStore.tenantId` to 20 without leaving the page.\n- **Actual vs. Expected:** `StockLocationsPage.vue` `onMounted` → `reload()` only. No `watch` on `authStore.tenantId`. Movements page already watches tenant (`StockMovementsPage.vue`). Expected: clear and refetch like movements.\n- **Suspected Location:** `web/src/modules/procurement_stock/pages/StockLocationsPage.vue`; store `stores/stockLocationStore.ts`.\n",
-      "acceptance_note": "- [ ] Changing company reloads that company’s location tree and drops the previous list\n- [ ] Empty company id does not keep old rows\n- [ ] Verification: `pnpm --filter web exec vitest run src/modules/procurement_stock/pages/__tests__/ReceiveAndWarehousePages.spec.ts`\n",
+      "description": "## Summary\nThe locations tree loads once. After switching company, staff can still see and edit the previous company’s shelves.\n\n## Implementation Context\n- **Repro / Trigger:** Open `/app/procurement/locations` as tenant 10. Change `authStore.tenantId` to 20 without leaving the page.\n- **Actual vs. Expected:** `StockLocationsPage.vue` `onMounted` → `reload()` only. No `watch` on `authStore.tenantId`. Movements page already watches tenant (`StockMovementsPage.vue`). Expected: clear and refetch like movements.\n- **Suspected Location:** `web/src/modules/procurement_stock/pages/StockLocationsPage.vue`; store `stores/stockLocationStore.ts`.\n- **Same gap on warehouse stock:** `WarehouseStockListPage.vue` calls `stockLocationStore.fetchLocations` only in `onMounted` (around the warehouse tenant id). After a company switch the stock rows can refresh while the location filter still lists the previous company’s bins. Watch `warehouseTenantId` and refetch, and clear the filter when the company changes.\n",
+      "acceptance_note": "- [ ] Changing company reloads that company’s location tree and drops the previous list\n- [ ] The warehouse stock location filter does the same and does not keep the previous company’s bins\n- [ ] Empty company id does not keep old rows\n- [ ] Verification: `pnpm --filter web exec vitest run src/modules/procurement_stock/pages/__tests__/ReceiveAndWarehousePages.spec.ts`\n",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:47:55.519575+00:00",
-      "updated_at": "2026-12-14T04:19:29.966644+00:00"
+      "updated_at": "2026-12-14T06:18:26.407631+00:00"
     },
     {
       "id": 93,
@@ -102,10 +102,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T05:25:00.74+00:00",
+      "completed_at": "2026-12-14T06:18:27.032+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:47:56.103261+00:00",
-      "updated_at": "2026-12-14T05:25:00.823648+00:00"
+      "updated_at": "2026-12-14T06:18:27.090989+00:00"
     },
     {
       "id": 94,
@@ -125,7 +125,67 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:47:56.672703+00:00",
-      "updated_at": "2026-12-14T04:19:31.076501+00:00"
+      "updated_at": "2026-12-14T06:18:27.720502+00:00"
+    },
+    {
+      "id": 172,
+      "module_id": 45,
+      "title": "Deleting a place must not leave stock sitting with no bin",
+      "description": "## Summary\nDeleting a shelf or bin also deletes the places under it. Any stock that was there stays in the system but loses its bin. Staff then cannot see where those units are, and a later count cannot target them.\n\n## Implementation Context\n- **Repro / Trigger:** On `/app/procurement/locations`, delete a bin (or a parent place) that still has `global_stocks` rows. `StockLocationsPage.vue` `onDelete` calls `delete_stock_location`.\n- **Actual vs. Expected:** `delete_stock_location` in `supabase/schemas/public.sql` deletes the row. Child places cascade (`stock_locations_parent_location_id_fkey` ON DELETE CASCADE). `global_stocks_location_id_fkey` is ON DELETE SET NULL, so lots keep their quantity with `location_id` null. Expected: refuse the delete while any lot in that place or its children still has quantity, and say which place still has stock. Deleting an empty place still works and may promote another default leaf.\n- **Suspected Location:** `public.delete_stock_location`; UI message in `web/src/modules/procurement_stock/pages/StockLocationsPage.vue` `onDelete` (it currently only warns that child places go too).\n",
+      "acceptance_note": "- [ ] Deleting a bin or parent that still has quantity shows a clear refusal and does not clear `location_id`\n- [ ] Deleting an empty place still removes it and its empty children\n- [ ] Verification: `node scripts/test-backend.mjs --file supabase/tests/wms_receiving_variance_physical_count_tracking_bug_hunt.sql` plus a pgTAP that a stocked bin cannot be deleted\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:18:28.324743+00:00",
+      "updated_at": "2026-12-14T06:18:28.324743+00:00"
+    },
+    {
+      "id": 173,
+      "module_id": 45,
+      "title": "Approving a count must set the shelf quantity, not stack an old difference",
+      "description": "## Summary\nStaff type what they see on the shelf. If someone else moves stock before the count is approved, the system applies the old difference on top of the new quantity. The bin does not end up at the number they counted.\n\n## Implementation Context\n- **Repro / Trigger:** Upsert a line while `global_stocks.quantity` is 10 and counted qty is 8 (`system_qty` stored as 10). Before approve, post another movement so quantity is 7. Call `approve_stock_physical_count`.\n- **Actual vs. Expected:** `approve_stock_physical_count` in `supabase/migrations/20261209271200_fix_stock_physical_count_auth_loc_qty.sql` sets `v_variance := v_final_qty - v_line.system_qty` and posts that delta via `add_stock_movement_line`. Result is 7 + (8-10) = 5, not 8. Expected: the lot’s quantity after approve equals the recount, or the counted qty if there is no recount. If the lot changed, base the adjustment on the quantity at approve time (`v_stock.quantity`), not the snapshot from when the line was typed. Zero difference still posts no movement. A second approve still does nothing.\n- **Suspected Location:** `public.approve_stock_physical_count` (same migration). Do not build the Vue count screen here (task 89).\n",
+      "acceptance_note": "- [ ] After approve, on-hand quantity equals the counted or recount number even if stock moved in between\n- [ ] A count that still matches the shelf posts no movement\n- [ ] Approving again does not change quantity\n- [ ] Verification: extend `supabase/tests/wms_receiving_variance_physical_count_tracking_bug_hunt.sql` with a mid-count movement case\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 60,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:18:28.949146+00:00",
+      "updated_at": "2026-12-14T06:18:28.949146+00:00"
+    },
+    {
+      "id": 174,
+      "module_id": 45,
+      "title": "Keep cycle-count tables in the schema so a sync cannot delete them",
+      "description": "## Summary\nCycle counts exist in the database, but they are missing from the schema files that define the database. The next schema sync can drop the count tables and the functions staff will use to post a difference.\n\n## Implementation Context\n- **Repro / Trigger:** Search `supabase/schemas/public.sql` for `stock_physical_counts` — no matches. `supabase/schemas/wms/01_delivery_paper_physical_counts.sql` is only a comment and is not listed in `supabase/config.toml` `schema_paths`. Tables and RPCs live in migrations (`20261105120000_stock_spine_wms_schema.sql`, latest bodies in `20261209271200_fix_stock_physical_count_auth_loc_qty.sql`) and in `web/src/types/database.types.ts`.\n- **Actual vs. Expected:** Declarative schema is what `pnpm run backend:schema:sync` diffs. Expected: current tables, enum, checks, and functions (`create_stock_physical_count`, `upsert_stock_physical_count_line`, `submit_stock_physical_count`, `approve_stock_physical_count`) are in `supabase/schemas/` (either `public.sql` or a `schemas/wms/` file that is on `schema_paths`), matching the latest migration, so a sync does not emit DROP. Do not hand-edit already applied migration files. Copy behavior; do not redesign the RPCs in this task (leaf-bin and approve-qty fixes are separate).\n- **Suspected Location:** `supabase/schemas/public.sql`; `supabase/schemas/wms/01_delivery_paper_physical_counts.sql`; `supabase/config.toml` `schema_paths`.\n",
+      "acceptance_note": "- [ ] `stock_physical_counts` and `stock_physical_count_lines` and the four count functions are in the schema files that `config.toml` loads\n- [ ] A schema diff does not drop those objects\n- [ ] Viewer denial, cross-tenant location denial, and negative qty rejection stay as in the latest migration\n- [ ] Verification: `node scripts/test-backend.mjs --file supabase/tests/wms_receiving_variance_physical_count_tracking_bug_hunt.sql` after `pnpm run backend:local`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 90,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:18:29.511815+00:00",
+      "updated_at": "2026-12-14T06:18:29.511815+00:00"
     }
   ]
 }

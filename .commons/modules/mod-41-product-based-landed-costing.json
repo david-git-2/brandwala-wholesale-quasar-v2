@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec (formulas, statuses, UI vs SQL): `web/src/modules/shop_order/submodules/product_based_costing/PBC_COSTING.md`.\n\n## Purpose\nStaff price a **catalog product** preorder: pick SKUs, apply cargo £/kg and FX, then an offer in BDT. Unlike Preorder Costing Files (module 40), lines are **products** (`product_id`) with two offer modes. This is internal `/app` only — no shop customer desk.\n\n- **Users:** Tenant admin and staff with module `product_based_costing`.\n- **Not this module:** Link-based `costing_files` (40), Preorder-Z (69), shipment `landed_cost_bdt` stamps.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| List | `/app/product-based-costing` |\n| File | `/app/product-based-costing/:id` |\n| Add from catalog | `/:id/add-product-cart` |\n| Preview (logged-in) | `/app/product-based-costing/:id/preview` |\n\nCode: `web/src/modules/shop_order/submodules/product_based_costing/`.\n\n## File status\n`pending` → `offered` → `confirmed` → `procuring` → `dispatch` → `delivered` → `closed` (`cancelled` exit). Legacy aliases map in `normalizePbcFileStatus` (`placing_order`→procuring, `packed`→dispatch, `completed`→closed). Rates editable only in `pending`.\n\n```mermaid\nstateDiagram-v2\n  [*] --> pending\n  pending --> offered: send offer\n  offered --> confirmed: confirm order\n  confirmed --> procuring: start procurement\n  procuring --> dispatch: mark dispatch\n  dispatch --> delivered: mark delivered\n  delivered --> closed: close\n  pending --> cancelled\n```\n\n## Offer modes\nStored on the file as `offer_pricing_mode`.\n\n1. **`landed_cost_plus` (default):** unit GBP = web £ + (grams/1000)×cargo £/kg. Cost BDT = ceil(round(unit GBP, 2) × FX). Offer = round BDT 0/5 of cost × (1 + profit %).\n2. **`gbp_vat_then_profit`:** **Must match** UI and SQL. UI today: VAT on web £, **then cargo**, then FX, then profit on BDT (`pricing.ts`). SQL `pbc_calculated_offer_price_bdt` applies VAT **and profit in GBP**, then FX, **no cargo**. Recalc RPC uses SQL — screen and saved offers can disagree.\n\nManual `is_offer_price_manual` locks a line; recalc skips locked rows.\n\n## Data & writes\n- Tables: `product_based_costing_files`, `product_based_costing_items`, backlog items.\n- List/details/summary: RPCs `list_product_based_costing_files`, `get_product_based_costing_file_details_bundle`, `get_product_based_costing_file_summary`.\n- Create/update/delete file: **direct table** (`productBasedCostingRepository.ts`). RLS: `can_manage_costing` / `can_view_costing_internal`.\n- Item qty CHECK: `(quantity IS NULL) OR (quantity > 0)`; price_gbp ≥ 0.\n\n## Rules that must stay true\n1. Books tenant isolation; do not mix Koba/Thrift stock.\n2. Auto offer prices match `pbc_calculated_offer_price_bdt` and `calculateOfferPriceBdt` for **both** modes.\n3. Locked offers stay until unlocked.\n4. Preview must not leak to another tenant; today it still requires app login (not a public token).\n5. BDT offers round up to 0 or 5.\n\n## Tests already in repo\n`pricingAndSummary.spec.ts`, `productBasedCostingPreviewVisibility.ui.spec.ts`, `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql` (T09 landed_cost_plus; T15/T34/T35 may be stale vs current CHECKs/auth).",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:13.822651+00:00",
+  "updated_at": "2026-12-14T06:24:10.529876+00:00",
   "tasks": [
     {
       "id": 78,
@@ -19,13 +19,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 90,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:24:11.07+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:44:35.964467+00:00",
-      "updated_at": "2026-12-14T04:19:14.447245+00:00"
+      "updated_at": "2026-12-14T06:24:11.128395+00:00"
     },
     {
       "id": 79,
@@ -39,13 +39,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 45,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 25,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:24:11.714+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:44:36.567866+00:00",
-      "updated_at": "2026-12-14T04:19:15.048096+00:00"
+      "updated_at": "2026-12-14T06:24:11.771868+00:00"
     },
     {
       "id": 80,
@@ -59,13 +59,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 30,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 15,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:24:12.312+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:44:37.178317+00:00",
-      "updated_at": "2026-12-14T04:19:15.773726+00:00"
+      "updated_at": "2026-12-14T06:24:12.36951+00:00"
     },
     {
       "id": 81,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:44:37.788962+00:00",
-      "updated_at": "2026-12-14T04:19:16.329535+00:00"
+      "updated_at": "2026-12-14T06:24:12.974922+00:00"
     },
     {
       "id": 82,
@@ -105,13 +105,13 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:44:38.363165+00:00",
-      "updated_at": "2026-12-14T04:19:16.894116+00:00"
+      "updated_at": "2026-12-14T06:24:13.578358+00:00"
     },
     {
       "id": 83,
       "module_id": 41,
       "title": "Add tests that both offer modes match in the app and in SQL",
-      "description": "## Summary\nLanded-cost-plus is covered in pgTAP T09. VAT-then-profit is only asserted in Vitest, and that number disagrees with SQL. Tests should lock the chosen formula on both sides.\n\n## Implementation Context\n- **Target Files & Symbols:** `pricingAndSummary.spec.ts`; `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql` (add T09b for `gbp_vat_then_profit` using the same fixture as the UI once the bug task picks a formula). Revisit T34/T35 — recalc and reorder now call `can_manage_costing_item`; tests should assert block, not “no auth”.\n- **Out of Scope:** Preorder link-file auxiliary fees.\n- **Invariant:** Round BDT to 0 or 5; skip `is_offer_price_manual` rows on recalc.",
+      "description": "## Summary\nLanded-cost-plus is covered in pgTAP T09. VAT-then-profit is only asserted in Vitest, and that number disagrees with SQL. Tests should lock the chosen formula on both sides.\n\n## Implementation Context\n- **Target Files & Symbols:** `pricingAndSummary.spec.ts`; `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql` (add T09b for `gbp_vat_then_profit` using the same fixture as the UI once the bug task picks a formula). Revisit T34/T35 — recalc and reorder now call `can_manage_costing_item`; tests should assert block, not “no auth”.\n- **Out of Scope:** Preorder link-file auxiliary fees.\n- **Invariant:** Round BDT to 0 or 5; skip `is_offer_price_manual` rows on recalc.\n- **Also cover:** `recalculate_product_based_costing_file_offer_prices` must not substitute FX 140 or profit 25, and must refuse when the file is no longer `pending`.\n",
       "acceptance_note": "- [ ] Vitest and pgTAP share fixtures for both offer modes\n- [ ] Recalc and reorder deny the other tenant\n- [ ] Verification: `pnpm --filter web exec vitest run src/modules/shop_order/submodules/product_based_costing` and `node scripts/test-backend.mjs --file supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`",
       "resolution_note": null,
       "external_ref": null,
@@ -125,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:44:39.056676+00:00",
-      "updated_at": "2026-12-14T04:19:17.444668+00:00"
+      "updated_at": "2026-12-14T06:24:14.144406+00:00"
     },
     {
       "id": 84,
@@ -139,13 +139,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 45,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:24:14.667+00:00",
       "sort_order": 6,
       "created_at": "2026-12-13T15:45:35.996163+00:00",
-      "updated_at": "2026-12-14T04:19:18.001658+00:00"
+      "updated_at": "2026-12-14T06:24:14.723096+00:00"
     },
     {
       "id": 85,
@@ -159,13 +159,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 60,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 25,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:24:15.262+00:00",
       "sort_order": 7,
       "created_at": "2026-12-13T15:45:36.671238+00:00",
-      "updated_at": "2026-12-14T04:19:18.632673+00:00"
+      "updated_at": "2026-12-14T06:24:15.31811+00:00"
     },
     {
       "id": 86,
@@ -179,13 +179,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 30,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 25,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:24:15.843+00:00",
       "sort_order": 8,
       "created_at": "2026-12-13T15:45:37.258339+00:00",
-      "updated_at": "2026-12-14T04:19:19.239816+00:00"
+      "updated_at": "2026-12-14T06:24:15.902535+00:00"
     },
     {
       "id": 87,
@@ -205,7 +205,7 @@
       "completed_at": null,
       "sort_order": 9,
       "created_at": "2026-12-13T15:45:37.862528+00:00",
-      "updated_at": "2026-12-14T04:19:19.777518+00:00"
+      "updated_at": "2026-12-14T06:24:16.487698+00:00"
     },
     {
       "id": 88,
@@ -225,7 +225,67 @@
       "completed_at": null,
       "sort_order": 10,
       "created_at": "2026-12-13T15:46:05.260395+00:00",
-      "updated_at": "2026-12-14T04:19:20.351602+00:00"
+      "updated_at": "2026-12-14T06:24:17.063142+00:00"
+    },
+    {
+      "id": 182,
+      "module_id": 41,
+      "title": "Recalculate must not invent rates or change an offer already sent",
+      "description": "## Summary\nIf cargo, exchange rate, or profit was left blank, Recalculate still prices the file as if the rate were 140 and the profit were 25 percent. It can also rewrite prices after the offer was already sent.\n\n## Implementation Context\n- **Repro / Trigger:** Save a file with `conversion_rate` or `profit_rate` null, then call `recalculate_product_based_costing_file_offer_prices`. Or call it again after status is `offered`.\n- **Actual vs. Expected:** `recalculate_product_based_costing_file_offer_prices` in `supabase/schemas/public.sql` still passes `coalesce(v_conversion_rate, 140)` and `coalesce(v_profit_rate, 25)` into `pbc_calculated_offer_price_bdt`. It checks `can_manage_costing_item` but not file status. The details page calls it from `handleUpdateRatesDirect` and again when status becomes `offered` (`ProductBasedCostingFileDetailsPage.vue`). Expected: missing rates fail with a clear message and do not write prices. After the file leaves `pending`, recalculate does not change `offer_price`. Locked manual lines stay locked.\n- **Suspected Location:** `public.recalculate_product_based_costing_file_offer_prices`; rate save in `ProductBasedCostingFileDetailsPage.vue`.\n",
+      "acceptance_note": "- [ ] A blank exchange rate or profit does not become 140 or 25 percent\n- [ ] Recalculate on an offered, confirmed, or later file does not change offer prices\n- [ ] A pending file with real rates still recalculates, and a locked line stays locked\n- [ ] Verification passes: `pnpm --filter web exec vitest run src/modules/shop_order/submodules/product_based_costing` and `node scripts/test-backend.mjs --file supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 11,
+      "created_at": "2026-12-14T06:24:17.63561+00:00",
+      "updated_at": "2026-12-14T06:24:17.63561+00:00"
+    },
+    {
+      "id": 183,
+      "module_id": 41,
+      "title": "Confirming an order must not round away a fractional quantity",
+      "description": "## Summary\nWhen staff confirm the costing file, a line for 2.5 units is stored as 3, and a line with no quantity is stored as zero. Procurement then buys the wrong count.\n\n## Implementation Context\n- **Repro / Trigger:** File with a line `quantity` 2.5 and another with `quantity` null. Move status to `confirmed`. `onStatusChange` in `ProductBasedCostingFileDetailsPage.vue` sets `confirmed_quantity: Math.round(Number(item.quantity ?? 0))` for every line whose `confirmed_quantity` is null.\n- **Actual vs. Expected:** `product_based_costing_items.quantity` is `numeric(12,3)` and `confirmed_quantity` is `integer`. Expected: do not confirm until every line has a quantity, and do not round a fractional quantity into a different whole number. If the column must stay an integer, block confirm and ask staff to enter the whole number. A blank quantity must not become 0.\n- **Suspected Location:** `ProductBasedCostingFileDetailsPage.vue` `onStatusChange` (`nextStatus === 'confirmed'`); `updateProductBasedCostingItemsBulk`.\n",
+      "acceptance_note": "- [ ] Confirming does not change 2.5 into 2 or 3\n- [ ] A line with no quantity blocks confirm and stays blank\n- [ ] A whole-number quantity is copied onto confirmed quantity\n- [ ] Verification passes: `pnpm --filter web exec vitest run src/modules/shop_order/submodules/product_based_costing`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 12,
+      "created_at": "2026-12-14T06:24:18.196731+00:00",
+      "updated_at": "2026-12-14T06:24:18.196731+00:00"
+    },
+    {
+      "id": 184,
+      "module_id": 41,
+      "title": "A costing file must not skip from draft to closed, and the status rule must stay in the schema",
+      "description": "## Summary\nStaff can set a costing file straight to closed or delivered, skipping the offer. The rule that limits status names is also only in a migration, so the next schema sync can allow any text again.\n\n## Implementation Context\n- **Repro / Trigger:** Update `product_based_costing_files.status` from `pending` to `closed` (the details page writes `status: nextStatus` with no server transition check). Compare `supabase/migrations/20261214145000_pbc_file_status_check.sql` with `supabase/schemas/public.sql` (no `product_based_costing_files_status_check`).\n- **Actual vs. Expected:** The check only lists allowed words. It does not require the next step (`pending` → `offered` or `cancelled`, then `confirmed`, and so on, matching `getStaffPbcPrimaryAction` in `pbcFileStatus.ts`). Expected: the database rejects a skip, and the same check is in `supabase/schemas/public.sql` so a schema sync does not drop it. Do not edit the already applied migration.\n- **Suspected Location:** `product_based_costing_files.status`; `ProductBasedCostingFileDetailsPage.vue` `onStatusChange`; `supabase/schemas/public.sql`.\n",
+      "acceptance_note": "- [ ] Pending can become offered or cancelled, and cannot jump to closed or delivered\n- [ ] Each later step only moves to the next workflow status\n- [ ] `public.sql` contains the status check so a schema diff does not remove it\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "medium",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 13,
+      "created_at": "2026-12-14T06:24:18.774087+00:00",
+      "updated_at": "2026-12-14T06:24:18.774087+00:00"
     }
   ]
 }

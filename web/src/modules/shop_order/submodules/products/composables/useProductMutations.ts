@@ -26,7 +26,7 @@ export function useUpdateProductMutation() {
     mutationFn: (input: ProductUpdateInput) => productRepository.updateProduct(input),
     onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({ queryKey: productsQueryKeys.lists() });
-      void queryClient.invalidateQueries({ queryKey: productsQueryKeys.detail(variables.id) });
+      void queryClient.invalidateQueries({ queryKey: [...productsQueryKeys.all, 'detail'] });
     },
   });
 }
@@ -36,9 +36,9 @@ export function useDeleteProductMutation() {
 
   return useMutation({
     mutationFn: (id: number) => productRepository.deleteProduct({ id }),
-    onSuccess: (_, id) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: productsQueryKeys.lists() });
-      queryClient.removeQueries({ queryKey: productsQueryKeys.detail(id) });
+      queryClient.removeQueries({ queryKey: [...productsQueryKeys.all, 'detail'] });
     },
   });
 }

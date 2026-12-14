@@ -5,7 +5,7 @@
   "description": "## Overview\nTracks physical goods from overseas supplier order placement through international cargo transit, local warehouse receiving, bundle box packing, and final customer delivery.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Operations Staff** | Create shipments, assign placed order lines to shipment lines, record cargo warehouse receiving, move shipments in flight, confirm local warehouse arrival (good/damaged), pack received goods into bundle boxes, and mark customer deliveries. |\n\n## Core Relationships\n- **Shipment → Shipment Lines:** A Shipment (`Draft` → `Cargo Warehouse` → `In Flight` → `Local Warehouse` or `Cancelled`) groups one or more Shipment Lines linked to Main Order Lines.\n- **Shipment Line → Bundle Box Lines:** Locally received quantities are packed into numbered **Bundle Boxes** (with box weight in kg) for customer handover.\n\n## Logistics & Receiving Flow\n```mermaid\nflowchart LR\n  A[Placed Order Line] --> B[Assign to Shipment: Draft]\n  B --> C[Cargo Warehouse Received]\n  C --> D[In Flight]\n  D --> E[Local Warehouse: Good + Damaged Qty]\n  E --> F[Pack into Bundle Boxes]\n  F --> G[Deliver to Customer]\n```\n\n## Key Business Rules & Invariants\n- **Strict Receiving Ladder:** Local received + local damaged quantity cannot exceed cargo received quantity, which cannot exceed the shipped quantity.\n- **Box Packing & Delivery Bounds:** Every Bundle Box has a positive box number and non-negative weight; delivered quantity cannot exceed packed quantity.\n- **Lost / Damaged Tracking:** Damaged or lost quantities are recorded explicitly so billing and customer claims stay accurate.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-14T04:20:25.157562+00:00",
+  "updated_at": "2026-12-14T06:30:21.418779+00:00",
   "tasks": [
     {
       "id": 39,
@@ -22,10 +22,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:25.647+00:00",
+      "completed_at": "2026-12-14T06:30:21.928+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:24:15.346638+00:00",
-      "updated_at": "2026-12-14T04:20:25.709146+00:00"
+      "updated_at": "2026-12-14T06:30:21.990195+00:00"
     },
     {
       "id": 40,
@@ -45,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-11T12:24:16.044549+00:00",
-      "updated_at": "2026-12-14T04:20:26.28955+00:00"
+      "updated_at": "2026-12-14T06:30:22.562258+00:00"
     },
     {
       "id": 41,
@@ -65,7 +65,67 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:24:16.645625+00:00",
-      "updated_at": "2026-12-14T04:20:27.113456+00:00"
+      "updated_at": "2026-12-14T06:30:23.135516+00:00"
+    },
+    {
+      "id": 194,
+      "module_id": 67,
+      "title": "A shipment must not move backwards",
+      "description": "## Summary\nStaff can send a shipment back to draft after it has been received, or reopen a cancelled shipment. Received quantities stay filled while the status says the goods have not moved.\n\n## Implementation Context\n- **Repro / Trigger:** Call `update_pp_shipment` with `p_status` `draft` on a shipment already `local_warehouse`, or set a `cancelled` shipment back to `cargo_warehouse`.\n- **Actual vs. Expected:** `update_pp_shipment` in `supabase/schemas/proxy_purchase/03_rpcs.sql` only blocks `draft` jumping straight to `in_flight` or `local_warehouse`. Any other status is stored. Moving into `cargo_warehouse` or `local_warehouse` also copies quantities onto the lines and does not undo them on the way back. Expected: status may only move draft → cargo warehouse → in flight → local warehouse, or to cancelled before local receive. A cancelled or locally received shipment cannot return to an earlier step.\n- **Suspected Location:** `public.update_pp_shipment`.\n",
+      "acceptance_note": "- [ ] A shipment at the local warehouse cannot be set back to draft, cargo, or in flight\n- [ ] A cancelled shipment stays cancelled\n- [ ] Draft can still move to cargo warehouse, then in flight, then local warehouse\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 3,
+      "created_at": "2026-12-14T06:30:23.747377+00:00",
+      "updated_at": "2026-12-14T06:30:23.747377+00:00"
+    },
+    {
+      "id": 195,
+      "module_id": 67,
+      "title": "Adding a second purchase batch must not hide it on the first batch",
+      "description": "## Summary\nPutting two purchases of the same item on one shipment adds the quantities together but keeps only the first purchase. The second purchase looks unshipped, and the first looks like it shipped both.\n\n## Implementation Context\n- **Repro / Trigger:** Call `add_pp_shipment_lines` twice for the same `order_line_id` and shipment, with two different `purchase_batch_id` values.\n- **Actual vs. Expected:** When a line already exists, the function adds `qty` and sets `purchase_batch_id = COALESCE(sl.purchase_batch_id, v_batch_id)`, so the first batch id stays. Expected: each purchase batch is its own shipment line, or the second add is refused while a different batch is already on that line. Quantity checks against `_pp_purchase_batch_uk_ready_qty` must still use the batch that is actually stored.\n- **Suspected Location:** `public.add_pp_shipment_lines` in `supabase/schemas/proxy_purchase/03_rpcs.sql`.\n",
+      "acceptance_note": "- [ ] Two purchase batches of one item stay separate on the shipment\n- [ ] The quantity on each batch cannot exceed that batch's ready quantity\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 4,
+      "created_at": "2026-12-14T06:30:24.308367+00:00",
+      "updated_at": "2026-12-14T06:30:24.308367+00:00"
+    },
+    {
+      "id": 196,
+      "module_id": 67,
+      "title": "A bundle box cannot pack more than was received",
+      "description": "## Summary\nStaff can pack more pieces into a customer box than arrived at the warehouse. After the box is handed over, packing it again can also clear the delivered quantity.\n\n## Implementation Context\n- **Repro / Trigger:** `save_pp_bundle_box_lines` with `packed_qty` larger than the line's local received quantity. Then `handover_pp_bundle_box`, then save the same line again after it was soft-deleted.\n- **Actual vs. Expected:** `save_pp_bundle_box_lines` in `supabase/schemas/proxy_purchase/03_rpcs.sql` only checks that `packed_qty` is not negative. It does not compare the total packed across boxes with local received quantity. Reviving a deleted box line sets `delivered_qty = 0`. `handover_pp_bundle_box` copies packed onto delivered and does not lock the box. Expected: packed quantity across boxes cannot exceed local received good quantity. A handed-over box cannot be packed again, and a revive must not zero a quantity already delivered.\n- **Suspected Location:** `public.save_pp_bundle_box_lines` and `public.handover_pp_bundle_box`.\n",
+      "acceptance_note": "- [ ] Packing more than the received good quantity is refused\n- [ ] A handed-over box cannot be changed\n- [ ] Saving a removed line does not clear a quantity already delivered\n- [ ] Verification passes: `pnpm run backend:test:proxy_purchase`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 5,
+      "created_at": "2026-12-14T06:30:24.865683+00:00",
+      "updated_at": "2026-12-14T06:30:24.865683+00:00"
     }
   ]
 }

@@ -8,12 +8,6 @@ from datetime import date, datetime
 
 import openpyxl
 
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
-
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 ROOT_ENV_FILE = os.path.join(ROOT_DIR, ".env")
@@ -64,13 +58,6 @@ DEFAULT_XLSX = env_path("PY_UK_PC_XLSX_PATH", os.path.join(ROOT_DIR, "python", "
 DEFAULT_OUT_JSON = env_path("PY_UK_PC_OUT_JSON_PATH", os.path.join(ROOT_DIR, "python", "data", "uk", "out", "pc_data.json"))
 DEFAULT_OUT_MANIFEST = env_path("PY_UK_PC_OUT_MANIFEST_PATH", os.path.join(ROOT_DIR, "python", "data", "uk", "out", "pc_manifest.json"))
 DEFAULT_OUT_IMAGES = env_path("PY_UK_PC_OUT_IMAGES_DIR", os.path.join(ROOT_DIR, "python", "images", "uk", "out_images"))
-
-CREDS_DIR = env_path("PY_GOOGLE_CREDS_DIR", os.path.join(ROOT_DIR, "python", "credentials"))
-OAUTH_CLIENT_JSON = env_path("PY_GOOGLE_OAUTH_CLIENT_JSON", os.path.join(CREDS_DIR, "oauth_client.json"))
-TOKEN_JSON = env_path("PY_GOOGLE_TOKEN_JSON", os.path.join(CREDS_DIR, "token.json"))
-DEFAULT_DRIVE_FOLDER_ID = os.getenv("PY_GOOGLE_DRIVE_FOLDER_ID", "").strip()
-
-SCOPES = ["https://www.googleapis.com/auth/drive.file"]  # only files this app creates
 
 
 def log(msg: str):
@@ -197,128 +184,6 @@ def normalize_yes_no_value(value) -> str:
 def is_hazardous_yes(value) -> bool:
     normalized = normalize_yes_no_value(value)
     return normalized in {"yes", "y", "true", "1"}
-
-
-def get_oauth_credentials() -> Credentials:
-    """
-    Loads token.json if present, otherwise performs OAuth login.
-    Refreshes expired tokens and saves back to token.json.
-    Returns a valid Credentials object.
-    """
-    os.makedirs(CREDS_DIR, exist_ok=True)
-
-    creds = None
-    if os.path.exists(TOKEN_JSON):
-        log("🔐 Found token.json, using existing login...")
-        creds = Credentials.from_authorized_user_file(TOKEN_JSON, SCOPES)
-
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            log("🔄 Token expired, refreshing...")
-            creds.refresh(Request())
-        else:
-            if not os.path.exists(OAUTH_CLIENT_JSON):
-                raise FileNotFoundError(
-                    f"Missing OAuth client file: {OAUTH_CLIENT_JSON}\n"
-                    f"Download 'Desktop app' OAuth client JSON and save it there."
-                )
-            log("🌐 Opening browser for Google login/consent...")
-            flow = InstalledAppFlow.from_client_secrets_file(OAUTH_CLIENT_JSON, SCOPES)
-            creds = flow.run_local_server(port=0)
-
-        with open(TOKEN_JSON, "w", encoding="utf-8") as token:
-            token.write(creds.to_json())
-        log(f"✅ Saved token: {TOKEN_JSON}")
-
-    return creds
-
-
-def build_drive_service(creds: Credentials):
-    """Build a Drive API client."""
-    return build("drive", "v3", credentials=creds)
-
-
-def drive_file_key_from_name(name: str) -> str:
-    """
-    Returns lower-cased basename without extension to keep matching resilient.
-    Example: 123__abc.jpg -> 123__abc
-    """
-    base = os.path.basename(str(name or ""))
-    stem, _ = os.path.splitext(base)
-    return stem.strip().lower()
-
-
-def list_drive_files_index(service, folder_id: str) -> dict:
-    """
-    Build a cache of existing files in the target folder:
-      - by_name: exact filename -> file_id
-      - by_key:  stem-lower (no extension) -> file_id
-    If duplicates exist, latest modified file wins.
-    """
-    by_name = {}
-    by_key = {}
-    page_token = None
-    query_parts = ["trashed = false"]
-    if folder_id:
-        query_parts.append(f"'{folder_id}' in parents")
-    q = " and ".join(query_parts)
-
-    while True:
-        resp = (
-            service.files()
-            .list(
-                q=q,
-                fields="nextPageToken, files(id,name,modifiedTime)",
-                pageSize=1000,
-                pageToken=page_token,
-            )
-            .execute()
-        )
-        files = resp.get("files", [])
-        # Stable ordering: older first, newer last, so newer wins on assignment.
-        files.sort(key=lambda f: str(f.get("modifiedTime", "")))
-        for f in files:
-            fid = str(f.get("id", "")).strip()
-            name = str(f.get("name", "")).strip()
-            if not fid or not name:
-                continue
-            by_name[name] = fid
-            by_key[drive_file_key_from_name(name)] = fid
-        page_token = resp.get("nextPageToken")
-        if not page_token:
-            break
-
-    return {"by_name": by_name, "by_key": by_key}
-
-
-def upload_to_drive(service, local_path: str, folder_id: str, existing_file_id: str | None = None) -> tuple[str, str, str]:
-    """
-    Uploads or updates a file in Drive.
-    IMPORTANT: Does NOT set per-file public permissions.
-    You said your target folder is already public, so we skip permissions for speed.
-    Returns: (direct_link, file_id, action[created|updated])
-    """
-    filename = os.path.basename(local_path)
-    media = MediaFileUpload(local_path, resumable=True)
-    if existing_file_id:
-        updated = (
-            service.files()
-            .update(fileId=existing_file_id, media_body=media, fields="id")
-            .execute()
-        )
-        file_id = updated["id"]
-        action = "updated"
-    else:
-        metadata = {"name": filename}
-        if folder_id:
-            metadata["parents"] = [folder_id]
-        created = service.files().create(body=metadata, media_body=media, fields="id").execute()
-        file_id = created["id"]
-        action = "created"
-
-    # Direct link works well for <img src=""> if the file is accessible via folder sharing.
-    direct_link = f"https://drive.google.com/uc?id={file_id}"
-    return direct_link, file_id, action
 
 
 def format_duration(seconds: float) -> str:

@@ -258,7 +258,7 @@
                       <q-avatar square size="48px" class="bg-grey-2 item-avatar-frame">
                         <img
                           v-if="props.row.image_url"
-                          :src="toDirectGoogleImageUrl(props.row.image_url)"
+                          :src="props.row.image_url || ''"
                           referrerpolicy="no-referrer"
                         />
                         <q-icon v-else name="ph ph-image-square" color="grey-5" />
@@ -1050,15 +1050,6 @@ onMounted(async () => {
 function formatDate(isoString: string | undefined) {
   if (!isoString) return '—';
   return date.formatDate(new Date(isoString), 'YYYY-MM-DD HH:mm');
-}
-
-function toDirectGoogleImageUrl(url: string | null) {
-  if (!url) return '';
-  const m1 = url.match(/[?&]id=([^&]+)/);
-  const m2 = url.match(/\/file\/d\/([^/]+)/);
-  const fileId = m1?.[1] || m2?.[1];
-  if (!fileId) return url;
-  return `https://lh3.googleusercontent.com/d/${fileId}`;
 }
 
 // ─── Table Configuration ───────────────────────────────────────────────────

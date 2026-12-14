@@ -488,7 +488,7 @@ onMounted(async () => {
       source_id: props.item.source_id,
     };
 
-    if (props.item.product_id) {
+    if (props.item.product_id && typeof authStore.tenantId === 'number') {
       try {
         const prod = await productRepository.getProductById(
           props.item.product_id,

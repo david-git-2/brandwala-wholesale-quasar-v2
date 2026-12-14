@@ -191,7 +191,11 @@ import { globalStockRepository } from '../repositories/globalStockRepository';
 import type { StockLocation } from '../repositories/stockLocationRepository';
 import { stockLocationRepository } from '../repositories/stockLocationRepository';
 import { stockMovementRepository } from '../repositories/stockMovementRepository';
-import { getLeafLocations } from '../utils/stockLocationOptions';
+import {
+  getLeafLocations,
+  getReturnInboundDestinations,
+  hasReturnsArea,
+} from '../utils/stockLocationOptions';
 import {
   STOCK_AVAILABILITY_OPTIONS,
   formatStockAvailability,
@@ -397,24 +401,20 @@ const fromLocationLabel = computed(() => {
   return loc ? `${loc.code} — ${loc.name}` : `#${form.from_location_id}`;
 });
 
-const returnLocations = computed(() =>
-  locations.value.filter(
-    (l: any) => l.is_active && (l.kind === 'returns' || l.code.toLowerCase().includes('return')),
-  ),
-);
+const returnLocations = computed(() => getReturnInboundDestinations(locations.value));
 
 const returnsHint = computed(() => {
-  if (form.movement_type === 'return_inbound' && returnLocations.value.length === 0) {
-    return 'No returns area configured; showing all active locations';
+  if (form.movement_type === 'return_inbound' && !hasReturnsArea(locations.value)) {
+    return 'No returns area configured; showing all active leaf bins';
   }
   return undefined;
 });
 
 const toLocationOptions = computed(() => {
-  let list = getLeafLocations(locations.value);
-  if (form.movement_type === 'return_inbound' && returnLocations.value.length > 0) {
-    list = returnLocations.value;
-  }
+  let list =
+    form.movement_type === 'return_inbound'
+      ? returnLocations.value
+      : getLeafLocations(locations.value);
   if (form.movement_type === 'location_transfer' && form.from_location_id) {
     list = list.filter((l) => l.id !== form.from_location_id);
   }

@@ -26,7 +26,9 @@ from product_sync_lib import (
     ensure_market_exists,
     fetch_all_scoped_products_full,
     get_vendor_by_id,
+    hide_missing_after_sync,
     load_env_file,
+    missing_scoped_product_ids,
     load_products,
     normalize_nullable_text,
     print_progress,
@@ -304,17 +306,6 @@ def main() -> int:
         print("Dry run complete. No DB writes.")
         return 0
 
-    if not args.no_scope_reset:
-        print("Applying scope reset (is_available=false)...", flush=True)
-        reset_ids = [int(item["id"]) for item in existing_rows_full if item.get("id") is not None]
-        apply_scope_reset(
-            client=client,
-            scope_params=build_scope_params(resolved_vendor_id, market_code, tenant_id),
-            product_ids=reset_ids,
-            chunk_size=max(1, args.chunk_size),
-            write_retries=max(1, args.write_retries),
-        )
-
     ensure_lookup_rows_for_new_inserts(
         client=client,
         vendor_id=resolved_vendor_id,
@@ -379,6 +370,20 @@ def main() -> int:
         f"Done. update_failures={update_failures} insert_failures={insert_failures}",
         flush=True,
     )
+    if not args.no_scope_reset and hide_missing_after_sync(update_failures, insert_failures):
+        updated_ids = {row_id for row_id, _payload in updates}
+        existing_ids = [int(item["id"]) for item in existing_rows_full if item.get("id") is not None]
+        missing_ids = missing_scoped_product_ids(existing_ids, updated_ids)
+        print(f"Marking {len(missing_ids)} products missing from this file unavailable...", flush=True)
+        apply_scope_reset(
+            client=client,
+            scope_params=build_scope_params(resolved_vendor_id, market_code, tenant_id),
+            product_ids=missing_ids,
+            chunk_size=max(1, args.chunk_size),
+            write_retries=max(1, args.write_retries),
+        )
+    elif not args.no_scope_reset:
+        print("Skipping missing-SKU reset because writes failed.", flush=True)
     if update_failures or insert_failures:
         return 1
     return 0

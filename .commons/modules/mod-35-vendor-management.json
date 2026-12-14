@@ -5,7 +5,7 @@
   "description": "## Purpose\nKeep one list of suppliers for a company: name, unique code, market, contact details, and (when working) a money wallet for bills and payments.\n\n- **Users:** Procurement, sourcing, and finance.\n- **Books scope:** Vendors live on the **parent** company (`tenant_id` = books tenant). Child workspaces must see and write the parent list. Code `DEFAULT` is reserved for the system default vendor (`is_default`).\n\n## Surfaces\n| Where | Path | Role |\n| --- | --- | --- |\n| People (main) | `/app` People → Vendor tab (`PeoplePage.vue` + `PeoplePartyListPanel.vue`) | Intended list + wallets |\n| Extra list | `/app/vendors` (`VendorsPage.vue`) | Same store/dialog; older chrome |\n| Details | `/app/vendors/:id` (`VendorDetailsPage.vue`) | Edit, delete, brands/categories |\n| Platform | `/platform/vendors` | Superadmin; `tenant_id` null only |\n\nNav: module key `vendor` under People (`moduleRegistry.ts`). Routes allow `admin` and `staff` (`web/src/modules/people/submodules/vendor/routes/index.ts`).\n\n## Data & APIs\n- Table: `public.vendors` (unique code per tenant: `vendors_parent_code_unique_idx`; one default per parent: `vendors_one_default_per_parent_idx`).\n- List / get: RPCs `list_vendors_for_tenant`, `get_vendor_for_tenant` (resolve books parent).\n- Create (intended): RPC `create_vendor_with_wallet` — vendor + cashbook wallet, parent-only, block `DEFAULT`, unique code/email.\n- Create (today): direct `vendors` insert from `vendorRepository.createVendor` — **no wallet**, no parent RPC rules.\n- Code check: direct table count (`isVendorCodeAvailable`), not an RPC.\n- Delete: table delete; shipments `ON DELETE RESTRICT`; brands/categories/products `SET NULL`.\n\n```mermaid\nflowchart LR\n  PeopleTab[People Vendor tab] --> Dialog[AddVendorDialog]\n  VendorsPage[VendorsPage] --> Dialog\n  Dialog --> Store[vendorStore]\n  Store --> Repo[vendorRepository]\n  Repo -->|today insert| VendorsTable[vendors]\n  Repo -->|should| RPC[create_vendor_with_wallet]\n  RPC --> VendorsTable\n  RPC --> Wallet[cashbook_accounts entity vendor]\n```\n\n## Rules that must stay true\n1. New vendor on a parent tenant also gets a vendor wallet.\n2. Child workspace vendors are stored on the parent books tenant.\n3. Staff may **view**; only admin (or network owner) add/edit/delete — match RLS `vendors_insert` / `update` / `delete`.\n4. Do not delete the default vendor, or a vendor still on a shipment, without a clear message.\n5. List cache is per tenant and refreshes after add/edit/delete (no 20-minute stale list, no leftover list after switching company).\n6. Add/Edit form stays open if save fails.\n\n## Open gaps (tasks on this module)\nWallet RPC, staff vs admin UI, list cache, dialog-on-fail, default/shipment delete, Vitest, pgTAP, one list screen. See tasks 48–55.\n\n## Code roots\n`web/src/modules/people/submodules/vendor/`, `web/src/modules/people/pages/PeoplePage.vue`.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-14T04:18:53.32591+00:00",
+  "updated_at": "2026-12-14T06:22:11.162688+00:00",
   "tasks": [
     {
       "id": 48,
@@ -19,13 +19,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 90,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 25,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:22:11.702+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:37:54.810637+00:00",
-      "updated_at": "2026-12-14T04:18:53.888434+00:00"
+      "updated_at": "2026-12-14T06:22:11.770668+00:00"
     },
     {
       "id": 49,
@@ -39,13 +39,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 60,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:22:12.306+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:37:55.443934+00:00",
-      "updated_at": "2026-12-14T04:18:54.531749+00:00"
+      "updated_at": "2026-12-14T06:22:12.363262+00:00"
     },
     {
       "id": 50,
@@ -59,13 +59,13 @@
       "tag": "bug",
       "priority": "medium",
       "estimated_minutes": 45,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 25,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:22:12.875+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:37:56.060559+00:00",
-      "updated_at": "2026-12-14T04:18:55.110421+00:00"
+      "updated_at": "2026-12-14T06:22:12.933561+00:00"
     },
     {
       "id": 51,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:37:56.649797+00:00",
-      "updated_at": "2026-12-14T04:18:55.70058+00:00"
+      "updated_at": "2026-12-14T06:22:13.490256+00:00"
     },
     {
       "id": 52,
@@ -99,13 +99,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 60,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:22:14.022+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:37:57.322824+00:00",
-      "updated_at": "2026-12-14T04:18:56.2958+00:00"
+      "updated_at": "2026-12-14T06:22:14.076537+00:00"
     },
     {
       "id": 53,
@@ -125,13 +125,13 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:37:57.999264+00:00",
-      "updated_at": "2026-12-14T04:18:56.876803+00:00"
+      "updated_at": "2026-12-14T06:22:15.103747+00:00"
     },
     {
       "id": 54,
       "module_id": 35,
       "title": "Add database tests for vendor create, uniqueness, and who can edit",
-      "description": "## Summary\nWallet create, unique codes, the default vendor, and admin vs staff must be proven in the database. Without these checks, payables and tenant isolation can break silently.\n\n## Implementation Context\n- **Target Files & Symbols:** `[NEW] supabase/tests/vendor_management.sql`. Cover RPCs `create_vendor_with_wallet`, `list_vendors_for_tenant`, `get_vendor_for_tenant`, `ensure_default_vendor`; indexes `vendors_parent_code_unique_idx` and `vendors_one_default_per_parent_idx`; RLS staff denied write / admin allowed write; child tenant rejected (`vendors belong on parent tenants only`).\n- **Out of Scope:** Vendor credit refunds, shipment vendor discount, shop `vendor_catalog` filters.\n- **Invariant:** Do not change RPC signatures; tests only unless a failing invariant is already assigned to a bug task.",
+      "description": "## Summary\nWallet create, unique codes, the default vendor, and admin vs staff must be proven in the database. Without these checks, payables and tenant isolation can break silently.\n\n## Implementation Context\n- **Target Files & Symbols:** `[NEW] supabase/tests/vendor_management.sql`. Cover RPCs `create_vendor_with_wallet`, `list_vendors_for_tenant`, `get_vendor_for_tenant`, `ensure_default_vendor`; indexes `vendors_parent_code_unique_idx` and `vendors_one_default_per_parent_idx`; RLS staff denied write / admin allowed write; child tenant rejected (`vendors belong on parent tenants only`).\n- **Out of Scope:** Vendor credit refunds, shipment vendor discount, shop `vendor_catalog` filters.\n- **Invariant:** Do not change RPC signatures; tests only unless a failing invariant is already assigned to a bug task.\n- **Also cover:** the 8-argument `create_vendor_with_wallet` must not bypass parent-tenant, `DEFAULT`, or duplicate checks, and staff must be denied on both overloads. An update that copies another vendor’s email must fail.\n",
       "acceptance_note": "- [ ] Tests cover create-with-wallet, duplicate code, reserved DEFAULT, parent-only vendors, staff cannot insert, admin can insert\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/vendor_management.sql`",
       "resolution_note": null,
       "external_ref": null,
@@ -145,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-13T15:37:58.58318+00:00",
-      "updated_at": "2026-12-14T04:18:57.54032+00:00"
+      "updated_at": "2026-12-14T06:22:15.698964+00:00"
     },
     {
       "id": 55,
@@ -165,7 +165,67 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-13T15:37:59.175497+00:00",
-      "updated_at": "2026-12-14T04:18:58.099349+00:00"
+      "updated_at": "2026-12-14T06:22:16.287446+00:00"
+    },
+    {
+      "id": 179,
+      "module_id": 35,
+      "title": "Staff must not create a vendor through the old wallet function",
+      "description": "## Summary\nA staff member can still add a supplier, even though the screen hides Add. The older save function also puts that supplier on the child workspace, allows the reserved code DEFAULT, and skips duplicate checks.\n\n## Implementation Context\n- **Repro / Trigger:** As tenant staff, call `create_vendor_with_wallet` without `p_currency_code` (8 arguments) for a child workspace, code `DEFAULT`. Compare with the 9-argument function, which the app calls from `vendorRepository.createVendor` with `p_currency_code: 'BDT'`.\n- **Actual vs. Expected:** The 8-argument function in `supabase/schemas/public.sql` allows roles `admin` and `staff`, sets `tenant_id` to the passed id (no `resolve_books_tenant_id`), and does not block `DEFAULT` or duplicate code/email. Both overloads are `GRANT ALL` to `anon` and `authenticated`. RLS `vendors_insert` allows only `admin` (or network owner). The 9-argument function still allows `staff`. Expected: only admin, network owner, or superadmin may create; the vendor is stored on the books parent; `DEFAULT` and duplicate code/email are rejected. Remove the 8-argument overload or make it call the same checks. Signed-out callers stay denied.\n- **Suspected Location:** both `create_vendor_with_wallet` definitions and their grants in `supabase/schemas/public.sql`. Do not change the People screen hide logic from task 49.\n",
+      "acceptance_note": "- [ ] Staff cannot create a vendor, with or without a currency argument\n- [ ] A signed-out caller cannot create a vendor\n- [ ] An admin on a child workspace still creates the vendor on the parent books company, with a wallet, and cannot use code DEFAULT\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/vendor_management.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:22:16.869882+00:00",
+      "updated_at": "2026-12-14T06:22:16.869882+00:00"
+    },
+    {
+      "id": 180,
+      "module_id": 35,
+      "title": "Saving a vendor must keep parent-company rules, including email and the default code",
+      "description": "## Summary\nChanging a supplier does not follow the same rules as adding one. A child-workspace admin can fail to save, two suppliers can end up with the same email, and the system default code can be renamed.\n\n## Implementation Context\n- **Repro / Trigger:** From a child workspace, open `/app/vendors/:id` and save. Or, as a parent admin, set a vendor’s email to another vendor’s email, or change the `DEFAULT` vendor’s code in `VendorDetailsPage.vue` (Save stays enabled; only Delete is hidden when `isDefaultVendor`).\n- **Actual vs. Expected:** `vendorRepository.updateVendor` updates `vendors` by id. RLS `vendors_update` requires an admin membership whose `tenant_id` equals the vendor row (the parent), so a child admin who could create via the RPC cannot update. There is no email uniqueness check on update (create checks `lower(trim(email))` inside the 9-argument function only). The code field is editable for the default vendor. Expected: save uses the books parent, allows a child-workspace admin, rejects a duplicate email with a clear message, and refuses to change the default vendor’s code away from `DEFAULT`.\n- **Suspected Location:** `web/src/modules/people/submodules/vendor/repositories/vendorRepository.ts` `updateVendor`; `VendorDetailsPage.vue` `onSave` and the code input; `vendors_update` in `supabase/schemas/public.sql`.\n",
+      "acceptance_note": "- [ ] A child-workspace admin can save a parent-company vendor\n- [ ] A second vendor cannot take an email that is already used in that company\n- [ ] The default vendor’s code stays DEFAULT\n- [ ] Verification passes: `pnpm --filter web exec vitest run src/modules/people/submodules/vendor` and `node scripts/test-backend.mjs --file supabase/tests/vendor_management.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 60,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 9,
+      "created_at": "2026-12-14T06:22:17.549297+00:00",
+      "updated_at": "2026-12-14T06:22:17.549297+00:00"
+    },
+    {
+      "id": 181,
+      "module_id": 35,
+      "title": "A supplier wallet must use that supplier’s currency, not always taka",
+      "description": "## Summary\nEvery new supplier gets a money account in BDT, even when the company keeps its books in another currency. Bills and payments for that supplier then sit in the wrong currency.\n\n## Implementation Context\n- **Repro / Trigger:** Add a vendor for a company whose `tenants.base_currency_code` is not `BDT`. Inspect `cashbook_accounts` for `entity_type = vendor`.\n- **Actual vs. Expected:** `vendorRepository.createVendor` always sends `p_currency_code: 'BDT'`. The 9-argument `create_vendor_with_wallet` defaults to `BDT` too. `markets` has no currency column, so do not guess from the market code. Expected: the new wallet uses that company’s `base_currency_code` (fall back to `BDT` only when the company has none). Do not also create a leftover BDT wallet.\n- **Suspected Location:** `web/src/modules/people/submodules/vendor/repositories/vendorRepository.ts` `createVendor`; `create_vendor_with_wallet` default `p_currency_code`; `tenants.base_currency_code`.\n",
+      "acceptance_note": "- [ ] A new vendor wallet uses the company’s `base_currency_code`\n- [ ] A company with no base currency still gets BDT\n- [ ] Adding the vendor does not also create a second wallet in BDT when the company currency is something else\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/vendor_management.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "medium",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 10,
+      "created_at": "2026-12-14T06:22:18.107533+00:00",
+      "updated_at": "2026-12-14T06:22:18.107533+00:00"
     }
   ]
 }

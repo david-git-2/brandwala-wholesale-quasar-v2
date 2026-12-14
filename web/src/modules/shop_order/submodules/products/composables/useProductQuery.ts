@@ -101,11 +101,20 @@ export function useProductCategoriesQuery(params: Ref<ProductLookupQueryParams> 
   });
 }
 
-export function useProductDetailQuery(id: Ref<number | null | undefined> | ComputedRef<number | null | undefined>) {
+export function useProductDetailQuery(
+  id: Ref<number | null | undefined> | ComputedRef<number | null | undefined>,
+  tenantId: Ref<number | null | undefined> | ComputedRef<number | null | undefined>,
+) {
   return useQuery({
-    queryKey: computed(() => productsQueryKeys.detail(id.value!)),
-    queryFn: () => productRepository.getProductById(id.value!),
-    enabled: computed(() => id.value !== null && id.value !== undefined && !isNaN(Number(id.value))),
+    queryKey: computed(() => productsQueryKeys.detail(id.value!, tenantId.value)),
+    queryFn: () => productRepository.getProductById(id.value!, tenantId.value!),
+    enabled: computed(
+      () =>
+        typeof tenantId.value === 'number' &&
+        id.value !== null &&
+        id.value !== undefined &&
+        !isNaN(Number(id.value)),
+    ),
     staleTime: 5 * 60 * 1000,
   });
 }

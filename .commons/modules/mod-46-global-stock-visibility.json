@@ -2,10 +2,10 @@
   "id": 46,
   "milestone_id": 12,
   "title": "Global Stock Visibility",
-  "description": "## Specification\nFull spec: `web/src/modules/procurement_stock/submodules/global_stock/GLOBAL_STOCK.md`.\n\n## Purpose\nShow how much a **shop may sell** (allocated / ATP) so sales channels do not oversell lots held for another shop.\n\n- **Users:** Parent warehouse ops who share lots; shop staff who list and sell; billing pickers.\n- **Not this module:** Bins/movements/counts (45), demand/PO (44), Koba/Thrift stock.\n\n## Surfaces\n| Screen | Path | Notes |\n| --- | --- | --- |\n| Parent warehouse | `/app/procurement/stock` | On-hand (`list_global_stocks_cursor`) — WMS list |\n| Child same URL | `/app/procurement/stock` | Read-only but loads **parent** tenant id |\n| Allocate | `/app/procurement/stock/allocate/*` | Redirected away |\n| Child Stock | `/app/procurement/tenant-stock/*` | Redirected away; module `inventory` has no page |\n| Shop stock tab | `ShopWarehouseStockPage.vue` | `list_allocated_stock_for_shop` |\n| Global search | `GlobalStockSearchDialog` | Never opened (`stockSearchDialogOpen`) |\n\n## Data\n- `global_stock_allocations` (not `child_tenant_stock_allocations`).\n- RPCs: `upsert_global_stock_allocation`, `list_global_stock_allocations_paginated`, `get_allocation_reconciliation`, `search_stock_network`, `list_allocated_stock_for_shop`.\n- Pick qty: `available_atp`.\n\n```mermaid\nflowchart LR\n  GS[global_stocks] --> Alloc[global_stock_allocations]\n  Alloc --> Shop[shop ATP / listings]\n  Alloc --> Network[search_stock_network]\n```\n\n## Rules that must stay true\n1. Child sells allocation/ATP only, not parent on-hand.\n2. Allocated qty cannot exceed on-hand.\n3. Books `tenant_id` isolation; no Koba/Thrift mix.\n\n## Open gaps (tasks on this module)\nChild sees parent warehouse pile; allocate UI gone; wrong allocations table name; delete-by-id; shop list cap 200; ATP dropped in mapper; search dialog unused.\n",
+  "description": "## Specification\nFull spec: `web/src/modules/procurement_stock/submodules/global_stock/GLOBAL_STOCK.md`.\n\n## Purpose\nShow how much a **shop may sell** (allocated / ATP) so sales channels do not oversell lots held for another shop.\n\n- **Users:** Parent warehouse ops who share lots; shop staff who list and sell; billing pickers.\n- **Not this module:** Bins/movements/counts (45), demand/PO (44), Koba/Thrift stock.\n\n## Surfaces\n| Screen | Path | Notes |\n| --- | --- | --- |\n| Parent warehouse | `/app/procurement/stock` | On-hand (`list_global_stocks_cursor`) — WMS list |\n| Child same URL | `/app/procurement/stock` | Read-only but loads **parent** tenant id |\n| Allocate | `/app/procurement/stock/allocate/*` | Redirected away |\n| Child Stock | `/app/procurement/tenant-stock/*` | Redirected away; module `inventory` has no page |\n| Shop stock tab | `ShopWarehouseStockPage.vue` | `list_allocated_stock_for_shop` |\n| Global search | `GlobalStockSearchDialog` | Never opened (`stockSearchDialogOpen`) |\n\n## Data\n- `global_stock_allocations` (not `child_tenant_stock_allocations`).\n- RPCs: `upsert_global_stock_allocation`, `list_global_stock_allocations_paginated`, `get_allocation_reconciliation`, `search_stock_network`, `list_allocated_stock_for_shop`.\n- Pick qty: `available_atp`.\n\n```mermaid\nflowchart LR\n  GS[global_stocks] --> Alloc[global_stock_allocations]\n  Alloc --> Shop[shop ATP / listings]\n  Alloc --> Network[search_stock_network]\n```\n\n## Rules that must stay true\n1. Child sells allocation/ATP only, not parent on-hand.\n2. Allocated qty cannot exceed on-hand.\n3. Books `tenant_id` isolation; no Koba/Thrift mix.\n\n## Open gaps (tasks on this module)\nShop list still caps at 200 rows. Manual lot-share screen stays retired (`upsert_global_stock_allocation` returns retired). Shops get stock from shipment bulk allocate.\n",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:31.493404+00:00",
+  "updated_at": "2026-12-14T06:34:14.600596+00:00",
   "tasks": [
     {
       "id": 95,
@@ -22,22 +22,22 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T05:23:04.936+00:00",
+      "completed_at": "2026-12-14T06:34:15.121+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:48:45.902708+00:00",
-      "updated_at": "2026-12-14T05:23:05.013554+00:00"
+      "updated_at": "2026-12-14T06:34:15.191835+00:00"
     },
     {
       "id": 96,
       "module_id": 46,
-      "title": "Give parent staff a screen to share lots with a child shop",
-      "description": "## Summary\nStaff used to allocate warehouse lots to a shop. That screen now redirects to the warehouse list, so shops never get a share except through leftover or hidden RPCs.\n\n## Implementation Context\n- **Surface & Route:** `app` — restore `/app/procurement/stock/allocate` (today redirected in `web/src/modules/procurement_stock/routes/index.ts`). Guard `global_stock` on the books parent.\n- **Files & Symbols:**\n  - `[NEW]` allocate page under `web/src/modules/procurement_stock/pages/` or `submodules/global_stock/`\n  - `globalRepository.upsertChildStockAllocation` already calls `upsert_global_stock_allocation`\n  - List RPC `list_global_stock_allocations_paginated`; optional `bulk_allocate_shipment_stock(p_tenant_id, p_shipment_id, p_child_tenant_id)` (json bulk is retired)\n- **Pattern to Mirror:** Warehouse list + shop picker. Do not write `child_tenant_stock_allocations`.\n- **Data / Schema / RPC Impact:** Use existing `global_stock_allocations`. Cap qty with `get_allocation_reconciliation`.\n",
-      "acceptance_note": "- [ ] Parent staff can set how many units of a lot a child shop may sell\n- [ ] Qty over remaining unallocated is rejected\n- [ ] Verification: Vitest on allocate UI + pgTAP on `upsert_global_stock_allocation`\n",
+      "title": "Leave the old lot-share screen retired",
+      "description": "## Summary\nStaff no longer type a share for each warehouse lot. That save call is retired. A shop still receives stock when a received shipment is bulk-allocated. Do not bring the old allocate screen back.\n\n## Implementation Context\n- **Target Files & Symbols:** `/app/procurement/stock/allocate` already redirects in `web/src/modules/procurement_stock/routes/index.ts`. `upsert_global_stock_allocation` in `supabase/schemas/public.sql` returns `{ status: 'retired' }`. Live write is `bulk_allocate_shipment_stock(p_tenant_id, p_shipment_id, p_child_tenant_id)`.\n- **Out of Scope:** New allocate page, `child_tenant_stock_allocations`, changing `list_global_stock_allocations_paginated`.\n- **Invariant:** Shops keep selling from existing `global_stock_allocations` rows. Do not call the retired upsert.",
+      "acceptance_note": "- [ ] The allocate URL still redirects away; no new lot-share form\n- [ ] App code does not call `upsert_global_stock_allocation` for a real save\n- [ ] Shipment bulk allocate remains the way a shop receives stock",
       "resolution_note": null,
       "external_ref": null,
       "source": "api",
-      "tag": "feature",
-      "priority": "medium",
+      "tag": "chore",
+      "priority": "low",
       "estimated_minutes": 150,
       "actual_minutes": 0,
       "status": "todo",
@@ -45,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:48:46.501211+00:00",
-      "updated_at": "2026-12-14T04:19:32.646641+00:00"
+      "updated_at": "2026-12-14T06:34:15.791513+00:00"
     },
     {
       "id": 97,
@@ -59,13 +59,13 @@
       "tag": "bug",
       "priority": "high",
       "estimated_minutes": 30,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 15,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:34:16.315+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:48:47.201501+00:00",
-      "updated_at": "2026-12-14T04:19:33.189497+00:00"
+      "updated_at": "2026-12-14T06:34:16.376196+00:00"
     },
     {
       "id": 98,
@@ -82,10 +82,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T05:21:02.179+00:00",
+      "completed_at": "2026-12-14T06:34:16.913+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:48:47.782741+00:00",
-      "updated_at": "2026-12-14T05:21:02.252817+00:00"
+      "updated_at": "2026-12-14T06:34:16.976506+00:00"
     },
     {
       "id": 99,
@@ -99,13 +99,13 @@
       "tag": "bug",
       "priority": "medium",
       "estimated_minutes": 40,
-      "actual_minutes": 0,
-      "status": "todo",
+      "actual_minutes": 20,
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-14T06:34:17.485+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:48:48.358841+00:00",
-      "updated_at": "2026-12-14T04:19:34.397855+00:00"
+      "updated_at": "2026-12-14T06:34:17.543791+00:00"
     },
     {
       "id": 100,
@@ -122,10 +122,70 @@
       "actual_minutes": 15,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T05:20:36.799+00:00",
+      "completed_at": "2026-12-14T06:34:18.081+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:48:48.963982+00:00",
-      "updated_at": "2026-12-14T05:20:36.883333+00:00"
+      "updated_at": "2026-12-14T06:34:18.142594+00:00"
+    },
+    {
+      "id": 206,
+      "module_id": 46,
+      "title": "Tests for stock allocation list and delete access",
+      "description": "## Summary\nAdd database tests so a stranger cannot read another company's shop allocations or delete an allocation by guessing its id.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW]` cases in `supabase/tests/` for stock, run with `node scripts/test-backend.mjs --file supabase/tests/stock_visibility.sql` or the existing stock pgTAP file if one already covers `global_stock_allocations`\n  - `list_global_stock_allocations_paginated` must refuse a caller who is not a member of that tenant\n  - `delete_global_stock_allocation` must refuse an id outside the caller's company\n- **Out of Scope:** The retired lot-share screen (task 96).\n- **Invariant:** A parent member still lists their shops' allocations, and a shop member still sees only their own rows.\n",
+      "acceptance_note": "- [ ] A signed-out caller and a member of another company get no allocation rows\n- [ ] Deleting an allocation that belongs to another company is refused and the row remains\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/stock_visibility.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:34:18.717066+00:00",
+      "updated_at": "2026-12-14T06:34:18.717066+00:00"
+    },
+    {
+      "id": 207,
+      "module_id": 46,
+      "title": "The allocation list must check who is asking",
+      "description": "## Summary\nAnyone who can call the database can read a shop's allocated stock, including cargo rates, by passing that company's id. They do not need to be a member.\n\n## Implementation Context\n- **Repro / Trigger:** Call `list_global_stock_allocations_paginated` as `anon` with another tenant's `p_tenant_id`.\n- **Actual vs. Expected:** The function in `supabase/schemas/public.sql` is `SECURITY DEFINER`, granted to `anon` and `authenticated`, and never checks membership. It only filters `gsa.tenant_id` or `gsa.child_tenant_id`. The row includes `gship.cargo_rate`, `product_conversion_rate`, and `cargo_conversion_rate`. `list_global_stocks_paginated` already calls `_can_view_parent_warehouse_stock`. Expected: the same kind of membership check. A shop member sees only that shop. Do not return cargo and conversion rates on the shop read.\n- **Suspected Location:** `public.list_global_stock_allocations_paginated`.\n",
+      "acceptance_note": "- [ ] A non-member cannot list allocations for a tenant id they pass in\n- [ ] A shop member does not receive cargo rate or conversion rates\n- [ ] A parent member still sees their own allocations\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/stock_visibility.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:34:19.298795+00:00",
+      "updated_at": "2026-12-14T06:34:19.298795+00:00"
+    },
+    {
+      "id": 208,
+      "module_id": 46,
+      "title": "Deleting a shop allocation must check the company",
+      "description": "## Summary\nSomeone can remove a shop's stock allocation by knowing the row id. The delete does not check that the allocation belongs to their company.\n\n## Implementation Context\n- **Repro / Trigger:** Call `delete_global_stock_allocation` with an allocation id from another tenant.\n- **Actual vs. Expected:** The function in `supabase/schemas/public.sql` is `delete from public.global_stock_allocations where id = p_allocation_id` with no tenant check. It is granted to `anon` and `authenticated`. Expected: delete only when the caller can manage that allocation's `tenant_id`, and revoke the grant from `anon`. This is not the warehouse-lot delete already fixed in task 98.\n- **Suspected Location:** `public.delete_global_stock_allocation`.\n",
+      "acceptance_note": "- [ ] Deleting an allocation outside the caller's company is refused\n- [ ] A parent manager can still remove an allocation in their own company\n- [ ] A signed-out caller cannot delete an allocation\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/stock_visibility.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 30,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:34:19.893331+00:00",
+      "updated_at": "2026-12-14T06:34:19.893331+00:00"
     }
   ]
 }
