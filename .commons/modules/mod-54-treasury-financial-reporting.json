@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/finance/submodules/reporting_treasury/TREASURY_REPORTING.md`.\n\n## Purpose\nOwners see cash in, who still owes, the invoice book, shipment profit, and month money position on `/app/finance/reports` — the same numbers as the kernel ledger, not a second spreadsheet.\n\n- **Users:** Owners / finance with `reporting_treasury`.\n- **Not this module:** Bills desk (52), cashbook points (53), proxy-purchase reports (68).\n\n## Surfaces\nHub `ReportsOverviewPage.vue`. Cash in, customers, invoice book, shipment report, month snapshot. Code: `web/src/modules/finance/submodules/reporting_treasury/`.\n\n```mermaid\nflowchart LR\n  Hub --> CashIn[get_tenant_cash_in_report]\n  Hub --> Customers[list_customers_report]\n  CashIn --> PublicPays[public.pays]\n```\n\n## Rules that must stay true\n1. Other companies cannot read this book’s reports.\n2. Voided cash is not cash-in.\n3. “Today” is the Dhaka till day.\n4. Shipment COGS matches S54.\n5. Do not mix Koba/Thrift.\n\n## Open gaps (tasks on this module)\nReports still on `public.pays` / `public.bills`; customer due misses kernel `partial`; cash-in requires `cashbook` not reports; B6 tests insert legacy pays; dead dues RPC / profit page.\n",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-14T04:20:06.670164+00:00",
+  "updated_at": "2026-12-14T06:44:18.671799+00:00",
   "tasks": [
     {
       "id": 144,
@@ -22,10 +22,10 @@
       "actual_minutes": 70,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:07.17+00:00",
+      "completed_at": "2026-12-14T06:44:19.273+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T16:00:45.013789+00:00",
-      "updated_at": "2026-12-14T04:20:07.238877+00:00"
+      "updated_at": "2026-12-14T06:44:19.385934+00:00"
     },
     {
       "id": 145,
@@ -42,10 +42,10 @@
       "actual_minutes": 65,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:07.842+00:00",
+      "completed_at": "2026-12-14T06:44:19.984+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T16:00:45.628328+00:00",
-      "updated_at": "2026-12-14T04:20:07.907456+00:00"
+      "updated_at": "2026-12-14T06:44:20.069322+00:00"
     },
     {
       "id": 146,
@@ -62,10 +62,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:08.442+00:00",
+      "completed_at": "2026-12-14T06:44:20.639+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T16:00:46.316812+00:00",
-      "updated_at": "2026-12-14T04:20:08.503344+00:00"
+      "updated_at": "2026-12-14T06:44:20.713092+00:00"
     },
     {
       "id": 147,
@@ -82,10 +82,10 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:09.073+00:00",
+      "completed_at": "2026-12-14T06:44:21.256+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T16:00:46.951746+00:00",
-      "updated_at": "2026-12-14T04:20:09.139501+00:00"
+      "updated_at": "2026-12-14T06:44:21.324811+00:00"
     },
     {
       "id": 148,
@@ -102,10 +102,10 @@
       "actual_minutes": 90,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:09.638+00:00",
+      "completed_at": "2026-12-14T06:44:21.852+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T16:00:47.538251+00:00",
-      "updated_at": "2026-12-14T04:20:09.701438+00:00"
+      "updated_at": "2026-12-14T06:44:21.933477+00:00"
     },
     {
       "id": 149,
@@ -122,10 +122,70 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:10.184+00:00",
+      "completed_at": "2026-12-14T06:44:22.517+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T16:00:48.457928+00:00",
-      "updated_at": "2026-12-14T04:20:10.245737+00:00"
+      "updated_at": "2026-12-14T06:44:22.599251+00:00"
+    },
+    {
+      "id": 231,
+      "module_id": 54,
+      "title": "Tests for foreign bills on the treasury snapshot and cash-in deposits",
+      "description": "## Summary\nAdd database tests so a pound invoice still shows in the amount owed, and an owner deposit is not counted as customer cash received.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] supabase/tests/treasury_foreign_due_and_cash_in.sql`\n  - `get_tenant_month_snapshot_report` and `_customer_group_still_due_bdt` include a non-BDT issued bill\n  - `get_tenant_cash_in_report` does not add a kernel `deposit` that is not a customer receipt\n- **Out of Scope:** Dhaka date bounds already done in task 147.\n- **Invariant:** A taka invoice still counts. A posted customer payment still counts as cash in.\n",
+      "acceptance_note": "- [ ] A GBP bill with an amount due increases the snapshot amount owed\n- [ ] An owner deposit does not increase the cash-in total\n- [ ] A taka customer payment still increases cash in\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/treasury_foreign_due_and_cash_in.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:44:23.189803+00:00",
+      "updated_at": "2026-12-14T06:44:23.189803+00:00"
+    },
+    {
+      "id": 232,
+      "module_id": 54,
+      "title": "Money still owed must include bills that are not in taka",
+      "description": "## Summary\nThe treasury snapshot and the customer report ignore invoices that are not in taka. A customer who owes pounds looks like they owe nothing.\n\n## Implementation Context\n- **Repro / Trigger:** Issue a GBP bill with `due_amount` greater than zero, then open the month snapshot and the customer report.\n- **Actual vs. Expected:** `get_tenant_month_snapshot_report` in `supabase/schemas/reporting/02_treasury_snapshot_invoice_book.sql` sums `due_amount` only where `currency_code = 'BDT'`. `_customer_group_still_due_bdt` in `supabase/schemas/reporting/01_customer_report_rpcs.sql` does the same. Expected: convert each open bill with its books rate into taka and include it. Do not drop the row and do not add the foreign number as if it were taka.\n- **Suspected Location:** `v_ar_outstanding` in `get_tenant_month_snapshot_report` and `public._customer_group_still_due_bdt`.\n",
+      "acceptance_note": "- [ ] An open pound bill increases the taka amount still owed\n- [ ] The pound amount is not added as if it were taka\n- [ ] An open taka bill is unchanged\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/treasury_foreign_due_and_cash_in.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:44:23.78591+00:00",
+      "updated_at": "2026-12-14T06:44:23.78591+00:00"
+    },
+    {
+      "id": 233,
+      "module_id": 54,
+      "title": "Owner deposits must not count as customer cash received",
+      "description": "## Summary\nPutting the company's own money into the till increases the cash-in report. That report should show money received from customers, not every deposit.\n\n## Implementation Context\n- **Repro / Trigger:** Post a kernel pay with `kind` `deposit` that is not a customer receipt, then call `get_tenant_cash_in_report` for that day.\n- **Actual vs. Expected:** `get_tenant_cash_in_report` in `supabase/schemas/reporting/03_cash_in_report_dhaka_dates.sql` includes `py.kind IN ('deposit', 'payment')` and adds `books_amount` into the total. A deposit is labeled `tenant_deposit` but still summed. The month snapshot uses the same kinds. Expected: cash in counts customer payments only. A till deposit stays out of that total.\n- **Suspected Location:** the kernel branch of `get_tenant_cash_in_report` and the cash-collected query in `get_tenant_month_snapshot_report`.\n",
+      "acceptance_note": "- [ ] A till deposit does not increase cash in\n- [ ] A posted customer payment still increases cash in\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/treasury_foreign_due_and_cash_in.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 35,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:44:24.391098+00:00",
+      "updated_at": "2026-12-14T06:44:24.391098+00:00"
     }
   ]
 }

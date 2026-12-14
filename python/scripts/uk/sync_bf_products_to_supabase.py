@@ -85,14 +85,95 @@ def category_path(row: dict[str, Any]) -> str | None:
     return joined or None
 
 
+def extract_units_per_case(row: dict[str, Any]) -> int | None:
+    units = to_int_or_none(row.get("unitsPerCase") or row.get("case_size"))
+    return units if units is not None and units > 0 else None
+
+
+def extract_pallet_qty(row: dict[str, Any]) -> int | None:
+    pallet = to_int_or_none(row.get("palletQty"))
+    return pallet if pallet is not None and pallet > 0 else None
+
+
 def minimum_order_quantity(row: dict[str, Any]) -> int:
     min_qty = to_int_or_none(row.get("minQty") or row.get("minimum_quantity"))
     if min_qty is not None and min_qty > 0:
         return min_qty
-    units = to_int_or_none(row.get("unitsPerCase") or row.get("case_size"))
-    if units is not None and units > 0:
+    units = extract_units_per_case(row)
+    if units is not None:
         return units
     return 1
+
+
+def extract_case_and_unit_price(
+    row: dict[str, Any],
+    units_per_case: int | None,
+) -> tuple[float | None, float | None]:
+    case_price = to_float_or_none(
+        row.get("price") if row.get("price") is not None else row.get("case_price")
+    )
+    unit_price = to_float_or_none(
+        row.get("unitPrice") if row.get("unitPrice") is not None else row.get("list_price_amount")
+    )
+    if unit_price is None and case_price is not None:
+        if units_per_case and units_per_case > 0:
+            unit_price = round(case_price / units_per_case, 4)
+        else:
+            unit_price = case_price
+    return case_price, unit_price
+
+
+def _compact_dict(values: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in values.items() if v is not None and v != ""}
+
+
+def build_product_meta(row: dict[str, Any], case_price: float | None) -> dict[str, Any]:
+    meta: dict[str, Any] = {}
+    packaging = _compact_dict(
+        {
+            "case_size": normalize_nullable_text(row.get("caseSize")),
+            "case_price": case_price,
+        }
+    )
+    if packaging:
+        meta["packaging"] = packaging
+
+    order_limits = _compact_dict(
+        {
+            "min_qty": to_int_or_none(row.get("minQty")),
+            "max_qty": to_int_or_none(row.get("maxQty")),
+        }
+    )
+    if order_limits:
+        meta["order_limits"] = order_limits
+
+    availability = _compact_dict(
+        {
+            "qty": to_int_or_none(row.get("qty")),
+            "next": row.get("next"),
+            "available_from": normalize_nullable_text(row.get("availableFrom")),
+        }
+    )
+    if availability:
+        meta["availability"] = availability
+
+    vendor_extra = _compact_dict(
+        {
+            "remark": normalize_nullable_text(row.get("remark")),
+            "has_info": bool(row.get("hasInfo")) if row.get("hasInfo") is not None else None,
+            "subcategory": normalize_nullable_text(row.get("subcategory")),
+            "ssubcategory": normalize_nullable_text(row.get("ssubcategory")),
+        }
+    )
+    if vendor_extra:
+        meta["vendor_extra"] = vendor_extra
+
+    return meta
+
+
+def normalize_source(raw_source: Any) -> str:
+    text = to_text(raw_source).lower()
+    return "excel" if text == "excel" else "website"
 
 
 def map_orderlink_row(row: dict[str, Any]) -> dict[str, Any] | None:
@@ -101,6 +182,8 @@ def map_orderlink_row(row: dict[str, Any]) -> dict[str, Any] | None:
     if not barcode or not product_code:
         return None
     expired = row.get("expired") is True
+    units_per_case = extract_units_per_case(row)
+    case_price, unit_price = extract_case_and_unit_price(row, units_per_case)
     return {
         "barcode": barcode,
         "product_code": product_code,
@@ -108,12 +191,15 @@ def map_orderlink_row(row: dict[str, Any]) -> dict[str, Any] | None:
         "brand": row.get("brand"),
         "category": category_path(row) or row.get("category"),
         "country_of_origin": row.get("country_of_origin") or row.get("origin"),
-        "price": row.get("price") if row.get("price") is not None else row.get("list_price_amount"),
+        "price": unit_price,
+        "pallet_qty": extract_pallet_qty(row),
+        "units_per_case": units_per_case,
+        "meta": build_product_meta(row, case_price),
         "image_url": row.get("image_url") or absolute_image_url(row.get("picLarge") or row.get("pic")),
         "expire_date": row.get("expire_date") or row.get("expiry"),
         "minimum_quantity": minimum_order_quantity(row),
         "is_available": False if expired else True,
-        "source": row.get("source") or "orderlink",
+        "source": normalize_source(row.get("source")),
     }
 
 
@@ -147,6 +233,9 @@ def build_sync_payloads(
         "available_units": None,
         "expire_date": normalize_nullable_text(mapped.get("expire_date")),
         "minimum_order_quantity": mapped["minimum_quantity"],
+        "pallet_qty": mapped["pallet_qty"],
+        "units_per_case": mapped["units_per_case"],
+        "meta": mapped["meta"],
         "is_available": mapped["is_available"],
         "image_url": normalize_nullable_text(mapped.get("image_url")),
         "source": mapped["source"],

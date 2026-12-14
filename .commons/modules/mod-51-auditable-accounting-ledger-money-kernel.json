@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/finance/MONEY_KERNEL.md`.\n\n## Purpose\nThis is the only allowed cash engine for the books company. Deposits, transfers, and bill pays must land on **lots** (`money_kernel.cash_bundles`) with an immutable pay row. Controllers must be able to replay who moved what.\n\n- **Users:** Finance controllers (read); billing/wallet/shop writers (RPCs only).\n- **Not this module:** Desk chrome, module 62 test packaging, Koba/Thrift tills.\n\n## Surfaces\nSQL: `supabase/schemas/money_kernel_v2/`. Client writes: `moneyKernelRepository.ts` (`rpc_deposit`, `rpc_pay_bills`, …). Do not write kernel tables from the app.\n\n## Data\n`pays` + `pay_bundle_lines` + `cash_bundles` + `bills` / `bill_settlements` / `bill_events`. Apply: deferred `fn_pays_apply`. Access: `assert_kernel_money_access`.\n\n```mermaid\nflowchart LR\n  RPC --> Pay[pays]\n  RPC --> Lines[pay_bundle_lines]\n  Pay --> Apply[fn_pays_apply]\n  Lines --> Apply\n  Apply --> Lot[cash_bundles.amount]\n```\n\n## Rules that must stay true\n1. No table INSERT/UPDATE/DELETE for `authenticated`.\n2. Posted pays are immutable; void/revert restores lots.\n3. Withdrawal/transfer/payment debits sum to the pay amount.\n4. Closed lots are zero.\n5. Idempotency cannot change the payload.\n6. Bill paid+due+write-off = total (except voided).\n7. Other companies cannot post this book.\n8. Do not mix Koba/Thrift cash.\n\n## Open gaps (tasks on this module)\n`public.pays` still shown in the payments list; JWT tenant vs RPC tenant; PUBLIC execute on definer RPCs; unused `available_balance`; unused outbox; leftover pot apply in `22_`; transfer credit sizing; `verify:money` skips kernel suites.\n",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:53.21082+00:00",
+  "updated_at": "2026-12-14T06:41:14.161135+00:00",
   "tasks": [
     {
       "id": 124,
@@ -22,10 +22,10 @@
       "actual_minutes": 90,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:53.862+00:00",
+      "completed_at": "2026-12-14T06:41:14.938+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:58:24.812223+00:00",
-      "updated_at": "2026-12-14T04:19:53.934344+00:00"
+      "updated_at": "2026-12-14T06:41:15.002777+00:00"
     },
     {
       "id": 125,
@@ -42,10 +42,10 @@
       "actual_minutes": 60,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:54.532+00:00",
+      "completed_at": "2026-12-14T06:41:15.663+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:58:25.430061+00:00",
-      "updated_at": "2026-12-14T04:19:54.59384+00:00"
+      "updated_at": "2026-12-14T06:41:15.725786+00:00"
     },
     {
       "id": 126,
@@ -62,10 +62,10 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:55.125+00:00",
+      "completed_at": "2026-12-14T06:41:16.387+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:58:26.123702+00:00",
-      "updated_at": "2026-12-14T04:19:55.187675+00:00"
+      "updated_at": "2026-12-14T06:41:16.450933+00:00"
     },
     {
       "id": 127,
@@ -82,10 +82,10 @@
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:55.681+00:00",
+      "completed_at": "2026-12-14T06:41:17.203+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:58:26.731405+00:00",
-      "updated_at": "2026-12-14T04:19:55.7421+00:00"
+      "updated_at": "2026-12-14T06:41:17.272488+00:00"
     },
     {
       "id": 128,
@@ -102,10 +102,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:56.23+00:00",
+      "completed_at": "2026-12-14T06:41:18.007+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:58:27.381872+00:00",
-      "updated_at": "2026-12-14T04:19:56.291685+00:00"
+      "updated_at": "2026-12-14T06:41:18.071221+00:00"
     },
     {
       "id": 129,
@@ -122,10 +122,10 @@
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:56.793+00:00",
+      "completed_at": "2026-12-14T06:41:18.616+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:58:27.955281+00:00",
-      "updated_at": "2026-12-14T04:19:56.855091+00:00"
+      "updated_at": "2026-12-14T06:41:18.679457+00:00"
     },
     {
       "id": 130,
@@ -142,10 +142,10 @@
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:57.391+00:00",
+      "completed_at": "2026-12-14T06:41:19.24+00:00",
       "sort_order": 6,
       "created_at": "2026-12-13T15:58:28.523176+00:00",
-      "updated_at": "2026-12-14T04:19:57.456199+00:00"
+      "updated_at": "2026-12-14T06:41:19.300243+00:00"
     },
     {
       "id": 131,
@@ -162,10 +162,70 @@
       "actual_minutes": 55,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:57.943+00:00",
+      "completed_at": "2026-12-14T06:41:19.798+00:00",
       "sort_order": 7,
       "created_at": "2026-12-13T15:58:29.190323+00:00",
-      "updated_at": "2026-12-14T04:19:58.004+00:00"
+      "updated_at": "2026-12-14T06:41:19.860709+00:00"
+    },
+    {
+      "id": 222,
+      "module_id": 51,
+      "title": "Tests for the books rate date and foreign cash lots",
+      "description": "## Summary\nAdd database tests so a future exchange rate is not used today, and a pound cash lot cannot be opened as if one pound were one taka.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - Extend `supabase/tests/money_kernel_03_cashbooks_lots.sql` or add `[NEW] supabase/tests/money_kernel_books_rate_date.sql`\n  - `money_kernel.fn_resolve_books_rate` ignores a `books_exchange_rates` row whose `rate_date` is after today\n  - `money_kernel.fn_open_cash_bundle` refuses the default rate of 1 for a currency other than BDT unless the caller passes that rate on purpose\n- **Out of Scope:** The destination-lot FX formula already done in task 131.\n- **Invariant:** A taka lot still opens at rate 1. Today's rate is still used when it is the latest rate on or before today.\n",
+      "acceptance_note": "- [ ] A rate dated after today is not the rate used for a payment today\n- [ ] Opening a non-taka lot without a real rate is refused\n- [ ] A taka lot still opens at rate 1\n- [ ] Verification passes: `pnpm run verify:money`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:41:20.450941+00:00",
+      "updated_at": "2026-12-14T06:41:20.450941+00:00"
+    },
+    {
+      "id": 223,
+      "module_id": 51,
+      "title": "Today's payment must not use a future exchange rate",
+      "description": "## Summary\nIf someone saves an exchange rate dated in the future, today's deposits and payments use that future rate. The taka value of the money is wrong.\n\n## Implementation Context\n- **Repro / Trigger:** Insert `public.books_exchange_rates` for GBP with `rate_date` after today and a different rate from the current row. Deposit GBP with no override.\n- **Actual vs. Expected:** `money_kernel.fn_resolve_books_rate` in `supabase/schemas/money_kernel_v2/23_money_kernel_internal.sql` picks `ORDER BY r.rate_date DESC` with no `rate_date <=` today. Pays use `fn_tenant_payment_date`, which is today. Expected: use the latest rate whose `rate_date` is on or before the payment date. If none exists, refuse. Do not invent a rate.\n- **Suspected Location:** `money_kernel.fn_resolve_books_rate`.\n",
+      "acceptance_note": "- [ ] A future-dated rate is not applied to a payment dated today\n- [ ] The latest rate on or before today is still used\n- [ ] Verification passes: `pnpm run verify:money`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 9,
+      "created_at": "2026-12-14T06:41:21.0233+00:00",
+      "updated_at": "2026-12-14T06:41:21.0233+00:00"
+    },
+    {
+      "id": 224,
+      "module_id": 51,
+      "title": "A pound cash lot must not open at one taka per pound",
+      "description": "## Summary\nA cash lot in pounds or dollars can be created with a books rate of 1. Every later payment from that lot then treats the foreign amount as taka.\n\n## Implementation Context\n- **Repro / Trigger:** Call `money_kernel.fn_open_cash_bundle` for `GBP` without a rate. The argument defaults to 1. Also `supabase/schemas/bills_pays/23_vendor_credit_refund.sql` ends the rate fallback with `1.000000` when no books rate is found.\n- **Actual vs. Expected:** `fn_open_cash_bundle` in `supabase/schemas/money_kernel_v2/27_money_kernel_cash_bundles.sql` sets `v_rate := coalesce(nullif(p_books_rate, 0), 1)` for every currency. `cash_bundles.books_rate` defaults to 1. Expected: BDT may be 1. Any other currency must get a positive rate from `fn_resolve_books_rate` or an explicit caller rate, and must refuse when none exists. Do not substitute 1.\n- **Suspected Location:** `money_kernel.fn_open_cash_bundle` and the rate fallback in `supabase/schemas/bills_pays/23_vendor_credit_refund.sql`.\n",
+      "acceptance_note": "- [ ] Opening a GBP or USD lot without a real rate is refused\n- [ ] A BDT lot still opens at rate 1\n- [ ] A vendor credit refund does not store a missing rate as 1\n- [ ] Verification passes: `pnpm run verify:money`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 10,
+      "created_at": "2026-12-14T06:41:21.598081+00:00",
+      "updated_at": "2026-12-14T06:41:21.598081+00:00"
     }
   ]
 }

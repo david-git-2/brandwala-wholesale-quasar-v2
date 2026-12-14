@@ -22,7 +22,11 @@ Brand Factory:
   - up to 10 pallets → **£65** / pallet
   - up to 20 pallets → **£50** / pallet
 - A mixed £5k order is about **2 pallets** → still the **£85** band
-- Catalog has `list_price` (case £ from BF) and often `palletQty` (cases per pallet)
+- Catalog stores:
+  - `products.list_price_amount`: **single unit price** (£/unit from BF `unitPrice`, consistent with PriceCheck and WTS)
+  - `products.units_per_case`: units per outer case (from BF `unitsPerCase`)
+  - `products.pallet_qty`: cases per pallet (from BF `palletQty`, `NULL` when 0/unknown)
+  - `products.meta->'packaging'->>'case_price'`: **true BF supplier case price** (£/case from BF `price`, preserved without unit-rounding drift; fallback `list_price_amount × units_per_case`)
 
 If we add £85 equally onto every case, water and cheap drinks jump a lot; expensive chocolate barely moves. That is unfair in the shop. So we need a **price-aware %**, not a raw £ dump on every SKU.
 
@@ -32,12 +36,12 @@ If we add £85 equally onto every case, water and cheap drinks jump a lot; expen
 
 | Layer | Meaning | Shop customer |
 | --- | --- | --- |
-| BF / `list_price` | True supplier invoice (case) | Hidden |
+| BF `case_price` (`meta.packaging.case_price`) & `list_price_amount` (unit) | True supplier invoice (case & unit) | Hidden |
 | Extra (pallet + later charges) | Our cost to land the goods | Hidden (baked in) |
 | Shop `sell_price` | Inflated unit/case they buy | **This is what we show** |
 | Min sell | Floor after inflate | Used as a clamp, not a second fee |
 
-Do **not** overwrite `list_price` on scrape. Staff still see the BF price as cost.
+Do **not** overwrite `list_price_amount` or `meta.packaging.case_price` with inflated shop prices on scrape. Staff still see the BF price as cost.
 
 ---
 
@@ -89,11 +93,11 @@ Example: £170 / £5,000 = **3.4%** on every SKU. Simple, but cheap bulky lines 
 
 ### 2. Start from true pallet share (optional input)
 
-Where `palletQty` exists:
+Where `pallet_qty` exists:
 
 ```
-raw_extra_per_case = pallet_rate ÷ palletQty
-raw_% = raw_extra_per_case ÷ list_price
+raw_extra_per_case = pallet_rate ÷ pallet_qty
+raw_% = raw_extra_per_case ÷ case_price
 ```
 
 Example 7UP ~£8.04/case, 120 cases/pallet, £85:
@@ -115,26 +119,32 @@ Simulations across all **13,697** Brand Factory SKUs showed that a tight `4%` ca
 The permanent fix combines **true SKU pallet share** with a **minimum floor %** and **partial-pallet rounding buffer**:
 
 ```
+# Inputs from public.products:
+#   unit_price     = list_price_amount
+#   units_per_case = COALESCE(units_per_case, 1)
+#   case_price     = COALESCE((meta->'packaging'->>'case_price')::numeric, unit_price * units_per_case)
+#   pallet_qty     = pallet_qty  (NULL if 0/unknown)
+
 # 1. Estimate true pallet cost per case (+15% buffer for ceil(pallets) rounding)
-if palletQty > 0:
-    pallet_extra_case = (pallet_rate ÷ palletQty) × 1.15
+if pallet_qty is not None and pallet_qty > 0:
+    pallet_extra_case = (pallet_rate ÷ pallet_qty) × 1.15
 else:
-    # ~48% of BF SKUs have palletQty = 0; infer from category median pallet value (£)
-    est_pallet_qty    = max(1, cat_median_pallet_value ÷ list_price)
+    # ~48% of BF SKUs have pallet_qty IS NULL; infer from category median pallet value (£)
+    est_pallet_qty    = max(1, cat_median_pallet_value ÷ case_price)
     pallet_extra_case = (pallet_rate ÷ est_pallet_qty) × 1.15
 
 # 2. Apply minimum floor % (default 3.5%) so low-pallet-count orders still cover ceil(pallets)
-extra_case    = max(list_price × min_floor_%, pallet_extra_case)
-inflated_case = list_price + extra_case
+extra_case    = max(case_price × min_floor_%, pallet_extra_case)
+inflated_case = case_price + extra_case
 after_markup  = inflated_case × (1 + shop_markup_%)   # if shop markup is also applied
 final_case    = max(after_markup, min_sell_case)
 shop_unit     = final_case ÷ units_per_case
 ```
 
 **Why this works permanently:**
-- **Bulky / Drinks SKUs** pay their true pallet share (`(£85 ÷ palletQty) × 1.15`), so drinks-heavy orders never under-recover.
+- **Bulky / Drinks SKUs** pay their true pallet share (`(£85 ÷ pallet_qty) × 1.15`), so drinks-heavy orders never under-recover.
 - **Dear / Confectionery SKUs** pay the `3.5%` floor, covering `ceil(pallets)` rounding on 1–2 pallet orders without overcharging.
-- **Missing `palletQty` (~48% of SKUs)** uses the category's median pallet value (`£`) rather than skipping or using a blind flat rate.
+- **Missing `pallet_qty` (~48% of SKUs)** uses the category's median pallet value (`£`) rather than skipping or using a blind flat rate.
 - **Closed-loop auto-calibration (optional)**: track `actual_freight_£ ÷ actual_goods_£` on completed POs and adjust `min_floor_%` / `buffer` automatically if the store's order mix shifts.
 - **Customer UI unchanged**: `sell_price` is pre-computed per listing; customers still see only one inflated price and no separate pallet line.
 
@@ -211,11 +221,11 @@ Owned by the shop. One row per vendor the store sells (e.g. shop X × vendor BF)
 | Shop / store | shop_id |
 | Vendor to apply | 22 / BF |
 | Enabled | on/off |
-| Planned pallets | 2 (sets band rate `≤5 → £85`; SKU `palletQty` handles actual pallet density) |
+| Planned pallets | 2 (sets band rate `≤5 → £85`; SKU `pallet_qty` handles actual pallet density) |
 | Rate bands | ≤5 → 85, ≤10 → 65, ≤20 → 50 |
 | MOV | 5000 GBP |
 | Min floor % | 3.5% default (covers `ceil(pallets)` rounding on 1–2 pallet dear/confectionery orders) |
-| Rounding buffer | +15% (`1.15x` on `pallet_rate ÷ palletQty`) |
+| Rounding buffer | +15% (`1.15x` on `pallet_rate ÷ pallet_qty`) |
 | Max extra % (optional cap) | Uncapped by default (or ≥15% if capped; never 4% on bulky `DRINKS`) |
 | Markup after extra | optional shop margin on top of inflated cost |
 | Min sell | floor |
@@ -228,7 +238,7 @@ Later rows can be **by category** (e.g. DRINKS vs CHOCOLATES vs Other) if one gl
 
 Write the result to **this store’s** product listing `sell_price` (and min sell), only for products of vendors the store has enabled in the matrix. Customer sees inflated unit/case only.
 
-Staff / PO still use BF `list_price`. Other stores are unchanged.
+Staff / PO still use BF `case_price` / `list_price_amount`. Other stores are unchanged.
 
 Re-run the engine when: scrape updates prices, or **this store’s** settings (pallets / bands / caps) change. Price-locked listings stay untouched (same idea as current `bulk_apply_shop_markup`).
 
@@ -238,7 +248,7 @@ Re-run the engine when: scrape updates prices, or **this store’s** settings (p
 
 - Charging pallet as a checkout line
 - Using the shop cart to pick £85 vs £65 vs £50
-- Inflating `list_price` in `products`
+- Inflating `list_price_amount` or `meta.packaging.case_price` in `products`
 - Full 13k auto-import until we choose categories
 - Skin care (BF has no real skincare category)
 

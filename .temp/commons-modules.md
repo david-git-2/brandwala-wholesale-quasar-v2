@@ -18,24 +18,24 @@
 16. Customer Accounts & Pricing Groups — done
 17. Role-Scoped Storefront & Cart Checkout — done
 18. Wholesale & Dropship Order Management — done
-19. Auditable Accounting Ledger (Money Kernel)
-20. Customer & Vendor Bills and Payments
-21. Multi-Currency Wallets
-22. Treasury & Financial Reporting
-23. Task Management
-24. Contextual Comments
-25. Authentication & Session Security
-26. Tenant & Workspace Management
-27. Team Memberships & People Directory
-28. Role-Based Access Control & Permissions
-29. Feature Catalog & Plan Gating
-30. Global Reference Data (Currencies, Markets & Units)
-31. Procurement & Purchase Stock
-32. Investor Capital Administration
-33. Investor Portal
-34. Role-Scoped Dashboards & Landing Pages
-35. Help Center & Operating Manuals
-36. Database & Ledger Verification Suites
-37. Frontend Unit & End-to-End Browser Tests
-38. UI Contrast, Theme & Performance Budget Checks
-39. Production Environment & Deployment Pipelines
+19. Auditable Accounting Ledger (Money Kernel) — done
+20. Customer & Vendor Bills and Payments — done
+21. Multi-Currency Wallets — done
+22. Treasury & Financial Reporting — done
+23. Task Management — done
+24. Contextual Comments — done
+25. Authentication & Session Security — done
+26. Tenant & Workspace Management — done
+27. Team Memberships & People Directory — done
+28. Role-Based Access Control & Permissions — done
+29. Feature Catalog & Plan Gating — done
+30. Global Reference Data (Currencies, Markets & Units) — done
+31. Procurement & Purchase Stock — done
+32. Investor Capital Administration — done
+33. Investor Portal — done
+34. Role-Scoped Dashboards & Landing Pages — done
+35. Help Center & Operating Manuals — done
+36. Database & Ledger Verification Suites — done
+37. Frontend Unit & End-to-End Browser Tests — done
+38. UI Contrast, Theme & Performance Budget Checks — done
+39. Production Environment & Deployment Pipelines — done

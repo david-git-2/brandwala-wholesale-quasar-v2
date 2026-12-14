@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/comments/COMMENTS.md`.\n\n## Purpose\nStaff leave a short note on a record (task, later order / costing file). The note stays on that record. Not a chat app and not threaded replies.\n\n- **Users:** App-scoped staff on `/app`. Shop-only members must not write app notes.\n- **Not this module:** Task list (58), notification settings, Koba/Thrift.\n\n## Surfaces\n`CommentPanel.vue` — today only `TaskDetailDrawer` (`entity-type=task`). RPCs: `list_comments`, `add_comment`, `soft_delete_comment`.\n\n```mermaid\nflowchart LR\n  CommentPanel --> list_comments\n  CommentPanel --> add_comment\n  author --> soft_delete_comment\n```\n\n## Rules that must stay true\n1. Other companies cannot read or post these notes.\n2. Direct INSERT is blocked; RPCs write.\n3. List trims type/id the same as add.\n4. Shop-scoped members cannot comment on app records.\n5. Only the author can delete their note.\n\n## Open gaps (tasks on this module)\nAnon GRANTs; any fake entity_type/id; viewers can post; panel missing on orders/costing; table SELECT dumps the whole tenant.\n",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-14T04:20:15.642774+00:00",
+  "updated_at": "2026-12-14T06:46:19.703095+00:00",
   "tasks": [
     {
       "id": 155,
@@ -22,10 +22,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:16.137+00:00",
+      "completed_at": "2026-12-14T06:46:20.217+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T16:04:58.338449+00:00",
-      "updated_at": "2026-12-14T04:20:16.200591+00:00"
+      "updated_at": "2026-12-14T06:46:20.281139+00:00"
     },
     {
       "id": 156,
@@ -42,10 +42,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:16.706+00:00",
+      "completed_at": "2026-12-14T06:46:20.788+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T16:04:58.947074+00:00",
-      "updated_at": "2026-12-14T04:20:16.772047+00:00"
+      "updated_at": "2026-12-14T06:46:20.854561+00:00"
     },
     {
       "id": 157,
@@ -62,10 +62,10 @@
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:17.356+00:00",
+      "completed_at": "2026-12-14T06:46:21.391+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T16:04:59.541501+00:00",
-      "updated_at": "2026-12-14T04:20:17.419692+00:00"
+      "updated_at": "2026-12-14T06:46:21.453346+00:00"
     },
     {
       "id": 158,
@@ -82,10 +82,10 @@
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:17.977+00:00",
+      "completed_at": "2026-12-14T06:46:21.97+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T16:05:00.156798+00:00",
-      "updated_at": "2026-12-14T04:20:18.044539+00:00"
+      "updated_at": "2026-12-14T06:46:22.033148+00:00"
     },
     {
       "id": 159,
@@ -102,10 +102,70 @@
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:18.531+00:00",
+      "completed_at": "2026-12-14T06:46:22.519+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T16:05:00.786553+00:00",
-      "updated_at": "2026-12-14T04:20:18.595411+00:00"
+      "updated_at": "2026-12-14T06:46:22.579752+00:00"
+    },
+    {
+      "id": 237,
+      "module_id": 59,
+      "title": "Tests for comments on a shop workspace and for who can delete",
+      "description": "## Summary\nAdd database tests so a shop workspace can still read and write comments on an order stored on the books company, and so the author can delete their comment when the email letter case differs.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] supabase/tests/comments_shop_tenant_and_delete.sql`\n  - `assert_comment_entity_allowed` for `shop_order`\n  - `soft_delete_comment` author match\n- **Out of Scope:** Viewer write denial already done in task 157.\n- **Invariant:** A comment on a task in the same company still works. A different person still cannot delete someone else's comment.\n",
+      "acceptance_note": "- [ ] A member of the shop can list and add a comment on an order whose tenant is the books company\n- [ ] The author can delete that comment when the stored email differs only by letter case\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/comments_shop_tenant_and_delete.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 5,
+      "created_at": "2026-12-14T06:46:23.203383+00:00",
+      "updated_at": "2026-12-14T06:46:23.203383+00:00"
+    },
+    {
+      "id": 238,
+      "module_id": 59,
+      "title": "Comments on a shop order must work from the shop workspace",
+      "description": "## Summary\nThe comment panel uses the workspace that is currently selected. A shop order is stored on the books company. Staff working in the shop cannot see or add comments on that order.\n\n## Implementation Context\n- **Repro / Trigger:** Select a shop tenant, open a staff order whose `shop_orders.tenant_id` is the books company, and call `list_comments` or `add_comment` with the shop id.\n- **Actual vs. Expected:** `assert_comment_entity_allowed` in `supabase/schemas/comments/03_rpcs.sql` requires `shop_orders.tenant_id = p_tenant_id`. The panel in `web/src/modules/comments/composables/useCommentsQuery.ts` sends `authStore.selectedTenant.id`. Expected: accept the order when the selected tenant is the order's tenant or a shop under that books company. Do not allow a comment on an order in another company.\n- **Suspected Location:** `public.assert_comment_entity_allowed` shop_order branch.\n",
+      "acceptance_note": "- [ ] Staff in the shop can list and add a comment on that shop's order\n- [ ] Staff in another company still cannot\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/comments_shop_tenant_and_delete.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:46:23.761134+00:00",
+      "updated_at": "2026-12-14T06:46:23.761134+00:00"
+    },
+    {
+      "id": 239,
+      "module_id": 59,
+      "title": "The author must be able to delete a comment when the email case differs",
+      "description": "## Summary\nThe person who wrote a comment cannot delete it if their email is stored with different capital letters than the email on the current login.\n\n## Implementation Context\n- **Repro / Trigger:** Insert a comment with `created_by` `Ada@Example.com` and call `soft_delete_comment` while `current_user_email()` returns `ada@example.com`.\n- **Actual vs. Expected:** `soft_delete_comment` in `supabase/schemas/comments/03_rpcs.sql` requires `created_by = v_email`. Expected: compare emails with the same trim and lower-case rule used for memberships. Another person still cannot delete it.\n- **Suspected Location:** `public.soft_delete_comment`.\n",
+      "acceptance_note": "- [ ] The author can delete their comment when the email differs only by letter case\n- [ ] A different person still cannot delete it\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/comments_shop_tenant_and_delete.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "medium",
+      "estimated_minutes": 25,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:46:24.338086+00:00",
+      "updated_at": "2026-12-14T06:46:24.338086+00:00"
     }
   ]
 }

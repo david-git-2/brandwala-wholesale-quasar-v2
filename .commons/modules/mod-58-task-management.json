@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/tasks/TASKS.md`.\n\n## Purpose\nStaff keep a simple internal list: tasks, events, notes. Assign people, filter, mark done, delete done rows. Not shop work and not The Commons goals.\n\n- **Users:** App owner/manager/staff (write), viewer (read) on `/app/tasks`.\n- **Not this module:** Notification dispatch admin; Koba/Thrift.\n\n## Surfaces\n`/app/tasks` — `TasksPage.vue`, drawer, project config. RPCs: `list_tasks_cursor`, `create_task`, `update_task`, `soft_delete_task`, project CRUD.\n\n```mermaid\nflowchart LR\n  create_task --> tasks\n  list_tasks_cursor --> TasksPage\n  done --> soft_delete_task\n```\n\n## Rules that must stay true\n1. Other companies cannot write these tasks.\n2. Assignees are active app members of this book.\n3. Creator id cannot be spoofed.\n4. Bulk delete in the UI is done tasks only.\n5. Soft-deleted rows stay off the list.\n\n## Open gaps (tasks on this module)\nAnon GRANTs; bulk delete not one txn / SQL ignores done.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T04:20:12.16678+00:00",
+  "updated_at": "2026-12-14T06:45:10.268396+00:00",
   "tasks": [
     {
       "id": 150,
@@ -22,10 +22,10 @@
       "actual_minutes": 20,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:12.651+00:00",
+      "completed_at": "2026-12-14T06:45:10.843+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T16:04:12.259645+00:00",
-      "updated_at": "2026-12-14T04:20:12.717137+00:00"
+      "updated_at": "2026-12-14T06:45:10.911698+00:00"
     },
     {
       "id": 151,
@@ -42,10 +42,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:13.264+00:00",
+      "completed_at": "2026-12-14T06:45:11.457+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T16:04:12.959294+00:00",
-      "updated_at": "2026-12-14T04:20:13.330233+00:00"
+      "updated_at": "2026-12-14T06:45:11.520358+00:00"
     },
     {
       "id": 153,
@@ -62,10 +62,10 @@
       "actual_minutes": 20,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:13.86+00:00",
+      "completed_at": "2026-12-14T06:45:12.056+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T16:04:14.159843+00:00",
-      "updated_at": "2026-12-14T04:20:13.924242+00:00"
+      "updated_at": "2026-12-14T06:45:12.119705+00:00"
     },
     {
       "id": 154,
@@ -82,10 +82,10 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:14.482+00:00",
+      "completed_at": "2026-12-14T06:45:12.625+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T16:04:14.765874+00:00",
-      "updated_at": "2026-12-14T04:20:14.548505+00:00"
+      "updated_at": "2026-12-14T06:45:12.686445+00:00"
     },
     {
       "id": 161,
@@ -102,10 +102,70 @@
       "actual_minutes": 15,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:15.1+00:00",
+      "completed_at": "2026-12-14T06:45:13.19+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T17:34:35.508396+00:00",
-      "updated_at": "2026-12-14T04:20:15.183888+00:00"
+      "updated_at": "2026-12-14T06:45:13.253196+00:00"
+    },
+    {
+      "id": 234,
+      "module_id": 58,
+      "title": "Tests for deleting an open task and for search wildcards",
+      "description": "## Summary\nAdd database tests so an open task cannot be deleted one at a time, and a search for a percent sign does not return every task.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] supabase/tests/tasks_delete_and_search.sql`\n  - `soft_delete_task` refuses a task whose status is not `done`\n  - `list_tasks_cursor` with `p_search` `%` does not match every title\n- **Out of Scope:** The bulk delete rule already in `soft_delete_tasks_for_staff` and the button hide in task 161.\n- **Invariant:** A done task can still be deleted. A search for a real word still finds that task.\n",
+      "acceptance_note": "- [ ] Deleting a to-do or in-progress task is refused\n- [ ] A search for % does not list every task\n- [ ] A done task can still be deleted\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/tasks_delete_and_search.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:45:13.83307+00:00",
+      "updated_at": "2026-12-14T06:45:13.83307+00:00"
+    },
+    {
+      "id": 235,
+      "module_id": 58,
+      "title": "Deleting one task must follow the same done-only rule",
+      "description": "## Summary\nThe list hides delete until a task is done, and deleting several tasks refuses any that are not done. Deleting a single task still removes a to-do or an in-progress task.\n\n## Implementation Context\n- **Repro / Trigger:** Call `soft_delete_task` for a task whose status is `todo` or `in_progress`.\n- **Actual vs. Expected:** `soft_delete_task` in `supabase/schemas/tasks/03_rpcs.sql` sets `deleted_at` with no status check. `soft_delete_tasks_for_staff` raises `Only done tasks can be deleted` unless `entry_type` is `task` and `status` is `done`. Expected: the single delete uses that same rule. Notes and events stay as they are today unless they are tasks that are not done.\n- **Suspected Location:** `public.soft_delete_task`.\n",
+      "acceptance_note": "- [ ] A to-do or in-progress task cannot be deleted\n- [ ] A done task can still be deleted\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/tasks_delete_and_search.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 30,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:45:14.541427+00:00",
+      "updated_at": "2026-12-14T06:45:14.541427+00:00"
+    },
+    {
+      "id": 236,
+      "module_id": 58,
+      "title": "A search for a percent sign must not list every task",
+      "description": "## Summary\nTyping % in the task search shows every task, because that character is treated as a match-anything mark.\n\n## Implementation Context\n- **Repro / Trigger:** Call `list_tasks_cursor` with `p_search` `%` or a title that contains `_`.\n- **Actual vs. Expected:** The filter in `supabase/schemas/tasks/03_rpcs.sql` is `title ILIKE '%' || v_search || '%'`. `%` and `_` in the search text are wildcards. Expected: escape those characters so the search matches them as plain text.\n- **Suspected Location:** `public.list_tasks_cursor` search clause.\n",
+      "acceptance_note": "- [ ] Searching for % does not return every task\n- [ ] Searching for a real word still finds that task\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/tasks_delete_and_search.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "medium",
+      "estimated_minutes": 25,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:45:15.227498+00:00",
+      "updated_at": "2026-12-14T06:45:15.227498+00:00"
     }
   ]
 }

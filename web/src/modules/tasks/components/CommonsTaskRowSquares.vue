@@ -140,11 +140,11 @@ const tagShort = computed(() => {
 }
 
 .commons-row-square--pri-urgent {
-  --commons-chip-bg: #991b1b;
+  --commons-chip-bg: #7f1d1d;
 }
 
 .commons-row-square--st-todo {
-  --commons-chip-bg: #1e40af;
+  --commons-chip-bg: #1e3a5f;
 }
 
 .commons-row-square--st-doing {
@@ -152,49 +152,30 @@ const tagShort = computed(() => {
 }
 
 .commons-row-square--st-done {
-  --commons-chip-bg: #166534;
-}
-
-.commons-row-square--tag-bug,
-.commons-row-square--tag-feature,
-.commons-row-square--tag-test,
-.commons-row-square--tag-chore,
-.commons-row-square--tag-refactor,
-.commons-row-square--tag-research {
-  --commons-chip-bg: color-mix(in srgb, var(--tag-accent) 14%, var(--tf-neutral-surface));
-  --commons-ink: var(--tf-neutral-ink);
-}
-
-:global(body.body--dark) .commons-row-square--tag-bug,
-:global(body.body--dark) .commons-row-square--tag-feature,
-:global(body.body--dark) .commons-row-square--tag-test,
-:global(body.body--dark) .commons-row-square--tag-chore,
-:global(body.body--dark) .commons-row-square--tag-refactor,
-:global(body.body--dark) .commons-row-square--tag-research {
-  --commons-chip-bg: color-mix(in srgb, var(--tag-accent) 20%, var(--tf-neutral-surface));
+  --commons-chip-bg: #15803d;
 }
 
 .commons-row-square--tag-bug {
-  --tag-accent: var(--tf-error, #b91c1c);
+  --commons-chip-bg: #9c383c;
 }
 
 .commons-row-square--tag-feature {
-  --tag-accent: #0d9488;
+  --commons-chip-bg: #1b6b63;
 }
 
 .commons-row-square--tag-test {
-  --tag-accent: #7c3aed;
+  --commons-chip-bg: #5d4b8a;
 }
 
 .commons-row-square--tag-chore {
-  --tag-accent: #64748b;
+  --commons-chip-bg: #3e4c59;
 }
 
 .commons-row-square--tag-refactor {
-  --tag-accent: #d97706;
+  --commons-chip-bg: #8a5a2b;
 }
 
 .commons-row-square--tag-research {
-  --tag-accent: #0284c7;
+  --commons-chip-bg: #7c3f58;
 }
 </style>

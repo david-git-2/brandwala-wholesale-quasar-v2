@@ -338,15 +338,8 @@ async function copyPrompt(item: CommonsTaskListItem) {
   min-width: 72px;
   padding: 6px 10px;
   border-radius: var(--tf-radius-sm, 8px);
-  color: var(--tf-neutral-ink);
-  background: color-mix(in srgb, var(--tag-accent) 14%, var(--tf-neutral-surface));
-  border: 1px solid color-mix(in srgb, var(--tag-accent) 26%, transparent);
+  color: #ffffff;
   flex-shrink: 0;
-}
-
-:global(body.body--dark) .commons-summary-chip {
-  background: color-mix(in srgb, var(--tag-accent) 20%, var(--tf-neutral-surface));
-  border-color: color-mix(in srgb, var(--tag-accent) 34%, transparent);
 }
 
 .commons-summary-chip__count {
@@ -361,32 +354,30 @@ async function copyPrompt(item: CommonsTaskListItem) {
 }
 
 .commons-summary-chip--total {
-  --tag-accent: #64748b;
-  background: var(--tf-neutral-surface);
-  border-color: var(--tf-neutral-border, rgba(148, 163, 184, 0.35));
+  background: #243040;
 }
 
 .commons-summary-chip--feature {
-  --tag-accent: #0d9488;
+  background: #1b6b63;
 }
 
 .commons-summary-chip--bug {
-  --tag-accent: var(--tf-error, #b91c1c);
+  background: #9c383c;
 }
 
 .commons-summary-chip--test {
-  --tag-accent: #7c3aed;
+  background: #5d4b8a;
 }
 
 .commons-summary-chip--refactor {
-  --tag-accent: #d97706;
+  background: #8a5a2b;
 }
 
 .commons-summary-chip--research {
-  --tag-accent: #0284c7;
+  background: #7c3f58;
 }
 
 .commons-summary-chip--chore {
-  --tag-accent: #64748b;
+  background: #3e4c59;
 }
 </style>

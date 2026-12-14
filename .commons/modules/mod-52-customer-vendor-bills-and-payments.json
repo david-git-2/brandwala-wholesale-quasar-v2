@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/finance/submodules/bills_pays/BILLS_PAYS.md`.\nKernel rules: `web/src/modules/finance/MONEY_KERNEL.md` (module 51).\n\n## Purpose\nStaff raise customer invoices and vendor bills, take or send cash, and apply it so due goes down — without double-billing or cash that never hits a bill.\n\n- **Users:** Finance (`global_invoice`, `payments`, `cashbook`) on `/app`.\n- **Not this module:** Proxy-purchase AP/AR lists (43), kernel internals (51), Koba/Thrift.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Bills | `/app/bills` |\n| Pay / CN | `/app/bills/:billId/pay`, `/adjustment` |\n| Payments | `/app/payments` |\n\nCompose/issue: `rpc_create_bill`. One-bill pay: `useRecordBillPaymentMutation` → `rpc_pay_bills`. List: `list_bills_desk_page`.\n\n```mermaid\nflowchart LR\n  Create[rpc_create_bill] --> Bill\n  Bill --> Pay[rpc_pay_bills]\n  Pay --> Due[due_amount]\n```\n\n## Rules that must stay true\n1. Same source key cannot make a second open bill.\n2. Pay cannot exceed due.\n3. AR collect and AP payout hit kernel lots, then settlements.\n4. Issued bills are not silently rewritten — CN/DN or void.\n5. Books tenant isolation.\n6. Do not mix Koba/Thrift bills.\n\n## Open gaps (tasks on this module)\nAR collect is two RPCs; payments UI reads `public.pays`; open-bill query misses kernel `partial`; AP payout still legacy RPC; brand table writes; `listBills` has no cursor.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T04:19:58.436094+00:00",
+  "updated_at": "2026-12-14T06:42:17.01442+00:00",
   "tasks": [
     {
       "id": 132,
@@ -22,10 +22,10 @@
       "actual_minutes": 75,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:58.931+00:00",
+      "completed_at": "2026-12-14T06:42:17.541+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:59:14.644063+00:00",
-      "updated_at": "2026-12-14T04:19:58.994962+00:00"
+      "updated_at": "2026-12-14T06:42:17.606618+00:00"
     },
     {
       "id": 133,
@@ -42,10 +42,10 @@
       "actual_minutes": 70,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:19:59.496+00:00",
+      "completed_at": "2026-12-14T06:42:18.103+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:59:15.251325+00:00",
-      "updated_at": "2026-12-14T04:19:59.560826+00:00"
+      "updated_at": "2026-12-14T06:42:18.164014+00:00"
     },
     {
       "id": 134,
@@ -62,10 +62,10 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:00.054+00:00",
+      "completed_at": "2026-12-14T06:42:18.668+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:59:15.865258+00:00",
-      "updated_at": "2026-12-14T04:20:00.117736+00:00"
+      "updated_at": "2026-12-14T06:42:18.731554+00:00"
     },
     {
       "id": 135,
@@ -82,10 +82,10 @@
       "actual_minutes": 80,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:00.607+00:00",
+      "completed_at": "2026-12-14T06:42:19.252+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:59:16.442566+00:00",
-      "updated_at": "2026-12-14T04:20:00.687646+00:00"
+      "updated_at": "2026-12-14T06:42:19.314775+00:00"
     },
     {
       "id": 136,
@@ -102,10 +102,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:01.192+00:00",
+      "completed_at": "2026-12-14T06:42:19.855+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:59:17.017398+00:00",
-      "updated_at": "2026-12-14T04:20:01.256726+00:00"
+      "updated_at": "2026-12-14T06:42:19.917358+00:00"
     },
     {
       "id": 137,
@@ -122,10 +122,70 @@
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T04:20:01.746+00:00",
+      "completed_at": "2026-12-14T06:42:20.398+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:59:17.618075+00:00",
-      "updated_at": "2026-12-14T04:20:01.808443+00:00"
+      "updated_at": "2026-12-14T06:42:20.457928+00:00"
+    },
+    {
+      "id": 225,
+      "module_id": 52,
+      "title": "Tests for credit notes and foreign customer receipts",
+      "description": "## Summary\nAdd database tests so a credit note cannot be larger than the bill still owed, and a pound receipt is not stored as taka.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `[NEW] supabase/tests/bills_pays_credit_and_fx.sql`\n  - `public.create_bill_adjustment` refuses a credit above the parent due\n  - `public.normalize_pay_settlement_fx` refuses a non-base settlement currency when `foreign_amount` is missing\n- **Out of Scope:** Kernel lot rates (tasks 223 and 224) and collect-then-pay (task 137).\n- **Invariant:** A credit within the amount still due still issues. A taka receipt still posts.\n",
+      "acceptance_note": "- [ ] A credit note bigger than the remaining due is refused\n- [ ] A GBP receipt without a foreign amount and rate is refused\n- [ ] A taka receipt still posts\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/bills_pays_credit_and_fx.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "test",
+      "priority": "high",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T06:42:21.020268+00:00",
+      "updated_at": "2026-12-14T06:42:21.020268+00:00"
+    },
+    {
+      "id": 226,
+      "module_id": 52,
+      "title": "A credit note cannot be larger than the bill still owed",
+      "description": "## Summary\nStaff can issue a credit note for more than the customer still owes. The books then show a credit that is bigger than the original bill.\n\n## Implementation Context\n- **Repro / Trigger:** Call `create_bill_adjustment` on an issued standard bill with `p_kind` `credit_note` and `p_amount` greater than the parent `due_amount`. Or pass `p_lines` whose `books_amount` is larger than `line_total_amount`.\n- **Actual vs. Expected:** `public.create_bill_adjustment` in `supabase/schemas/bills_pays/03_adjustments.sql` only checks the amount is greater than zero. When lines are sent, the note total is the sum of `books_amount`, falling back to `line_total_amount`. Expected: a credit cannot exceed the parent bill's remaining due. The note total in the bill currency must come from the line totals, not a larger books amount.\n- **Suspected Location:** `public.create_bill_adjustment`.\n",
+      "acceptance_note": "- [ ] A credit larger than the remaining due is refused\n- [ ] A line books amount cannot inflate the note total\n- [ ] A credit within the remaining due still issues\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/bills_pays_credit_and_fx.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 40,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T06:42:21.587608+00:00",
+      "updated_at": "2026-12-14T06:42:21.587608+00:00"
+    },
+    {
+      "id": 227,
+      "module_id": 52,
+      "title": "A pound receipt must not be saved as taka",
+      "description": "## Summary\nIf staff record a customer payment in pounds but leave the foreign amount blank, the payment is stored as taka. The customer is credited the pound number in the wrong currency.\n\n## Implementation Context\n- **Repro / Trigger:** Call `post_customer_receipt_with_allocations` with `p_settlement_currency_code` `GBP` and `p_foreign_amount` null. It calls `normalize_pay_settlement_fx`.\n- **Actual vs. Expected:** When `foreign_amount` is null, `normalize_pay_settlement_fx` in `supabase/schemas/public.sql` sets `settlement_currency_code` to the base currency and `exchange_rate` to 1, ignoring a non-base `p_settlement_currency_code`. Expected: a settlement currency other than the company base currency requires a positive foreign amount and exchange rate. Do not rewrite it as taka.\n- **Suspected Location:** `public.normalize_pay_settlement_fx`, used by `public.post_customer_receipt_with_allocations`.\n",
+      "acceptance_note": "- [ ] A non-taka receipt without a foreign amount and rate is refused\n- [ ] A matching foreign amount and rate still posts\n- [ ] Verification passes: `node scripts/test-backend.mjs --file supabase/tests/bills_pays_credit_and_fx.sql`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "priority": "high",
+      "estimated_minutes": 35,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T06:42:22.158612+00:00",
+      "updated_at": "2026-12-14T06:42:22.158612+00:00"
     }
   ]
 }

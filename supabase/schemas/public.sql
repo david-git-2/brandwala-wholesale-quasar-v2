@@ -21329,9 +21329,14 @@ CREATE TABLE IF NOT EXISTS "public"."products" (
     "reference_cost_amount" numeric(12,4),
     "reference_cost_currency_id" bigint,
     "inserted_by_tenant_id" bigint,
+    "pallet_qty" integer,
+    "units_per_case" integer,
+    "meta" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     CONSTRAINT "products_list_price_currency_check" CHECK ((("list_price_amount" IS NULL) = ("list_price_currency_id" IS NULL))),
+    CONSTRAINT "products_pallet_qty_non_negative" CHECK ((("pallet_qty" IS NULL) OR ("pallet_qty" >= 0))),
     CONSTRAINT "products_reference_cost_currency_check" CHECK ((("reference_cost_amount" IS NULL) = ("reference_cost_currency_id" IS NULL))),
-    CONSTRAINT "products_source_check" CHECK (("source" = ANY (ARRAY['website'::"text", 'excel'::"text"])))
+    CONSTRAINT "products_source_check" CHECK (("source" = ANY (ARRAY['website'::"text", 'excel'::"text"]))),
+    CONSTRAINT "products_units_per_case_positive" CHECK ((("units_per_case" IS NULL) OR ("units_per_case" > 0)))
 );
 
 
