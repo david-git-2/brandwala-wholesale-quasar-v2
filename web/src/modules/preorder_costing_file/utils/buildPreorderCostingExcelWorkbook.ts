@@ -6,12 +6,58 @@ import {
   getExcelImageWidthPx,
 } from 'src/modules/shop_order/submodules/product_based_costing/utils/excelImageExport';
 
+export type PreorderExcelColumnKey =
+  | 'sl'
+  | 'picture'
+  | 'name'
+  | 'itemType'
+  | 'size'
+  | 'color'
+  | 'quantity'
+  | 'receivedQty'
+  | 'productWeight'
+  | 'packageWeight'
+  | 'totalWeight'
+  | 'priceInWebGbp'
+  | 'totalWebPriceGbp'
+  | 'deliveryPriceGbp'
+  | 'auxiliaryPriceGbp'
+  | 'purchasePriceGbp'
+  | 'totalPurchasePriceGbp'
+  | 'cargoRate'
+  | 'costingPriceGbp'
+  | 'totalCostGbp'
+  | 'costingPriceBdt'
+  | 'totalCostBdt'
+  | 'offerPriceBdt'
+  | 'totalOfferPriceBdt'
+  | 'profitRate'
+  | 'profitAmount'
+  | 'totalProfitBdt'
+  | 'averageProfitRate'
+  | 'websiteUrl';
+
+export interface PreorderExcelColumnDef {
+  key: PreorderExcelColumnKey;
+  label: string;
+  fixed?: boolean;
+  width: number;
+  fillArgb?: string;
+  footerFillArgb?: string;
+  numFmt?: string;
+  fontColorArgb?: string;
+  fontSize?: number;
+  bold?: boolean;
+  summable?: boolean;
+}
+
 export type BuildPreorderCostingExcelInput = {
   sheetName?: string;
   rows: AdminReviewRow[];
   conversionRate?: number | null;
   adminProfitRate?: number | null;
   includeImages?: boolean;
+  selectedColumns?: PreorderExcelColumnKey[];
 };
 
 const FILL_WHITE = 'FFFFFFFF';
@@ -32,7 +78,6 @@ const DATA_ROW_HEIGHT = 100;
 const DATA_ROW_HEIGHT_NO_IMAGES = 30;
 const FOOTER_ROW_HEIGHT = 30;
 const FIRST_DATA_ROW_NUMBER = 3;
-const PICTURE_COLUMN_INDEX = 1;
 const FONT_FAMILY = 'Arial';
 
 const NUM_FMT_INT = '0';
@@ -40,79 +85,150 @@ const NUM_FMT_GBP = '0.00';
 const NUM_FMT_BDT = '0';
 const NUM_FMT_PERCENT = '0.00';
 
-const HEADERS = [
-  'SL',
-  'PICTURE',
-  'Item',
-  'Type',
-  'Size',
-  'Color',
-  'Qty',
-  'Product wt',
-  'Package wt',
-  'Total wt',
-  'Web price (GBP)',
-  'Web price line total (GBP)',
-  'Delivery price (GBP)',
-  'Auxiliary price (GBP)',
-  'Purchase price (GBP)',
-  'Purchase price line total (GBP)',
-  'Cargo per KG (GBP)',
-  'Cost (GBP) per unit',
-  'Total cost (GBP)',
-  'Cost (BDT) per unit',
-  'Total cost (BDT)',
-  'Offer price (BDT) per unit',
-  'Total offer (BDT)',
-  'Profit rate (%)',
-  'Profit amount (BDT) per unit',
-  'Total profit (BDT)',
-  'Avg profit rate (%)',
-  'Web URL',
-] as const;
-
-const COLUMN_LETTERS = [
-  'A',
-  'B',
-  'C',
-  'D',
-  'E',
-  'F',
-  'G',
-  'H',
-  'I',
-  'J',
-  'K',
-  'L',
-  'M',
-  'N',
-  'O',
-  'P',
-  'Q',
-  'R',
-  'S',
-  'T',
-  'U',
-  'V',
-  'W',
-  'X',
-  'Y',
-  'Z',
-  'AA',
-  'AB',
-] as const;
-
-const COLUMN_WIDTHS = [
-  4.5, 13.2, 20, 11, 9, 9, 7.5, 8.5, 8.5, 8.5, 10, 11.5, 10, 10, 10.5, 11.5, 10.5, 10.5, 10.5,
-  10.5, 10.5, 10.5, 10.5, 9.5, 11, 10.5, 9.5, 22,
+export const PREORDER_EXCEL_COLUMNS: PreorderExcelColumnDef[] = [
+  { key: 'sl', label: 'SL', fixed: true, width: 4.5 },
+  { key: 'picture', label: 'PICTURE', fixed: true, width: 13.2 },
+  { key: 'name', label: 'Item', fixed: true, width: 20 },
+  { key: 'websiteUrl', label: 'Web URL', width: 22 },
+  { key: 'itemType', label: 'Type', width: 11 },
+  { key: 'size', label: 'Size', width: 9 },
+  { key: 'color', label: 'Color', width: 9 },
+  { key: 'quantity', label: 'Qty', width: 7.5, numFmt: NUM_FMT_INT, summable: true },
+  { key: 'receivedQty', label: 'Received qty', width: 9.5, numFmt: NUM_FMT_INT, summable: true },
+  { key: 'productWeight', label: 'Product wt', width: 8.5, numFmt: NUM_FMT_INT },
+  {
+    key: 'packageWeight',
+    label: 'Package wt',
+    width: 8.5,
+    fillArgb: FILL_PURPLE,
+    numFmt: NUM_FMT_INT,
+  },
+  {
+    key: 'totalWeight',
+    label: 'Total wt',
+    width: 8.5,
+    numFmt: NUM_FMT_INT,
+    footerFillArgb: FILL_FOOTER_TOTAL_WEIGHT,
+    summable: true,
+  },
+  {
+    key: 'priceInWebGbp',
+    label: 'Web price (GBP)',
+    width: 10,
+    fillArgb: FILL_GREEN,
+    numFmt: NUM_FMT_GBP,
+  },
+  {
+    key: 'totalWebPriceGbp',
+    label: 'Web price line total (GBP)',
+    width: 11.5,
+    numFmt: NUM_FMT_GBP,
+    footerFillArgb: FILL_FOOTER_TOTAL_GOODS_COST,
+    summable: true,
+  },
+  { key: 'deliveryPriceGbp', label: 'Delivery price (GBP)', width: 10, numFmt: NUM_FMT_GBP },
+  { key: 'auxiliaryPriceGbp', label: 'Auxiliary price (GBP)', width: 10, numFmt: NUM_FMT_GBP },
+  {
+    key: 'purchasePriceGbp',
+    label: 'Purchase price (GBP)',
+    width: 10.5,
+    fillArgb: FILL_GREEN,
+    numFmt: NUM_FMT_GBP,
+  },
+  {
+    key: 'totalPurchasePriceGbp',
+    label: 'Purchase price line total (GBP)',
+    width: 11.5,
+    numFmt: NUM_FMT_GBP,
+    footerFillArgb: FILL_FOOTER_TOTAL_GOODS_COST,
+    summable: true,
+  },
+  {
+    key: 'cargoRate',
+    label: 'Cargo per KG (GBP)',
+    width: 10.5,
+    numFmt: NUM_FMT_GBP,
+    fontColorArgb: FONT_COURIER_GREEN,
+    fontSize: COURIER_COLUMN_FONT_SIZE,
+    bold: true,
+  },
+  { key: 'costingPriceGbp', label: 'Cost (GBP) per unit', width: 10.5, numFmt: NUM_FMT_GBP },
+  {
+    key: 'totalCostGbp',
+    label: 'Total cost (GBP)',
+    width: 10.5,
+    numFmt: NUM_FMT_GBP,
+    footerFillArgb: FILL_FOOTER_TOTAL_GOODS_COST,
+    summable: true,
+  },
+  {
+    key: 'costingPriceBdt',
+    label: 'Cost (BDT) per unit',
+    width: 10.5,
+    fillArgb: FILL_ORANGE,
+    numFmt: NUM_FMT_BDT,
+  },
+  {
+    key: 'totalCostBdt',
+    label: 'Total cost (BDT)',
+    width: 10.5,
+    numFmt: NUM_FMT_BDT,
+    footerFillArgb: FILL_FOOTER_TOTAL_COST_BDT,
+    summable: true,
+  },
+  {
+    key: 'offerPriceBdt',
+    label: 'Offer price (BDT) per unit',
+    width: 10.5,
+    fillArgb: FILL_GREEN,
+    numFmt: NUM_FMT_BDT,
+  },
+  {
+    key: 'totalOfferPriceBdt',
+    label: 'Total offer (BDT)',
+    width: 10.5,
+    numFmt: NUM_FMT_BDT,
+    footerFillArgb: FILL_FOOTER_TOTAL_SELL,
+    summable: true,
+  },
+  { key: 'profitRate', label: 'Profit rate (%)', width: 9.5, numFmt: NUM_FMT_PERCENT },
+  { key: 'profitAmount', label: 'Profit amount (BDT) per unit', width: 11, numFmt: NUM_FMT_BDT },
+  {
+    key: 'totalProfitBdt',
+    label: 'Total profit (BDT)',
+    width: 10.5,
+    numFmt: NUM_FMT_BDT,
+    summable: true,
+  },
+  { key: 'averageProfitRate', label: 'Avg profit rate (%)', width: 9.5, numFmt: NUM_FMT_PERCENT },
 ];
 
-const COLORED_COLUMNS: Record<string, string> = {
-  I: FILL_PURPLE,
-  K: FILL_GREEN,
-  O: FILL_GREEN,
-  T: FILL_ORANGE,
-  V: FILL_GREEN,
+export const FIXED_PREORDER_EXCEL_COLUMN_KEYS: PreorderExcelColumnKey[] = PREORDER_EXCEL_COLUMNS
+  .filter((c) => c.fixed)
+  .map((c) => c.key);
+
+export const resolveSelectedPreorderExcelColumns = (
+  selectedColumns?: PreorderExcelColumnKey[],
+): PreorderExcelColumnDef[] => {
+  if (!selectedColumns || selectedColumns.length === 0) {
+    return PREORDER_EXCEL_COLUMNS;
+  }
+  const selectedSet = new Set<PreorderExcelColumnKey>([
+    ...FIXED_PREORDER_EXCEL_COLUMN_KEYS,
+    ...selectedColumns,
+  ]);
+  return PREORDER_EXCEL_COLUMNS.filter((col) => selectedSet.has(col.key));
+};
+
+const toExcelColLetter = (oneBasedIndex: number): string => {
+  let n = oneBasedIndex;
+  let result = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    result = String.fromCharCode(65 + rem) + result;
+    n = Math.floor((n - 1) / 26);
+  }
+  return result;
 };
 
 const THIN_BORDER = { style: 'thin' as const };
@@ -173,67 +289,6 @@ const applyCellStyle = (
   cell.border = CELL_BORDER;
 };
 
-const applyColoredColumnStyle = (
-  row: { getCell: (col: string) => ExcelCell },
-  cols: string[],
-  bold = false,
-) => {
-  for (const col of cols) {
-    const fillArgb = COLORED_COLUMNS[col];
-    if (!fillArgb) continue;
-
-    applyCellStyle(row.getCell(col), { fillArgb, bold });
-  }
-};
-
-const applyRowGridBorders = (row: { getCell: (col: string) => ExcelCell }) => {
-  for (const col of COLUMN_LETTERS) {
-    row.getCell(col).border = CELL_BORDER;
-  }
-};
-
-const applyFooterRowStyle = (row: { getCell: (col: string) => ExcelCell }) => {
-  for (const col of COLUMN_LETTERS) {
-    applyCellStyle(row.getCell(col), { fillArgb: FILL_WHITE });
-  }
-
-  applyColoredColumnStyle(row, Object.keys(COLORED_COLUMNS), false);
-  applyCellStyle(row.getCell('C'), { bold: true });
-  applyCellStyle(row.getCell('G'), { fillArgb: FILL_WHITE, bold: true, numFmt: NUM_FMT_INT });
-  applyCellStyle(row.getCell('J'), {
-    fillArgb: FILL_FOOTER_TOTAL_WEIGHT,
-    bold: true,
-    numFmt: NUM_FMT_INT,
-  });
-  applyCellStyle(row.getCell('L'), {
-    fillArgb: FILL_FOOTER_TOTAL_GOODS_COST,
-    bold: true,
-    numFmt: NUM_FMT_GBP,
-  });
-  applyCellStyle(row.getCell('P'), {
-    fillArgb: FILL_FOOTER_TOTAL_GOODS_COST,
-    bold: true,
-    numFmt: NUM_FMT_GBP,
-  });
-  applyCellStyle(row.getCell('S'), {
-    fillArgb: FILL_FOOTER_TOTAL_GOODS_COST,
-    bold: true,
-    numFmt: NUM_FMT_GBP,
-  });
-  applyCellStyle(row.getCell('U'), {
-    fillArgb: FILL_FOOTER_TOTAL_COST_BDT,
-    bold: true,
-    numFmt: NUM_FMT_BDT,
-  });
-  applyCellStyle(row.getCell('W'), {
-    fillArgb: FILL_FOOTER_TOTAL_SELL,
-    bold: true,
-    numFmt: NUM_FMT_BDT,
-  });
-  applyCellStyle(row.getCell('Z'), { fillArgb: FILL_WHITE, bold: true, numFmt: NUM_FMT_BDT });
-  applyCellStyle(row.getCell('AA'), { fillArgb: FILL_WHITE, bold: true, numFmt: NUM_FMT_PERCENT });
-};
-
 const toNum = (value: number | null | undefined) =>
   value === null || value === undefined || Number.isNaN(Number(value)) ? 0 : Number(value);
 
@@ -270,107 +325,224 @@ export async function buildPreorderCostingExcelWorkbook(input: BuildPreorderCost
   const adminProfitRate = toNum(input.adminProfitRate);
   const includeImages = input.includeImages !== false;
   const dataRowHeight = includeImages ? DATA_ROW_HEIGHT : DATA_ROW_HEIGHT_NO_IMAGES;
-  const coloredCols = Object.keys(COLORED_COLUMNS);
+  const activeColumns = resolveSelectedPreorderExcelColumns(input.selectedColumns);
 
-  COLUMN_WIDTHS.forEach((width, index) => {
-    worksheet.getColumn(index + 1).width = width;
+  const colLetterByKey = new Map<PreorderExcelColumnKey, string>();
+  const colIndexByKey = new Map<PreorderExcelColumnKey, number>();
+
+  activeColumns.forEach((col, idx) => {
+    const oneBased = idx + 1;
+    worksheet.getColumn(oneBased).width = col.width;
+    colLetterByKey.set(col.key, toExcelColLetter(oneBased));
+    colIndexByKey.set(col.key, idx);
   });
 
   const spacerRow = worksheet.addRow([]);
   spacerRow.height = SPACER_ROW_HEIGHT;
-  applyRowGridBorders(spacerRow);
-
-  const headerRow = worksheet.addRow([...HEADERS]);
-  headerRow.height = HEADER_ROW_HEIGHT;
-  headerRow.eachCell((cell: ExcelCell) => {
-    applyCellStyle(cell, { bold: true, fillArgb: FILL_WHITE });
+  activeColumns.forEach((_, idx) => {
+    spacerRow.getCell(idx + 1).border = CELL_BORDER;
   });
-  applyColoredColumnStyle(headerRow, coloredCols, true);
+
+  const headerRow = worksheet.addRow(activeColumns.map((col) => col.label));
+  headerRow.height = HEADER_ROW_HEIGHT;
+  activeColumns.forEach((col, idx) => {
+    applyCellStyle(headerRow.getCell(idx + 1), {
+      bold: true,
+      fillArgb: col.fillArgb ?? FILL_WHITE,
+    });
+  });
 
   const embeddedImages = includeImages
     ? await mapWithConcurrency(items, 3, (item) => fetchImageForExcel(item.imageUrl))
     : items.map(() => null);
 
+  const L = (key: PreorderExcelColumnKey) => colLetterByKey.get(key);
+
+  const resolveCellValue = (
+    key: PreorderExcelColumnKey,
+    item: AdminReviewRow,
+    r: number,
+  ): string | number | null | { formula: string } => {
+    const numLit = (v: number | null | undefined) => String(toNum(v));
+    const strLit = (v: string | null | undefined) => `"${(v ?? '').replace(/"/g, '""')}"`;
+
+    const qtyExpr = (): string => {
+      const c = L('quantity');
+      return c ? `${c}${r}` : numLit(item.quantity);
+    };
+    const prodWtExpr = (): string => {
+      const c = L('productWeight');
+      return c ? `${c}${r}` : numLit(item.productWeightValue);
+    };
+    const pkgWtExpr = (): string => {
+      const c = L('packageWeight');
+      return c ? `${c}${r}` : numLit(item.packageWeightValue);
+    };
+    const totWtExpr = (): string => {
+      const c = L('totalWeight');
+      if (c) return `${c}${r}`;
+      return `(${prodWtExpr()}+${pkgWtExpr()})`;
+    };
+    const typeExpr = (): string => {
+      const c = L('itemType');
+      return c ? `${c}${r}` : strLit(item.itemType);
+    };
+    const webExpr = (): string => {
+      const c = L('priceInWebGbp');
+      return c ? `${c}${r}` : numLit(item.priceInWebGbpValue);
+    };
+    const delExpr = (): string => {
+      const c = L('deliveryPriceGbp');
+      return c ? `${c}${r}` : numLit(item.deliveryPriceGbpValue);
+    };
+    const auxExpr = (): string => {
+      const c = L('auxiliaryPriceGbp');
+      if (c) return `${c}${r}`;
+      return `ROUND(IF(ROUND(${webExpr()}+${delExpr()},2)<=10,0,IF(ROUND(${webExpr()}+${delExpr()},2)<=100,2,2+CEILING((ROUND(${webExpr()}+${delExpr()},2)-100)/50,1)))+IF(OR(LOWER(TRIM(${typeExpr()}))="watch",LOWER(TRIM(${typeExpr()}))="perfume"),3,0),2)`;
+    };
+    const purExpr = (): string => {
+      const c = L('purchasePriceGbp');
+      if (c) return `${c}${r}`;
+      return `ROUND(${webExpr()}+${delExpr()}+${auxExpr()},2)`;
+    };
+    const cargoExpr = (): string => {
+      const c = L('cargoRate');
+      return c ? `${c}${r}` : numLit(item.cargoRateValue);
+    };
+    const costGbpExpr = (): string => {
+      const c = L('costingPriceGbp');
+      if (c) return `${c}${r}`;
+      return `ROUND(${purExpr()}+(${totWtExpr()}/1000)*${cargoExpr()},2)`;
+    };
+    const costBdtExpr = (): string => {
+      const c = L('costingPriceBdt');
+      if (c) return `${c}${r}`;
+      return `CEILING(${costGbpExpr()}*${conversionRate},5)`;
+    };
+    const totCostBdtExpr = (): string => {
+      const c = L('totalCostBdt');
+      if (c) return `${c}${r}`;
+      return `(${qtyExpr()}*${costBdtExpr()})`;
+    };
+    const offerBdtExpr = (): string => {
+      const c = L('offerPriceBdt');
+      if (c) return `${c}${r}`;
+      if (item.offerPriceOverrideBdt != null) return numLit(item.offerPriceBdtValue);
+      return `CEILING(${costBdtExpr()}+(${costBdtExpr()}*${adminProfitRate})/100,5)`;
+    };
+    const totOfferBdtExpr = (): string => {
+      const c = L('totalOfferPriceBdt');
+      if (c) return `${c}${r}`;
+      return `(${qtyExpr()}*${offerBdtExpr()})`;
+    };
+    const totProfitBdtExpr = (): string => {
+      const c = L('totalProfitBdt');
+      if (c) return `${c}${r}`;
+      return `(${totOfferBdtExpr()}-${totCostBdtExpr()})`;
+    };
+
+    switch (key) {
+      case 'sl':
+        return item.sl;
+      case 'picture':
+        return '';
+      case 'name':
+        return item.name;
+      case 'itemType':
+        return item.itemType;
+      case 'size':
+        return item.size;
+      case 'color':
+        return item.color;
+      case 'quantity':
+        return item.quantity;
+      case 'receivedQty':
+        return null;
+      case 'productWeight':
+        return toNum(item.productWeightValue);
+      case 'packageWeight':
+        return toNum(item.packageWeightValue);
+      case 'totalWeight':
+        return { formula: `${prodWtExpr()}+${pkgWtExpr()}` };
+      case 'priceInWebGbp':
+        return item.priceInWebGbpValue == null ? null : Number(item.priceInWebGbpValue);
+      case 'totalWebPriceGbp': {
+        const cWeb = L('priceInWebGbp');
+        if (cWeb) {
+          return { formula: `IF(ISNUMBER(${cWeb}${r}),${qtyExpr()}*${cWeb}${r},"")` };
+        }
+        return item.priceInWebGbpValue == null
+          ? null
+          : { formula: `${qtyExpr()}*${Number(item.priceInWebGbpValue)}` };
+      }
+      case 'deliveryPriceGbp':
+        return item.deliveryPriceGbpValue == null ? null : Number(item.deliveryPriceGbpValue);
+      case 'auxiliaryPriceGbp':
+        return {
+          formula: `ROUND(IF(ROUND(${webExpr()}+${delExpr()},2)<=10,0,IF(ROUND(${webExpr()}+${delExpr()},2)<=100,2,2+CEILING((ROUND(${webExpr()}+${delExpr()},2)-100)/50,1)))+IF(OR(LOWER(TRIM(${typeExpr()}))="watch",LOWER(TRIM(${typeExpr()}))="perfume"),3,0),2)`,
+        };
+      case 'purchasePriceGbp':
+        return { formula: `ROUND(${webExpr()}+${delExpr()}+${auxExpr()},2)` };
+      case 'totalPurchasePriceGbp':
+        return { formula: `${qtyExpr()}*${purExpr()}` };
+      case 'cargoRate':
+        return toNum(item.cargoRateValue);
+      case 'costingPriceGbp':
+        return { formula: `ROUND(${purExpr()}+(${totWtExpr()}/1000)*${cargoExpr()},2)` };
+      case 'totalCostGbp':
+        return { formula: `${qtyExpr()}*${costGbpExpr()}` };
+      case 'costingPriceBdt':
+        return { formula: `CEILING(${costGbpExpr()}*${conversionRate},5)` };
+      case 'totalCostBdt':
+        return { formula: `${qtyExpr()}*${costBdtExpr()}` };
+      case 'offerPriceBdt':
+        if (item.offerPriceOverrideBdt != null) {
+          return item.offerPriceBdtValue;
+        }
+        return { formula: `CEILING(${costBdtExpr()}+(${costBdtExpr()}*${adminProfitRate})/100,5)` };
+      case 'totalOfferPriceBdt':
+        return { formula: `${qtyExpr()}*${offerBdtExpr()}` };
+      case 'profitRate':
+        return {
+          formula: `IF(${costBdtExpr()}>0,((${offerBdtExpr()}-${costBdtExpr()})*100)/${costBdtExpr()},0)`,
+        };
+      case 'profitAmount':
+        return { formula: `${offerBdtExpr()}-${costBdtExpr()}` };
+      case 'totalProfitBdt':
+        return { formula: `${totOfferBdtExpr()}-${totCostBdtExpr()}` };
+      case 'averageProfitRate':
+        return {
+          formula: `IF(${totCostBdtExpr()}>0,(${totProfitBdtExpr()}*100)/${totCostBdtExpr()},0)`,
+        };
+      case 'websiteUrl':
+        return item.websiteUrl ?? '';
+    }
+  };
+
   for (const [index, item] of items.entries()) {
     const r = index + FIRST_DATA_ROW_NUMBER;
-    const row = worksheet.addRow([
-      item.sl,
-      '',
-      item.name,
-      item.itemType,
-      item.size,
-      item.color,
-      item.quantity,
-      toNum(item.productWeightValue),
-      toNum(item.packageWeightValue),
-      null,
-      item.priceInWebGbpValue == null ? null : Number(item.priceInWebGbpValue),
-      null,
-      item.deliveryPriceGbpValue == null ? null : Number(item.deliveryPriceGbpValue),
-      null,
-      null,
-      null,
-      toNum(item.cargoRateValue),
-      null,
-      null,
-      null,
-      null,
-      item.offerPriceOverrideBdt == null ? null : item.offerPriceBdtValue,
-      null,
-      null,
-      null,
-      null,
-      null,
-      item.websiteUrl ?? '',
-    ]);
+    const rowValues = activeColumns.map((col) => resolveCellValue(col.key, item, r));
+    const row = worksheet.addRow(rowValues);
 
-    row.getCell('J').value = { formula: `H${r}+I${r}` };
-    row.getCell('L').value = { formula: `IF(ISNUMBER(K${r}),G${r}*K${r},"")` };
-    row.getCell('N').value = {
-      formula: `ROUND(IF(ROUND(K${r}+M${r},2)<=10,0,IF(ROUND(K${r}+M${r},2)<=100,2,2+CEILING((ROUND(K${r}+M${r},2)-100)/50,1)))+IF(OR(LOWER(TRIM(D${r}))="watch",LOWER(TRIM(D${r}))="perfume"),3,0),2)`,
-    };
-    row.getCell('O').value = { formula: `ROUND(K${r}+M${r}+N${r},2)` };
-    row.getCell('P').value = { formula: `G${r}*O${r}` };
-    row.getCell('R').value = { formula: `ROUND(O${r}+(J${r}/1000)*Q${r},2)` };
-    row.getCell('S').value = { formula: `G${r}*R${r}` };
-    row.getCell('T').value = { formula: `CEILING(R${r}*${conversionRate},5)` };
-    row.getCell('U').value = { formula: `G${r}*T${r}` };
-    if (item.offerPriceOverrideBdt == null) {
-      row.getCell('V').value = { formula: `CEILING(T${r}+(T${r}*${adminProfitRate})/100,5)` };
-    }
-    row.getCell('W').value = { formula: `G${r}*V${r}` };
-    row.getCell('X').value = { formula: `IF(T${r}>0,((V${r}-T${r})*100)/T${r},0)` };
-    row.getCell('Y').value = { formula: `V${r}-T${r}` };
-    row.getCell('Z').value = { formula: `W${r}-U${r}` };
-    row.getCell('AA').value = { formula: `IF(U${r}>0,(Z${r}*100)/U${r},0)` };
+    activeColumns.forEach((col, idx) => {
+      const cell = row.getCell(idx + 1);
+      applyCellStyle(cell, {
+        fillArgb: col.fillArgb,
+        numFmt: col.numFmt,
+        fontColorArgb: col.fontColorArgb,
+        fontSize: col.fontSize,
+        bold: col.bold,
+      });
+      if (col.key === 'picture') {
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: false };
+      }
+    });
 
-    row.eachCell((cell: ExcelCell) => {
-      applyCellStyle(cell);
-    });
-    ['G', 'H', 'I', 'J'].forEach((col) => {
-      applyCellStyle(row.getCell(col), { numFmt: NUM_FMT_INT });
-    });
-    ['K', 'L', 'M', 'N', 'O', 'P', 'R', 'S'].forEach((col) => {
-      applyCellStyle(row.getCell(col), { numFmt: NUM_FMT_GBP });
-    });
-    applyCellStyle(row.getCell('Q'), {
-      numFmt: NUM_FMT_GBP,
-      fontColorArgb: FONT_COURIER_GREEN,
-      fontSize: COURIER_COLUMN_FONT_SIZE,
-      bold: true,
-    });
-    ['T', 'U', 'V', 'W', 'Y', 'Z'].forEach((col) => {
-      applyCellStyle(row.getCell(col), { numFmt: NUM_FMT_BDT });
-    });
-    ['X', 'AA'].forEach((col) => {
-      applyCellStyle(row.getCell(col), { numFmt: NUM_FMT_PERCENT });
-    });
-    applyColoredColumnStyle(row, coloredCols);
-    row.getCell('B').alignment = { vertical: 'middle', horizontal: 'center', wrapText: false };
     row.height = dataRowHeight;
 
     const embeddedImage = embeddedImages[index];
-    if (includeImages && embeddedImage) {
+    const pictureColIdx = colIndexByKey.get('picture');
+    if (includeImages && embeddedImage && pictureColIdx !== undefined) {
       const imageWidthPx = getExcelImageWidthPx(embeddedImage.width, embeddedImage.height);
       const imageId = workbook.addImage({
         buffer: embeddedImage.buffer,
@@ -378,9 +550,9 @@ export async function buildPreorderCostingExcelWorkbook(input: BuildPreorderCost
       });
 
       addCenteredWorksheetImage(worksheet, imageId, {
-        col: PICTURE_COLUMN_INDEX,
+        col: pictureColIdx,
         row: r - 1,
-        columnWidthChars: COLUMN_WIDTHS[PICTURE_COLUMN_INDEX] ?? 13.2,
+        columnWidthChars: activeColumns[pictureColIdx]?.width ?? 13.2,
         rowHeightPt: dataRowHeight,
         imageWidthPx,
         imageHeightPx: EXCEL_IMAGE_HEIGHT_PX,
@@ -393,21 +565,38 @@ export async function buildPreorderCostingExcelWorkbook(input: BuildPreorderCost
     const totalRow = lastDataRow + 1;
     const footerRow = worksheet.addRow([]);
 
-    footerRow.getCell('C').value = 'TOTAL';
-    footerRow.getCell('G').value = { formula: `SUM(G${FIRST_DATA_ROW_NUMBER}:G${lastDataRow})` };
-    footerRow.getCell('J').value = { formula: `SUM(J${FIRST_DATA_ROW_NUMBER}:J${lastDataRow})` };
-    footerRow.getCell('L').value = { formula: `SUM(L${FIRST_DATA_ROW_NUMBER}:L${lastDataRow})` };
-    footerRow.getCell('P').value = { formula: `SUM(P${FIRST_DATA_ROW_NUMBER}:P${lastDataRow})` };
-    footerRow.getCell('S').value = { formula: `SUM(S${FIRST_DATA_ROW_NUMBER}:S${lastDataRow})` };
-    footerRow.getCell('U').value = { formula: `SUM(U${FIRST_DATA_ROW_NUMBER}:U${lastDataRow})` };
-    footerRow.getCell('W').value = { formula: `SUM(W${FIRST_DATA_ROW_NUMBER}:W${lastDataRow})` };
-    footerRow.getCell('Z').value = { formula: `SUM(Z${FIRST_DATA_ROW_NUMBER}:Z${lastDataRow})` };
-    footerRow.getCell('AA').value = {
-      formula: `IF(U${totalRow}>0,(Z${totalRow}*100)/U${totalRow},0)`,
-    };
+    const cTotCostBdt = L('totalCostBdt');
+    const cTotProfitBdt = L('totalProfitBdt');
+
+    activeColumns.forEach((col, idx) => {
+      const cell = footerRow.getCell(idx + 1);
+      const letter = toExcelColLetter(idx + 1);
+
+      if (col.key === 'name') {
+        cell.value = 'TOTAL';
+      } else if (col.summable) {
+        cell.value = { formula: `SUM(${letter}${FIRST_DATA_ROW_NUMBER}:${letter}${lastDataRow})` };
+      } else if (col.key === 'averageProfitRate') {
+        if (cTotCostBdt && cTotProfitBdt) {
+          cell.value = {
+            formula: `IF(${cTotCostBdt}${totalRow}>0,(${cTotProfitBdt}${totalRow}*100)/${cTotCostBdt}${totalRow},0)`,
+          };
+        } else {
+          const sumCost = items.reduce((acc, it) => acc + toNum(it.totalCostBdtValue), 0);
+          const sumProfit = items.reduce((acc, it) => acc + toNum(it.totalProfitBdtValue), 0);
+          cell.value = sumCost > 0 ? (sumProfit * 100) / sumCost : 0;
+        }
+      }
+
+      const isBold = col.key === 'name' || col.summable || col.key === 'averageProfitRate';
+      applyCellStyle(cell, {
+        fillArgb: col.footerFillArgb ?? col.fillArgb ?? FILL_WHITE,
+        bold: isBold,
+        numFmt: isBold ? col.numFmt : undefined,
+      });
+    });
 
     footerRow.height = FOOTER_ROW_HEIGHT;
-    applyFooterRowStyle(footerRow);
   }
 
   return workbook;

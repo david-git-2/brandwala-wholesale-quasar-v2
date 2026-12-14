@@ -4,6 +4,9 @@ export interface MembershipPreferenceSchema {
       fileDetailsVisibleColumns?: string[];
       previewPrintVisibleColumns?: string[];
     };
+    preorderCosting?: {
+      excelExportColumns?: string[];
+    };
     thriftShipment?: {
       detailsVisibleColumns?: string[];
     };
@@ -34,6 +37,7 @@ export interface MembershipPreferenceSchema {
 export const MEMBERSHIP_UI_PATHS = {
   productBasedCostingFileDetailsColumns: ['ui', 'productBasedCosting', 'fileDetailsVisibleColumns'],
   productBasedCostingPreviewPrintColumns: ['ui', 'productBasedCosting', 'previewPrintVisibleColumns'],
+  preorderCostingExcelExportColumns: ['ui', 'preorderCosting', 'excelExportColumns'],
   thriftShipmentDetailsColumns: ['ui', 'thriftShipment', 'detailsVisibleColumns'],
   procurementShipmentDetailsColumns: ['ui', 'procurementShipment', 'detailsVisibleColumns'],
   shopOrderStaffCatalogVisibleColumns: ['ui', 'shopOrder', 'staffCatalogVisibleColumns'],

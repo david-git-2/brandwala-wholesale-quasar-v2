@@ -84,6 +84,20 @@ const createCostingFileItem = async (
   }
 };
 
+const createCostingFileItemsBulk = async (
+  payloads: CostingFileItemCreateInput[],
+): Promise<CostingFileServiceResult<CostingFileItem[]>> => {
+  try {
+    const data = await costingFileItemRepository.createCostingFileItemsBulk(payloads);
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to import costing file items.',
+    };
+  }
+};
+
 const updateCostingFileItemEnrichment = async (
   payload: CostingFileItemEnrichmentUpdateInput,
 ): Promise<CostingFileServiceResult<CostingFileItem>> => {
@@ -192,10 +206,26 @@ const deleteCostingFileItem = async (
   }
 };
 
+const updateCostingFileItemsBulk = async (
+  payloads: CostingFileItemUpdateInput[],
+): Promise<CostingFileServiceResult<CostingFileItem[]>> => {
+  try {
+    const data = await costingFileItemRepository.updateCostingFileItemsBulk(payloads);
+    return { success: true, data };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to bulk update costing items.',
+    };
+  }
+};
+
 export const costingFileItemService = {
   listCostingFileItems,
   listCostingFileItemsForCustomer,
   createCostingFileItem,
+  createCostingFileItemsBulk,
+  updateCostingFileItemsBulk,
   createCostingFileItemRequest,
   updateCostingFileItemEnrichment,
   updateCostingFileItemCustomerProfit,

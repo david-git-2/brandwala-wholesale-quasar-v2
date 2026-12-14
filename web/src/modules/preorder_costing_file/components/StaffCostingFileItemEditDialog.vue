@@ -64,8 +64,10 @@
           min="0"
           :rules="[
             (value) =>
-              (value !== null && value !== '' && !Number.isNaN(Number(value))) ||
-              'Product weight is required.',
+              value === null ||
+              value === '' ||
+              (!Number.isNaN(Number(value)) && Number(value) >= 0) ||
+              'Product weight must be >= 0.',
           ]"
         />
         <q-input
@@ -77,8 +79,10 @@
           min="0"
           :rules="[
             (value) =>
-              (value !== null && value !== '' && !Number.isNaN(Number(value))) ||
-              'Package weight is required.',
+              value === null ||
+              value === '' ||
+              (!Number.isNaN(Number(value)) && Number(value) >= 0) ||
+              'Package weight must be >= 0.',
           ]"
         />
         <q-input
@@ -130,8 +134,8 @@ const emit = defineEmits<{
       name: string;
       itemType: string | null;
       imageUrl: string;
-      productWeight: number;
-      packageWeight: number;
+      productWeight: number | null;
+      packageWeight: number | null;
       priceInWebGbp: number;
       deliveryPriceGbp: number;
     },
@@ -162,8 +166,18 @@ const isFormInvalid = computed(() => {
   if (!form.imageUrl.trim()) return true;
   if (!form.name.trim()) return true;
   if (form.priceInWebGbp == null || Number.isNaN(Number(form.priceInWebGbp))) return true;
-  if (form.productWeight == null || Number.isNaN(Number(form.productWeight))) return true;
-  if (form.packageWeight == null || Number.isNaN(Number(form.packageWeight))) return true;
+  if (
+    form.productWeight !== null &&
+    String(form.productWeight) !== '' &&
+    (Number.isNaN(Number(form.productWeight)) || Number(form.productWeight) < 0)
+  )
+    return true;
+  if (
+    form.packageWeight !== null &&
+    String(form.packageWeight) !== '' &&
+    (Number.isNaN(Number(form.packageWeight)) || Number(form.packageWeight) < 0)
+  )
+    return true;
   if (form.deliveryPriceGbp == null || Number.isNaN(Number(form.deliveryPriceGbp))) return true;
 
   return false;
@@ -189,8 +203,14 @@ const handleSave = () => {
     name: form.name.trim(),
     itemType: form.itemType?.trim() || null,
     imageUrl: form.imageUrl.trim(),
-    productWeight: Number(form.productWeight),
-    packageWeight: Number(form.packageWeight),
+    productWeight:
+      form.productWeight == null || String(form.productWeight) === ''
+        ? null
+        : Number(form.productWeight),
+    packageWeight:
+      form.packageWeight == null || String(form.packageWeight) === ''
+        ? null
+        : Number(form.packageWeight),
     priceInWebGbp: Number(form.priceInWebGbp),
     deliveryPriceGbp: Number(form.deliveryPriceGbp),
   });

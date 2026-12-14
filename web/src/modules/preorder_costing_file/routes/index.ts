@@ -74,6 +74,18 @@ const costingFileRoutes: RouteRecordRaw[] = [
         }),
       },
       {
+        path: 'admin/:id/excel',
+        name: 'admin-costing-file-excel-page',
+        component: () => import('../pages/AdminCostingFileExcelExportPage.vue'),
+        beforeEnter: createAccessGuard({
+          loginRoute: 'admin-login-page',
+          requiredScope: 'app',
+          allowedRoles: ['admin'],
+          requireTenantContext: true,
+          requiredModule: 'costing_file',
+        }),
+      },
+      {
         path: 'staff',
         name: 'staff-costing-file-page',
         component: () => import('../pages/StaffCostingFilePage.vue'),

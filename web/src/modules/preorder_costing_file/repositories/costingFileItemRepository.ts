@@ -98,37 +98,39 @@ const listCostingFileItemsForCustomer = async (
   }));
 };
 
+const buildCostingFileItemInsertRow = (payload: CostingFileItemCreateInput) => ({
+  costing_file_id: payload.costingFileId,
+  name: payload.name ?? null,
+  item_type: payload.itemType ?? null,
+  size: payload.size ?? null,
+  color: payload.color ?? null,
+  extra_information_1: payload.extraInformation1 ?? null,
+  extra_information_2: payload.extraInformation2 ?? null,
+  image_url: payload.imageUrl ?? null,
+  website_url: payload.websiteUrl,
+  quantity: payload.quantity,
+  product_weight: payload.productWeight ?? null,
+  package_weight: payload.packageWeight ?? null,
+  price_in_web_gbp: payload.priceInWebGbp ?? null,
+  delivery_price_gbp: payload.deliveryPriceGbp ?? null,
+  auxiliary_price_gbp: payload.auxiliaryPriceGbp ?? null,
+  item_price_gbp: payload.itemPriceGbp ?? null,
+  cargo_rate: payload.cargoRate ?? null,
+  costing_price_gbp: payload.costingPriceGbp ?? null,
+  costing_price_bdt: payload.costingPriceBdt ?? null,
+  offer_price_override_bdt: payload.offerPriceOverrideBdt ?? null,
+  offer_price_bdt: payload.offerPriceBdt ?? null,
+  customer_profit_rate: payload.customerProfitRate ?? null,
+  status: payload.status ?? 'pending',
+  assigned_shipment_id: payload.assigned_shipment_id ?? null,
+});
+
 const createCostingFileItem = async (
   payload: CostingFileItemCreateInput,
 ): Promise<CostingFileItem> => {
   const { data, error } = await supabase
     .from('costing_file_items')
-    .insert({
-      costing_file_id: payload.costingFileId,
-      name: payload.name ?? null,
-      item_type: payload.itemType ?? null,
-      size: payload.size ?? null,
-      color: payload.color ?? null,
-      extra_information_1: payload.extraInformation1 ?? null,
-      extra_information_2: payload.extraInformation2 ?? null,
-      image_url: payload.imageUrl ?? null,
-      website_url: payload.websiteUrl,
-      quantity: payload.quantity,
-      product_weight: payload.productWeight ?? null,
-      package_weight: payload.packageWeight ?? null,
-      price_in_web_gbp: payload.priceInWebGbp ?? null,
-      delivery_price_gbp: payload.deliveryPriceGbp ?? null,
-      auxiliary_price_gbp: payload.auxiliaryPriceGbp ?? null,
-      item_price_gbp: payload.itemPriceGbp ?? null,
-      cargo_rate: payload.cargoRate ?? null,
-      costing_price_gbp: payload.costingPriceGbp ?? null,
-      costing_price_bdt: payload.costingPriceBdt ?? null,
-      offer_price_override_bdt: payload.offerPriceOverrideBdt ?? null,
-      offer_price_bdt: payload.offerPriceBdt ?? null,
-      customer_profit_rate: payload.customerProfitRate ?? null,
-      status: payload.status ?? 'pending',
-      assigned_shipment_id: payload.assigned_shipment_id ?? null,
-    })
+    .insert(buildCostingFileItemInsertRow(payload))
     .select('*')
     .single();
 
@@ -137,6 +139,25 @@ const createCostingFileItem = async (
   }
 
   return data as CostingFileItem;
+};
+
+const createCostingFileItemsBulk = async (
+  payloads: CostingFileItemCreateInput[],
+): Promise<CostingFileItem[]> => {
+  if (payloads.length === 0) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from('costing_file_items')
+    .insert(payloads.map(buildCostingFileItemInsertRow))
+    .select('*');
+
+  if (error) {
+    throw error;
+  }
+
+  return (data as CostingFileItem[] | null) ?? [];
 };
 
 const createCostingFileItemRequest = async (
@@ -369,10 +390,29 @@ const deleteCostingFileItem = async (
   return { id: payload.id };
 };
 
+const updateCostingFileItemsBulk = async (
+  payloads: CostingFileItemUpdateInput[],
+): Promise<CostingFileItem[]> => {
+  if (payloads.length === 0) {
+    return [];
+  }
+
+  const updated: CostingFileItem[] = [];
+  const chunkSize = 10;
+  for (let i = 0; i < payloads.length; i += chunkSize) {
+    const chunk = payloads.slice(i, i + chunkSize);
+    const results = await Promise.all(chunk.map((item) => updateCostingFileItem(item)));
+    updated.push(...results);
+  }
+  return updated;
+};
+
 export const costingFileItemRepository = {
   listCostingFileItems,
   listCostingFileItemsForCustomer,
   createCostingFileItem,
+  createCostingFileItemsBulk,
+  updateCostingFileItemsBulk,
   createCostingFileItemRequest,
   updateCostingFileItemEnrichment,
   updateCostingFileItemCustomerProfit,

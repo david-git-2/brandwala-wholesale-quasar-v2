@@ -638,6 +638,44 @@ export const useCostingFileStore = defineStore('costingFile', {
       }
     },
 
+    async createCostingFileItemsBulk(payloads: CostingFileItemCreateInput[]) {
+      if (payloads.length === 0) {
+        return { success: true, data: [] as CostingFileItem[] };
+      }
+
+      this.loading = true;
+      this.mutationLoading = true;
+      this.error = null;
+
+      try {
+        const result = await costingFileItemService.createCostingFileItemsBulk(payloads);
+
+        if (!result.success) {
+          this.error = result.error ?? 'Failed to import costing file items.';
+          handleApiFailure(result, this.error);
+          return result;
+        }
+
+        if (result.data) {
+          result.data.forEach((item, index) => {
+            this.costingFileItems.push({
+              ...item,
+              item_type: item.item_type ?? payloads[index]?.itemType ?? null,
+            });
+          });
+        }
+
+        const count = result.data?.length ?? payloads.length;
+        showSuccessNotification(
+          count === 1 ? '1 costing item imported.' : `${count} costing items imported.`,
+        );
+        return result;
+      } finally {
+        this.loading = false;
+        this.mutationLoading = false;
+      }
+    },
+
     async updateCostingFileItemEnrichment(payload: CostingFileItemEnrichmentUpdateInput) {
       this.loading = true;
       this.mutationLoading = true;
@@ -701,6 +739,47 @@ export const useCostingFileStore = defineStore('costingFile', {
         }
 
         showSuccessNotification('Costing file item updated.');
+        return result;
+      } finally {
+        this.loading = false;
+        this.mutationLoading = false;
+      }
+    },
+
+    async updateCostingFileItemsBulk(payloads: CostingFileItemUpdateInput[]) {
+      if (payloads.length === 0) {
+        return { success: true, data: [] as CostingFileItem[] };
+      }
+
+      this.loading = true;
+      this.mutationLoading = true;
+      this.error = null;
+
+      try {
+        const result = await costingFileItemService.updateCostingFileItemsBulk(payloads);
+
+        if (!result.success) {
+          this.error = result.error ?? 'Failed to bulk update costing items.';
+          handleApiFailure(result, this.error);
+          return result;
+        }
+
+        if (result.data) {
+          for (const updated of result.data) {
+            const index = this.costingFileItems.findIndex((item) => item.id === updated.id);
+            if (index >= 0) {
+              this.costingFileItems.splice(index, 1, {
+                ...updated,
+                item_type: updated.item_type ?? this.costingFileItems[index]!.item_type,
+              });
+            }
+          }
+        }
+
+        const count = result.data?.length ?? payloads.length;
+        showSuccessNotification(
+          count === 1 ? '1 costing item updated.' : `${count} costing items updated.`,
+        );
         return result;
       } finally {
         this.loading = false;

@@ -76,6 +76,28 @@
           </q-btn>
 
           <q-btn
+            outline
+            color="primary"
+            icon="ph ph-scales"
+            label="Bulk weights"
+            no-caps
+            size="sm"
+            class="pill-btn slim-btn"
+            :disable="!selectedFile || costingFileItems.length === 0"
+            @click="openBulkWeightPasteDialog('both')"
+          />
+          <q-btn
+            outline
+            color="primary"
+            icon="ph ph-upload-simple"
+            label="Import CSV"
+            no-caps
+            size="sm"
+            class="pill-btn slim-btn"
+            :disable="!selectedFile"
+            @click="importCsvDialogOpen = true"
+          />
+          <q-btn
             color="primary"
             label="Add item"
             no-caps
@@ -200,6 +222,26 @@
               </q-td>
             </template>
 
+            <template #header-cell-name="props">
+              <q-th :props="props">
+                <div class="row items-center no-wrap q-gutter-x-xs">
+                  <span>{{ props.col.label }}</span>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-copy"
+                    color="grey-7"
+                    :disable="!costingFileItems.length"
+                    @click.stop="copyAllLineNames"
+                  >
+                    <q-tooltip>Copy all names</q-tooltip>
+                  </q-btn>
+                </div>
+              </q-th>
+            </template>
+
             <template #body-cell-name="props">
               <q-td :props="props" class="costing-page__name-cell">
                 <span class="costing-page__name-text" :title="props.row.name">
@@ -271,6 +313,25 @@
               </q-td>
             </template>
 
+            <template #header-cell-productWeight="props">
+              <q-th :props="props">
+                <div class="row items-center justify-end no-wrap q-gutter-x-xs">
+                  <span>{{ props.col.label }}</span>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-clipboard-text"
+                    color="grey-7"
+                    @click.stop="openBulkWeightPasteDialog('productWeight')"
+                  >
+                    <q-tooltip>Bulk Paste Product Weight</q-tooltip>
+                  </q-btn>
+                </div>
+              </q-th>
+            </template>
+
             <template #body-cell-productWeight="props">
               <q-td :props="props" class="costing-page__weight-cell costing-page__numeric-cell">
                 <div class="costing-page__inline-edit-cell">
@@ -319,6 +380,25 @@
                   </q-popup-edit>
                 </div>
               </q-td>
+            </template>
+
+            <template #header-cell-packageWeight="props">
+              <q-th :props="props">
+                <div class="row items-center justify-end no-wrap q-gutter-x-xs">
+                  <span>{{ props.col.label }}</span>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-clipboard-text"
+                    color="grey-7"
+                    @click.stop="openBulkWeightPasteDialog('packageWeight')"
+                  >
+                    <q-tooltip>Bulk Paste Package Weight</q-tooltip>
+                  </q-btn>
+                </div>
+              </q-th>
             </template>
 
             <template #body-cell-packageWeight="props">
@@ -573,6 +653,26 @@
               </q-td>
             </template>
 
+            <template #header-cell-name="props">
+              <q-th :props="props">
+                <div class="row items-center no-wrap q-gutter-x-xs">
+                  <span>{{ props.col.label }}</span>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-copy"
+                    color="grey-7"
+                    :disable="!costingFileItems.length"
+                    @click.stop="copyAllLineNames"
+                  >
+                    <q-tooltip>Copy all names</q-tooltip>
+                  </q-btn>
+                </div>
+              </q-th>
+            </template>
+
             <template #body-cell-name="props">
               <q-td :props="props" class="costing-page__name-cell">
                 <div class="row items-center no-wrap justify-between">
@@ -650,6 +750,25 @@
               </q-td>
             </template>
 
+            <template #header-cell-productWeight="props">
+              <q-th :props="props">
+                <div class="row items-center justify-end no-wrap q-gutter-x-xs">
+                  <span>{{ props.col.label }}</span>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-clipboard-text"
+                    color="grey-7"
+                    @click.stop="openBulkWeightPasteDialog('productWeight')"
+                  >
+                    <q-tooltip>Bulk Paste Product Weight</q-tooltip>
+                  </q-btn>
+                </div>
+              </q-th>
+            </template>
+
             <template #body-cell-productWeight="props">
               <q-td :props="props" class="costing-page__weight-cell costing-page__numeric-cell">
                 <div class="costing-page__inline-edit-cell">
@@ -698,6 +817,25 @@
                   </q-popup-edit>
                 </div>
               </q-td>
+            </template>
+
+            <template #header-cell-packageWeight="props">
+              <q-th :props="props">
+                <div class="row items-center justify-end no-wrap q-gutter-x-xs">
+                  <span>{{ props.col.label }}</span>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-clipboard-text"
+                    color="grey-7"
+                    @click.stop="openBulkWeightPasteDialog('packageWeight')"
+                  >
+                    <q-tooltip>Bulk Paste Package Weight</q-tooltip>
+                  </q-btn>
+                </div>
+              </q-th>
             </template>
 
             <template #body-cell-packageWeight="props">
@@ -1031,6 +1169,20 @@
         @save="handleCreateItem"
       />
 
+      <ImportCostingFileItemsCsvDialog
+        v-model="importCsvDialogOpen"
+        :loading="importingItems"
+        @import="handleImportCsvItems"
+      />
+
+      <BulkPasteCostingWeightsDialog
+        v-model="bulkWeightPasteDialogOpen"
+        :field="bulkWeightPasteField"
+        :items="costingFileItems"
+        :loading="bulkWeightPasteSaving"
+        @apply="handleBulkWeightPasteApply"
+      />
+
       <ShipmentItemCompactDialog
         v-model="showAddShipmentDialog"
         :quantity="selectedQuantity"
@@ -1068,8 +1220,14 @@ import { useRoute, useRouter } from 'vue-router';
 
 import PageInitialLoader from 'src/components/PageInitialLoader.vue';
 import AddCostingFileItemDialog from 'src/modules/preorder_costing_file/components/AddCostingFileItemDialog.vue';
+import ImportCostingFileItemsCsvDialog from 'src/modules/preorder_costing_file/components/ImportCostingFileItemsCsvDialog.vue';
+import BulkPasteCostingWeightsDialog, {
+  type PreorderWeightBulkField,
+  type PreorderWeightBulkUpdate,
+} from 'src/modules/preorder_costing_file/components/BulkPasteCostingWeightsDialog.vue';
+import type { PreorderCostingItemCsvPayload } from 'src/modules/preorder_costing_file/utils/preorderCostingItemCsv';
 import AdminCostingFileItemEditDialog from 'src/modules/preorder_costing_file/components/AdminCostingFileItemEditDialog.vue';
-import { useQuasar } from 'quasar';
+import { copyToClipboard, useQuasar } from 'quasar';
 import { useTenantStore } from 'src/modules/tenant/stores/tenantStore';
 import { useGlobalShipmentStore } from 'src/modules/procurement_stock/stores/globalShipmentStore';
 import { globalShipmentRepository } from 'src/modules/procurement_stock/repositories/globalShipmentRepository';
@@ -1091,12 +1249,32 @@ import type {
 } from 'src/modules/preorder_costing_file/types';
 import { showSuccessNotification } from 'src/utils/appFeedback';
 import { calculateCostingItem } from 'src/modules/preorder_costing_file/utils/costingCalculations';
-import { buildPreorderCostingExcelWorkbook } from 'src/modules/preorder_costing_file/utils/buildPreorderCostingExcelWorkbook';
 import { useCostingFileDetailBreadcrumbs } from 'src/modules/preorder_costing_file/composables/useCostingFileDetailBreadcrumbs';
 
 const route = useRoute();
 const router = useRouter();
 const $q = useQuasar();
+
+const copyAllLineNames = () => {
+  const names = costingFileItems.value
+    .map((item) => (item.name || '').trim())
+    .filter((name) => name.length > 0);
+  if (names.length === 0) {
+    $q.notify({
+      type: 'warning',
+      message: 'No product names to copy.',
+      timeout: 1500,
+    });
+    return;
+  }
+  void copyToClipboard(names.join('\n')).then(() => {
+    $q.notify({
+      type: 'positive',
+      message: `Copied ${names.length} product name${names.length === 1 ? '' : 's'}.`,
+      timeout: 1500,
+    });
+  });
+};
 const authStore = useAuthStore();
 const tenantStore = useTenantStore();
 const shipmentStore = useGlobalShipmentStore();
@@ -1120,8 +1298,13 @@ const reviewItemPendingDeleteId = ref<number | null>(null);
 const statusForm = ref<CostingFileStatus>('draft');
 const editDialogOpen = ref(false);
 const addItemDialogOpen = ref(false);
+const importCsvDialogOpen = ref(false);
+const bulkWeightPasteDialogOpen = ref(false);
+const bulkWeightPasteField = ref<PreorderWeightBulkField>('productWeight');
+const bulkWeightPasteSaving = ref(false);
 const initialLoading = ref(true);
 const creatingItem = ref(false);
+const importingItems = ref(false);
 const editingItemId = ref<number | null>(null);
 
 const showAddShipmentDialog = ref(false);
@@ -1192,42 +1375,12 @@ const openPreview = () => {
   window.open(targetRoute.href, '_blank', 'noopener,noreferrer');
 };
 
-const handleDownloadExcel = async () => {
-  if (!selectedFile.value || reviewRows.value.length === 0 || downloadingExcel.value) return;
-
-  downloadingExcel.value = true;
-  const dismissLoading = $q.loading.show({ message: 'Generating Excel...' });
-
-  try {
-    const workbook = await buildPreorderCostingExcelWorkbook({
-      sheetName: 'Costing Items',
-      rows: reviewRows.value,
-      conversionRate: pricingForm.conversionRate,
-      adminProfitRate: pricingForm.adminProfitRate,
-    });
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    const safeTitle = (selectedFile.value.name ?? `costing_file_${selectedFile.value.id}`)
-      .trim()
-      .replace(/[^a-z0-9_-]+/gi, '_')
-      .replace(/^_+|_+$/g, '');
-    anchor.href = url;
-    anchor.download = `${safeTitle || `costing_file_${selectedFile.value.id}`}.xlsx`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  } catch (error) {
-    $q.notify({
-      type: 'negative',
-      message: error instanceof Error ? error.message : 'Failed to generate Excel.',
-    });
-  } finally {
-    dismissLoading();
-    downloadingExcel.value = false;
-  }
+const handleDownloadExcel = () => {
+  if (!selectedFile.value || reviewRows.value.length === 0) return;
+  void router.push({
+    name: 'admin-costing-file-excel-page',
+    params: { id: selectedFile.value.id },
+  });
 };
 
 const statusChipStyle = (currentStatus: string) => {
@@ -2084,8 +2237,8 @@ const handleCreateItem = async (payload: {
   extraInformation1: string | null;
   extraInformation2: string | null;
   imageUrl: string;
-  productWeight: number;
-  packageWeight: number;
+  productWeight: number | null;
+  packageWeight: number | null;
   priceInWebGbp: number;
   deliveryPriceGbp: number;
 }) => {
@@ -2118,6 +2271,63 @@ const handleCreateItem = async (payload: {
     }
   } finally {
     creatingItem.value = false;
+  }
+};
+
+const handleImportCsvItems = async (items: PreorderCostingItemCsvPayload[]) => {
+  if (!selectedFile.value || items.length === 0) {
+    return;
+  }
+
+  importingItems.value = true;
+  try {
+    const fileId = selectedFile.value.id;
+    const result = await costingFileStore.createCostingFileItemsBulk(
+      items.map((item) => ({
+        costingFileId: fileId,
+        websiteUrl: item.websiteUrl,
+        quantity: item.quantity,
+        name: item.name,
+        itemType: item.itemType,
+        size: item.size,
+        color: item.color,
+        extraInformation1: item.extraInformation1,
+        extraInformation2: item.extraInformation2,
+        imageUrl: item.imageUrl,
+        productWeight: item.productWeight,
+        packageWeight: item.packageWeight,
+        priceInWebGbp: item.priceInWebGbp,
+        deliveryPriceGbp: item.deliveryPriceGbp,
+        status: 'pending',
+      })),
+    );
+
+    if (result.success) {
+      importCsvDialogOpen.value = false;
+    }
+  } finally {
+    importingItems.value = false;
+  }
+};
+
+const openBulkWeightPasteDialog = (field: PreorderWeightBulkField) => {
+  bulkWeightPasteField.value = field;
+  bulkWeightPasteDialogOpen.value = true;
+};
+
+const handleBulkWeightPasteApply = async (updates: PreorderWeightBulkUpdate[]) => {
+  if (!selectedFile.value || updates.length === 0) {
+    return;
+  }
+
+  bulkWeightPasteSaving.value = true;
+  try {
+    const result = await costingFileStore.updateCostingFileItemsBulk(updates);
+    if (result.success) {
+      bulkWeightPasteDialogOpen.value = false;
+    }
+  } finally {
+    bulkWeightPasteSaving.value = false;
   }
 };
 

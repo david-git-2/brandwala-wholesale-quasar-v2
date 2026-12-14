@@ -2,6 +2,7 @@
   <q-dialog
     :model-value="modelValue"
     persistent
+    full-width
     @update:model-value="emit('update:modelValue', $event)"
   >
     <q-card class="costing-item-add-dialog">
@@ -48,28 +49,34 @@
           <div class="costing-item-add-dialog__preview-fields">
             <q-input
               v-model="form.imageUrl"
-              label="Product URL"
+              label="Product URL *"
               outlined
               dense
+              stack-label
+              hide-bottom-space
               :rules="[(value) => !!String(value ?? '').trim() || 'Product image URL is required.']"
             >
               <template #prepend><q-icon name="ph ph-image" /></template>
             </q-input>
             <q-input
               v-model="form.websiteUrl"
-              label="Website URL"
+              label="Website URL *"
               outlined
               dense
+              stack-label
+              hide-bottom-space
               :rules="[(value) => !!String(value ?? '').trim() || 'Website URL is required.']"
             >
               <template #prepend><q-icon name="ph ph-link" /></template>
             </q-input>
             <q-input
               v-model.number="form.quantity"
-              label="Quantity"
+              label="Quantity *"
               type="number"
               outlined
               dense
+              stack-label
+              hide-bottom-space
               min="1"
               :rules="[
                 (value) =>
@@ -86,34 +93,53 @@
           <div class="text-subtitle2 text-weight-bold text-primary q-mb-xs">Basic Details</div>
           <q-input
             v-model="form.name"
-            label="Name"
+            label="Name *"
             outlined
             dense
+            stack-label
+            hide-bottom-space
             :rules="[(value) => !!String(value ?? '').trim() || 'Name is required.']"
           >
             <template #prepend><q-icon name="ph ph-identification-badge" /></template>
           </q-input>
 
-          <div class="row q-col-gutter-sm">
-            <div class="col-12 col-sm-4">
+          <div class="costing-item-add-dialog__field-row costing-item-add-dialog__field-row--thirds">
+            <div>
               <q-select
                 v-model="form.itemType"
                 :options="itemTypeOptions"
                 label="Type"
                 outlined
                 dense
+                stack-label
+                hide-bottom-space
                 clearable
               >
                 <template #prepend><q-icon name="ph ph-squares-four" /></template>
               </q-select>
             </div>
-            <div class="col-12 col-sm-4">
-              <q-input v-model="form.size" label="Size" outlined dense placeholder="XL, 250ml">
+            <div>
+              <q-input
+                v-model="form.size"
+                label="Size"
+                outlined
+                dense
+                stack-label
+                hide-bottom-space
+                placeholder="XL, 250ml"
+              >
                 <template #prepend><q-icon name="ph ph-ruler" /></template>
               </q-input>
             </div>
-            <div class="col-12 col-sm-4">
-              <q-input v-model="form.color" label="Color" outlined dense>
+            <div>
+              <q-input
+                v-model="form.color"
+                label="Color"
+                outlined
+                dense
+                stack-label
+                hide-bottom-space
+              >
                 <template #prepend><q-icon name="ph ph-palette" /></template>
               </q-input>
             </div>
@@ -123,14 +149,16 @@
           <div class="text-subtitle2 text-weight-bold text-primary q-mt-md q-mb-xs">
             Specifications & Logistics
           </div>
-          <div class="row q-col-gutter-sm">
-            <div class="col-12 col-sm-6">
+          <div class="costing-item-add-dialog__field-row costing-item-add-dialog__field-row--halves">
+            <div>
               <q-input
                 v-model.number="form.priceInWebGbp"
-                label="Web price (GBP)"
+                label="Web price (GBP) *"
                 type="number"
                 outlined
                 dense
+                stack-label
+                hide-bottom-space
                 min="0"
                 :rules="[
                   (value) =>
@@ -141,13 +169,15 @@
                 <template #prepend><q-icon name="ph ph-currency-gbp" /></template>
               </q-input>
             </div>
-            <div class="col-12 col-sm-6">
+            <div>
               <q-input
                 v-model.number="form.deliveryPriceGbp"
-                label="Delivery charge (GBP)"
+                label="Delivery charge (GBP) *"
                 type="number"
                 outlined
                 dense
+                stack-label
+                hide-bottom-space
                 min="0"
                 :rules="[
                   (value) =>
@@ -160,36 +190,44 @@
             </div>
           </div>
 
-          <div class="row q-col-gutter-sm">
-            <div class="col-12 col-sm-6">
+          <div class="costing-item-add-dialog__field-row costing-item-add-dialog__field-row--halves">
+            <div>
               <q-input
                 v-model.number="form.productWeight"
                 label="Product weight (g/ml)"
                 type="number"
                 outlined
                 dense
+                stack-label
+                hide-bottom-space
                 min="0"
                 :rules="[
                   (value) =>
-                    (value !== null && value !== '' && !Number.isNaN(Number(value))) ||
-                    'Product weight is required.',
+                    value === null ||
+                    value === '' ||
+                    (!Number.isNaN(Number(value)) && Number(value) >= 0) ||
+                    'Product weight must be >= 0.',
                 ]"
               >
                 <template #prepend><q-icon name="ph ph-barbell" /></template>
               </q-input>
             </div>
-            <div class="col-12 col-sm-6">
+            <div>
               <q-input
                 v-model.number="form.packageWeight"
                 label="Package weight (g/ml)"
                 type="number"
                 outlined
                 dense
+                stack-label
+                hide-bottom-space
                 min="0"
                 :rules="[
                   (value) =>
-                    (value !== null && value !== '' && !Number.isNaN(Number(value))) ||
-                    'Package weight is required.',
+                    value === null ||
+                    value === '' ||
+                    (!Number.isNaN(Number(value)) && Number(value) >= 0) ||
+                    'Package weight must be >= 0.',
                 ]"
               >
                 <template #prepend><q-icon name="ph ph-scales" /></template>
@@ -276,8 +314,8 @@ const emit = defineEmits<{
       extraInformation1: string | null;
       extraInformation2: string | null;
       imageUrl: string;
-      productWeight: number;
-      packageWeight: number;
+      productWeight: number | null;
+      packageWeight: number | null;
       priceInWebGbp: number;
       deliveryPriceGbp: number;
     },
@@ -288,7 +326,7 @@ const form = reactive({
   websiteUrl: '',
   quantity: 1,
   name: '',
-  itemType: '',
+  itemType: 'Others',
   size: '',
   color: '',
   extraInformation1: '',
@@ -297,7 +335,7 @@ const form = reactive({
   productWeight: null as number | null,
   packageWeight: null as number | null,
   priceInWebGbp: null as number | null,
-  deliveryPriceGbp: null as number | null,
+  deliveryPriceGbp: 0,
 });
 
 const itemTypeOptions = ['Watch', 'Perfume', 'Others'];
@@ -317,8 +355,18 @@ const isFormInvalid = computed(() => {
   if (form.quantity == null || Number.isNaN(Number(form.quantity)) || Number(form.quantity) <= 0)
     return true;
   if (form.priceInWebGbp == null || Number.isNaN(Number(form.priceInWebGbp))) return true;
-  if (form.productWeight == null || Number.isNaN(Number(form.productWeight))) return true;
-  if (form.packageWeight == null || Number.isNaN(Number(form.packageWeight))) return true;
+  if (
+    form.productWeight !== null &&
+    String(form.productWeight) !== '' &&
+    (Number.isNaN(Number(form.productWeight)) || Number(form.productWeight) < 0)
+  )
+    return true;
+  if (
+    form.packageWeight !== null &&
+    String(form.packageWeight) !== '' &&
+    (Number.isNaN(Number(form.packageWeight)) || Number(form.packageWeight) < 0)
+  )
+    return true;
   if (form.deliveryPriceGbp == null || Number.isNaN(Number(form.deliveryPriceGbp))) return true;
 
   return false;
@@ -328,7 +376,7 @@ const resetForm = () => {
   form.websiteUrl = '';
   form.quantity = 1;
   form.name = '';
-  form.itemType = '';
+  form.itemType = 'Others';
   form.size = '';
   form.color = '';
   form.extraInformation1 = '';
@@ -337,7 +385,7 @@ const resetForm = () => {
   form.productWeight = null;
   form.packageWeight = null;
   form.priceInWebGbp = null;
-  form.deliveryPriceGbp = null;
+  form.deliveryPriceGbp = 0;
 };
 
 const cleanEditorHtml = (html: string) => {
@@ -356,8 +404,14 @@ const handleSave = () => {
     extraInformation1: cleanEditorHtml(form.extraInformation1),
     extraInformation2: cleanEditorHtml(form.extraInformation2),
     imageUrl: form.imageUrl.trim(),
-    productWeight: Number(form.productWeight),
-    packageWeight: Number(form.packageWeight),
+    productWeight:
+      form.productWeight == null || String(form.productWeight) === ''
+        ? null
+        : Number(form.productWeight),
+    packageWeight:
+      form.packageWeight == null || String(form.packageWeight) === ''
+        ? null
+        : Number(form.packageWeight),
     priceInWebGbp: Number(form.priceInWebGbp),
     deliveryPriceGbp: Number(form.deliveryPriceGbp),
   });
@@ -375,7 +429,10 @@ watch(
 
 <style scoped>
 .costing-item-add-dialog {
-  width: min(1080px, 97vw);
+  width: min(96vw, 1680px);
+  min-width: min(96vw, 1200px);
+  max-width: 96vw;
+  margin: 0 auto;
 }
 
 .costing-item-add-dialog__header {
@@ -387,9 +444,22 @@ watch(
 
 .costing-item-add-dialog__grid {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 1rem;
+  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+  gap: 1.5rem;
   align-items: start;
+}
+
+.costing-item-add-dialog__field-row {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.costing-item-add-dialog__field-row--thirds {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.costing-item-add-dialog__field-row--halves {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .costing-item-add-dialog__preview-pane {
@@ -427,7 +497,12 @@ watch(
   color: #64748b;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
+  .costing-item-add-dialog {
+    min-width: 0;
+    width: 96vw;
+  }
+
   .costing-item-add-dialog__grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -437,6 +512,13 @@ watch(
   }
 
   .costing-item-add-dialog__form-pane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .costing-item-add-dialog__field-row--thirds,
+  .costing-item-add-dialog__field-row--halves {
     grid-template-columns: minmax(0, 1fr);
   }
 }

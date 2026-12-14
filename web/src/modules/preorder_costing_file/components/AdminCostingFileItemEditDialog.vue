@@ -112,8 +112,10 @@
             dense
             :rules="[
               (value) =>
-                (value !== null && value !== '' && !Number.isNaN(Number(value))) ||
-                'Product weight is required.',
+                value === null ||
+                value === '' ||
+                (!Number.isNaN(Number(value)) && Number(value) >= 0) ||
+                'Product weight must be >= 0.',
             ]"
           >
             <template #prepend><q-icon name="ph ph-barbell" /></template>
@@ -126,8 +128,10 @@
             dense
             :rules="[
               (value) =>
-                (value !== null && value !== '' && !Number.isNaN(Number(value))) ||
-                'Package weight is required.',
+                value === null ||
+                value === '' ||
+                (!Number.isNaN(Number(value)) && Number(value) >= 0) ||
+                'Package weight must be >= 0.',
             ]"
           >
             <template #prepend><q-icon name="ph ph-scales" /></template>
@@ -221,8 +225,18 @@ const isFormInvalid = computed(() => {
   if (!form.imageUrl.trim()) return true;
   if (!form.name.trim()) return true;
   if (form.priceInWebGbp == null || Number.isNaN(Number(form.priceInWebGbp))) return true;
-  if (form.productWeight == null || Number.isNaN(Number(form.productWeight))) return true;
-  if (form.packageWeight == null || Number.isNaN(Number(form.packageWeight))) return true;
+  if (
+    form.productWeight !== null &&
+    String(form.productWeight) !== '' &&
+    (Number.isNaN(Number(form.productWeight)) || Number(form.productWeight) < 0)
+  )
+    return true;
+  if (
+    form.packageWeight !== null &&
+    String(form.packageWeight) !== '' &&
+    (Number.isNaN(Number(form.packageWeight)) || Number(form.packageWeight) < 0)
+  )
+    return true;
   if (form.deliveryPriceGbp == null || Number.isNaN(Number(form.deliveryPriceGbp))) return true;
 
   return false;
@@ -246,8 +260,14 @@ const handleSave = () => {
     id: props.item.id,
     name: form.name.trim() || null,
     itemType: form.itemType?.trim() || null,
-    productWeight: form.productWeight,
-    packageWeight: form.packageWeight,
+    productWeight:
+      form.productWeight == null || String(form.productWeight) === ''
+        ? null
+        : Number(form.productWeight),
+    packageWeight:
+      form.packageWeight == null || String(form.packageWeight) === ''
+        ? null
+        : Number(form.packageWeight),
     imageUrl: form.imageUrl.trim() || null,
     priceInWebGbp: form.priceInWebGbp,
     deliveryPriceGbp: form.deliveryPriceGbp,
