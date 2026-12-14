@@ -1,4 +1,213 @@
 {
+  "reviews": [
+    {
+      "commons_module_id": 52,
+      "area": "Bills, payments, and profile cash",
+      "hits": 61,
+      "files": [
+        "src/modules/finance/submodules/bills_pays/composables/applyDepositCacheUpdate.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useApplySettlementMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useBillPayPage.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useBounceChequeMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useCollectPayMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useCreateBillAdjustmentMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/usePostVendorCreditRefundMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useProfilePayRevertMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useRecordBillPaymentMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useTransferCashbookPointMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useVoidBillMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useVoidPayMutation.ts",
+        "src/modules/finance/submodules/bills_pays/composables/useWriteOffBillMutation.ts",
+        "src/modules/finance/submodules/bills_pays/pages/BillBrandsPage.vue",
+        "src/modules/finance/submodules/bills_pays/pages/BillDetailPage.vue",
+        "src/modules/finance/submodules/bills_pays/pages/BillPreviewPage.vue",
+        "src/modules/finance/submodules/bills_pays/pages/CollectPayPage.vue",
+        "src/modules/finance/submodules/bills_pays/pages/PayDetailPage.vue",
+        "src/modules/people/components/ProfileCashLocationsPanel.vue",
+        "src/modules/people/components/ProfileCashbookBundleCreateDialog.vue",
+        "src/modules/people/utils/executeProfileCashMovement.ts"
+      ]
+    },
+    {
+      "commons_module_id": 43,
+      "area": "Proxy supplier and customer bills",
+      "hits": 46,
+      "files": [
+        "src/modules/proxy_purchase/components/PpBillBundlePanel.vue",
+        "src/modules/proxy_purchase/pages/ProxyPurchaseArBillsPage.vue",
+        "src/modules/proxy_purchase/pages/ProxyPurchaseEditApBillPage.vue",
+        "src/modules/proxy_purchase/pages/ProxyPurchaseEditArBillPage.vue",
+        "src/modules/proxy_purchase/pages/ProxyPurchaseStoreApBillCreatePage.vue",
+        "src/modules/proxy_purchase/pages/ProxyPurchaseStoreApBillPage.vue"
+      ]
+    },
+    {
+      "commons_module_id": 49,
+      "area": "Shop setup, cart, and checkout",
+      "hits": 46,
+      "files": [
+        "src/modules/shop_order/composables/useRecalcShopDisplayQuantitiesMutation.ts",
+        "src/modules/shop_order/composables/useShopCartMutations.ts",
+        "src/modules/shop_order/composables/useShopCartPageLogic.ts",
+        "src/modules/shop_order/composables/useShopCategoryMutations.ts",
+        "src/modules/shop_order/composables/useShopMutations.ts",
+        "src/modules/shop_order/composables/useShopStorefrontAdminMutations.ts",
+        "src/modules/shop_order/pages/admin/ShopSettingsPage.vue",
+        "src/modules/shop_order/pages/admin/ShopWarehouseStockPage.vue",
+        "src/modules/shop_order/pages/storefront/ShopCheckoutPage.vue",
+        "src/modules/shop_order/utils/tenantSetupLookupCache.ts"
+      ]
+    },
+    {
+      "commons_module_id": 50,
+      "area": "Wholesale and dropship orders",
+      "hits": 41,
+      "files": [
+        "src/modules/shop_order/components/ShopDropshipGiftsSettingsCard.vue",
+        "src/modules/shop_order/composables/useCatalogOrderMutations.ts",
+        "src/modules/shop_order/composables/useDropshipOrderProcessingDesk.ts",
+        "src/modules/shop_order/composables/useDropshipReturnMutations.ts",
+        "src/modules/shop_order/composables/useFinalizeDropshipResellDiscountReviewMutation.ts",
+        "src/modules/shop_order/composables/useShopOrderDetailQuery.ts",
+        "src/modules/shop_order/composables/useShopOrderMutations.ts",
+        "src/modules/shop_order/composables/useSubmitDropshipOrderMutation.ts",
+        "src/modules/shop_order/pages/dropship/DropshipOrderDetailV2Page.vue",
+        "src/modules/shop_order/pages/dropship/DropshipOrderDetailV2ReadyForPickupPage.vue",
+        "src/modules/shop_order/pages/dropship/DropshipReturnFinalizePage.vue",
+        "src/modules/shop_order/pages/orders/CatalogOrderCreateBillPage.vue",
+        "src/modules/shop_order/pages/orders/StaffOrderDetailPage.vue"
+      ]
+    },
+    {
+      "commons_module_id": 39,
+      "area": "Thrift sales, stock, and boxes",
+      "hits": 30,
+      "files": [
+        "src/modules/thrift/barcode/composables/useThriftBarcodeMutations.ts",
+        "src/modules/thrift/box/pages/ThriftBoxPage.vue",
+        "src/modules/thrift/courier/composables/useThriftCourierQuery.ts",
+        "src/modules/thrift/sales/composables/useThriftSalesMutations.ts",
+        "src/modules/thrift/settings/composables/useThriftSettingsQuery.ts",
+        "src/modules/thrift/shipment/composables/useThriftShipmentMutations.ts",
+        "src/modules/thrift/stock/composables/useThriftStockMutations.ts",
+        "src/modules/thrift/stock/pages/ThriftStockTagPrintPreviewPage.vue"
+      ]
+    },
+    {
+      "commons_module_id": 67,
+      "area": "Proxy shipments and receiving",
+      "hits": 29,
+      "files": [
+        "src/modules/proxy_purchase/components/PpBundlePackingCard.vue",
+        "src/modules/proxy_purchase/components/PpOriginParcelsPanel.vue",
+        "src/modules/proxy_purchase/composables/usePpShipmentMutations.ts",
+        "src/modules/proxy_purchase/pages/ProxyPurchaseShipmentsPage.vue"
+      ]
+    },
+    {
+      "commons_module_id": 48,
+      "area": "Customer accounts and pricing groups",
+      "hits": 25,
+      "files": [
+        "src/modules/people/submodules/customer/composables/useCustomerProfileMutations.ts",
+        "src/modules/people/submodules/customer/composables/useCustomerQuery.ts",
+        "src/modules/tenant/composables/useCustomerGroupMutations.ts"
+      ]
+    },
+    {
+      "commons_module_id": 44,
+      "area": "Procurement and purchase stock",
+      "hits": 18,
+      "files": [
+        "src/modules/procurement_stock/components/ProcurementDemandBuyDocumentPanel.vue",
+        "src/modules/procurement_stock/composables/useClosePreorderDemandDocumentMutation.ts",
+        "src/modules/procurement_stock/composables/useMarkDemandGroupReadyMutation.ts",
+        "src/modules/procurement_stock/composables/useProcurementPlacementMutations.ts",
+        "src/modules/procurement_stock/composables/useProcurementStockMutations.ts",
+        "src/modules/procurement_stock/composables/useShipmentApFinance.ts"
+      ]
+    },
+    {
+      "commons_module_id": 66,
+      "area": "Proxy order lines",
+      "hits": 18,
+      "files": [
+        "src/modules/proxy_purchase/components/PpAppEditOrderLineDialog.vue",
+        "src/modules/proxy_purchase/components/order-lines/PpOrderOverviewDialog.vue",
+        "src/modules/proxy_purchase/composables/usePpStaffOrderLineMutations.ts",
+        "src/modules/proxy_purchase/composables/usePpSupplierOrderLineMutations.ts",
+        "src/modules/proxy_purchase/pages/ProxyPurchaseHomePage.vue"
+      ]
+    },
+    {
+      "commons_module_id": 41,
+      "area": "Product-based costing files",
+      "hits": 12,
+      "files": [
+        "src/modules/shop_order/submodules/product_based_costing/composables/useProductBasedCostingFileMutations.ts",
+        "src/modules/shop_order/submodules/product_based_costing/composables/useProductBasedCostingItemMutations.ts",
+        "src/modules/shop_order/submodules/product_based_costing/pages/ProductBasedCostingFileDetailsPage.vue"
+      ]
+    },
+    {
+      "commons_module_id": 36,
+      "area": "Central product catalog",
+      "hits": 6,
+      "files": [
+        "src/modules/shop_order/submodules/products/composables/useProductMutations.ts"
+      ]
+    },
+    {
+      "commons_module_id": 42,
+      "area": "Proxy purchase requests",
+      "hits": 6,
+      "files": [
+        "src/modules/proxy_purchase/composables/usePpPeopleMutations.ts",
+        "src/modules/proxy_purchase/composables/usePpPurchaseRequestMutations.ts"
+      ]
+    },
+    {
+      "commons_module_id": 58,
+      "area": "Task list",
+      "hits": 3,
+      "files": [
+        "src/modules/tasks/composables/useTaskMutations.ts",
+        "src/modules/tasks/composables/useTaskProjects.ts"
+      ]
+    },
+    {
+      "commons_module_id": 30,
+      "area": "Company purge",
+      "hits": 1,
+      "files": [
+        "src/modules/tenant/composables/useTenantPurge.ts"
+      ]
+    },
+    {
+      "commons_module_id": 31,
+      "area": "Team member list",
+      "hits": 1,
+      "files": [
+        "src/modules/people/components/TenantMembersPanel.vue"
+      ]
+    },
+    {
+      "commons_module_id": 59,
+      "area": "Comments",
+      "hits": 1,
+      "files": [
+        "src/modules/comments/composables/useCommentMutations.ts"
+      ]
+    },
+    {
+      "commons_module_id": 68,
+      "area": "Proxy billing report",
+      "hits": 1,
+      "files": [
+        "src/modules/proxy_purchase/components/ProxyPurchaseBillingReportPanel.vue"
+      ]
+    }
+  ],
   "hits": [
     "src/modules/comments/composables/useCommentMutations.ts#0 invalidateQueries({ queryKey: commentsQueryKeys.list(tenantId.value, entityType.value, entityId.value), })",
     "src/modules/finance/submodules/bills_pays/composables/applyDepositCacheUpdate.ts#0 invalidateQueries({ queryKey: [ ...cashbookQueryKeys.root, 'payment_profile', operatingTenantId, entityType, entityId, ], })",

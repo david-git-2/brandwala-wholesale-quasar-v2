@@ -5,7 +5,7 @@
   "description": "## Overview\nManages the core buying queue for each requested item—from initial order line intake through supplier/store assignment, cart addition, order placement, and actual purchase price recording.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Operations / Purchasing Staff** | Review requested order lines, assign stores/suppliers, track placement status, export order sheets, and handle cancellations. |\n| **Supplier Partner (Admin / Staff)** | View assigned buying queues, add items to cart, confirm supplier orders placed, and record actual purchase prices. |\n\n## Core Relationships\n- **Purchase Request → Main Order Line:** Each line tracks both commercial `Request Status` (`Draft`, `Requested`, `Processing`, `Done`, `Cancelled`) and operational `Placement Status` (`None`, `Added to Cart`, `Order Placed`, and downstream shipping/delivery stages).\n- **Main Order Line → Supplier / Store:** Links each line to the overseas store or supplier partner fulfilling it, along with actual web purchase price and placed quantity.\n\n## Supplier Placement Flow\n```mermaid\nstateDiagram-v2\n  [*] --> None: Line requested\n  None --> AddedToCart: Supplier adds item to cart\n  AddedToCart --> OrderPlaced: Supplier places order & records price\n  OrderPlaced --> Shipped: Assigned to Shipment\n  None --> Cancelled: Out of stock / cancelled\n  AddedToCart --> Cancelled: Cancelled before purchase\n```\n\n## Key Business Rules & Invariants\n- Actual web purchase price must be non-negative when recorded.\n- Placement status changes automatically synchronize downstream billing eligibility and request progress summaries.\n- Cancelled order lines cannot be placed or billed.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-14T06:29:28.961468+00:00",
+  "updated_at": "2026-12-14T07:44:01.241267+00:00",
   "tasks": [
     {
       "id": 31,
@@ -22,10 +22,10 @@
       "actual_minutes": 5,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:29:29.569+00:00",
+      "completed_at": "2026-12-14T07:44:01.854+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:17:53.231871+00:00",
-      "updated_at": "2026-12-14T06:29:29.629692+00:00"
+      "updated_at": "2026-12-14T07:44:01.914169+00:00"
     },
     {
       "id": 32,
@@ -45,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-11T12:17:54.087485+00:00",
-      "updated_at": "2026-12-14T06:29:30.270056+00:00"
+      "updated_at": "2026-12-14T07:44:02.538861+00:00"
     },
     {
       "id": 33,
@@ -65,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:17:54.699078+00:00",
-      "updated_at": "2026-12-14T06:29:30.881164+00:00"
+      "updated_at": "2026-12-14T07:44:03.448642+00:00"
     },
     {
       "id": 34,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:17:55.29348+00:00",
-      "updated_at": "2026-12-14T06:29:31.546855+00:00"
+      "updated_at": "2026-12-14T07:44:04.275152+00:00"
     },
     {
       "id": 191,
@@ -105,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-14T06:29:32.140855+00:00",
-      "updated_at": "2026-12-14T06:29:32.140855+00:00"
+      "updated_at": "2026-12-14T07:44:04.866067+00:00"
     },
     {
       "id": 192,
@@ -125,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-14T06:29:32.71468+00:00",
-      "updated_at": "2026-12-14T06:29:32.71468+00:00"
+      "updated_at": "2026-12-14T07:44:05.494486+00:00"
     },
     {
       "id": 193,
@@ -145,7 +145,27 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-14T06:29:33.275131+00:00",
-      "updated_at": "2026-12-14T06:29:33.275131+00:00"
+      "updated_at": "2026-12-14T07:44:06.10444+00:00"
+    },
+    {
+      "id": 299,
+      "module_id": 66,
+      "title": "Check proxy order-line saves that download the screen again",
+      "description": "## Summary\nAfter a save in proxy order lines, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/proxy_purchase/composables/usePpStaffOrderLineMutations.ts` (11 refetch calls)\n  - `src/modules/proxy_purchase/components/PpAppEditOrderLineDialog.vue` (3 refetch calls)\n  - `src/modules/proxy_purchase/components/order-lines/PpOrderOverviewDialog.vue` (2 refetch calls)\n  - `src/modules/proxy_purchase/composables/usePpSupplierOrderLineMutations.ts` (1 refetch calls)\n  - `src/modules/proxy_purchase/pages/ProxyPurchaseHomePage.vue` (1 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "medium",
+      "estimated_minutes": 36,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-14T07:41:42.00301+00:00",
+      "updated_at": "2026-12-14T07:44:06.685919+00:00"
     }
   ]
 }

@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/tasks/TASKS.md`.\n\n## Purpose\nStaff keep a simple internal list: tasks, events, notes. Assign people, filter, mark done, delete done rows. Not shop work and not The Commons goals.\n\n- **Users:** App owner/manager/staff (write), viewer (read) on `/app/tasks`.\n- **Not this module:** Notification dispatch admin; Koba/Thrift.\n\n## Surfaces\n`/app/tasks` — `TasksPage.vue`, drawer, project config. RPCs: `list_tasks_cursor`, `create_task`, `update_task`, `soft_delete_task`, project CRUD.\n\n```mermaid\nflowchart LR\n  create_task --> tasks\n  list_tasks_cursor --> TasksPage\n  done --> soft_delete_task\n```\n\n## Rules that must stay true\n1. Other companies cannot write these tasks.\n2. Assignees are active app members of this book.\n3. Creator id cannot be spoofed.\n4. Bulk delete in the UI is done tasks only.\n5. Soft-deleted rows stay off the list.\n\n## Open gaps (tasks on this module)\nAnon GRANTs; bulk delete not one txn / SQL ignores done.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T06:45:10.268396+00:00",
+  "updated_at": "2026-12-14T07:43:47.747023+00:00",
   "tasks": [
     {
       "id": 150,
@@ -22,10 +22,10 @@
       "actual_minutes": 20,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:45:10.843+00:00",
+      "completed_at": "2026-12-14T07:43:48.258+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T16:04:12.259645+00:00",
-      "updated_at": "2026-12-14T06:45:10.911698+00:00"
+      "updated_at": "2026-12-14T07:43:48.318818+00:00"
     },
     {
       "id": 151,
@@ -42,10 +42,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:45:11.457+00:00",
+      "completed_at": "2026-12-14T07:43:49.07+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T16:04:12.959294+00:00",
-      "updated_at": "2026-12-14T06:45:11.520358+00:00"
+      "updated_at": "2026-12-14T07:43:49.129733+00:00"
     },
     {
       "id": 153,
@@ -62,10 +62,10 @@
       "actual_minutes": 20,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:45:12.056+00:00",
+      "completed_at": "2026-12-14T07:43:49.77+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T16:04:14.159843+00:00",
-      "updated_at": "2026-12-14T06:45:12.119705+00:00"
+      "updated_at": "2026-12-14T07:43:49.833906+00:00"
     },
     {
       "id": 154,
@@ -82,10 +82,10 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:45:12.625+00:00",
+      "completed_at": "2026-12-14T07:43:50.371+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T16:04:14.765874+00:00",
-      "updated_at": "2026-12-14T06:45:12.686445+00:00"
+      "updated_at": "2026-12-14T07:43:50.433683+00:00"
     },
     {
       "id": 161,
@@ -102,10 +102,10 @@
       "actual_minutes": 15,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:45:13.19+00:00",
+      "completed_at": "2026-12-14T07:43:51.018+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T17:34:35.508396+00:00",
-      "updated_at": "2026-12-14T06:45:13.253196+00:00"
+      "updated_at": "2026-12-14T07:43:51.079385+00:00"
     },
     {
       "id": 234,
@@ -125,7 +125,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-14T06:45:13.83307+00:00",
-      "updated_at": "2026-12-14T06:45:13.83307+00:00"
+      "updated_at": "2026-12-14T07:43:51.679774+00:00"
     },
     {
       "id": 235,
@@ -145,7 +145,7 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-14T06:45:14.541427+00:00",
-      "updated_at": "2026-12-14T06:45:14.541427+00:00"
+      "updated_at": "2026-12-14T07:43:52.281968+00:00"
     },
     {
       "id": 236,
@@ -165,7 +165,27 @@
       "completed_at": null,
       "sort_order": 8,
       "created_at": "2026-12-14T06:45:15.227498+00:00",
-      "updated_at": "2026-12-14T06:45:15.227498+00:00"
+      "updated_at": "2026-12-14T07:43:52.901916+00:00"
+    },
+    {
+      "id": 297,
+      "module_id": 58,
+      "title": "Check task saves that download the task list again",
+      "description": "## Summary\nAfter a save in task list, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/tasks/composables/useTaskProjects.ts` (2 refetch calls)\n  - `src/modules/tasks/composables/useTaskMutations.ts` (1 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "low",
+      "estimated_minutes": 20,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 9,
+      "created_at": "2026-12-14T07:41:30.241542+00:00",
+      "updated_at": "2026-12-14T07:43:53.484598+00:00"
     }
   ]
 }

@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/people/submodules/customer/CUSTOMER_ACCOUNTS.md`.\n\n## Purpose\nA customer is a **buyer group**. Staff create the group, members sign in, the group gets shop access, credit, and (intended) a price tier.\n\n- **Users:** Sales / customer ops; shop staff with `shop_permissions`.\n- **Not this module:** Storefront cart (49), vendors (35), Koba/Thrift customers.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Desk | `/app/customers` |\n| Access / flags / tier / credit | `/app/shop/shops/:shopId/access` |\n\n## Data\n- `customer_groups`, `customer_group_members`, `profiles`\n- Shop: `shop_customer_group_access` (`price_tier_code`, credit, can_see_* flags), `customer_group_shop_profiles`, listing visibility RPCs\n- Create/list: `create_customer_account`, `list_customer_accounts(_paginated)`, `get_customer_account_summary_for_staff`\n- Catalog: `browse_shop_catalog_for_customer` — does **not** use `price_tier_code`\n\n```mermaid\nflowchart LR\n  Group[customer_groups] --> Access[shop_customer_group_access]\n  Access --> Browse[catalog browse]\n  Access -.-> Tier[price_tier_code unused]\n```\n\n## Rules that must stay true\n1. Books `tenant_id` isolation.\n2. Only parent books admin creates/deletes groups.\n3. Listing hide is per group.\n4. Public/shop catalog must not show another group’s prices or hidden listings.\n\n## Open gaps (tasks on this module)\nTier code unused; table writes for update/members; stale customer cache; full-list name check; access matrix reads `customer_groups` directly.\n",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-14T06:36:25.129688+00:00",
+  "updated_at": "2026-12-14T07:43:14.833287+00:00",
   "tasks": [
     {
       "id": 106,
@@ -22,10 +22,10 @@
       "actual_minutes": 90,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:36:25.777+00:00",
+      "completed_at": "2026-12-14T07:43:16.034+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:52:52.582341+00:00",
-      "updated_at": "2026-12-14T06:36:25.839168+00:00"
+      "updated_at": "2026-12-14T07:43:16.096995+00:00"
     },
     {
       "id": 107,
@@ -42,10 +42,10 @@
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:36:26.336+00:00",
+      "completed_at": "2026-12-14T07:43:16.639+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:52:53.200902+00:00",
-      "updated_at": "2026-12-14T06:36:26.397532+00:00"
+      "updated_at": "2026-12-14T07:43:16.72857+00:00"
     },
     {
       "id": 108,
@@ -62,10 +62,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:36:26.925+00:00",
+      "completed_at": "2026-12-14T07:43:17.345+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:52:53.815604+00:00",
-      "updated_at": "2026-12-14T06:36:26.983892+00:00"
+      "updated_at": "2026-12-14T07:43:17.408653+00:00"
     },
     {
       "id": 109,
@@ -82,10 +82,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:36:27.497+00:00",
+      "completed_at": "2026-12-14T07:43:17.902+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:52:54.412183+00:00",
-      "updated_at": "2026-12-14T06:36:27.55678+00:00"
+      "updated_at": "2026-12-14T07:43:17.965606+00:00"
     },
     {
       "id": 110,
@@ -102,10 +102,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:36:28.047+00:00",
+      "completed_at": "2026-12-14T07:43:18.467+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:52:55.040074+00:00",
-      "updated_at": "2026-12-14T06:36:28.109688+00:00"
+      "updated_at": "2026-12-14T07:43:18.530022+00:00"
     },
     {
       "id": 111,
@@ -122,10 +122,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:36:28.623+00:00",
+      "completed_at": "2026-12-14T07:43:19.05+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:52:55.674506+00:00",
-      "updated_at": "2026-12-14T06:36:28.684204+00:00"
+      "updated_at": "2026-12-14T07:43:19.108265+00:00"
     },
     {
       "id": 213,
@@ -145,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-14T06:36:29.240464+00:00",
-      "updated_at": "2026-12-14T06:36:29.240464+00:00"
+      "updated_at": "2026-12-14T07:43:19.712484+00:00"
     },
     {
       "id": 214,
@@ -165,7 +165,7 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-14T06:36:29.823057+00:00",
-      "updated_at": "2026-12-14T06:36:29.823057+00:00"
+      "updated_at": "2026-12-14T07:43:20.270383+00:00"
     },
     {
       "id": 215,
@@ -185,7 +185,27 @@
       "completed_at": null,
       "sort_order": 8,
       "created_at": "2026-12-14T06:36:30.371114+00:00",
-      "updated_at": "2026-12-14T06:36:30.371114+00:00"
+      "updated_at": "2026-12-14T07:43:20.845856+00:00"
+    },
+    {
+      "id": 293,
+      "module_id": 48,
+      "title": "Check customer and pricing-group saves that download the lists again",
+      "description": "## Summary\nAfter a save in customer accounts and pricing groups, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/tenant/composables/useCustomerGroupMutations.ts` (10 refetch calls)\n  - `src/modules/people/submodules/customer/composables/useCustomerQuery.ts` (9 refetch calls)\n  - `src/modules/people/submodules/customer/composables/useCustomerProfileMutations.ts` (6 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "medium",
+      "estimated_minutes": 50,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 9,
+      "created_at": "2026-12-14T07:41:01.284647+00:00",
+      "updated_at": "2026-12-14T07:43:21.415749+00:00"
     }
   ]
 }

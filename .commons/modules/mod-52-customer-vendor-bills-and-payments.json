@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/finance/submodules/bills_pays/BILLS_PAYS.md`.\nKernel rules: `web/src/modules/finance/MONEY_KERNEL.md` (module 51).\n\n## Purpose\nStaff raise customer invoices and vendor bills, take or send cash, and apply it so due goes down — without double-billing or cash that never hits a bill.\n\n- **Users:** Finance (`global_invoice`, `payments`, `cashbook`) on `/app`.\n- **Not this module:** Proxy-purchase AP/AR lists (43), kernel internals (51), Koba/Thrift.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Bills | `/app/bills` |\n| Pay / CN | `/app/bills/:billId/pay`, `/adjustment` |\n| Payments | `/app/payments` |\n\nCompose/issue: `rpc_create_bill`. One-bill pay: `useRecordBillPaymentMutation` → `rpc_pay_bills`. List: `list_bills_desk_page`.\n\n```mermaid\nflowchart LR\n  Create[rpc_create_bill] --> Bill\n  Bill --> Pay[rpc_pay_bills]\n  Pay --> Due[due_amount]\n```\n\n## Rules that must stay true\n1. Same source key cannot make a second open bill.\n2. Pay cannot exceed due.\n3. AR collect and AP payout hit kernel lots, then settlements.\n4. Issued bills are not silently rewritten — CN/DN or void.\n5. Books tenant isolation.\n6. Do not mix Koba/Thrift bills.\n\n## Open gaps (tasks on this module)\nAR collect is two RPCs; payments UI reads `public.pays`; open-bill query misses kernel `partial`; AP payout still legacy RPC; brand table writes; `listBills` has no cursor.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T06:42:17.01442+00:00",
+  "updated_at": "2026-12-14T07:43:39.644072+00:00",
   "tasks": [
     {
       "id": 132,
@@ -22,10 +22,10 @@
       "actual_minutes": 75,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:42:17.541+00:00",
+      "completed_at": "2026-12-14T07:43:40.235+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:59:14.644063+00:00",
-      "updated_at": "2026-12-14T06:42:17.606618+00:00"
+      "updated_at": "2026-12-14T07:43:40.297011+00:00"
     },
     {
       "id": 133,
@@ -42,10 +42,10 @@
       "actual_minutes": 70,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:42:18.103+00:00",
+      "completed_at": "2026-12-14T07:43:40.821+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:59:15.251325+00:00",
-      "updated_at": "2026-12-14T06:42:18.164014+00:00"
+      "updated_at": "2026-12-14T07:43:40.885679+00:00"
     },
     {
       "id": 134,
@@ -62,10 +62,10 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:42:18.668+00:00",
+      "completed_at": "2026-12-14T07:43:41.38+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:59:15.865258+00:00",
-      "updated_at": "2026-12-14T06:42:18.731554+00:00"
+      "updated_at": "2026-12-14T07:43:41.441525+00:00"
     },
     {
       "id": 135,
@@ -82,10 +82,10 @@
       "actual_minutes": 80,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:42:19.252+00:00",
+      "completed_at": "2026-12-14T07:43:42.006+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:59:16.442566+00:00",
-      "updated_at": "2026-12-14T06:42:19.314775+00:00"
+      "updated_at": "2026-12-14T07:43:42.06975+00:00"
     },
     {
       "id": 136,
@@ -102,10 +102,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:42:19.855+00:00",
+      "completed_at": "2026-12-14T07:43:42.637+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:59:17.017398+00:00",
-      "updated_at": "2026-12-14T06:42:19.917358+00:00"
+      "updated_at": "2026-12-14T07:43:42.697331+00:00"
     },
     {
       "id": 137,
@@ -122,10 +122,10 @@
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:42:20.398+00:00",
+      "completed_at": "2026-12-14T07:43:43.188+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:59:17.618075+00:00",
-      "updated_at": "2026-12-14T06:42:20.457928+00:00"
+      "updated_at": "2026-12-14T07:43:43.24742+00:00"
     },
     {
       "id": 225,
@@ -145,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-14T06:42:21.020268+00:00",
-      "updated_at": "2026-12-14T06:42:21.020268+00:00"
+      "updated_at": "2026-12-14T07:43:43.798329+00:00"
     },
     {
       "id": 226,
@@ -165,7 +165,7 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-14T06:42:21.587608+00:00",
-      "updated_at": "2026-12-14T06:42:21.587608+00:00"
+      "updated_at": "2026-12-14T07:43:46.085556+00:00"
     },
     {
       "id": 227,
@@ -185,7 +185,27 @@
       "completed_at": null,
       "sort_order": 8,
       "created_at": "2026-12-14T06:42:22.158612+00:00",
-      "updated_at": "2026-12-14T06:42:22.158612+00:00"
+      "updated_at": "2026-12-14T07:43:46.702536+00:00"
+    },
+    {
+      "id": 296,
+      "module_id": 52,
+      "title": "Check bill and payment saves that download the screen again",
+      "description": "## Summary\nAfter a save in bills, payments, and profile cash, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/finance/submodules/bills_pays/pages/BillDetailPage.vue` (17 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/applyDepositCacheUpdate.ts` (5 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useCreateBillAdjustmentMutation.ts` (4 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useWriteOffBillMutation.ts` (4 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useApplySettlementMutation.ts` (3 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/usePostVendorCreditRefundMutation.ts` (3 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useVoidBillMutation.ts` (3 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useVoidPayMutation.ts` (3 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/pages/BillBrandsPage.vue` (3 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useBounceChequeMutation.ts` (2 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useCollectPayMutation.ts` (2 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useRecordBillPaymentMutation.ts` (2 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/pages/PayDetailPage.vue` (2 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useBillPayPage.ts` (1 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useProfilePayRevertMutation.ts` (1 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/composables/useTransferCashbookPointMutation.ts` (1 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/pages/BillPreviewPage.vue` (1 refetch calls)\n  - `src/modules/finance/submodules/bills_pays/pages/CollectPayPage.vue` (1 refetch calls)\n  - `src/modules/people/components/ProfileCashbookBundleCreateDialog.vue` (1 refetch calls)\n  - `src/modules/people/components/ProfileCashLocationsPanel.vue` (1 refetch calls)\n  - `src/modules/people/utils/executeProfileCashMovement.ts` (1 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "high",
+      "estimated_minutes": 90,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 9,
+      "created_at": "2026-12-14T07:41:24.039156+00:00",
+      "updated_at": "2026-12-14T07:43:47.301423+00:00"
     }
   ]
 }

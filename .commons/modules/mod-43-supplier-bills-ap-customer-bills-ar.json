@@ -5,7 +5,7 @@
   "description": "## Overview\nConnects Main Order Lines and delivered goods to formal financial documents—managing both Supplier Payables (AP Bills) and Customer Receivables (AR Bills) without double-billing or orphaned balances.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance / Billing Admin** | Create, edit, and review Store AP Bills, General AP Bills, and Customer AR Bills; print customer invoices. |\n| **Supplier Partner (Admin)** | Submit or review store-level AP bills for orders they placed. |\n| **Customer Admin** | View and download/print their Customer AR Bills in the portal. |\n\n## Core Relationships\n- **Main Order Line ↔ Supplier Bill (AP):** Store AP Bills and general AP Bills reference specific order lines and billed quantities so every supplier payable traces back to an actual order.\n- **Order Line / Bundle Delivery ↔ Customer Bill (AR):** Customer AR Bills aggregate item purchase costs, Customer Group profit/commission rates, and cargo/weight charges into printable invoices.\n\n## Order Line ↔ Bill Relationship Flow\n```mermaid\nflowchart TD\n  A[Main Order Line: Order Placed] --> B[Calculate Remaining Unbilled Qty]\n  B --> C[Create / Edit Supplier Bill AP]\n  C --> D{Placement Cancelled or Qty Reduced?}\n  D -- Yes --> E[Sync / Prevent Dangling AP Payable]\n  D -- No --> F[AP Bill Validated]\n  A --> G[Received / Packed for Customer]\n  G --> H[Generate Customer Bill AR]\n  H --> I[Printable Customer Invoice]\n```\n\n## Key Business Rules & Invariants\n- **No Double-Billing:** Total billed quantity across all AP bills for an order line cannot exceed its placed/ordered quantity.\n- **No Dangling Payables:** Changes or cancellations on order-line placement automatically synchronize with linked AP bills so unbacked payables cannot remain open.\n- **Traceable AR Invoicing:** Every Customer AR Bill line links back to its underlying order line and Customer Group pricing/profit rules.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-14T06:31:08.402271+00:00",
+  "updated_at": "2026-12-14T07:43:04.938963+00:00",
   "tasks": [
     {
       "id": 35,
@@ -22,10 +22,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:31:08.922+00:00",
+      "completed_at": "2026-12-14T07:43:05.444+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:21:58.799154+00:00",
-      "updated_at": "2026-12-14T06:31:08.981396+00:00"
+      "updated_at": "2026-12-14T07:43:05.515098+00:00"
     },
     {
       "id": 36,
@@ -42,10 +42,10 @@
       "actual_minutes": 5,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:31:09.499+00:00",
+      "completed_at": "2026-12-14T07:43:06.006+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T12:22:00.140118+00:00",
-      "updated_at": "2026-12-14T06:31:09.560392+00:00"
+      "updated_at": "2026-12-14T07:43:06.0688+00:00"
     },
     {
       "id": 37,
@@ -65,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:22:00.803484+00:00",
-      "updated_at": "2026-12-14T06:31:10.142313+00:00"
+      "updated_at": "2026-12-14T07:43:06.913911+00:00"
     },
     {
       "id": 38,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:22:01.420017+00:00",
-      "updated_at": "2026-12-14T06:31:10.72257+00:00"
+      "updated_at": "2026-12-14T07:43:07.74658+00:00"
     },
     {
       "id": 162,
@@ -102,10 +102,10 @@
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:31:11.241+00:00",
+      "completed_at": "2026-12-14T07:43:08.243+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T20:00:17.509627+00:00",
-      "updated_at": "2026-12-14T06:31:11.300008+00:00"
+      "updated_at": "2026-12-14T07:43:08.302899+00:00"
     },
     {
       "id": 197,
@@ -125,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-14T06:31:11.867778+00:00",
-      "updated_at": "2026-12-14T06:31:11.867778+00:00"
+      "updated_at": "2026-12-14T07:43:08.873479+00:00"
     },
     {
       "id": 198,
@@ -145,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-14T06:31:12.477411+00:00",
-      "updated_at": "2026-12-14T06:31:12.477411+00:00"
+      "updated_at": "2026-12-14T07:43:09.70461+00:00"
     },
     {
       "id": 199,
@@ -165,7 +165,27 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-14T06:31:13.039819+00:00",
-      "updated_at": "2026-12-14T06:31:13.039819+00:00"
+      "updated_at": "2026-12-14T07:43:10.302248+00:00"
+    },
+    {
+      "id": 291,
+      "module_id": 43,
+      "title": "Check proxy bill saves that download the screen again",
+      "description": "## Summary\nAfter a save in proxy supplier and customer bills, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/proxy_purchase/pages/ProxyPurchaseEditArBillPage.vue` (15 refetch calls)\n  - `src/modules/proxy_purchase/pages/ProxyPurchaseArBillsPage.vue` (11 refetch calls)\n  - `src/modules/proxy_purchase/components/PpBillBundlePanel.vue` (7 refetch calls)\n  - `src/modules/proxy_purchase/pages/ProxyPurchaseStoreApBillPage.vue` (6 refetch calls)\n  - `src/modules/proxy_purchase/pages/ProxyPurchaseStoreApBillCreatePage.vue` (4 refetch calls)\n  - `src/modules/proxy_purchase/pages/ProxyPurchaseEditApBillPage.vue` (3 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "high",
+      "estimated_minutes": 90,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T07:40:50.288416+00:00",
+      "updated_at": "2026-12-14T07:43:10.884408+00:00"
     }
   ]
 }

@@ -5,7 +5,7 @@
   "description": "- **Purpose:** Creates and configures separate business workspaces (tenants) on the platform.\n- **Users:** Platform administrators and tenant owners.\n- **Scope:** Handles tenant onboarding, workspace switching, tenant branding/slugs, and workspace-level settings so each business operates independently.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T06:47:54.06813+00:00",
+  "updated_at": "2026-12-14T07:42:29.378803+00:00",
   "tasks": [
     {
       "id": 243,
@@ -25,7 +25,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-14T06:47:54.681738+00:00",
-      "updated_at": "2026-12-14T06:47:54.681738+00:00"
+      "updated_at": "2026-12-14T07:42:30.085897+00:00"
     },
     {
       "id": 244,
@@ -45,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-14T06:47:55.272327+00:00",
-      "updated_at": "2026-12-14T06:47:55.272327+00:00"
+      "updated_at": "2026-12-14T07:42:30.679522+00:00"
     },
     {
       "id": 245,
@@ -65,7 +65,27 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-14T06:47:55.855846+00:00",
-      "updated_at": "2026-12-14T06:47:55.855846+00:00"
+      "updated_at": "2026-12-14T07:42:31.287285+00:00"
+    },
+    {
+      "id": 285,
+      "module_id": 30,
+      "title": "Check the company-purge save before it downloads again",
+      "description": "## Summary\nAfter a save in company purge, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/tenant/composables/useTenantPurge.ts` (1 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "low",
+      "estimated_minutes": 20,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 3,
+      "created_at": "2026-12-14T07:40:14.529149+00:00",
+      "updated_at": "2026-12-14T07:42:31.863884+00:00"
     }
   ]
 }

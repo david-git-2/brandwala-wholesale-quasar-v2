@@ -59,10 +59,15 @@ queryClient.invalidateQueries({ queryKey: ['from-script'] });
   });
 });
 
+type BandwidthBaseline = {
+  reviews: Array<{ commons_module_id: number; area: string; hits: number; files: string[] }>;
+  hits: string[];
+};
+
 describe('bandwidthGuard baseline', () => {
   it('matches the frozen refetch hits under web/src', () => {
     const actual = scanBandwidthHits(webRoot).map(hitKey).sort();
-    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as { hits: string[] };
+    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as BandwidthBaseline;
     const expected = [...baseline.hits].sort();
     const actualSet = new Set(actual);
     const expectedSet = new Set(expected);
@@ -72,5 +77,28 @@ describe('bandwidthGuard baseline', () => {
       { onlyScan, onlyBase },
       ['bandwidth guard baseline mismatch', 'only in scan:', ...onlyScan, 'only in baseline:', ...onlyBase].join('\n'),
     ).toEqual({ onlyScan: [], onlyBase: [] });
+  });
+
+  it('lists each review area once and counts every frozen refetch', () => {
+    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as BandwidthBaseline;
+    const fileCounts = new Map<string, number>();
+    for (const key of baseline.hits) {
+      const file = key.split('#')[0] ?? key;
+      fileCounts.set(file, (fileCounts.get(file) ?? 0) + 1);
+    }
+    const seen = new Set<string>();
+    let total = 0;
+    for (const review of baseline.reviews) {
+      let count = 0;
+      for (const file of review.files) {
+        expect(seen.has(file), file).toBe(false);
+        seen.add(file);
+        count += fileCounts.get(file) ?? 0;
+      }
+      expect(review.hits).toBe(count);
+      total += count;
+    }
+    expect(total).toBe(baseline.hits.length);
+    expect([...seen].sort()).toEqual([...fileCounts.keys()].sort());
   });
 });

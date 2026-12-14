@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec (formulas, statuses, UI vs SQL): `web/src/modules/shop_order/submodules/product_based_costing/PBC_COSTING.md`.\n\n## Purpose\nStaff price a **catalog product** preorder: pick SKUs, apply cargo £/kg and FX, then an offer in BDT. Unlike Preorder Costing Files (module 40), lines are **products** (`product_id`) with two offer modes. This is internal `/app` only — no shop customer desk.\n\n- **Users:** Tenant admin and staff with module `product_based_costing`.\n- **Not this module:** Link-based `costing_files` (40), Preorder-Z (69), shipment `landed_cost_bdt` stamps.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| List | `/app/product-based-costing` |\n| File | `/app/product-based-costing/:id` |\n| Add from catalog | `/:id/add-product-cart` |\n| Preview (logged-in) | `/app/product-based-costing/:id/preview` |\n\nCode: `web/src/modules/shop_order/submodules/product_based_costing/`.\n\n## File status\n`pending` → `offered` → `confirmed` → `procuring` → `dispatch` → `delivered` → `closed` (`cancelled` exit). Legacy aliases map in `normalizePbcFileStatus` (`placing_order`→procuring, `packed`→dispatch, `completed`→closed). Rates editable only in `pending`.\n\n```mermaid\nstateDiagram-v2\n  [*] --> pending\n  pending --> offered: send offer\n  offered --> confirmed: confirm order\n  confirmed --> procuring: start procurement\n  procuring --> dispatch: mark dispatch\n  dispatch --> delivered: mark delivered\n  delivered --> closed: close\n  pending --> cancelled\n```\n\n## Offer modes\nStored on the file as `offer_pricing_mode`.\n\n1. **`landed_cost_plus` (default):** unit GBP = web £ + (grams/1000)×cargo £/kg. Cost BDT = ceil(round(unit GBP, 2) × FX). Offer = round BDT 0/5 of cost × (1 + profit %).\n2. **`gbp_vat_then_profit`:** **Must match** UI and SQL. UI today: VAT on web £, **then cargo**, then FX, then profit on BDT (`pricing.ts`). SQL `pbc_calculated_offer_price_bdt` applies VAT **and profit in GBP**, then FX, **no cargo**. Recalc RPC uses SQL — screen and saved offers can disagree.\n\nManual `is_offer_price_manual` locks a line; recalc skips locked rows.\n\n## Data & writes\n- Tables: `product_based_costing_files`, `product_based_costing_items`, backlog items.\n- List/details/summary: RPCs `list_product_based_costing_files`, `get_product_based_costing_file_details_bundle`, `get_product_based_costing_file_summary`.\n- Create/update/delete file: **direct table** (`productBasedCostingRepository.ts`). RLS: `can_manage_costing` / `can_view_costing_internal`.\n- Item qty CHECK: `(quantity IS NULL) OR (quantity > 0)`; price_gbp ≥ 0.\n\n## Rules that must stay true\n1. Books tenant isolation; do not mix Koba/Thrift stock.\n2. Auto offer prices match `pbc_calculated_offer_price_bdt` and `calculateOfferPriceBdt` for **both** modes.\n3. Locked offers stay until unlocked.\n4. Preview must not leak to another tenant; today it still requires app login (not a public token).\n5. BDT offers round up to 0 or 5.\n\n## Tests already in repo\n`pricingAndSummary.spec.ts`, `productBasedCostingPreviewVisibility.ui.spec.ts`, `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql` (T09 landed_cost_plus; T15/T34/T35 may be stale vs current CHECKs/auth).",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T06:24:10.529876+00:00",
+  "updated_at": "2026-12-14T07:42:48.573054+00:00",
   "tasks": [
     {
       "id": 78,
@@ -22,10 +22,10 @@
       "actual_minutes": 20,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:24:11.07+00:00",
+      "completed_at": "2026-12-14T07:42:49.078+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:44:35.964467+00:00",
-      "updated_at": "2026-12-14T06:24:11.128395+00:00"
+      "updated_at": "2026-12-14T07:42:49.138749+00:00"
     },
     {
       "id": 79,
@@ -42,10 +42,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:24:11.714+00:00",
+      "completed_at": "2026-12-14T07:42:49.662+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:44:36.567866+00:00",
-      "updated_at": "2026-12-14T06:24:11.771868+00:00"
+      "updated_at": "2026-12-14T07:42:49.722794+00:00"
     },
     {
       "id": 80,
@@ -62,10 +62,10 @@
       "actual_minutes": 15,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:24:12.312+00:00",
+      "completed_at": "2026-12-14T07:42:50.252+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:44:37.178317+00:00",
-      "updated_at": "2026-12-14T06:24:12.36951+00:00"
+      "updated_at": "2026-12-14T07:42:50.314877+00:00"
     },
     {
       "id": 81,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:44:37.788962+00:00",
-      "updated_at": "2026-12-14T06:24:12.974922+00:00"
+      "updated_at": "2026-12-14T07:42:50.876016+00:00"
     },
     {
       "id": 82,
@@ -105,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:44:38.363165+00:00",
-      "updated_at": "2026-12-14T06:24:13.578358+00:00"
+      "updated_at": "2026-12-14T07:42:51.442654+00:00"
     },
     {
       "id": 83,
@@ -125,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:44:39.056676+00:00",
-      "updated_at": "2026-12-14T06:24:14.144406+00:00"
+      "updated_at": "2026-12-14T07:42:52.145786+00:00"
     },
     {
       "id": 84,
@@ -142,10 +142,10 @@
       "actual_minutes": 20,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:24:14.667+00:00",
+      "completed_at": "2026-12-14T07:42:52.635+00:00",
       "sort_order": 6,
       "created_at": "2026-12-13T15:45:35.996163+00:00",
-      "updated_at": "2026-12-14T06:24:14.723096+00:00"
+      "updated_at": "2026-12-14T07:42:52.696009+00:00"
     },
     {
       "id": 85,
@@ -162,10 +162,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:24:15.262+00:00",
+      "completed_at": "2026-12-14T07:42:53.188+00:00",
       "sort_order": 7,
       "created_at": "2026-12-13T15:45:36.671238+00:00",
-      "updated_at": "2026-12-14T06:24:15.31811+00:00"
+      "updated_at": "2026-12-14T07:42:53.251001+00:00"
     },
     {
       "id": 86,
@@ -182,10 +182,10 @@
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:24:15.843+00:00",
+      "completed_at": "2026-12-14T07:42:53.743+00:00",
       "sort_order": 8,
       "created_at": "2026-12-13T15:45:37.258339+00:00",
-      "updated_at": "2026-12-14T06:24:15.902535+00:00"
+      "updated_at": "2026-12-14T07:42:53.804866+00:00"
     },
     {
       "id": 87,
@@ -205,7 +205,7 @@
       "completed_at": null,
       "sort_order": 9,
       "created_at": "2026-12-13T15:45:37.862528+00:00",
-      "updated_at": "2026-12-14T06:24:16.487698+00:00"
+      "updated_at": "2026-12-14T07:42:54.375773+00:00"
     },
     {
       "id": 88,
@@ -225,7 +225,7 @@
       "completed_at": null,
       "sort_order": 10,
       "created_at": "2026-12-13T15:46:05.260395+00:00",
-      "updated_at": "2026-12-14T06:24:17.063142+00:00"
+      "updated_at": "2026-12-14T07:42:55.220744+00:00"
     },
     {
       "id": 182,
@@ -245,7 +245,7 @@
       "completed_at": null,
       "sort_order": 11,
       "created_at": "2026-12-14T06:24:17.63561+00:00",
-      "updated_at": "2026-12-14T06:24:17.63561+00:00"
+      "updated_at": "2026-12-14T07:42:56.220777+00:00"
     },
     {
       "id": 183,
@@ -265,7 +265,7 @@
       "completed_at": null,
       "sort_order": 12,
       "created_at": "2026-12-14T06:24:18.196731+00:00",
-      "updated_at": "2026-12-14T06:24:18.196731+00:00"
+      "updated_at": "2026-12-14T07:42:57.385879+00:00"
     },
     {
       "id": 184,
@@ -285,7 +285,27 @@
       "completed_at": null,
       "sort_order": 13,
       "created_at": "2026-12-14T06:24:18.774087+00:00",
-      "updated_at": "2026-12-14T06:24:18.774087+00:00"
+      "updated_at": "2026-12-14T07:42:58.07309+00:00"
+    },
+    {
+      "id": 289,
+      "module_id": 41,
+      "title": "Check costing-file saves that download the screen again",
+      "description": "## Summary\nAfter a save in product-based costing files, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/shop_order/submodules/product_based_costing/composables/useProductBasedCostingItemMutations.ts` (6 refetch calls)\n  - `src/modules/shop_order/submodules/product_based_costing/composables/useProductBasedCostingFileMutations.ts` (4 refetch calls)\n  - `src/modules/shop_order/submodules/product_based_costing/pages/ProductBasedCostingFileDetailsPage.vue` (2 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "medium",
+      "estimated_minutes": 24,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 14,
+      "created_at": "2026-12-14T07:40:38.62857+00:00",
+      "updated_at": "2026-12-14T07:42:58.908137+00:00"
     }
   ]
 }

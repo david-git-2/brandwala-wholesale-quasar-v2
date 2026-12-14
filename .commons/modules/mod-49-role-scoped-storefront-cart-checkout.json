@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/shop_order/STOREFRONT_CART.md`.\n\n## Purpose\nSigned-in buyer **group members** browse a shop, add to a cart, and check out. What they see and may do follows that group’s shop flags. Stock shops must not oversell ATP.\n\n- **Users:** `customer_admin` / `customer_manager` / `customer_staff` on `/shop`.\n- **Not this module:** Customer desk (48), PBC add-to-file cart, Koba/Thrift shops.\n\n## Surfaces\n| Type | URL | Checkout |\n| --- | --- | --- |\n| `vendor_catalog` | `/shop/:tenantSlug/catalog/...` | Place order from cart |\n| `fixed_price` | `/shop/:tenantSlug/stock/...` | Place order from cart |\n| `dropship` | `/shop/:tenantSlug/dropship/...` | Wizard + `submit_dropship_order_from_cart` |\n\nGuards: `shop_storefront`, `shop_cart`, `shop_order_mgmt`. Code: `web/src/modules/shop_order/pages/storefront/`, `repositories/shopCartRepository.ts`.\n\n## Data\n`shop_carts` / `shop_cart_items`. RPCs `get_or_create_shop_cart`, `add_to_shop_cart`, qty/price/remove, `submit_shop_order_from_cart`. Permissions: `get_shop_permissions_for_customer`.\n\n```mermaid\nflowchart LR\n  Browse --> Add[add_to_shop_cart]\n  Add --> Cart\n  Cart --> Submit[submit_shop_order_from_cart]\n```\n\n## Rules that must stay true\n1. Cart belongs to that customer group.\n2. Hidden listings cannot be added.\n3. Converted cart cannot submit again; empty cart rejected.\n4. Dropship min sell cannot be bypassed.\n5. Qty > ATP must fail at save/submit.\n\n## Open gaps (tasks on this module)\nCart charges table write; qty UI ignores ATP; stock vs allocation id mix; Place order ignores `can_place_order`; credit limit not on submit; staff cart RPCs unused.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-14T06:37:16.622685+00:00",
+  "updated_at": "2026-12-14T07:43:21.854809+00:00",
   "tasks": [
     {
       "id": 112,
@@ -22,10 +22,10 @@
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:17.14+00:00",
+      "completed_at": "2026-12-14T07:43:22.375+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:55:16.147387+00:00",
-      "updated_at": "2026-12-14T06:37:17.202415+00:00"
+      "updated_at": "2026-12-14T07:43:22.440531+00:00"
     },
     {
       "id": 113,
@@ -42,10 +42,10 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:17.694+00:00",
+      "completed_at": "2026-12-14T07:43:23.178+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:55:16.721755+00:00",
-      "updated_at": "2026-12-14T06:37:17.756777+00:00"
+      "updated_at": "2026-12-14T07:43:23.247279+00:00"
     },
     {
       "id": 114,
@@ -62,10 +62,10 @@
       "actual_minutes": 55,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:18.266+00:00",
+      "completed_at": "2026-12-14T07:43:23.762+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:55:17.328151+00:00",
-      "updated_at": "2026-12-14T06:37:18.329023+00:00"
+      "updated_at": "2026-12-14T07:43:23.8212+00:00"
     },
     {
       "id": 115,
@@ -82,10 +82,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:18.853+00:00",
+      "completed_at": "2026-12-14T07:43:24.377+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:55:18.012935+00:00",
-      "updated_at": "2026-12-14T06:37:18.914837+00:00"
+      "updated_at": "2026-12-14T07:43:24.441252+00:00"
     },
     {
       "id": 116,
@@ -102,10 +102,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:19.42+00:00",
+      "completed_at": "2026-12-14T07:43:24.949+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:55:18.589802+00:00",
-      "updated_at": "2026-12-14T06:37:19.478873+00:00"
+      "updated_at": "2026-12-14T07:43:25.014821+00:00"
     },
     {
       "id": 117,
@@ -122,10 +122,10 @@
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:20.003+00:00",
+      "completed_at": "2026-12-14T07:43:25.556+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:55:19.577604+00:00",
-      "updated_at": "2026-12-14T06:37:20.066025+00:00"
+      "updated_at": "2026-12-14T07:43:25.623261+00:00"
     },
     {
       "id": 163,
@@ -142,10 +142,10 @@
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:20.566+00:00",
+      "completed_at": "2026-12-14T07:43:26.138+00:00",
       "sort_order": 6,
       "created_at": "2026-12-13T20:00:18.221625+00:00",
-      "updated_at": "2026-12-14T06:37:20.626915+00:00"
+      "updated_at": "2026-12-14T07:43:26.200577+00:00"
     },
     {
       "id": 164,
@@ -162,10 +162,10 @@
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:21.142+00:00",
+      "completed_at": "2026-12-14T07:43:27.373+00:00",
       "sort_order": 7,
       "created_at": "2026-12-13T20:00:18.912569+00:00",
-      "updated_at": "2026-12-14T06:37:21.203239+00:00"
+      "updated_at": "2026-12-14T07:43:27.46082+00:00"
     },
     {
       "id": 216,
@@ -185,7 +185,7 @@
       "completed_at": null,
       "sort_order": 8,
       "created_at": "2026-12-14T06:37:21.792063+00:00",
-      "updated_at": "2026-12-14T06:37:21.792063+00:00"
+      "updated_at": "2026-12-14T07:43:28.265629+00:00"
     },
     {
       "id": 217,
@@ -205,7 +205,7 @@
       "completed_at": null,
       "sort_order": 9,
       "created_at": "2026-12-14T06:37:22.34369+00:00",
-      "updated_at": "2026-12-14T06:37:22.34369+00:00"
+      "updated_at": "2026-12-14T07:43:28.846409+00:00"
     },
     {
       "id": 218,
@@ -225,7 +225,27 @@
       "completed_at": null,
       "sort_order": 10,
       "created_at": "2026-12-14T06:37:22.954599+00:00",
-      "updated_at": "2026-12-14T06:37:22.954599+00:00"
+      "updated_at": "2026-12-14T07:43:29.405309+00:00"
+    },
+    {
+      "id": 294,
+      "module_id": 49,
+      "title": "Check shop setup and cart saves that download the screen again",
+      "description": "## Summary\nAfter a save in shop setup, cart, and checkout, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/shop_order/composables/useShopStorefrontAdminMutations.ts` (15 refetch calls)\n  - `src/modules/shop_order/composables/useShopCategoryMutations.ts` (6 refetch calls)\n  - `src/modules/shop_order/composables/useShopMutations.ts` (6 refetch calls)\n  - `src/modules/shop_order/composables/useShopCartMutations.ts` (4 refetch calls)\n  - `src/modules/shop_order/pages/admin/ShopSettingsPage.vue` (4 refetch calls)\n  - `src/modules/shop_order/utils/tenantSetupLookupCache.ts` (3 refetch calls)\n  - `src/modules/shop_order/composables/useRecalcShopDisplayQuantitiesMutation.ts` (2 refetch calls)\n  - `src/modules/shop_order/composables/useShopCartPageLogic.ts` (2 refetch calls)\n  - `src/modules/shop_order/pages/admin/ShopWarehouseStockPage.vue` (2 refetch calls)\n  - `src/modules/shop_order/pages/storefront/ShopCheckoutPage.vue` (2 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "high",
+      "estimated_minutes": 90,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 11,
+      "created_at": "2026-12-14T07:41:09.922383+00:00",
+      "updated_at": "2026-12-14T07:43:30.222634+00:00"
     }
   ]
 }

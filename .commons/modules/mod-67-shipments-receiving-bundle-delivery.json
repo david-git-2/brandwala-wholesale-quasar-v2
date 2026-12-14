@@ -5,7 +5,7 @@
   "description": "## Overview\nTracks physical goods from overseas supplier order placement through international cargo transit, local warehouse receiving, bundle box packing, and final customer delivery.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Operations Staff** | Create shipments, assign placed order lines to shipment lines, record cargo warehouse receiving, move shipments in flight, confirm local warehouse arrival (good/damaged), pack received goods into bundle boxes, and mark customer deliveries. |\n\n## Core Relationships\n- **Shipment → Shipment Lines:** A Shipment (`Draft` → `Cargo Warehouse` → `In Flight` → `Local Warehouse` or `Cancelled`) groups one or more Shipment Lines linked to Main Order Lines.\n- **Shipment Line → Bundle Box Lines:** Locally received quantities are packed into numbered **Bundle Boxes** (with box weight in kg) for customer handover.\n\n## Logistics & Receiving Flow\n```mermaid\nflowchart LR\n  A[Placed Order Line] --> B[Assign to Shipment: Draft]\n  B --> C[Cargo Warehouse Received]\n  C --> D[In Flight]\n  D --> E[Local Warehouse: Good + Damaged Qty]\n  E --> F[Pack into Bundle Boxes]\n  F --> G[Deliver to Customer]\n```\n\n## Key Business Rules & Invariants\n- **Strict Receiving Ladder:** Local received + local damaged quantity cannot exceed cargo received quantity, which cannot exceed the shipped quantity.\n- **Box Packing & Delivery Bounds:** Every Bundle Box has a positive box number and non-negative weight; delivered quantity cannot exceed packed quantity.\n- **Lost / Damaged Tracking:** Damaged or lost quantities are recorded explicitly so billing and customer claims stay accurate.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-14T06:30:21.418779+00:00",
+  "updated_at": "2026-12-14T07:44:07.255953+00:00",
   "tasks": [
     {
       "id": 39,
@@ -22,10 +22,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:30:21.928+00:00",
+      "completed_at": "2026-12-14T07:44:08.103+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:24:15.346638+00:00",
-      "updated_at": "2026-12-14T06:30:21.990195+00:00"
+      "updated_at": "2026-12-14T07:44:08.165549+00:00"
     },
     {
       "id": 40,
@@ -45,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-11T12:24:16.044549+00:00",
-      "updated_at": "2026-12-14T06:30:22.562258+00:00"
+      "updated_at": "2026-12-14T07:44:08.82007+00:00"
     },
     {
       "id": 41,
@@ -65,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:24:16.645625+00:00",
-      "updated_at": "2026-12-14T06:30:23.135516+00:00"
+      "updated_at": "2026-12-14T07:44:11.255942+00:00"
     },
     {
       "id": 194,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-14T06:30:23.747377+00:00",
-      "updated_at": "2026-12-14T06:30:23.747377+00:00"
+      "updated_at": "2026-12-14T07:44:11.831607+00:00"
     },
     {
       "id": 195,
@@ -105,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-14T06:30:24.308367+00:00",
-      "updated_at": "2026-12-14T06:30:24.308367+00:00"
+      "updated_at": "2026-12-14T07:44:12.47135+00:00"
     },
     {
       "id": 196,
@@ -125,7 +125,27 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-14T06:30:24.865683+00:00",
-      "updated_at": "2026-12-14T06:30:24.865683+00:00"
+      "updated_at": "2026-12-14T07:44:13.05447+00:00"
+    },
+    {
+      "id": 300,
+      "module_id": 67,
+      "title": "Check proxy shipment saves that download the screen again",
+      "description": "## Summary\nAfter a save in proxy shipments and receiving, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/proxy_purchase/pages/ProxyPurchaseShipmentsPage.vue` (20 refetch calls)\n  - `src/modules/proxy_purchase/components/PpOriginParcelsPanel.vue` (5 refetch calls)\n  - `src/modules/proxy_purchase/components/PpBundlePackingCard.vue` (2 refetch calls)\n  - `src/modules/proxy_purchase/composables/usePpShipmentMutations.ts` (2 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "medium",
+      "estimated_minutes": 58,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-14T07:41:46.622507+00:00",
+      "updated_at": "2026-12-14T07:44:13.705931+00:00"
     }
   ]
 }

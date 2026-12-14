@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/shop_order/ORDER_MGMT.md`.\n\n## Purpose\nAfter checkout, staff confirm, pack, and dispatch wholesale and dropship orders. Buyers see their own order list and detail on the shop.\n\n- **Users:** Fulfillment / shop ops on `/app`; buyer group members on `/shop`.\n- **Not this module:** Cart checkout (49), PBC files, Koba/Thrift orders.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Staff list | `/app/shop/orders` |\n| Staff detail | `/app/shop/orders/:id` (`ShopOrderDetailHostPage`) |\n| Buyer list / detail | `/shop/:tenantSlug/:shopType/orders` |\n\nCatalog uses `StaffOrderDetailPage`. Dropship uses V2 pages when status is confirmed / processing / ready.\n\n## Data\n`shop_orders` / `shop_order_items`. Staff: `list_shop_orders_staff_page`, `get_shop_order_for_staff`, `get_dropship_order_detail_v2`, `update_shop_order_status_for_staff`, `advance_dropship_order_status`, `cancel_shop_order_dropship`. Buyer: `list_customer_shop_orders`, `get_customer_shop_order`.\n\n```mermaid\nstateDiagram-v2\n  [*] --> confirmed\n  confirmed --> processing: advance_dropship_order_status\n  processing --> ready_for_pickup\n  confirmed --> cancelled: cancel_shop_order_dropship\n```\n\n## Rules that must stay true\n1. Buyers only see their group’s orders; hidden orders stay off the shop list.\n2. Dropship cancel restores reserved stock.\n3. Dropship advance cannot skip the status guards.\n4. Bulk delete is cancelled orders only.\n5. Do not mix Koba/Thrift orders.\n\n## Open gaps (tasks on this module)\nBuyer list capped at 20; dropship statuses without a V2 view show the confirmed page; staff status override can skip cancel stock release; catalog has no cancel RPC; leftover unpaged staff list helper.\n",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-14T06:37:58.907251+00:00",
+  "updated_at": "2026-12-14T07:43:31.333139+00:00",
   "tasks": [
     {
       "id": 118,
@@ -22,10 +22,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:37:59.449+00:00",
+      "completed_at": "2026-12-14T07:43:31.828+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:56:38.5079+00:00",
-      "updated_at": "2026-12-14T06:37:59.50688+00:00"
+      "updated_at": "2026-12-14T07:43:31.887089+00:00"
     },
     {
       "id": 119,
@@ -42,10 +42,10 @@
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:38:00.014+00:00",
+      "completed_at": "2026-12-14T07:43:32.388+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:56:39.153753+00:00",
-      "updated_at": "2026-12-14T06:38:00.075135+00:00"
+      "updated_at": "2026-12-14T07:43:32.450865+00:00"
     },
     {
       "id": 120,
@@ -62,10 +62,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:38:00.592+00:00",
+      "completed_at": "2026-12-14T07:43:33.382+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:56:39.780302+00:00",
-      "updated_at": "2026-12-14T06:38:00.653577+00:00"
+      "updated_at": "2026-12-14T07:43:33.443846+00:00"
     },
     {
       "id": 121,
@@ -82,10 +82,10 @@
       "actual_minutes": 75,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:38:01.276+00:00",
+      "completed_at": "2026-12-14T07:43:33.985+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:56:40.359228+00:00",
-      "updated_at": "2026-12-14T06:38:01.338076+00:00"
+      "updated_at": "2026-12-14T07:43:34.063857+00:00"
     },
     {
       "id": 122,
@@ -102,10 +102,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:38:01.919+00:00",
+      "completed_at": "2026-12-14T07:43:34.804+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:56:40.938149+00:00",
-      "updated_at": "2026-12-14T06:38:01.980701+00:00"
+      "updated_at": "2026-12-14T07:43:34.866843+00:00"
     },
     {
       "id": 123,
@@ -122,10 +122,10 @@
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:38:02.594+00:00",
+      "completed_at": "2026-12-14T07:43:35.505+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:56:41.547207+00:00",
-      "updated_at": "2026-12-14T06:38:02.652748+00:00"
+      "updated_at": "2026-12-14T07:43:35.567874+00:00"
     },
     {
       "id": 165,
@@ -142,10 +142,10 @@
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:38:03.224+00:00",
+      "completed_at": "2026-12-14T07:43:36.077+00:00",
       "sort_order": 6,
       "created_at": "2026-12-13T20:00:19.501684+00:00",
-      "updated_at": "2026-12-14T06:38:03.286374+00:00"
+      "updated_at": "2026-12-14T07:43:36.137403+00:00"
     },
     {
       "id": 219,
@@ -165,7 +165,7 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-14T06:38:03.88134+00:00",
-      "updated_at": "2026-12-14T06:38:03.88134+00:00"
+      "updated_at": "2026-12-14T07:43:36.719495+00:00"
     },
     {
       "id": 220,
@@ -185,7 +185,7 @@
       "completed_at": null,
       "sort_order": 8,
       "created_at": "2026-12-14T06:38:04.438287+00:00",
-      "updated_at": "2026-12-14T06:38:04.438287+00:00"
+      "updated_at": "2026-12-14T07:43:37.325144+00:00"
     },
     {
       "id": 221,
@@ -205,7 +205,27 @@
       "completed_at": null,
       "sort_order": 9,
       "created_at": "2026-12-14T06:38:05.009466+00:00",
-      "updated_at": "2026-12-14T06:38:05.009466+00:00"
+      "updated_at": "2026-12-14T07:43:37.9032+00:00"
+    },
+    {
+      "id": 295,
+      "module_id": 50,
+      "title": "Check order saves that download the screen again",
+      "description": "## Summary\nAfter a save in wholesale and dropship orders, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/shop_order/composables/useShopOrderMutations.ts` (19 refetch calls)\n  - `src/modules/shop_order/composables/useDropshipReturnMutations.ts` (3 refetch calls)\n  - `src/modules/shop_order/composables/useSubmitDropshipOrderMutation.ts` (3 refetch calls)\n  - `src/modules/shop_order/pages/orders/CatalogOrderCreateBillPage.vue` (3 refetch calls)\n  - `src/modules/shop_order/components/ShopDropshipGiftsSettingsCard.vue` (2 refetch calls)\n  - `src/modules/shop_order/composables/useCatalogOrderMutations.ts` (2 refetch calls)\n  - `src/modules/shop_order/composables/useFinalizeDropshipResellDiscountReviewMutation.ts` (2 refetch calls)\n  - `src/modules/shop_order/composables/useShopOrderDetailQuery.ts` (2 refetch calls)\n  - `src/modules/shop_order/composables/useDropshipOrderProcessingDesk.ts` (1 refetch calls)\n  - `src/modules/shop_order/pages/dropship/DropshipOrderDetailV2Page.vue` (1 refetch calls)\n  - `src/modules/shop_order/pages/dropship/DropshipOrderDetailV2ReadyForPickupPage.vue` (1 refetch calls)\n  - `src/modules/shop_order/pages/dropship/DropshipReturnFinalizePage.vue` (1 refetch calls)\n  - `src/modules/shop_order/pages/orders/StaffOrderDetailPage.vue` (1 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "high",
+      "estimated_minutes": 82,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 10,
+      "created_at": "2026-12-14T07:41:17.466991+00:00",
+      "updated_at": "2026-12-14T07:43:38.49862+00:00"
     }
   ]
 }

@@ -5,7 +5,7 @@
   "description": "## Overview\nProvides reconciled financial reporting across all proxy-purchase operations—combining customer receivables, supplier payables, cargo costs, and commission margins into auditable snapshots.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance & Operations Leadership** | View billing reports, inspect customer and AP bill snapshots, verify net margins, and audit unsettled balances. |\n\n## Core Relationships\n- **Report Snapshot Meta → Customer Snapshots:** Captures point-in-time summaries of each Customer Group's billed totals, payments, and outstanding receivables.\n- **Report Snapshot Meta → AP Bill Snapshots:** Captures point-in-time summaries of supplier payables alongside billed order-line totals.\n\n## Reconciliation Flow\n```mermaid\nflowchart LR\n  A[Customer AR Bills] --> C[Billing Report Snapshot]\n  B[Supplier AP Bills] --> C\n  D[Cargo & Profit Rates] --> C\n  C --> E[Customer Receivable Summary]\n  C --> F[Supplier Payable Summary]\n  C --> G[Net Margin & Settlement Audit]\n```\n\n## Key Business Rules & Invariants\n- Report snapshots reconcile Customer AR totals against Supplier AP totals and configured group profit rates.\n- Historical snapshots preserve point-in-time auditability even as new orders and bills are created.",
   "sort_order": 4,
   "status": "pending",
-  "updated_at": "2026-12-14T06:33:15.623698+00:00",
+  "updated_at": "2026-12-14T07:44:14.411163+00:00",
   "tasks": [
     {
       "id": 42,
@@ -22,10 +22,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:33:16.17+00:00",
+      "completed_at": "2026-12-14T07:44:14.923+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:25:42.238465+00:00",
-      "updated_at": "2026-12-14T06:33:16.238303+00:00"
+      "updated_at": "2026-12-14T07:44:14.984595+00:00"
     },
     {
       "id": 43,
@@ -42,10 +42,10 @@
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:33:16.806+00:00",
+      "completed_at": "2026-12-14T07:44:15.57+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T12:25:42.884514+00:00",
-      "updated_at": "2026-12-14T06:33:16.879007+00:00"
+      "updated_at": "2026-12-14T07:44:15.631588+00:00"
     },
     {
       "id": 44,
@@ -62,10 +62,10 @@
       "actual_minutes": 5,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-14T06:33:17.447+00:00",
+      "completed_at": "2026-12-14T07:44:16.167+00:00",
       "sort_order": 2,
       "created_at": "2026-12-11T12:25:43.755446+00:00",
-      "updated_at": "2026-12-14T06:33:17.514987+00:00"
+      "updated_at": "2026-12-14T07:44:16.229518+00:00"
     },
     {
       "id": 45,
@@ -85,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:25:44.623899+00:00",
-      "updated_at": "2026-12-14T06:33:18.106627+00:00"
+      "updated_at": "2026-12-14T07:44:16.818256+00:00"
     },
     {
       "id": 46,
@@ -105,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-11T12:25:45.467514+00:00",
-      "updated_at": "2026-12-14T06:33:18.71412+00:00"
+      "updated_at": "2026-12-14T07:44:17.40892+00:00"
     },
     {
       "id": 200,
@@ -125,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-14T06:32:00.656478+00:00",
-      "updated_at": "2026-12-14T06:33:19.309532+00:00"
+      "updated_at": "2026-12-14T07:44:18.007672+00:00"
     },
     {
       "id": 201,
@@ -145,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-14T06:32:01.209598+00:00",
-      "updated_at": "2026-12-14T06:33:19.896699+00:00"
+      "updated_at": "2026-12-14T07:44:18.595182+00:00"
     },
     {
       "id": 202,
@@ -165,7 +165,27 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-14T06:33:20.528373+00:00",
-      "updated_at": "2026-12-14T06:33:20.528373+00:00"
+      "updated_at": "2026-12-14T07:44:19.421557+00:00"
+    },
+    {
+      "id": 301,
+      "module_id": 68,
+      "title": "Check the proxy billing report after a save",
+      "description": "## Summary\nAfter a save in proxy billing report, the screen often downloads the same data again. Open each save below and keep a download only when the save did not already return the rows on screen.\n\n## Implementation Context\n- **Target Files & Symbols:**\n  - `src/modules/proxy_purchase/components/ProxyPurchaseBillingReportPanel.vue` (1 refetch calls)\n- **Out of Scope:** Saves in other areas. Do not turn off a Refresh button.\n- **Invariant:** The open screen still shows the saved row. When a refetch is removed or marked `bandwidth-ok`, delete that line from `web/src/query/bandwidthGuard.baseline.json` and keep `pnpm run frontend:test` green.\n\n## How to decide\nFor each save in the files above, write the answer down before changing code.\n\n1. Name the save call and the fields the open screen shows after it.\n2. Compare those fields to the save response.\n3. Use the cache when every field on that screen is already in the response. Write the row with `setQueryData`. Mark any other list with `refetchType: 'none'` so it downloads on the next visit.\n4. Keep one download when the screen shows rows this response does not name. A list total, another person's edit, or stock other than the saved row are the usual cases. Write one line naming that query and why.\n5. Add a field to the save response only when the open screen reads that field and a second call exists only to fetch it. Add that field alone.\n6. Do not return a whole list, a joined document, cost, margin, or another person's rows from a single-row save. If the wider response would be larger than the follow-up read, keep the follow-up read.\n7. A Refresh button stays a download. Put `bandwidth-ok` on the line above it.\n\n## Corner cases\n- A failed save leaves the cache as it was.\n- A second click while the first save is still running does not write twice.\n- An empty response does not blank the screen. Download that one query.\n- A detail and a list are both open. Patch the detail from the row. Download the list only when its row cannot be patched.\n- Store the row under the current company id. Do not write a late response into another company's cache.\n- Ignore an older response that arrives after a newer save.\n\n## Test\nOne Vitest per save, on the composable or the page handler that performs it:\n\n- The mock save returns a known row. The open screen cache receives that row.\n- Fields already in that row do not cause a second read.\n- A query whose data is not in the row is not fetched, or the test name states why that one fetch stays.\n- A failed save does not clear the cache.\n- An empty body does not clear the cache.\n- A field added to the response is present. The response does not grow a list, a join, or another entity.\n",
+      "acceptance_note": "- [ ] Each save is marked cache or one named download, with the reason\n- [ ] A field is added to the save response only when the open screen reads it and that field alone replaces a second call\n- [ ] The wider response does not include a list, cost, margin, or another person's rows\n- [ ] A failed save and an empty body leave the screen in place\n- [ ] A double click does not write twice\n- [ ] A Refresh button still downloads\n- [ ] Verification passes: `pnpm run frontend:test`\n",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "perf",
+      "priority": "low",
+      "estimated_minutes": 20,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 8,
+      "created_at": "2026-12-14T07:41:53.09705+00:00",
+      "updated_at": "2026-12-14T07:44:20.04056+00:00"
     }
   ]
 }
