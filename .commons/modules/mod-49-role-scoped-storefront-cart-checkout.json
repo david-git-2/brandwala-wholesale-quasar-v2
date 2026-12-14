@@ -120,6 +120,44 @@
       "sort_order": 5,
       "created_at": "2026-12-13T15:55:19.577604+00:00",
       "updated_at": "2026-12-13T19:09:22.447687+00:00"
+    },
+    {
+      "id": 163,
+      "module_id": 49,
+      "title": "Block bad cart quantities, a missing price currency, and sold-out checkout",
+      "description": "## Summary\nA shopper can add a zero or negative quantity, skip the minimum sell price when no currency is sent, and check out after the stock has already been sold. Those orders should be refused with a clear error.\n\n## Implementation Context\n- **Repro / Trigger:** `supabase/tests/shop_b2_order_checkout_dropship_bug_hunt.sql` cases 2, 3, and 6, and `supabase/tests/shop_cart_checkout_invariants.sql` TC-PRC-07. Each `throws_ok` gets no exception.\n- **Actual vs. Expected:** `add_to_shop_cart` accepts `p_quantity` <= 0 and a null `p_customer_sell_price_currency_id` that skips the minimum sell price. `submit_dropship_order_from_cart` still succeeds after stock is depleted. `submit_shop_order_from_cart` accepts a price below the floor when currency ids differ.\n- **Suspected Location:** `supabase/schemas/public.sql` — `public.add_to_shop_cart` (line ~3233), `public.submit_dropship_order_from_cart` (line ~49223), `public.submit_shop_order_from_cart` (line ~49447). The session-tenant error later in the shop_b2 file is a test setup gap, not this task.",
+      "acceptance_note": "- [ ] Zero or negative quantity cannot be added to the cart\n- [ ] A sell price without a currency cannot undercut the minimum sell price\n- [ ] Checkout fails when stock was used up after the item was added\n- [ ] Checkout fails when the price is under the floor even if the currency ids differ\n- [ ] Verification passes: `node scripts/test-backend.mjs supabase/tests/shop_b2_order_checkout_dropship_bug_hunt.sql supabase/tests/shop_cart_checkout_invariants.sql`",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "estimated_minutes": 90,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-13T20:00:18.221625+00:00",
+      "updated_at": "2026-12-13T20:00:18.221625+00:00"
+    },
+    {
+      "id": 164,
+      "module_id": 49,
+      "title": "Lock the cart while an order is being placed",
+      "description": "## Summary\nTwo checkouts at the same moment can both read the same cart and place two orders from it. Placing an order should lock that cart until the order is saved.\n\n## Implementation Context\n- **Repro / Trigger:** `supabase/tests/shop_cart_checkout_invariants.sql` TC-IDM-04a and TC-IDM-04b fail. They read `pg_proc.prosrc` for `FOR UPDATE` on `shop_carts`.\n- **Actual vs. Expected:** `submit_dropship_order_from_cart` and `submit_shop_order_from_cart` do not lock the cart row. Expected: `SELECT ... FROM shop_carts ... FOR UPDATE` before items are turned into an order.\n- **Suspected Location:** `supabase/schemas/public.sql` `public.submit_dropship_order_from_cart` (~49223) and `public.submit_shop_order_from_cart` (~49447). Price-floor and quantity guards are a separate task.",
+      "acceptance_note": "- [ ] Wholesale checkout locks the cart row before creating the order\n- [ ] Dropship checkout locks the cart row before creating the order\n- [ ] A second checkout of the same cart cannot create a second order\n- [ ] Verification passes: `node scripts/test-backend.mjs supabase/tests/shop_cart_checkout_invariants.sql`",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "estimated_minutes": 60,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 7,
+      "created_at": "2026-12-13T20:00:18.912569+00:00",
+      "updated_at": "2026-12-13T20:00:18.912569+00:00"
     }
   ]
 }

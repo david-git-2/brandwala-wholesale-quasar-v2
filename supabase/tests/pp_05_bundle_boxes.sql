@@ -27,6 +27,7 @@ DECLARE
 BEGIN
   v_ctx := public._test_pp_bootstrap();
   v_tenant_id := (v_ctx ->> 'tenant_id')::bigint;
+  PERFORM public._test_set_workspace_tenant(v_tenant_id);
   v_cust_group_id := (v_ctx ->> 'customer_group_id')::bigint;
   v_cust_profile_id := (v_ctx ->> 'customer_profile_id')::bigint;
   v_supp_group_id := (v_ctx ->> 'supplier_group_id')::bigint;

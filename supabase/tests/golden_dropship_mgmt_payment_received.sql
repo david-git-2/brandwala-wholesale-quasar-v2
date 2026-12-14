@@ -25,6 +25,7 @@ BEGIN
   v_ctx := public._test_money_kernel_bootstrap();
   PERFORM public._test_pgtap_auth();
   v_tenant := (v_ctx ->> 'tenant_id')::bigint;
+  PERFORM public._test_set_workspace_tenant(v_tenant);
 
   PERFORM public._test_enable_tenant_module(v_tenant, 'shop_order_mgmt');
   PERFORM public._test_enable_tenant_module(v_tenant, 'global_invoice');

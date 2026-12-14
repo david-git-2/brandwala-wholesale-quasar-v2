@@ -120,6 +120,25 @@
       "sort_order": 5,
       "created_at": "2026-12-13T15:56:41.547207+00:00",
       "updated_at": "2026-12-13T19:53:07.506584+00:00"
+    },
+    {
+      "id": 165,
+      "module_id": 50,
+      "title": "Finish the dropship partial-payout check that stops mid-test",
+      "description": "## Summary\nThe dropship payout check stops before it can confirm two partial payouts only pay what was earned. Staff cannot trust that a second payout will not pay the same commission twice.\n\n## Implementation Context\n- **Repro / Trigger:** `pnpm backend:test` file `supabase/tests/dropship_lifecycle_bug_hunt.sql` reports planned 26, ran 25. Cases 1–25 pass. Case 26 is the DO block after the comment `Two partial payouts FIFO` (around line 655). It inserts `shop_orders`, calls `public.record_ledger_transaction`, then expects FIFO tracking. No TAP failure name is printed; the block aborts.\n- **Actual vs. Expected:** The 26th case never runs. Expected: the block completes and the partial-payout assertion passes.\n- **Suspected Location:** Setup in `supabase/tests/dropship_lifecycle_bug_hunt.sql` case 26, and `public._kernel_post_commission_payout` in `supabase/schemas/bills_pays/13_commission_payout.sql`. Investigate the abort first. Do not weaken cases 1–25.",
+      "acceptance_note": "- [ ] The partial-payout case runs to the end and fails the order only if commission would be paid twice\n- [ ] Two partial payouts together do not exceed what the dropshipper earned\n- [ ] Verification passes: `node scripts/test-backend.mjs supabase/tests/dropship_lifecycle_bug_hunt.sql`",
+      "resolution_note": null,
+      "external_ref": null,
+      "source": "api",
+      "tag": "bug",
+      "estimated_minutes": 45,
+      "actual_minutes": 0,
+      "status": "todo",
+      "due_date": null,
+      "completed_at": null,
+      "sort_order": 6,
+      "created_at": "2026-12-13T20:00:19.501684+00:00",
+      "updated_at": "2026-12-13T20:00:19.501684+00:00"
     }
   ]
 }

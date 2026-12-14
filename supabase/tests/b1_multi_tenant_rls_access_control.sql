@@ -1069,23 +1069,48 @@ SELECT ok(
 -- SECTION 5: ANON ROLE BLOCKED ACROSS ALL TARGET TABLES
 -- ============================================================================
 
--- Verify anon gets 0 rows or 42501 on all target tables (GRANT ALL TO anon exists on tasks, so RLS returns 0 rows; check 0 rows + INSERT fails)
+-- Verify anon gets 0 rows or permission denied on all target tables
 SELECT lives_ok(
   $$
     DO $blk$
     DECLARE v_cnt integer;
     BEGIN
       PERFORM pg_temp._b1_set_anon();
-      SELECT count(*) INTO v_cnt FROM public.tasks;
-      IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw tasks'; END IF;
-      SELECT count(*) INTO v_cnt FROM public.task_projects;
-      IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw task_projects'; END IF;
-      SELECT count(*) INTO v_cnt FROM public.costing_files;
-      IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw costing_files'; END IF;
-      SELECT count(*) INTO v_cnt FROM public.investors;
-      IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw investors'; END IF;
-      SELECT count(*) INTO v_cnt FROM public.shop_orders;
-      IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw shop_orders'; END IF;
+      BEGIN
+        SELECT count(*) INTO v_cnt FROM public.tasks;
+        IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw tasks'; END IF;
+      EXCEPTION
+        WHEN insufficient_privilege THEN
+          NULL;
+      END;
+      BEGIN
+        SELECT count(*) INTO v_cnt FROM public.task_projects;
+        IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw task_projects'; END IF;
+      EXCEPTION
+        WHEN insufficient_privilege THEN
+          NULL;
+      END;
+      BEGIN
+        SELECT count(*) INTO v_cnt FROM public.costing_files;
+        IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw costing_files'; END IF;
+      EXCEPTION
+        WHEN insufficient_privilege THEN
+          NULL;
+      END;
+      BEGIN
+        SELECT count(*) INTO v_cnt FROM public.investors;
+        IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw investors'; END IF;
+      EXCEPTION
+        WHEN insufficient_privilege THEN
+          NULL;
+      END;
+      BEGIN
+        SELECT count(*) INTO v_cnt FROM public.shop_orders;
+        IF v_cnt <> 0 THEN RAISE EXCEPTION 'anon saw shop_orders'; END IF;
+      EXCEPTION
+        WHEN insufficient_privilege THEN
+          NULL;
+      END;
     END $blk$;
   $$,
   'B1.45: anon role sees 0 rows across all target tables'

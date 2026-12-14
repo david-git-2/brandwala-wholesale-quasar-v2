@@ -61,6 +61,7 @@ BEGIN
   v_ctx := public._test_money_kernel_bootstrap();
   PERFORM public._test_pgtap_auth();
   v_tenant := (v_ctx ->> 'tenant_id')::bigint;
+  PERFORM public._test_set_workspace_tenant(v_tenant);
   v_cust_profile := (v_ctx ->> 'customer_profile_id')::bigint;
   v_bdt := public._test_ensure_global_currency('BDT', 'Bangladesh Taka', '৳');
   v_usd := public._test_ensure_global_currency('USD', 'US Dollar', '$');

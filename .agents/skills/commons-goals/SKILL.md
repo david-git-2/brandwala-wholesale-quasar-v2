@@ -207,17 +207,28 @@ Use `scripts/commons-sync.mjs` (`"commons": "node scripts/commons-sync.mjs"` in 
   - `PATCH $THE_COMMONS_API_URL/dod/{dodId}` (set `is_done: true` when related tasks are done)
   - `DELETE $THE_COMMONS_API_URL/dod/{dodId}`
 - **Create task:**
-  `POST $THE_COMMONS_API_URL/goals/3/tasks` (`tag` defaults to `"feature"` and can also be updated via `PATCH /tasks/{taskId}`)
+  `POST $THE_COMMONS_API_URL/goals/3/tasks`
+  Always set both `tag` and `priority`. `tag` defaults to `"feature"`; `priority` defaults to `"medium"`.
+  - `urgent`: blockers, broken builds, data-loss/security bugs, or critical-path items.
+  - `high`: core milestone deliverables or high-impact user-facing fixes.
+  - `medium`: standard feature work, refactors, or improvements.
+  - `low`: nice-to-have polish, minor docs, or non-blocking cleanups.
+  - `none`: unprioritized backlog/research items.
   ```json
   {
     "module_id": 0,
     "title": "...",
     "tag": "feature|bug|test|refactor|perf|docs|chore|design|research",
+    "priority": "urgent|high|medium|low|none",
     "description": "...",
     "acceptance_note": "...",
     "estimated_minutes": 60
   }
   ```
+- **Update priority:**
+  `PATCH $THE_COMMONS_API_URL/tasks/{taskId}` with `{ "priority": "urgent|high|medium|low|none" }`.
+- **Filter tasks:**
+  `GET $THE_COMMONS_API_URL/goals/3/tasks` (or `/tasks`) with `?priority=urgent,high` alongside `?status=`, `?tag=`, and `?q=`.
 - **Do not PATCH `in_progress`.** Only complete after tests/typecheck pass:
   `PATCH $THE_COMMONS_API_URL/tasks/{taskId}`
   ```json
