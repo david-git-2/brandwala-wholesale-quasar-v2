@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/finance/submodules/bills_pays/BILLS_PAYS.md`.\nKernel rules: `web/src/modules/finance/MONEY_KERNEL.md` (module 51).\n\n## Purpose\nStaff raise customer invoices and vendor bills, take or send cash, and apply it so due goes down — without double-billing or cash that never hits a bill.\n\n- **Users:** Finance (`global_invoice`, `payments`, `cashbook`) on `/app`.\n- **Not this module:** Proxy-purchase AP/AR lists (43), kernel internals (51), Koba/Thrift.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Bills | `/app/bills` |\n| Pay / CN | `/app/bills/:billId/pay`, `/adjustment` |\n| Payments | `/app/payments` |\n\nCompose/issue: `rpc_create_bill`. One-bill pay: `useRecordBillPaymentMutation` → `rpc_pay_bills`. List: `list_bills_desk_page`.\n\n```mermaid\nflowchart LR\n  Create[rpc_create_bill] --> Bill\n  Bill --> Pay[rpc_pay_bills]\n  Pay --> Due[due_amount]\n```\n\n## Rules that must stay true\n1. Same source key cannot make a second open bill.\n2. Pay cannot exceed due.\n3. AR collect and AP payout hit kernel lots, then settlements.\n4. Issued bills are not silently rewritten — CN/DN or void.\n5. Books tenant isolation.\n6. Do not mix Koba/Thrift bills.\n\n## Open gaps (tasks on this module)\nAR collect is two RPCs; payments UI reads `public.pays`; open-bill query misses kernel `partial`; AP payout still legacy RPC; brand table writes; `listBills` has no cursor.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-13T15:59:13.983147+00:00",
+  "updated_at": "2026-12-14T04:19:58.436094+00:00",
   "tasks": [
     {
       "id": 132,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 75,
       "actual_minutes": 75,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:57:55.372+00:00",
+      "completed_at": "2026-12-14T04:19:58.931+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:59:14.644063+00:00",
-      "updated_at": "2026-12-13T17:57:55.455216+00:00"
+      "updated_at": "2026-12-14T04:19:58.994962+00:00"
     },
     {
       "id": 133,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 70,
       "actual_minutes": 70,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:32:45.999+00:00",
+      "completed_at": "2026-12-14T04:19:59.496+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:59:15.251325+00:00",
-      "updated_at": "2026-12-13T18:32:46.083362+00:00"
+      "updated_at": "2026-12-14T04:19:59.560826+00:00"
     },
     {
       "id": 134,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:30:56.875+00:00",
+      "completed_at": "2026-12-14T04:20:00.054+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:59:15.865258+00:00",
-      "updated_at": "2026-12-13T18:30:56.984647+00:00"
+      "updated_at": "2026-12-14T04:20:00.117736+00:00"
     },
     {
       "id": 135,
@@ -74,14 +77,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 80,
       "actual_minutes": 80,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:14:58.101+00:00",
+      "completed_at": "2026-12-14T04:20:00.607+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:59:16.442566+00:00",
-      "updated_at": "2026-12-13T18:14:58.186087+00:00"
+      "updated_at": "2026-12-14T04:20:00.687646+00:00"
     },
     {
       "id": 136,
@@ -93,14 +97,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:29:46.83+00:00",
+      "completed_at": "2026-12-14T04:20:01.192+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:59:17.017398+00:00",
-      "updated_at": "2026-12-13T18:29:46.915658+00:00"
+      "updated_at": "2026-12-14T04:20:01.256726+00:00"
     },
     {
       "id": 137,
@@ -112,14 +117,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "medium",
       "estimated_minutes": 35,
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:57:05.496+00:00",
+      "completed_at": "2026-12-14T04:20:01.746+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:59:17.618075+00:00",
-      "updated_at": "2026-12-13T18:57:05.561018+00:00"
+      "updated_at": "2026-12-14T04:20:01.808443+00:00"
     }
   ]
 }

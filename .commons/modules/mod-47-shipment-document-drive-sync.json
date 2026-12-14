@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/procurement_stock/SHIPMENT_DRIVE.md`.\n\n## Purpose\nKeep shipment papers (Excel, pictures, public tracking) together. Commons also named Google Drive folder sync and image cleanup.\n\n- **Users:** Logistics / ops (`global_shipment`).\n- **Not this module:** Shipment AP costing (44), warehouse bins (45), Koba/Thrift stock tables.\n\n## Surfaces\n| Paper | Path / code |\n| --- | --- |\n| Excel download | `buildShipmentExcelWorkbook.ts` + `useInboundShipmentActions.ts` |\n| Markdown copy | `ShipmentLineItemsV2Page.vue` → `buildShipmentItemsMarkdown.ts` |\n| Pictures | `global_shipment_items.image_url`; Excel via `excelImageExport.ts` (Drive URL rewrite + `image-proxy`) |\n| Public tracking | `/track/shipment/:token` |\n| Thrift delete | `supabase/functions/cloudinary-delete/` |\n| Drive sync | **missing** — `drive-sync-shipment` / `drive-upload` / `drive-delete` not in `supabase/functions/` or `config.toml` |\n\n## Rules that must stay true\n1. Public tracking: no cost, supplier, or PII.\n2. `image-proxy` blocks private/SSRF hosts (`verify_jwt = false` is required for Excel/preview).\n3. Cloudinary delete only thrift public ids.\n4. Staff Excel/markdown may include cost; public page must not.\n\n## Open gaps (tasks on this module)\nDrive functions gone; Excel still uses Drive file ids; Unsplash fallback image; markdown includes cost; `cloudinary-delete` not in `config.toml`.\n",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-13T15:49:33.853146+00:00",
+  "updated_at": "2026-12-14T04:19:35.383203+00:00",
   "tasks": [
     {
       "id": 101,
@@ -17,6 +17,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 180,
       "actual_minutes": 0,
       "status": "todo",
@@ -24,7 +25,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:49:34.563837+00:00",
-      "updated_at": "2026-12-13T15:49:34.563837+00:00"
+      "updated_at": "2026-12-14T04:19:36.039657+00:00"
     },
     {
       "id": 102,
@@ -36,6 +37,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 20,
       "actual_minutes": 0,
       "status": "todo",
@@ -43,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:49:35.152806+00:00",
-      "updated_at": "2026-12-13T15:49:35.152806+00:00"
+      "updated_at": "2026-12-14T04:19:36.953324+00:00"
     },
     {
       "id": 103,
@@ -55,6 +57,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 15,
       "actual_minutes": 0,
       "status": "todo",
@@ -62,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-13T15:49:35.780075+00:00",
-      "updated_at": "2026-12-13T15:49:35.780075+00:00"
+      "updated_at": "2026-12-14T04:19:37.56293+00:00"
     },
     {
       "id": 104,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 30,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:49:36.376023+00:00",
-      "updated_at": "2026-12-13T15:49:36.376023+00:00"
+      "updated_at": "2026-12-14T04:19:38.199805+00:00"
     },
     {
       "id": 105,
@@ -93,6 +97,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "high",
       "estimated_minutes": 25,
       "actual_minutes": 0,
       "status": "todo",
@@ -100,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:49:37.013648+00:00",
-      "updated_at": "2026-12-13T15:49:37.013648+00:00"
+      "updated_at": "2026-12-14T04:19:38.873435+00:00"
     }
   ]
 }

@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/comments/COMMENTS.md`.\n\n## Purpose\nStaff leave a short note on a record (task, later order / costing file). The note stays on that record. Not a chat app and not threaded replies.\n\n- **Users:** App-scoped staff on `/app`. Shop-only members must not write app notes.\n- **Not this module:** Task list (58), notification settings, Koba/Thrift.\n\n## Surfaces\n`CommentPanel.vue` — today only `TaskDetailDrawer` (`entity-type=task`). RPCs: `list_comments`, `add_comment`, `soft_delete_comment`.\n\n```mermaid\nflowchart LR\n  CommentPanel --> list_comments\n  CommentPanel --> add_comment\n  author --> soft_delete_comment\n```\n\n## Rules that must stay true\n1. Other companies cannot read or post these notes.\n2. Direct INSERT is blocked; RPCs write.\n3. List trims type/id the same as add.\n4. Shop-scoped members cannot comment on app records.\n5. Only the author can delete their note.\n\n## Open gaps (tasks on this module)\nAnon GRANTs; any fake entity_type/id; viewers can post; panel missing on orders/costing; table SELECT dumps the whole tenant.\n",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-13T16:04:57.649066+00:00",
+  "updated_at": "2026-12-14T04:20:15.642774+00:00",
   "tasks": [
     {
       "id": 155,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 25,
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:49:17.646+00:00",
+      "completed_at": "2026-12-14T04:20:16.137+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T16:04:58.338449+00:00",
-      "updated_at": "2026-12-13T17:49:17.70696+00:00"
+      "updated_at": "2026-12-14T04:20:16.200591+00:00"
     },
     {
       "id": 156,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:48:48.2+00:00",
+      "completed_at": "2026-12-14T04:20:16.706+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T16:04:58.947074+00:00",
-      "updated_at": "2026-12-13T17:48:48.273378+00:00"
+      "updated_at": "2026-12-14T04:20:16.772047+00:00"
     },
     {
       "id": 157,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 30,
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:47:38.924+00:00",
+      "completed_at": "2026-12-14T04:20:17.356+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T16:04:59.541501+00:00",
-      "updated_at": "2026-12-13T17:47:39.007442+00:00"
+      "updated_at": "2026-12-14T04:20:17.419692+00:00"
     },
     {
       "id": 158,
@@ -74,14 +77,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 25,
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:46:04.798+00:00",
+      "completed_at": "2026-12-14T04:20:17.977+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T16:05:00.156798+00:00",
-      "updated_at": "2026-12-13T17:46:04.884627+00:00"
+      "updated_at": "2026-12-14T04:20:18.044539+00:00"
     },
     {
       "id": 159,
@@ -93,14 +97,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 50,
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:44:58.025+00:00",
+      "completed_at": "2026-12-14T04:20:18.531+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T16:05:00.786553+00:00",
-      "updated_at": "2026-12-13T17:44:58.126002+00:00"
+      "updated_at": "2026-12-14T04:20:18.595411+00:00"
     }
   ]
 }

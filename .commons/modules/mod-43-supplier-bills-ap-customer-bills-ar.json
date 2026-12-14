@@ -5,7 +5,7 @@
   "description": "## Overview\nConnects Main Order Lines and delivered goods to formal financial documents—managing both Supplier Payables (AP Bills) and Customer Receivables (AR Bills) without double-billing or orphaned balances.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance / Billing Admin** | Create, edit, and review Store AP Bills, General AP Bills, and Customer AR Bills; print customer invoices. |\n| **Supplier Partner (Admin)** | Submit or review store-level AP bills for orders they placed. |\n| **Customer Admin** | View and download/print their Customer AR Bills in the portal. |\n\n## Core Relationships\n- **Main Order Line ↔ Supplier Bill (AP):** Store AP Bills and general AP Bills reference specific order lines and billed quantities so every supplier payable traces back to an actual order.\n- **Order Line / Bundle Delivery ↔ Customer Bill (AR):** Customer AR Bills aggregate item purchase costs, Customer Group profit/commission rates, and cargo/weight charges into printable invoices.\n\n## Order Line ↔ Bill Relationship Flow\n```mermaid\nflowchart TD\n  A[Main Order Line: Order Placed] --> B[Calculate Remaining Unbilled Qty]\n  B --> C[Create / Edit Supplier Bill AP]\n  C --> D{Placement Cancelled or Qty Reduced?}\n  D -- Yes --> E[Sync / Prevent Dangling AP Payable]\n  D -- No --> F[AP Bill Validated]\n  A --> G[Received / Packed for Customer]\n  G --> H[Generate Customer Bill AR]\n  H --> I[Printable Customer Invoice]\n```\n\n## Key Business Rules & Invariants\n- **No Double-Billing:** Total billed quantity across all AP bills for an order line cannot exceed its placed/ordered quantity.\n- **No Dangling Payables:** Changes or cancellations on order-line placement automatically synchronize with linked AP bills so unbacked payables cannot remain open.\n- **Traceable AR Invoicing:** Every Customer AR Bill line links back to its underlying order line and Customer Group pricing/profit rules.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T16:29:56.769247+00:00",
+  "updated_at": "2026-12-14T04:19:23.720503+00:00",
   "tasks": [
     {
       "id": 35,
@@ -17,14 +17,15 @@
       "external_ref": "develop",
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 120,
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T17:16:02.652+00:00",
+      "completed_at": "2026-12-14T04:19:24.323+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:21:58.799154+00:00",
-      "updated_at": "2026-12-11T17:16:02.706973+00:00"
+      "updated_at": "2026-12-14T04:19:24.392836+00:00"
     },
     {
       "id": 36,
@@ -36,14 +37,15 @@
       "external_ref": "develop",
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 60,
       "actual_minutes": 5,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T16:29:58.497+00:00",
+      "completed_at": "2026-12-14T04:19:24.89+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T12:22:00.140118+00:00",
-      "updated_at": "2026-12-11T16:29:58.558643+00:00"
+      "updated_at": "2026-12-14T04:19:24.959464+00:00"
     },
     {
       "id": 37,
@@ -55,6 +57,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 180,
       "actual_minutes": 0,
       "status": "todo",
@@ -62,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:22:00.803484+00:00",
-      "updated_at": "2026-12-11T16:29:59.273909+00:00"
+      "updated_at": "2026-12-14T04:19:25.587572+00:00"
     },
     {
       "id": 38,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 150,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:22:01.420017+00:00",
-      "updated_at": "2026-12-11T16:29:59.909707+00:00"
+      "updated_at": "2026-12-14T04:19:26.164165+00:00"
     },
     {
       "id": 162,
@@ -93,6 +97,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 90,
       "actual_minutes": 0,
       "status": "todo",
@@ -100,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T20:00:17.509627+00:00",
-      "updated_at": "2026-12-13T20:00:17.509627+00:00"
+      "updated_at": "2026-12-14T04:19:26.812329+00:00"
     }
   ]
 }

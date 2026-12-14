@@ -5,7 +5,7 @@
   "description": "## Overview\nProvides reconciled financial reporting across all proxy-purchase operations—combining customer receivables, supplier payables, cargo costs, and commission margins into auditable snapshots.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Finance & Operations Leadership** | View billing reports, inspect customer and AP bill snapshots, verify net margins, and audit unsettled balances. |\n\n## Core Relationships\n- **Report Snapshot Meta → Customer Snapshots:** Captures point-in-time summaries of each Customer Group's billed totals, payments, and outstanding receivables.\n- **Report Snapshot Meta → AP Bill Snapshots:** Captures point-in-time summaries of supplier payables alongside billed order-line totals.\n\n## Reconciliation Flow\n```mermaid\nflowchart LR\n  A[Customer AR Bills] --> C[Billing Report Snapshot]\n  B[Supplier AP Bills] --> C\n  D[Cargo & Profit Rates] --> C\n  C --> E[Customer Receivable Summary]\n  C --> F[Supplier Payable Summary]\n  C --> G[Net Margin & Settlement Audit]\n```\n\n## Key Business Rules & Invariants\n- Report snapshots reconcile Customer AR totals against Supplier AP totals and configured group profit rates.\n- Historical snapshots preserve point-in-time auditability even as new orders and bills are created.",
   "sort_order": 4,
   "status": "pending",
-  "updated_at": "2026-12-11T16:30:06.275724+00:00",
+  "updated_at": "2026-12-14T04:20:27.526484+00:00",
   "tasks": [
     {
       "id": 42,
@@ -17,14 +17,15 @@
       "external_ref": "local",
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 120,
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T17:33:06.09+00:00",
+      "completed_at": "2026-12-14T04:20:28.008+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:25:42.238465+00:00",
-      "updated_at": "2026-12-11T17:33:06.172348+00:00"
+      "updated_at": "2026-12-14T04:20:28.068547+00:00"
     },
     {
       "id": 43,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 120,
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T17:35:31.24+00:00",
+      "completed_at": "2026-12-14T04:20:28.561+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T12:25:42.884514+00:00",
-      "updated_at": "2026-12-11T17:35:31.32995+00:00"
+      "updated_at": "2026-12-14T04:20:28.621101+00:00"
     },
     {
       "id": 44,
@@ -55,14 +57,15 @@
       "external_ref": "develop",
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 60,
       "actual_minutes": 5,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T17:22:55.451+00:00",
+      "completed_at": "2026-12-14T04:20:29.103+00:00",
       "sort_order": 2,
       "created_at": "2026-12-11T12:25:43.755446+00:00",
-      "updated_at": "2026-12-11T17:22:55.509323+00:00"
+      "updated_at": "2026-12-14T04:20:29.163721+00:00"
     },
     {
       "id": 45,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 150,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T12:25:44.623899+00:00",
-      "updated_at": "2026-12-11T16:30:09.254978+00:00"
+      "updated_at": "2026-12-14T04:20:29.70144+00:00"
     },
     {
       "id": 46,
@@ -93,6 +97,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 150,
       "actual_minutes": 0,
       "status": "todo",
@@ -100,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-11T12:25:45.467514+00:00",
-      "updated_at": "2026-12-11T16:30:09.899299+00:00"
+      "updated_at": "2026-12-14T04:20:30.262373+00:00"
     }
   ]
 }

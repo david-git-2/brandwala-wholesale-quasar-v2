@@ -5,7 +5,7 @@
   "description": "## Overview\nProvides a dedicated portal where wholesale and proxy-purchase customers create, submit, and monitor their purchase requests without seeing internal supplier details.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Customer Admin** | Create/edit/delete draft requests, submit requests, and view all group requests, progress summaries, and customer bills (group membership is managed solely by internal Admins). |\n| **Customer Staff** | Create draft requests, add product lines (URLs, quantities, target prices), submit requests, and track progress for their group. |\n| **Operations Team** | Review submitted requests, move lines into processing, and communicate status or cancellations. |\n\n## Core Relationships\n- **Customer Group → Members:** Every customer belongs to a Customer Group (with `Admin` or `Staff` role) and a configured profit/commission rate.\n- **Purchase Request → Main Order Lines:** One Purchase Request (`Draft` → `Requested`, assigned a request number) contains one or more Main Order Lines.\n- **Portal Visibility:** Customers see live progress summaries per request and order line, plus their Customer Bills (AR) and customer-safe AR bill print preview (never internal supplier or actual cost bills).\n\n## End-to-End Customer Request Flow\n```mermaid\nflowchart TD\n  A[Customer creates Draft Request] --> B[Add Main Order Lines: URL, Qty, Target Price]\n  B --> C{Submit Request?}\n  C -- Keep editing --> B\n  C -- Submit --> D[Request Status: Requested]\n  D --> E[Operations reviews & starts Processing]\n  E --> F[Live Progress Summary visible in Portal]\n  F --> G[Delivered / Done or Cancelled]\n```\n\n## Key Business Rules & Invariants\n- Every order line requires a non-blank product URL and a positive needed quantity.\n- Customers only access their own Customer Group's requests, progress summaries, and bills.\n- Draft requests can be edited before submission; once submitted, fulfillment is controlled by Operations.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-11T16:29:52.92229+00:00",
+  "updated_at": "2026-12-14T04:19:20.775844+00:00",
   "tasks": [
     {
       "id": 27,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 120,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T16:29:53.568+00:00",
+      "completed_at": "2026-12-14T04:19:21.318+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T11:56:44.816113+00:00",
-      "updated_at": "2026-12-11T16:29:53.629999+00:00"
+      "updated_at": "2026-12-14T04:19:21.383081+00:00"
     },
     {
       "id": 28,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 120,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T16:29:54.211+00:00",
+      "completed_at": "2026-12-14T04:19:21.957+00:00",
       "sort_order": 1,
       "created_at": "2026-12-11T11:56:45.534065+00:00",
-      "updated_at": "2026-12-11T16:29:54.273789+00:00"
+      "updated_at": "2026-12-14T04:19:22.020793+00:00"
     },
     {
       "id": 29,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "medium",
       "estimated_minutes": 90,
       "actual_minutes": 3,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T17:38:28.705+00:00",
+      "completed_at": "2026-12-14T04:19:22.554+00:00",
       "sort_order": 2,
       "created_at": "2026-12-11T11:56:46.146254+00:00",
-      "updated_at": "2026-12-11T17:38:28.773751+00:00"
+      "updated_at": "2026-12-14T04:19:22.616364+00:00"
     },
     {
       "id": 30,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 120,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-11T11:56:46.711843+00:00",
-      "updated_at": "2026-12-11T16:29:56.216161+00:00"
+      "updated_at": "2026-12-14T04:19:23.234609+00:00"
     }
   ]
 }

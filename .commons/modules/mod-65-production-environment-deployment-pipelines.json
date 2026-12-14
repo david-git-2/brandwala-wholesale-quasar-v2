@@ -5,6 +5,6 @@
   "description": "- **Purpose:** Standardizes environment switching, database schema/type generation, and safe production deployments.\n- **Users:** Release managers and engineers.\n- **Scope:** Covers local-to-production environment workflows, migration safety, and frontend/backend deployment scripts.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T11:20:08.806079+00:00",
+  "updated_at": "2026-12-14T04:20:22.086111+00:00",
   "tasks": []
 }

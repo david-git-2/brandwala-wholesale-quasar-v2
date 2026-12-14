@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/finance/MONEY_KERNEL.md`.\n\n## Purpose\nThis is the only allowed cash engine for the books company. Deposits, transfers, and bill pays must land on **lots** (`money_kernel.cash_bundles`) with an immutable pay row. Controllers must be able to replay who moved what.\n\n- **Users:** Finance controllers (read); billing/wallet/shop writers (RPCs only).\n- **Not this module:** Desk chrome, module 62 test packaging, Koba/Thrift tills.\n\n## Surfaces\nSQL: `supabase/schemas/money_kernel_v2/`. Client writes: `moneyKernelRepository.ts` (`rpc_deposit`, `rpc_pay_bills`, …). Do not write kernel tables from the app.\n\n## Data\n`pays` + `pay_bundle_lines` + `cash_bundles` + `bills` / `bill_settlements` / `bill_events`. Apply: deferred `fn_pays_apply`. Access: `assert_kernel_money_access`.\n\n```mermaid\nflowchart LR\n  RPC --> Pay[pays]\n  RPC --> Lines[pay_bundle_lines]\n  Pay --> Apply[fn_pays_apply]\n  Lines --> Apply\n  Apply --> Lot[cash_bundles.amount]\n```\n\n## Rules that must stay true\n1. No table INSERT/UPDATE/DELETE for `authenticated`.\n2. Posted pays are immutable; void/revert restores lots.\n3. Withdrawal/transfer/payment debits sum to the pay amount.\n4. Closed lots are zero.\n5. Idempotency cannot change the payload.\n6. Bill paid+due+write-off = total (except voided).\n7. Other companies cannot post this book.\n8. Do not mix Koba/Thrift cash.\n\n## Open gaps (tasks on this module)\n`public.pays` still shown in the payments list; JWT tenant vs RPC tenant; PUBLIC execute on definer RPCs; unused `available_balance`; unused outbox; leftover pot apply in `22_`; transfer credit sizing; `verify:money` skips kernel suites.\n",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-13T15:58:24.201701+00:00",
+  "updated_at": "2026-12-14T04:19:53.21082+00:00",
   "tasks": [
     {
       "id": 124,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 90,
       "actual_minutes": 90,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:00:48.921+00:00",
+      "completed_at": "2026-12-14T04:19:53.862+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:58:24.812223+00:00",
-      "updated_at": "2026-12-13T18:00:49.002536+00:00"
+      "updated_at": "2026-12-14T04:19:53.934344+00:00"
     },
     {
       "id": 125,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 60,
       "actual_minutes": 60,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:40:23.271+00:00",
+      "completed_at": "2026-12-14T04:19:54.532+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:58:25.430061+00:00",
-      "updated_at": "2026-12-13T18:40:23.348878+00:00"
+      "updated_at": "2026-12-14T04:19:54.59384+00:00"
     },
     {
       "id": 126,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:38:52.829+00:00",
+      "completed_at": "2026-12-14T04:19:55.125+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:58:26.123702+00:00",
-      "updated_at": "2026-12-13T18:38:52.909119+00:00"
+      "updated_at": "2026-12-14T04:19:55.187675+00:00"
     },
     {
       "id": 127,
@@ -74,14 +77,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 35,
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:41:22.564+00:00",
+      "completed_at": "2026-12-14T04:19:55.681+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:58:26.731405+00:00",
-      "updated_at": "2026-12-13T18:41:22.641675+00:00"
+      "updated_at": "2026-12-14T04:19:55.7421+00:00"
     },
     {
       "id": 128,
@@ -93,14 +97,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "medium",
       "estimated_minutes": 25,
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:51:36.635+00:00",
+      "completed_at": "2026-12-14T04:19:56.23+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:58:27.381872+00:00",
-      "updated_at": "2026-12-13T18:51:36.712726+00:00"
+      "updated_at": "2026-12-14T04:19:56.291685+00:00"
     },
     {
       "id": 129,
@@ -112,14 +117,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 50,
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:37:05.018+00:00",
+      "completed_at": "2026-12-14T04:19:56.793+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:58:27.955281+00:00",
-      "updated_at": "2026-12-13T18:37:05.123759+00:00"
+      "updated_at": "2026-12-14T04:19:56.855091+00:00"
     },
     {
       "id": 130,
@@ -131,14 +137,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "chore",
+      "priority": "medium",
       "estimated_minutes": 30,
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:52:47.695+00:00",
+      "completed_at": "2026-12-14T04:19:57.391+00:00",
       "sort_order": 6,
       "created_at": "2026-12-13T15:58:28.523176+00:00",
-      "updated_at": "2026-12-13T17:52:47.77594+00:00"
+      "updated_at": "2026-12-14T04:19:57.456199+00:00"
     },
     {
       "id": 131,
@@ -150,14 +157,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 55,
       "actual_minutes": 55,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:55:01.138+00:00",
+      "completed_at": "2026-12-14T04:19:57.943+00:00",
       "sort_order": 7,
       "created_at": "2026-12-13T15:58:29.190323+00:00",
-      "updated_at": "2026-12-13T17:55:01.220511+00:00"
+      "updated_at": "2026-12-14T04:19:58.004+00:00"
     }
   ]
 }

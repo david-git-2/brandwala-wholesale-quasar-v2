@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/shop_order/ORDER_MGMT.md`.\n\n## Purpose\nAfter checkout, staff confirm, pack, and dispatch wholesale and dropship orders. Buyers see their own order list and detail on the shop.\n\n- **Users:** Fulfillment / shop ops on `/app`; buyer group members on `/shop`.\n- **Not this module:** Cart checkout (49), PBC files, Koba/Thrift orders.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Staff list | `/app/shop/orders` |\n| Staff detail | `/app/shop/orders/:id` (`ShopOrderDetailHostPage`) |\n| Buyer list / detail | `/shop/:tenantSlug/:shopType/orders` |\n\nCatalog uses `StaffOrderDetailPage`. Dropship uses V2 pages when status is confirmed / processing / ready.\n\n## Data\n`shop_orders` / `shop_order_items`. Staff: `list_shop_orders_staff_page`, `get_shop_order_for_staff`, `get_dropship_order_detail_v2`, `update_shop_order_status_for_staff`, `advance_dropship_order_status`, `cancel_shop_order_dropship`. Buyer: `list_customer_shop_orders`, `get_customer_shop_order`.\n\n```mermaid\nstateDiagram-v2\n  [*] --> confirmed\n  confirmed --> processing: advance_dropship_order_status\n  processing --> ready_for_pickup\n  confirmed --> cancelled: cancel_shop_order_dropship\n```\n\n## Rules that must stay true\n1. Buyers only see their group’s orders; hidden orders stay off the shop list.\n2. Dropship cancel restores reserved stock.\n3. Dropship advance cannot skip the status guards.\n4. Bulk delete is cancelled orders only.\n5. Do not mix Koba/Thrift orders.\n\n## Open gaps (tasks on this module)\nBuyer list capped at 20; dropship statuses without a V2 view show the confirmed page; staff status override can skip cancel stock release; catalog has no cancel RPC; leftover unpaged staff list helper.\n",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-13T15:56:37.899297+00:00",
+  "updated_at": "2026-12-14T04:19:48.608796+00:00",
   "tasks": [
     {
       "id": 118,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 35,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:50:32.466+00:00",
+      "completed_at": "2026-12-14T04:19:49.174+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:56:38.5079+00:00",
-      "updated_at": "2026-12-13T19:50:32.549833+00:00"
+      "updated_at": "2026-12-14T04:19:49.236372+00:00"
     },
     {
       "id": 119,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:45:02.445+00:00",
+      "completed_at": "2026-12-14T04:19:49.747+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:56:39.153753+00:00",
-      "updated_at": "2026-12-13T19:45:02.513594+00:00"
+      "updated_at": "2026-12-14T04:19:49.809303+00:00"
     },
     {
       "id": 120,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:20:27.121+00:00",
+      "completed_at": "2026-12-14T04:19:50.287+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:56:39.780302+00:00",
-      "updated_at": "2026-12-13T19:20:27.223569+00:00"
+      "updated_at": "2026-12-14T04:19:50.348606+00:00"
     },
     {
       "id": 121,
@@ -74,14 +77,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 60,
       "actual_minutes": 75,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:05:52.255+00:00",
+      "completed_at": "2026-12-14T04:19:50.869+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:56:40.359228+00:00",
-      "updated_at": "2026-12-13T19:05:52.336421+00:00"
+      "updated_at": "2026-12-14T04:19:50.946366+00:00"
     },
     {
       "id": 122,
@@ -93,14 +97,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "chore",
+      "priority": "medium",
       "estimated_minutes": 20,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:52:04.351+00:00",
+      "completed_at": "2026-12-14T04:19:51.448+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:56:40.938149+00:00",
-      "updated_at": "2026-12-13T19:52:04.413936+00:00"
+      "updated_at": "2026-12-14T04:19:51.512397+00:00"
     },
     {
       "id": 123,
@@ -112,14 +117,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "medium",
       "estimated_minutes": 30,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:53:07.423+00:00",
+      "completed_at": "2026-12-14T04:19:52.044+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:56:41.547207+00:00",
-      "updated_at": "2026-12-13T19:53:07.506584+00:00"
+      "updated_at": "2026-12-14T04:19:52.106793+00:00"
     },
     {
       "id": 165,
@@ -131,6 +137,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -138,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-13T20:00:19.501684+00:00",
-      "updated_at": "2026-12-13T20:00:19.501684+00:00"
+      "updated_at": "2026-12-14T04:19:52.719819+00:00"
     }
   ]
 }

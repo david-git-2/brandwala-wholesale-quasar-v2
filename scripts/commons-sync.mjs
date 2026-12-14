@@ -275,6 +275,7 @@ async function push(filterFile) {
             module_id: updated.id,
             title: t.title,
             tag: t.tag || 'feature',
+            priority: t.priority || 'medium',
             description: t.description,
             acceptance_note: t.acceptance_note,
             resolution_note: t.resolution_note,
@@ -286,6 +287,7 @@ async function push(filterFile) {
           const savedTask = t.id
             ? await api('PATCH', `/tasks/${t.id}`, tPayload)
             : await api('POST', `/goals/${GOAL_ID}/tasks`, tPayload);
+          if (t.priority && !savedTask.priority) savedTask.priority = t.priority;
           updated.tasks.push(savedTask);
         }
       }

@@ -5,6 +5,6 @@
   "description": "- **Purpose:** Manages sourcing, grading, and listing workflows for second-hand or specialty thrift inventory.\n- **Users:** Thrift sourcing and catalog operators.\n- **Scope:** Tracks unique or batch-based thrift items, condition/pricing details, and availability for sale.",
   "sort_order": 4,
   "status": "pending",
-  "updated_at": "2026-12-11T11:19:57.307188+00:00",
+  "updated_at": "2026-12-14T04:19:09.404791+00:00",
   "tasks": []
 }

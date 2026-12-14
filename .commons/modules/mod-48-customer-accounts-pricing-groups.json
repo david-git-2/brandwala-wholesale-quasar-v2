@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/people/submodules/customer/CUSTOMER_ACCOUNTS.md`.\n\n## Purpose\nA customer is a **buyer group**. Staff create the group, members sign in, the group gets shop access, credit, and (intended) a price tier.\n\n- **Users:** Sales / customer ops; shop staff with `shop_permissions`.\n- **Not this module:** Storefront cart (49), vendors (35), Koba/Thrift customers.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| Desk | `/app/customers` |\n| Access / flags / tier / credit | `/app/shop/shops/:shopId/access` |\n\n## Data\n- `customer_groups`, `customer_group_members`, `profiles`\n- Shop: `shop_customer_group_access` (`price_tier_code`, credit, can_see_* flags), `customer_group_shop_profiles`, listing visibility RPCs\n- Create/list: `create_customer_account`, `list_customer_accounts(_paginated)`, `get_customer_account_summary_for_staff`\n- Catalog: `browse_shop_catalog_for_customer` — does **not** use `price_tier_code`\n\n```mermaid\nflowchart LR\n  Group[customer_groups] --> Access[shop_customer_group_access]\n  Access --> Browse[catalog browse]\n  Access -.-> Tier[price_tier_code unused]\n```\n\n## Rules that must stay true\n1. Books `tenant_id` isolation.\n2. Only parent books admin creates/deletes groups.\n3. Listing hide is per group.\n4. Public/shop catalog must not show another group’s prices or hidden listings.\n\n## Open gaps (tasks on this module)\nTier code unused; table writes for update/members; stale customer cache; full-list name check; access matrix reads `customer_groups` directly.\n",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-13T15:52:52.006492+00:00",
+  "updated_at": "2026-12-14T04:19:39.38751+00:00",
   "tasks": [
     {
       "id": 106,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 90,
       "actual_minutes": 90,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:19:02.437+00:00",
+      "completed_at": "2026-12-14T04:19:39.881+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:52:52.582341+00:00",
-      "updated_at": "2026-12-13T19:19:02.519931+00:00"
+      "updated_at": "2026-12-14T04:19:39.943832+00:00"
     },
     {
       "id": 107,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:29:37.584+00:00",
+      "completed_at": "2026-12-14T04:19:40.468+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:52:53.200902+00:00",
-      "updated_at": "2026-12-13T19:29:37.680977+00:00"
+      "updated_at": "2026-12-14T04:19:40.53215+00:00"
     },
     {
       "id": 108,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:13:26.285+00:00",
+      "completed_at": "2026-12-14T04:19:41.095+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:52:53.815604+00:00",
-      "updated_at": "2026-12-13T19:13:26.364174+00:00"
+      "updated_at": "2026-12-14T04:19:41.160138+00:00"
     },
     {
       "id": 109,
@@ -74,14 +77,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 20,
       "actual_minutes": 25,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:37:46.421+00:00",
+      "completed_at": "2026-12-14T04:19:41.727+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:52:54.412183+00:00",
-      "updated_at": "2026-12-13T19:37:46.491807+00:00"
+      "updated_at": "2026-12-14T04:19:41.790956+00:00"
     },
     {
       "id": 110,
@@ -93,14 +97,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 20,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:48:21.283+00:00",
+      "completed_at": "2026-12-14T04:19:42.298+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:52:55.040074+00:00",
-      "updated_at": "2026-12-13T19:48:21.345705+00:00"
+      "updated_at": "2026-12-14T04:19:42.371828+00:00"
     },
     {
       "id": 111,
@@ -112,14 +117,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 30,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:51:14.674+00:00",
+      "completed_at": "2026-12-14T04:19:42.948+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:52:55.674506+00:00",
-      "updated_at": "2026-12-13T19:51:14.738134+00:00"
+      "updated_at": "2026-12-14T04:19:43.011992+00:00"
     }
   ]
 }

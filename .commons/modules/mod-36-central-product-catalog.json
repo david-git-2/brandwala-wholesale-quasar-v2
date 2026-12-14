@@ -5,7 +5,7 @@
   "description": "## Purpose\nOne master product list per company books tenant: name, barcode, product code, vendor, market, list price, image URL, and brand/category labels. Used to cost, stock, shop, and receive supplier feeds.\n\n- **Users:** Merchandising, sourcing, storefront ops.\n- **Not in schema yet:** variants / size SKUs as child rows. Identity is `barcode` + `product_code` + `vendor_id` + `market_code` on `products`.\n\n## Surfaces\n| Screen | Path | Notes |\n| --- | --- | --- |\n| Hub | `/app/products` | Cards: catalog, brands, categories |\n| List | `/app/products/list` | Infinite list via `list_products_paginated` |\n| Details | `/app/products/:id` | Edit / delete |\n| Brands | `/app/products/brands` | `product_brands` rows |\n| Categories | `/app/products/categories` | `product_categories` rows |\n\nGuard: `requiredModule: 'products'`, roles `admin`/`staff` (`web/src/modules/shop_order/submodules/products/routes/index.ts`). Product **rows** need `products` **edit** (`can_manage_products_for_books_tenant`). Brand/category **writes** are currently open to any signed-in user (bug).\n\n## Data\n- `products`: scoped by `tenant_id` (books parent). Unique index `uq_products_vendor_catalog_full_key` only if vendor_id, tenant, market, barcode, **and** product_code are all set.\n- `source` may only be `website` or `excel`.\n- Lookups: `product_brands` / `product_categories` (per vendor). Products also store free-text `brand` / `category` — two lists can drift.\n- List RPC: `list_products_paginated`. Get RPC: `get_product_for_tenant`. Writes today: direct table insert/update/delete (`productRepository.ts`).\n- Create dialog sends `vendor_code` but often **not** `vendor_id`, so the unique key may not apply.\n\n```mermaid\nflowchart TB\n  Hub[Products hub] --> List[ProductsPage infinite query]\n  Hub --> Brands[ProductBrandsPage]\n  Hub --> Cats[ProductCategoriesPage]\n  List --> Create[ProductCreateDialog]\n  List --> Details[ProductDetailsPage]\n  Create --> Repo[productRepository]\n  Repo --> Products[(products text brand/category)]\n  Repo --> Lookups[(product_brands / product_categories)]\n  Feeds[UK scrapers / Excel] --> Products\n```\n\n## Rules that must stay true\n1. Catalog rows belong on the parent books tenant (`resolve_books_tenant_id`).\n2. Load a product only with `get_product_for_tenant` — never by id alone.\n3. Brand and category **writes** use the same tenant manage check as products.\n4. Create/bulk-import set `vendor_id` when a vendor is chosen; duplicate tenant+vendor+market+barcode+code is rejected.\n5. Filters and create-product use the same brand/category list as the Brands/Categories pages.\n6. After save or bulk import, brand lists and product list refresh (no 20-minute brand cache).\n7. Do not mix this catalog with `koba_products` or `thrift_*`.\n\n## Feeds\nUK/specialty scrapers write this catalog (except Koba → `koba_products`). Index: `python/scripts/uk/SUPPLIER_FEEDS.md`. Brand Factory (BF / vendor 22) is the new feed.\n\n## Open gaps (tasks on this module)\nBrand/category RLS, vendor_id uniqueness, one taxonomy, tenant-scoped get, brand cache, Vitest, pgTAP, split oversized pages. See tasks 56–63. Variant/SKU child rows and image galleries are **out of scope** until a later milestone.\n\n## Code roots\n`web/src/modules/shop_order/submodules/products/`.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-13T15:41:50.543433+00:00",
+  "updated_at": "2026-12-14T04:18:58.510233+00:00",
   "tasks": [
     {
       "id": 56,
@@ -17,6 +17,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 75,
       "actual_minutes": 0,
       "status": "todo",
@@ -24,7 +25,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:39:57.066231+00:00",
-      "updated_at": "2026-12-13T15:41:51.179894+00:00"
+      "updated_at": "2026-12-14T04:18:59.189829+00:00"
     },
     {
       "id": 57,
@@ -36,6 +37,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 90,
       "actual_minutes": 0,
       "status": "todo",
@@ -43,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:39:57.637725+00:00",
-      "updated_at": "2026-12-13T15:41:51.773924+00:00"
+      "updated_at": "2026-12-14T04:18:59.766146+00:00"
     },
     {
       "id": 58,
@@ -55,6 +57,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 90,
       "actual_minutes": 0,
       "status": "todo",
@@ -62,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-13T15:39:58.231269+00:00",
-      "updated_at": "2026-12-13T15:41:52.418384+00:00"
+      "updated_at": "2026-12-14T04:19:00.415522+00:00"
     },
     {
       "id": 59,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 30,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:39:58.80491+00:00",
-      "updated_at": "2026-12-13T15:41:53.031193+00:00"
+      "updated_at": "2026-12-14T04:19:01.001216+00:00"
     },
     {
       "id": 60,
@@ -93,6 +97,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -100,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:39:59.472796+00:00",
-      "updated_at": "2026-12-13T15:41:53.616954+00:00"
+      "updated_at": "2026-12-14T04:19:01.564105+00:00"
     },
     {
       "id": 61,
@@ -112,6 +117,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 90,
       "actual_minutes": 0,
       "status": "todo",
@@ -119,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:40:00.08141+00:00",
-      "updated_at": "2026-12-13T15:41:54.254642+00:00"
+      "updated_at": "2026-12-14T04:19:02.100673+00:00"
     },
     {
       "id": 62,
@@ -131,6 +137,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 90,
       "actual_minutes": 0,
       "status": "todo",
@@ -138,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-13T15:40:00.680142+00:00",
-      "updated_at": "2026-12-13T15:41:54.857261+00:00"
+      "updated_at": "2026-12-14T04:19:02.689669+00:00"
     },
     {
       "id": 63,
@@ -150,6 +157,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "chore",
+      "priority": "low",
       "estimated_minutes": 75,
       "actual_minutes": 0,
       "status": "todo",
@@ -157,7 +165,7 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-13T15:40:01.302578+00:00",
-      "updated_at": "2026-12-13T15:41:55.472597+00:00"
+      "updated_at": "2026-12-14T04:19:03.245294+00:00"
     }
   ]
 }

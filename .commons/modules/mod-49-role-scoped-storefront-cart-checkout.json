@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/shop_order/STOREFRONT_CART.md`.\n\n## Purpose\nSigned-in buyer **group members** browse a shop, add to a cart, and check out. What they see and may do follows that group’s shop flags. Stock shops must not oversell ATP.\n\n- **Users:** `customer_admin` / `customer_manager` / `customer_staff` on `/shop`.\n- **Not this module:** Customer desk (48), PBC add-to-file cart, Koba/Thrift shops.\n\n## Surfaces\n| Type | URL | Checkout |\n| --- | --- | --- |\n| `vendor_catalog` | `/shop/:tenantSlug/catalog/...` | Place order from cart |\n| `fixed_price` | `/shop/:tenantSlug/stock/...` | Place order from cart |\n| `dropship` | `/shop/:tenantSlug/dropship/...` | Wizard + `submit_dropship_order_from_cart` |\n\nGuards: `shop_storefront`, `shop_cart`, `shop_order_mgmt`. Code: `web/src/modules/shop_order/pages/storefront/`, `repositories/shopCartRepository.ts`.\n\n## Data\n`shop_carts` / `shop_cart_items`. RPCs `get_or_create_shop_cart`, `add_to_shop_cart`, qty/price/remove, `submit_shop_order_from_cart`. Permissions: `get_shop_permissions_for_customer`.\n\n```mermaid\nflowchart LR\n  Browse --> Add[add_to_shop_cart]\n  Add --> Cart\n  Cart --> Submit[submit_shop_order_from_cart]\n```\n\n## Rules that must stay true\n1. Cart belongs to that customer group.\n2. Hidden listings cannot be added.\n3. Converted cart cannot submit again; empty cart rejected.\n4. Dropship min sell cannot be bypassed.\n5. Qty > ATP must fail at save/submit.\n\n## Open gaps (tasks on this module)\nCart charges table write; qty UI ignores ATP; stock vs allocation id mix; Place order ignores `can_place_order`; credit limit not on submit; staff cart RPCs unused.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-13T15:55:15.532786+00:00",
+  "updated_at": "2026-12-14T04:19:43.442783+00:00",
   "tasks": [
     {
       "id": 112,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 30,
       "actual_minutes": 35,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:11:07.551+00:00",
+      "completed_at": "2026-12-14T04:19:43.945+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T15:55:16.147387+00:00",
-      "updated_at": "2026-12-13T19:11:07.647585+00:00"
+      "updated_at": "2026-12-14T04:19:44.008477+00:00"
     },
     {
       "id": 113,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:22:49.983+00:00",
+      "completed_at": "2026-12-14T04:19:44.593+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T15:55:16.721755+00:00",
-      "updated_at": "2026-12-13T19:22:50.067079+00:00"
+      "updated_at": "2026-12-14T04:19:44.654528+00:00"
     },
     {
       "id": 114,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 55,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:44:09.043+00:00",
+      "completed_at": "2026-12-14T04:19:45.139+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T15:55:17.328151+00:00",
-      "updated_at": "2026-12-13T19:44:09.106212+00:00"
+      "updated_at": "2026-12-14T04:19:45.200366+00:00"
     },
     {
       "id": 115,
@@ -74,14 +77,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 25,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:49:10.699+00:00",
+      "completed_at": "2026-12-14T04:19:45.728+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T15:55:18.012935+00:00",
-      "updated_at": "2026-12-13T19:49:10.765024+00:00"
+      "updated_at": "2026-12-14T04:19:45.790897+00:00"
     },
     {
       "id": 116,
@@ -93,14 +97,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 60,
       "actual_minutes": 0,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:47:25.374+00:00",
+      "completed_at": "2026-12-14T04:19:46.274+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T15:55:18.589802+00:00",
-      "updated_at": "2026-12-13T19:47:25.456722+00:00"
+      "updated_at": "2026-12-14T04:19:46.339848+00:00"
     },
     {
       "id": 117,
@@ -112,14 +117,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "chore",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T19:09:22.356+00:00",
+      "completed_at": "2026-12-14T04:19:46.821+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T15:55:19.577604+00:00",
-      "updated_at": "2026-12-13T19:09:22.447687+00:00"
+      "updated_at": "2026-12-14T04:19:46.883406+00:00"
     },
     {
       "id": 163,
@@ -131,6 +137,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 90,
       "actual_minutes": 0,
       "status": "todo",
@@ -138,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-13T20:00:18.221625+00:00",
-      "updated_at": "2026-12-13T20:00:18.221625+00:00"
+      "updated_at": "2026-12-14T04:19:47.528062+00:00"
     },
     {
       "id": 164,
@@ -150,6 +157,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 60,
       "actual_minutes": 0,
       "status": "todo",
@@ -157,7 +165,7 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-13T20:00:18.912569+00:00",
-      "updated_at": "2026-12-13T20:00:18.912569+00:00"
+      "updated_at": "2026-12-14T04:19:48.137866+00:00"
     }
   ]
 }

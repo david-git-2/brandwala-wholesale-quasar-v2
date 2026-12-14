@@ -5,6 +5,6 @@
   "description": "- **Purpose:** Verifies frontend business logic, UI components, and full user journeys in a real browser.\n- **Users:** Engineering and QA teams.\n- **Scope:** Combines fast unit/component tests with end-to-end browser tests to catch regressions before release.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-11T11:20:07.947429+00:00",
+  "updated_at": "2026-12-14T04:20:21.171537+00:00",
   "tasks": []
 }

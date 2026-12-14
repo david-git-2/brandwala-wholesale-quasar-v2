@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec (formulas, statuses, UI vs SQL): `web/src/modules/shop_order/submodules/product_based_costing/PBC_COSTING.md`.\n\n## Purpose\nStaff price a **catalog product** preorder: pick SKUs, apply cargo £/kg and FX, then an offer in BDT. Unlike Preorder Costing Files (module 40), lines are **products** (`product_id`) with two offer modes. This is internal `/app` only — no shop customer desk.\n\n- **Users:** Tenant admin and staff with module `product_based_costing`.\n- **Not this module:** Link-based `costing_files` (40), Preorder-Z (69), shipment `landed_cost_bdt` stamps.\n\n## Surfaces\n| Screen | Path |\n| --- | --- |\n| List | `/app/product-based-costing` |\n| File | `/app/product-based-costing/:id` |\n| Add from catalog | `/:id/add-product-cart` |\n| Preview (logged-in) | `/app/product-based-costing/:id/preview` |\n\nCode: `web/src/modules/shop_order/submodules/product_based_costing/`.\n\n## File status\n`pending` → `offered` → `confirmed` → `procuring` → `dispatch` → `delivered` → `closed` (`cancelled` exit). Legacy aliases map in `normalizePbcFileStatus` (`placing_order`→procuring, `packed`→dispatch, `completed`→closed). Rates editable only in `pending`.\n\n```mermaid\nstateDiagram-v2\n  [*] --> pending\n  pending --> offered: send offer\n  offered --> confirmed: confirm order\n  confirmed --> procuring: start procurement\n  procuring --> dispatch: mark dispatch\n  dispatch --> delivered: mark delivered\n  delivered --> closed: close\n  pending --> cancelled\n```\n\n## Offer modes\nStored on the file as `offer_pricing_mode`.\n\n1. **`landed_cost_plus` (default):** unit GBP = web £ + (grams/1000)×cargo £/kg. Cost BDT = ceil(round(unit GBP, 2) × FX). Offer = round BDT 0/5 of cost × (1 + profit %).\n2. **`gbp_vat_then_profit`:** **Must match** UI and SQL. UI today: VAT on web £, **then cargo**, then FX, then profit on BDT (`pricing.ts`). SQL `pbc_calculated_offer_price_bdt` applies VAT **and profit in GBP**, then FX, **no cargo**. Recalc RPC uses SQL — screen and saved offers can disagree.\n\nManual `is_offer_price_manual` locks a line; recalc skips locked rows.\n\n## Data & writes\n- Tables: `product_based_costing_files`, `product_based_costing_items`, backlog items.\n- List/details/summary: RPCs `list_product_based_costing_files`, `get_product_based_costing_file_details_bundle`, `get_product_based_costing_file_summary`.\n- Create/update/delete file: **direct table** (`productBasedCostingRepository.ts`). RLS: `can_manage_costing` / `can_view_costing_internal`.\n- Item qty CHECK: `(quantity IS NULL) OR (quantity > 0)`; price_gbp ≥ 0.\n\n## Rules that must stay true\n1. Books tenant isolation; do not mix Koba/Thrift stock.\n2. Auto offer prices match `pbc_calculated_offer_price_bdt` and `calculateOfferPriceBdt` for **both** modes.\n3. Locked offers stay until unlocked.\n4. Preview must not leak to another tenant; today it still requires app login (not a public token).\n5. BDT offers round up to 0 or 5.\n\n## Tests already in repo\n`pricingAndSummary.spec.ts`, `productBasedCostingPreviewVisibility.ui.spec.ts`, `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql` (T09 landed_cost_plus; T15/T34/T35 may be stale vs current CHECKs/auth).",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-13T15:45:58.540756+00:00",
+  "updated_at": "2026-12-14T04:19:13.822651+00:00",
   "tasks": [
     {
       "id": 78,
@@ -17,6 +17,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 90,
       "actual_minutes": 0,
       "status": "todo",
@@ -24,7 +25,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:44:35.964467+00:00",
-      "updated_at": "2026-12-13T15:45:59.137489+00:00"
+      "updated_at": "2026-12-14T04:19:14.447245+00:00"
     },
     {
       "id": 79,
@@ -36,6 +37,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -43,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:44:36.567866+00:00",
-      "updated_at": "2026-12-13T15:45:59.77646+00:00"
+      "updated_at": "2026-12-14T04:19:15.048096+00:00"
     },
     {
       "id": 80,
@@ -55,6 +57,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 30,
       "actual_minutes": 0,
       "status": "todo",
@@ -62,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-13T15:44:37.178317+00:00",
-      "updated_at": "2026-12-13T15:46:00.44107+00:00"
+      "updated_at": "2026-12-14T04:19:15.773726+00:00"
     },
     {
       "id": 81,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 60,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:44:37.788962+00:00",
-      "updated_at": "2026-12-13T15:46:01.050619+00:00"
+      "updated_at": "2026-12-14T04:19:16.329535+00:00"
     },
     {
       "id": 82,
@@ -93,6 +97,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "chore",
+      "priority": "low",
       "estimated_minutes": 120,
       "actual_minutes": 0,
       "status": "todo",
@@ -100,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:44:38.363165+00:00",
-      "updated_at": "2026-12-13T15:46:01.6419+00:00"
+      "updated_at": "2026-12-14T04:19:16.894116+00:00"
     },
     {
       "id": 83,
@@ -112,6 +117,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 75,
       "actual_minutes": 0,
       "status": "todo",
@@ -119,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:44:39.056676+00:00",
-      "updated_at": "2026-12-13T15:46:02.283078+00:00"
+      "updated_at": "2026-12-14T04:19:17.444668+00:00"
     },
     {
       "id": 84,
@@ -131,6 +137,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -138,7 +145,7 @@
       "completed_at": null,
       "sort_order": 6,
       "created_at": "2026-12-13T15:45:35.996163+00:00",
-      "updated_at": "2026-12-13T15:46:02.89625+00:00"
+      "updated_at": "2026-12-14T04:19:18.001658+00:00"
     },
     {
       "id": 85,
@@ -150,6 +157,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 60,
       "actual_minutes": 0,
       "status": "todo",
@@ -157,7 +165,7 @@
       "completed_at": null,
       "sort_order": 7,
       "created_at": "2026-12-13T15:45:36.671238+00:00",
-      "updated_at": "2026-12-13T15:46:03.463046+00:00"
+      "updated_at": "2026-12-14T04:19:18.632673+00:00"
     },
     {
       "id": 86,
@@ -169,6 +177,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 30,
       "actual_minutes": 0,
       "status": "todo",
@@ -176,7 +185,7 @@
       "completed_at": null,
       "sort_order": 8,
       "created_at": "2026-12-13T15:45:37.258339+00:00",
-      "updated_at": "2026-12-13T15:46:04.040993+00:00"
+      "updated_at": "2026-12-14T04:19:19.239816+00:00"
     },
     {
       "id": 87,
@@ -188,6 +197,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -195,7 +205,7 @@
       "completed_at": null,
       "sort_order": 9,
       "created_at": "2026-12-13T15:45:37.862528+00:00",
-      "updated_at": "2026-12-13T15:46:04.691179+00:00"
+      "updated_at": "2026-12-14T04:19:19.777518+00:00"
     },
     {
       "id": 88,
@@ -207,6 +217,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -214,7 +225,7 @@
       "completed_at": null,
       "sort_order": 10,
       "created_at": "2026-12-13T15:46:05.260395+00:00",
-      "updated_at": "2026-12-13T15:46:05.260395+00:00"
+      "updated_at": "2026-12-14T04:19:20.351602+00:00"
     }
   ]
 }

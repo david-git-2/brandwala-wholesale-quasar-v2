@@ -5,6 +5,6 @@
   "description": "- **Purpose:** Enforces visual accessibility, dark/light theme consistency, and frontend speed targets.\n- **Users:** Frontend developers and QA.\n- **Scope:** Runs automated color-contrast checks, UI color token audits, and performance budget gates.",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-11T11:20:08.368961+00:00",
+  "updated_at": "2026-12-14T04:20:21.672078+00:00",
   "tasks": []
 }

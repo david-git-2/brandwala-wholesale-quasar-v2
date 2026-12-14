@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/procurement_stock/WMS.md`.\n\n## Purpose\nKeep system qty aligned with the shelf: bins, warehouse list, movements, receive putaway, and cycle counts.\n\n- **Users:** Warehouse staff and inventory managers on the books tenant.\n- **Not this module:** Demand/PO/shipment files (44), shop ATP/allocations (46), child-tenant Stock (`inventory`), Koba/Thrift stock.\n\n## Surfaces\n| Screen | Path | Guard |\n| --- | --- | --- |\n| Warehouse | `/app/procurement/stock` | `global_stock` |\n| Locations | `/app/procurement/locations` | `global_stock_location` |\n| Movements | `/app/procurement/movements` | `global_stock_movement` |\n| Receive | `/app/procurement/shipment/:id/receive` | `global_shipment` |\n| Physical counts | **no UI** | RPCs only |\n\nCode: `web/src/modules/procurement_stock/`.\n\n## Location tree\n`stock_locations`: warehouse or returns → zone → shelf → level → **bin**. Stock sits in pickable bins. RPCs `list_stock_locations`, `upsert_stock_location`, `set_default_stock_location`, `delete_stock_location`.\n\n## On-hand lots\n`global_stocks`: `quantity`, `location_id`, `availability` (`sellable`/`held`/`unsellable`), grade tag, shipment item/outcome. Receive posts with `post_shipment_outcome_stock`.\n\n## Movements\n`stock_movements` + `stock_movement_lines`. Draft then `post_stock_movement`. Types: `receive_putaway`, `location_transfer`, `availability_transfer`, `grade_change`, `adjustment`, `return_inbound`, `receive_rollback`, `issue_outbound`, `vendor_return`. Helper `create_and_post_stock_movement`. Destination must be an active same-tenant leaf bin. Qty must not go negative.\n\n## Physical counts\nTables `stock_physical_counts` / `stock_physical_count_lines`. Status: `draft` → `counting` → `pending_approval` → `posted` (`cancelled` exit).\n\n```mermaid\nstateDiagram-v2\n  [*] --> draft\n  draft --> counting\n  counting --> pending_approval: submit\n  pending_approval --> posted: approve\n  draft --> cancelled\n```\n\nRPCs: `create_stock_physical_count`, `upsert_stock_physical_count_line`, `submit_stock_physical_count`, `approve_stock_physical_count`. Recount qty wins over counted qty. Variance posts an `adjustment` and sets `movement_id`; zero variance leaves `movement_id` null. Re-approve is blocked. No list/cancel RPC and no Vue page yet.\n\n## Rules that must stay true\n1. `tenant_id` isolation; no cross-tenant bin or lot.\n2. Stock lives in bins, not parent location rows.\n3. Posted qty never goes negative.\n4. Count approve once per session.\n5. Do not mix `koba_*` / `thrift_*`.\n\n## Tests\n`ReceiveAndWarehousePages.spec.ts`; `supabase/tests/wms_receiving_variance_physical_count_tracking_bug_hunt.sql` (counts T12–T17).\n\n## Open gaps (tasks on this module)\nNo count UI, receive bin choice, return-inbound leaf dest, locations tenant reload, movement detail RPC, list pagination. See tasks on this module.",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-13T15:47:53.044324+00:00",
+  "updated_at": "2026-12-14T04:19:27.707683+00:00",
   "tasks": [
     {
       "id": 89,
@@ -17,6 +17,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 180,
       "actual_minutes": 0,
       "status": "todo",
@@ -24,7 +25,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:47:53.628473+00:00",
-      "updated_at": "2026-12-13T15:47:53.628473+00:00"
+      "updated_at": "2026-12-14T04:19:28.266121+00:00"
     },
     {
       "id": 90,
@@ -36,6 +37,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 60,
       "actual_minutes": 0,
       "status": "todo",
@@ -43,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:47:54.282198+00:00",
-      "updated_at": "2026-12-13T15:47:54.282198+00:00"
+      "updated_at": "2026-12-14T04:19:28.811066+00:00"
     },
     {
       "id": 91,
@@ -55,6 +57,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -62,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-13T15:47:54.913226+00:00",
-      "updated_at": "2026-12-13T15:47:54.913226+00:00"
+      "updated_at": "2026-12-14T04:19:29.379748+00:00"
     },
     {
       "id": 92,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 20,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:47:55.519575+00:00",
-      "updated_at": "2026-12-13T15:47:55.519575+00:00"
+      "updated_at": "2026-12-14T04:19:29.966644+00:00"
     },
     {
       "id": 93,
@@ -93,6 +97,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -100,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:47:56.103261+00:00",
-      "updated_at": "2026-12-13T15:47:56.103261+00:00"
+      "updated_at": "2026-12-14T04:19:30.539292+00:00"
     },
     {
       "id": 94,
@@ -112,6 +117,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 0,
       "status": "todo",
@@ -119,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:47:56.672703+00:00",
-      "updated_at": "2026-12-13T15:47:56.672703+00:00"
+      "updated_at": "2026-12-14T04:19:31.076501+00:00"
     }
   ]
 }

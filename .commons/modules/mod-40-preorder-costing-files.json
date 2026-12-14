@@ -5,7 +5,7 @@
   "description": "## Purpose\nOperators and customer groups build a **preorder costing file**: product links and quantities, then landed cost in GBP/BDT (weight, cargo £/kg, FX, admin profit). The customer sees an **offer price** (and their sell price). This is the **legacy** `costing_files` product. **Preorder-Z** (module 69) is the replacement on new tables — do not mix the two.\n\n- **Users:** Internal admin/staff, assigned **viewers** (late statuses only), shop **customer group** members.\n- **Not this module:** Product-based costing (`product_based_costing_*`, module 41) or Preorder-Z (`preorder_z_*`).\n\n## Surfaces\n| Role | App path | Shop path |\n| --- | --- | --- |\n| Admin | `/app/costing/admin`, `/:id`, `/viewers`, `/preview` | — |\n| Staff | `/app/costing/staff`, `/:id` | — |\n| Viewer | `/app/costing/viewer`, `/:id` | — |\n| Customer | — | `/shop/:tenantSlug/:shopType/costing` |\n\nLanding `/app/costing` picks admin/staff/viewer from `matchedRole`. Module key `costing_file` (`moduleRegistry.ts`). Schema: `supabase/schemas/costing/`.\n\n## File & item lifecycle\n```mermaid\nstateDiagram-v2\n  [*] --> draft\n  draft --> customer_submitted\n  customer_submitted --> in_review\n  in_review --> priced\n  priced --> offered\n  offered --> accepted\n  accepted --> po_placed\n  po_placed --> completed\n  draft --> cancelled\n  customer_submitted --> cancelled\n  in_review --> cancelled\n  offered --> cancelled\n```\n\n- File: `draft` → `customer_submitted` → `in_review` → `priced` → `offered` → `accepted` → `po_placed` → `completed` (`cancelled` exits).\n- Item: `pending` / `accepted` / `rejected`.\n- Viewer grant (`costing_file_viewers`) may see a file only in `po_placed` or `completed`.\n- Customer access: group member + creator, draft, group admin/negotiator, or `offered` from an internal creator (`can_view_costing_file`).\n\n## Pricing (must match UI and DB)\nBDT amounts round **up to 0 or 5**. GBP to 2 decimals. Weight = truncated product + package grams (floored at 0).\n\n1. Auxiliary GBP from web+delivery: ≤£10 → 0; ≤£100 → £2; else £2 + £1 per £50 over £100.\n2. **+ £3** if item type is watch or perfume.\n3. Item GBP = web + delivery + auxiliary (including surcharge).\n4. Cargo £/kg: 2 kg tier if item GBP > 10, else 1 kg; manual `cargo_rate` wins when flagged.\n5. Costing GBP = item GBP + (weight/1000)×cargo. Costing BDT = costing GBP × FX (round 0/5).\n6. Offer BDT = costing BDT × (1 + admin profit %). Manual `offer_price_override_bdt` wins.\n7. Buyer sell BDT = offer × (1 + customer profit %). Customer must **not** see cargo, FX, or admin profit (file get for customer strips those fields; item list uses a safe column set).\n\nTruth in DB: trigger `trg_costing_file_items_apply_calculations` / `apply_costing_item_calculations`. UI: `web/src/modules/preorder_costing_file/utils/costingCalculations.ts`.\n\n## Rules that must stay true\n1. Tenant isolation; `customer_group_id` required on every file.\n2. Website URL not blank; quantity > 0; money and weights ≥ 0.\n3. Writes that change RLS-sensitive fields go through RPCs (`create_costing_file`, `update_costing_file`, `update_costing_file_status`, `update_costing_file_pricing`, item request/enrichment/offer/status RPCs).\n4. Customers never receive admin profit, cargo rates, or costing GBP on shop screens.\n5. Do not write Preorder-Z tables from this module.\n\n## Code roots\n`web/src/modules/preorder_costing_file/`. Tests: `costingCalculations.spec.ts`, `costingRoleVisibility.ui.spec.ts`, `supabase/tests/costing_preorder_and_pbc_bug_hunt.sql`.",
   "sort_order": 0,
   "status": "pending",
-  "updated_at": "2026-12-13T15:43:47.804594+00:00",
+  "updated_at": "2026-12-14T04:19:09.819622+00:00",
   "tasks": [
     {
       "id": 72,
@@ -17,6 +17,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -24,7 +25,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:43:48.404911+00:00",
-      "updated_at": "2026-12-13T15:43:48.404911+00:00"
+      "updated_at": "2026-12-14T04:19:10.386615+00:00"
     },
     {
       "id": 73,
@@ -36,6 +37,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 45,
       "actual_minutes": 0,
       "status": "todo",
@@ -43,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:43:48.996061+00:00",
-      "updated_at": "2026-12-13T15:43:48.996061+00:00"
+      "updated_at": "2026-12-14T04:19:10.959917+00:00"
     },
     {
       "id": 74,
@@ -55,6 +57,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 60,
       "actual_minutes": 0,
       "status": "todo",
@@ -62,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-13T15:43:49.572983+00:00",
-      "updated_at": "2026-12-13T15:43:49.572983+00:00"
+      "updated_at": "2026-12-14T04:19:11.558017+00:00"
     },
     {
       "id": 75,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "chore",
+      "priority": "low",
       "estimated_minutes": 120,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:43:50.178079+00:00",
-      "updated_at": "2026-12-13T15:43:50.178079+00:00"
+      "updated_at": "2026-12-14T04:19:12.174087+00:00"
     },
     {
       "id": 76,
@@ -93,6 +97,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 75,
       "actual_minutes": 0,
       "status": "todo",
@@ -100,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:43:50.770306+00:00",
-      "updated_at": "2026-12-13T15:43:50.770306+00:00"
+      "updated_at": "2026-12-14T04:19:12.739747+00:00"
     },
     {
       "id": 77,
@@ -112,6 +117,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "docs",
+      "priority": "low",
       "estimated_minutes": 20,
       "actual_minutes": 0,
       "status": "todo",
@@ -119,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:43:51.369019+00:00",
-      "updated_at": "2026-12-13T15:43:51.369019+00:00"
+      "updated_at": "2026-12-14T04:19:13.326883+00:00"
     }
   ]
 }

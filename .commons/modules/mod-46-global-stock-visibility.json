@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/procurement_stock/submodules/global_stock/GLOBAL_STOCK.md`.\n\n## Purpose\nShow how much a **shop may sell** (allocated / ATP) so sales channels do not oversell lots held for another shop.\n\n- **Users:** Parent warehouse ops who share lots; shop staff who list and sell; billing pickers.\n- **Not this module:** Bins/movements/counts (45), demand/PO (44), Koba/Thrift stock.\n\n## Surfaces\n| Screen | Path | Notes |\n| --- | --- | --- |\n| Parent warehouse | `/app/procurement/stock` | On-hand (`list_global_stocks_cursor`) — WMS list |\n| Child same URL | `/app/procurement/stock` | Read-only but loads **parent** tenant id |\n| Allocate | `/app/procurement/stock/allocate/*` | Redirected away |\n| Child Stock | `/app/procurement/tenant-stock/*` | Redirected away; module `inventory` has no page |\n| Shop stock tab | `ShopWarehouseStockPage.vue` | `list_allocated_stock_for_shop` |\n| Global search | `GlobalStockSearchDialog` | Never opened (`stockSearchDialogOpen`) |\n\n## Data\n- `global_stock_allocations` (not `child_tenant_stock_allocations`).\n- RPCs: `upsert_global_stock_allocation`, `list_global_stock_allocations_paginated`, `get_allocation_reconciliation`, `search_stock_network`, `list_allocated_stock_for_shop`.\n- Pick qty: `available_atp`.\n\n```mermaid\nflowchart LR\n  GS[global_stocks] --> Alloc[global_stock_allocations]\n  Alloc --> Shop[shop ATP / listings]\n  Alloc --> Network[search_stock_network]\n```\n\n## Rules that must stay true\n1. Child sells allocation/ATP only, not parent on-hand.\n2. Allocated qty cannot exceed on-hand.\n3. Books `tenant_id` isolation; no Koba/Thrift mix.\n\n## Open gaps (tasks on this module)\nChild sees parent warehouse pile; allocate UI gone; wrong allocations table name; delete-by-id; shop list cap 200; ATP dropped in mapper; search dialog unused.\n",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-13T15:48:45.2904+00:00",
+  "updated_at": "2026-12-14T04:19:31.493404+00:00",
   "tasks": [
     {
       "id": 95,
@@ -17,6 +17,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 90,
       "actual_minutes": 0,
       "status": "todo",
@@ -24,7 +25,7 @@
       "completed_at": null,
       "sort_order": 0,
       "created_at": "2026-12-13T15:48:45.902708+00:00",
-      "updated_at": "2026-12-13T15:48:45.902708+00:00"
+      "updated_at": "2026-12-14T04:19:32.066812+00:00"
     },
     {
       "id": 96,
@@ -36,6 +37,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 150,
       "actual_minutes": 0,
       "status": "todo",
@@ -43,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-13T15:48:46.501211+00:00",
-      "updated_at": "2026-12-13T15:48:46.501211+00:00"
+      "updated_at": "2026-12-14T04:19:32.646641+00:00"
     },
     {
       "id": 97,
@@ -55,6 +57,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 30,
       "actual_minutes": 0,
       "status": "todo",
@@ -62,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-13T15:48:47.201501+00:00",
-      "updated_at": "2026-12-13T15:48:47.201501+00:00"
+      "updated_at": "2026-12-14T04:19:33.189497+00:00"
     },
     {
       "id": 98,
@@ -74,6 +77,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 25,
       "actual_minutes": 0,
       "status": "todo",
@@ -81,7 +85,7 @@
       "completed_at": null,
       "sort_order": 3,
       "created_at": "2026-12-13T15:48:47.782741+00:00",
-      "updated_at": "2026-12-13T15:48:47.782741+00:00"
+      "updated_at": "2026-12-14T04:19:33.815943+00:00"
     },
     {
       "id": 99,
@@ -93,6 +97,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 0,
       "status": "todo",
@@ -100,7 +105,7 @@
       "completed_at": null,
       "sort_order": 4,
       "created_at": "2026-12-13T15:48:48.358841+00:00",
-      "updated_at": "2026-12-13T15:48:48.358841+00:00"
+      "updated_at": "2026-12-14T04:19:34.397855+00:00"
     },
     {
       "id": 100,
@@ -112,6 +117,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "high",
       "estimated_minutes": 20,
       "actual_minutes": 0,
       "status": "todo",
@@ -119,7 +125,7 @@
       "completed_at": null,
       "sort_order": 5,
       "created_at": "2026-12-13T15:48:48.963982+00:00",
-      "updated_at": "2026-12-13T15:48:48.963982+00:00"
+      "updated_at": "2026-12-14T04:19:34.94692+00:00"
     }
   ]
 }

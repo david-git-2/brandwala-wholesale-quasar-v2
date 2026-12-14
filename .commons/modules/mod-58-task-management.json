@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/tasks/TASKS.md`.\n\n## Purpose\nStaff keep a simple internal list: tasks, events, notes. Assign people, filter, mark done, delete done rows. Not shop work and not The Commons goals.\n\n- **Users:** App owner/manager/staff (write), viewer (read) on `/app/tasks`.\n- **Not this module:** Notification dispatch admin; Koba/Thrift.\n\n## Surfaces\n`/app/tasks` — `TasksPage.vue`, drawer, project config. RPCs: `list_tasks_cursor`, `create_task`, `update_task`, `soft_delete_task`, project CRUD.\n\n```mermaid\nflowchart LR\n  create_task --> tasks\n  list_tasks_cursor --> TasksPage\n  done --> soft_delete_task\n```\n\n## Rules that must stay true\n1. Other companies cannot write these tasks.\n2. Assignees are active app members of this book.\n3. Creator id cannot be spoofed.\n4. Bulk delete in the UI is done tasks only.\n5. Soft-deleted rows stay off the list.\n\n## Open gaps (tasks on this module)\nAnon GRANTs; bulk delete not one txn / SQL ignores done.\n",
   "sort_order": 1,
   "status": "pending",
-  "updated_at": "2026-12-13T17:37:38.976572+00:00",
+  "updated_at": "2026-12-14T04:20:12.16678+00:00",
   "tasks": [
     {
       "id": 150,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 25,
       "actual_minutes": 20,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:41:55.145+00:00",
+      "completed_at": "2026-12-14T04:20:12.651+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T16:04:12.259645+00:00",
-      "updated_at": "2026-12-13T17:41:55.211388+00:00"
+      "updated_at": "2026-12-14T04:20:12.717137+00:00"
     },
     {
       "id": 151,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:39:29.047+00:00",
+      "completed_at": "2026-12-14T04:20:13.264+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T16:04:12.959294+00:00",
-      "updated_at": "2026-12-13T17:39:29.128175+00:00"
+      "updated_at": "2026-12-14T04:20:13.330233+00:00"
     },
     {
       "id": 153,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 35,
       "actual_minutes": 20,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:37:40.9+00:00",
+      "completed_at": "2026-12-14T04:20:13.86+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T16:04:14.159843+00:00",
-      "updated_at": "2026-12-13T17:37:40.962456+00:00"
+      "updated_at": "2026-12-14T04:20:13.924242+00:00"
     },
     {
       "id": 154,
@@ -74,14 +77,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 40,
       "actual_minutes": 40,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:37:41.509+00:00",
+      "completed_at": "2026-12-14T04:20:14.482+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T16:04:14.765874+00:00",
-      "updated_at": "2026-12-13T17:37:41.574494+00:00"
+      "updated_at": "2026-12-14T04:20:14.548505+00:00"
     },
     {
       "id": 161,
@@ -93,14 +97,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 20,
       "actual_minutes": 15,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T17:37:42.336+00:00",
+      "completed_at": "2026-12-14T04:20:15.1+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T17:34:35.508396+00:00",
-      "updated_at": "2026-12-13T17:37:42.398818+00:00"
+      "updated_at": "2026-12-14T04:20:15.183888+00:00"
     }
   ]
 }

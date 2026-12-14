@@ -5,7 +5,7 @@
   "description": "## Overview\nTracks physical goods from overseas supplier order placement through international cargo transit, local warehouse receiving, bundle box packing, and final customer delivery.\n\n## Roles & Access\n| Role | What They Can Do |\n| --- | --- |\n| **Operations Staff** | Create shipments, assign placed order lines to shipment lines, record cargo warehouse receiving, move shipments in flight, confirm local warehouse arrival (good/damaged), pack received goods into bundle boxes, and mark customer deliveries. |\n\n## Core Relationships\n- **Shipment → Shipment Lines:** A Shipment (`Draft` → `Cargo Warehouse` → `In Flight` → `Local Warehouse` or `Cancelled`) groups one or more Shipment Lines linked to Main Order Lines.\n- **Shipment Line → Bundle Box Lines:** Locally received quantities are packed into numbered **Bundle Boxes** (with box weight in kg) for customer handover.\n\n## Logistics & Receiving Flow\n```mermaid\nflowchart LR\n  A[Placed Order Line] --> B[Assign to Shipment: Draft]\n  B --> C[Cargo Warehouse Received]\n  C --> D[In Flight]\n  D --> E[Local Warehouse: Good + Damaged Qty]\n  E --> F[Pack into Bundle Boxes]\n  F --> G[Deliver to Customer]\n```\n\n## Key Business Rules & Invariants\n- **Strict Receiving Ladder:** Local received + local damaged quantity cannot exceed cargo received quantity, which cannot exceed the shipped quantity.\n- **Box Packing & Delivery Bounds:** Every Bundle Box has a positive box number and non-negative weight; delivered quantity cannot exceed packed quantity.\n- **Lost / Damaged Tracking:** Damaged or lost quantities are recorded explicitly so billing and customer claims stay accurate.",
   "sort_order": 3,
   "status": "pending",
-  "updated_at": "2026-12-11T16:30:03.628254+00:00",
+  "updated_at": "2026-12-14T04:20:25.157562+00:00",
   "tasks": [
     {
       "id": 39,
@@ -17,14 +17,15 @@
       "external_ref": "local",
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 120,
       "actual_minutes": 10,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-11T16:30:04.305+00:00",
+      "completed_at": "2026-12-14T04:20:25.647+00:00",
       "sort_order": 0,
       "created_at": "2026-12-11T12:24:15.346638+00:00",
-      "updated_at": "2026-12-11T16:30:04.37538+00:00"
+      "updated_at": "2026-12-14T04:20:25.709146+00:00"
     },
     {
       "id": 40,
@@ -36,6 +37,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 150,
       "actual_minutes": 0,
       "status": "todo",
@@ -43,7 +45,7 @@
       "completed_at": null,
       "sort_order": 1,
       "created_at": "2026-12-11T12:24:16.044549+00:00",
-      "updated_at": "2026-12-11T16:30:05.002225+00:00"
+      "updated_at": "2026-12-14T04:20:26.28955+00:00"
     },
     {
       "id": 41,
@@ -55,6 +57,7 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "low",
       "estimated_minutes": 150,
       "actual_minutes": 0,
       "status": "todo",
@@ -62,7 +65,7 @@
       "completed_at": null,
       "sort_order": 2,
       "created_at": "2026-12-11T12:24:16.645625+00:00",
-      "updated_at": "2026-12-11T16:30:05.68475+00:00"
+      "updated_at": "2026-12-14T04:20:27.113456+00:00"
     }
   ]
 }

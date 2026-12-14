@@ -5,7 +5,7 @@
   "description": "## Specification\nFull spec: `web/src/modules/finance/submodules/bills_pays/WALLETS.md`.\nKernel: `web/src/modules/finance/MONEY_KERNEL.md` (51).\n\n## Purpose\nEach party has cash per currency (and lot/rate). Staff top up, withdraw, and see history. The number on the cashbook must match the kernel lots, including USD — not only BDT.\n\n- **Users:** Treasury (`cashbook`); intended shop dropship wallet for buyers.\n- **Not this module:** Bill pay (52), kernel apply (51), Koba/Thrift.\n\n## Surfaces\n`/app/cashbook` (`CashbookPage.vue`, points, deposit/withdraw). Writes: `executeProfileCashMovement` → `rpc_deposit` / `rpc_withdraw`. Lots: `rpc_list_profile_cashbook_bundles`.\n\n```mermaid\nflowchart LR\n  rpc_deposit --> Lots[cash_bundles]\n  List[list_cashbook_entities BDT] --> Accounts[cashbook_accounts]\n```\n\n## Rules that must stay true\n1. Spendable cash is lot amount.\n2. No direct UPDATE of pot amounts from the app.\n3. Do not mix USD into a BDT total without a transfer RPC.\n4. Books tenant isolation.\n5. Do not mix Koba/Thrift wallets.\n\n## Open gaps (tasks on this module)\nList hardcoded BDT; `cashbook_point_pots` table writes; multi-line deposit loop; unused dropship wallet RPCs; dual account vs lot totals.\n",
   "sort_order": 2,
   "status": "pending",
-  "updated_at": "2026-12-13T16:00:03.220827+00:00",
+  "updated_at": "2026-12-14T04:20:02.235936+00:00",
   "tasks": [
     {
       "id": 138,
@@ -17,14 +17,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 50,
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:28:05.337+00:00",
+      "completed_at": "2026-12-14T04:20:03.138+00:00",
       "sort_order": 0,
       "created_at": "2026-12-13T16:00:03.936098+00:00",
-      "updated_at": "2026-12-13T18:28:05.424029+00:00"
+      "updated_at": "2026-12-14T04:20:03.205853+00:00"
     },
     {
       "id": 139,
@@ -36,14 +37,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 55,
       "actual_minutes": 55,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:20:41.494+00:00",
+      "completed_at": "2026-12-14T04:20:03.697+00:00",
       "sort_order": 1,
       "created_at": "2026-12-13T16:00:04.550253+00:00",
-      "updated_at": "2026-12-13T18:20:41.580516+00:00"
+      "updated_at": "2026-12-14T04:20:03.763661+00:00"
     },
     {
       "id": 140,
@@ -55,14 +57,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 60,
       "actual_minutes": 60,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:26:09.423+00:00",
+      "completed_at": "2026-12-14T04:20:04.279+00:00",
       "sort_order": 2,
       "created_at": "2026-12-13T16:00:05.250565+00:00",
-      "updated_at": "2026-12-13T18:26:09.508264+00:00"
+      "updated_at": "2026-12-14T04:20:04.344312+00:00"
     },
     {
       "id": 141,
@@ -74,14 +77,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "bug",
+      "priority": "medium",
       "estimated_minutes": 50,
       "actual_minutes": 50,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:09:12.793+00:00",
+      "completed_at": "2026-12-14T04:20:04.837+00:00",
       "sort_order": 3,
       "created_at": "2026-12-13T16:00:05.96038+00:00",
-      "updated_at": "2026-12-13T18:09:12.870363+00:00"
+      "updated_at": "2026-12-14T04:20:04.903001+00:00"
     },
     {
       "id": 142,
@@ -93,14 +97,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "feature",
+      "priority": "medium",
       "estimated_minutes": 45,
       "actual_minutes": 45,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:06:04.432+00:00",
+      "completed_at": "2026-12-14T04:20:05.551+00:00",
       "sort_order": 4,
       "created_at": "2026-12-13T16:00:06.591241+00:00",
-      "updated_at": "2026-12-13T18:06:04.514354+00:00"
+      "updated_at": "2026-12-14T04:20:05.618178+00:00"
     },
     {
       "id": 143,
@@ -112,14 +117,15 @@
       "external_ref": null,
       "source": "api",
       "tag": "test",
+      "priority": "medium",
       "estimated_minutes": 30,
       "actual_minutes": 30,
       "status": "done",
       "due_date": null,
-      "completed_at": "2026-12-13T18:43:47.284+00:00",
+      "completed_at": "2026-12-14T04:20:06.181+00:00",
       "sort_order": 5,
       "created_at": "2026-12-13T16:00:07.18482+00:00",
-      "updated_at": "2026-12-13T18:43:47.369186+00:00"
+      "updated_at": "2026-12-14T04:20:06.249003+00:00"
     }
   ]
 }
