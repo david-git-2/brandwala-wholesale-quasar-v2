@@ -7,6 +7,8 @@ import re
 import json
 import time
 import html
+import random
+import threading
 import urllib.request
 import urllib.error
 import xml.etree.ElementTree as ET
@@ -58,10 +60,19 @@ def load_env_file(path: Path) -> None:
 load_env_file(WEB_ENV_FILE)
 load_env_file(ROOT_ENV_FILE)
 
-def make_request(url: str, binary: bool = False, retries: int = 3, timeout: int = 15) -> bytes | str | None:
-    import random
-    # Add a polite random jitter delay to prevent rate limits
-    time.sleep(random.uniform(0.15, 0.45))
+def make_request(
+    url: str,
+    binary: bool = False,
+    retries: int = 3,
+    timeout: int = 15,
+    min_delay: float = 0.15,
+    max_delay: float = 0.45,
+    quiet: bool = False,
+    stats: dict | None = None,
+    stats_lock: threading.Lock | None = None,
+) -> bytes | str | None:
+    if max_delay > 0:
+        time.sleep(random.uniform(max(0.0, min_delay), max_delay))
     req = urllib.request.Request(url, headers=HEADERS)
     for attempt in range(1, retries + 1):
         try:
@@ -71,18 +82,30 @@ def make_request(url: str, binary: bool = False, retries: int = 3, timeout: int 
                 return response.read().decode("utf-8", errors="ignore")
         except urllib.error.HTTPError as e:
             if e.code == 404:
-                print(f"❌ 404 Not Found: {url}")
+                if not quiet:
+                    print(f"❌ 404 Not Found: {url}")
+                if stats is not None and stats_lock is not None:
+                    with stats_lock:
+                        stats["failed"] += 1
                 return None
             if e.code in (403, 429):
-                print(f"⚠️ HTTPError {e.code} on {url} (Attempt {attempt}/{retries}). Rate limited/blocked, backing off...")
-                # Back off significantly to let the block clear
-                time.sleep(8.0 * attempt)
+                if stats is not None and stats_lock is not None:
+                    with stats_lock:
+                        stats["rate_limits"] += 1
+                if not quiet:
+                    print(f"⚠️ HTTPError {e.code} on {url} (Attempt {attempt}/{retries}). Rate limited/blocked, backing off...")
+                time.sleep(15.0 * attempt)
                 continue
-            print(f"⚠️ HTTPError {e.code} on {url} (Attempt {attempt}/{retries})")
+            if not quiet:
+                print(f"⚠️ HTTPError {e.code} on {url} (Attempt {attempt}/{retries})")
         except Exception as e:
-            print(f"⚠️ Error on {url}: {e} (Attempt {attempt}/{retries})")
+            if not quiet:
+                print(f"⚠️ Error on {url}: {e} (Attempt {attempt}/{retries})")
         if attempt < retries:
             time.sleep(2.0 * attempt)
+    if stats is not None and stats_lock is not None:
+        with stats_lock:
+            stats["failed"] += 1
     return None
 def clean_category_name(slug: str) -> str:
     overrides = {
@@ -407,8 +430,25 @@ def format_duration(seconds: float) -> str:
         return f"{m}m {s}s"
     return f"{s}s"
 
-def scrape_worker(url: str, out_images_dir: Path, category_map: dict | None = None, skip_images: bool = False) -> dict | None:
-    html = make_request(url)
+def scrape_worker(
+    url: str,
+    out_images_dir: Path,
+    category_map: dict | None = None,
+    skip_images: bool = False,
+    min_delay: float = 0.15,
+    max_delay: float = 0.45,
+    quiet: bool = False,
+    stats: dict | None = None,
+    stats_lock: threading.Lock | None = None,
+) -> dict | None:
+    html = make_request(
+        url,
+        min_delay=min_delay,
+        max_delay=max_delay,
+        quiet=quiet,
+        stats=stats,
+        stats_lock=stats_lock,
+    )
     if not html:
         return None
     product_data = parse_product_html(html, url)
@@ -433,38 +473,36 @@ def main():
     parser = argparse.ArgumentParser(description="Scrapes Wholesale Trading Supplies.")
     parser.add_argument("--output", default=str(DEFAULT_OUT_JSON), help="Output JSON path")
     parser.add_argument("--images-dir", default=str(DEFAULT_OUT_IMAGES_DIR), help="Output images directory")
-    parser.add_argument("--workers", type=int, default=10, help="Number of concurrent worker threads")
+    parser.add_argument("--workers", type=int, default=None, help="Concurrent workers (default: 3 with --no-cache, else 10)")
+    parser.add_argument("--min-delay", type=float, default=None, help="Min delay in seconds between requests (default: 0.5 with --no-cache, else 0.15)")
+    parser.add_argument("--max-delay", type=float, default=None, help="Max delay in seconds between requests (default: 1.2 with --no-cache, else 0.45)")
     parser.add_argument("--limit", type=int, default=0, help="Limit the number of products to scrape (0 for unlimited)")
     parser.add_argument("--skip-images", action="store_true", help="Skip downloading product images locally during scraping.")
     parser.add_argument("--crawl-categories", action="store_true", help="Crawl category sitemap to build category map (slow fallback).")
     parser.add_argument("--cache-file", default=str(DEFAULT_CACHE_JSON), help="Cache JSON path")
-    parser.add_argument("--no-cache", action="store_true", help="Bypass caching and force-scrape all products.")
+    parser.add_argument("--no-cache", action="store_true", help="Bypass caching and force-scrape all products (uses 3 workers + 0.5-1.2s delay).")
     parser.add_argument("--vendor-id", type=int, default=4, help="Vendor ID (default: 4)")
     add_tenant_argument(parser, 15)
     args = parser.parse_args()
+
+    workers = args.workers if args.workers is not None else (3 if args.no_cache else 10)
+    min_delay = args.min_delay if args.min_delay is not None else (0.5 if args.no_cache else 0.15)
+    max_delay = args.max_delay if args.max_delay is not None else (1.2 if args.no_cache else 0.45)
 
     out_json = Path(args.output).expanduser().resolve()
     out_images = Path(args.images_dir).expanduser().resolve()
     
     out_json.parent.mkdir(parents=True, exist_ok=True)
-    out_images.mkdir(parents=True, exist_ok=True)
+    if not args.skip_images:
+        out_images.mkdir(parents=True, exist_ok=True)
 
-    print("\n==============================================")
-    print("🚀 WHOLESALE TRADING SUPPLIES SCRAPER STARTING")
-    print(f"📁 Output JSON: {out_json}")
-    print(f"📁 Output Images: {out_images}")
-    print(f"📁 Cache File: {args.cache_file}")
-    print(f"🧵 Concurrency: {args.workers} workers")
-    if args.limit > 0:
-        print(f"🛑 Limit: {args.limit} items")
-    print("==============================================\n")
+    mode_label = "human-paced (--no-cache)" if args.no_cache else "incremental"
+    print(f"WTS Scraper [{mode_label}] | workers={workers}, delay={min_delay:.1f}-{max_delay:.1f}s")
 
     # 0. Build category map (optional fallback)
     category_map = {}
     if args.crawl_categories:
-        category_map = build_category_map(args.workers)
-    else:
-        print("Skipping category crawl. Categories will be parsed directly from product pages.")
+        category_map = build_category_map(workers)
 
     # 1. Fetch all product sitemap data (URL -> lastmod)
     sitemap_data = get_product_sitemap_data()
@@ -513,12 +551,29 @@ def main():
     scraped_count = 0
     total_to_scrape = len(urls_to_scrape)
     start_ts = time.perf_counter()
+    scrape_stats = {"rate_limits": 0, "failed": 0}
+    stats_lock = threading.Lock()
+    is_tty = sys.stdout.isatty()
 
     new_scraped_entries = {}
     if total_to_scrape > 0:
-        with ThreadPoolExecutor(max_workers=args.workers) as executor:
-            futures = {executor.submit(scrape_worker, url, out_images, category_map, args.skip_images): url for url in urls_to_scrape}
-            
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = {
+                executor.submit(
+                    scrape_worker,
+                    url,
+                    out_images,
+                    category_map,
+                    args.skip_images,
+                    min_delay,
+                    max_delay,
+                    True,
+                    scrape_stats,
+                    stats_lock,
+                ): url
+                for url in urls_to_scrape
+            }
+
             for future in as_completed(futures):
                 url = futures[future]
                 scraped_count += 1
@@ -528,23 +583,32 @@ def main():
                         products.append(data)
                         new_scraped_entries[url] = {
                             "last_modified": sitemap_data[url],
-                            "data": data
+                            "data": data,
                         }
-                except Exception as e:
-                    print(f"❌ Worker crashed for URL {url}: {e}")
-                    
-                # Log progress every 20 products
-                if scraped_count % 20 == 0 or scraped_count == total_to_scrape:
+                except Exception:
+                    with stats_lock:
+                        scrape_stats["failed"] += 1
+
+                if is_tty or scraped_count % 25 == 0 or scraped_count == total_to_scrape:
                     elapsed = max(0.0001, time.perf_counter() - start_ts)
                     rate = scraped_count / elapsed
                     remaining = total_to_scrape - scraped_count
                     eta = remaining / rate if rate > 0 else 0
                     percent = (scraped_count / total_to_scrape) * 100
-                    print(
-                        f"Progress: {scraped_count}/{total_to_scrape} ({percent:.1f}%) | "
-                        f"{rate:.2f}/s | ETA {format_duration(eta)}",
-                        flush=True
+                    with stats_lock:
+                        rl = scrape_stats["rate_limits"]
+                        failed = scrape_stats["failed"]
+                    line = (
+                        f"Scraping: {scraped_count}/{total_to_scrape} ({percent:5.1f}%) | "
+                        f"Elapsed {format_duration(elapsed)} | ETA {format_duration(eta)} | "
+                        f"403/429={rl} failed={failed}"
                     )
+                    if is_tty:
+                        print(f"\r{line}   ", end="", flush=True)
+                    else:
+                        print(line, flush=True)
+        if is_tty:
+            print(flush=True)
 
     # Update cache and save (to prune deleted items, etc.)
     updated_cache_products = {}
@@ -599,13 +663,10 @@ def main():
         products_updated=len(products),
         duration_seconds=int(t_total),
     )
-    print("\n==============================================")
-    print("✅ SCRAPER COMPLETED SUCCESSFULLY")
-    print(f"- Total products output: {len(products)}")
-    print(f"- JSON written: {out_json}")
-    print(f"- Manifest written: {manifest_path}")
-    print(f"⏱️ Total duration: {format_duration(t_total)}")
-    print("==============================================\n")
+    print(
+        f"✅ Done: {len(products)} products written to {out_json.name} in {format_duration(t_total)} "
+        f"(403/429={scrape_stats['rate_limits']}, failed={scrape_stats['failed']})"
+    )
     return 0
 
 if __name__ == "__main__":

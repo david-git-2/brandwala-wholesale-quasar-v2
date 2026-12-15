@@ -143,6 +143,12 @@ def build_wts_sync_payloads(
         minimum_order_quantity = 1
 
     price = to_float_or_none(row.get("price"))
+    image_url = normalize_nullable_text(
+        row.get("imageUrl")
+        or row.get("image_url")
+        or row.get("original_image_url")
+        or row.get("image")
+    )
 
     insert_payload: dict[str, Any] = {
         "tenant_id": tenant_id,
@@ -153,6 +159,7 @@ def build_wts_sync_payloads(
         "barcode": barcode,
         "product_code": product_code,
         "name": normalize_nullable_text(row.get("name") or row.get("title")),
+        "image_url": image_url,
         "list_price_amount": price,
         "list_price_currency_id": gbp_currency_id if price is not None else None,
         "country_of_origin": normalize_nullable_text(row.get("country_of_origin")),
@@ -251,7 +258,6 @@ def build_wts_update_payload(
     existing_rows_full: list[dict[str, Any]],
 ) -> dict[str, Any]:
     final_update_payload = dict(update_payload)
-    final_update_payload.pop("image_url", None)
     # Do not update price for existing products when matched by barcode
     final_update_payload.pop("list_price_amount", None)
     final_update_payload.pop("list_price_currency_id", None)
@@ -265,7 +271,10 @@ def build_wts_update_payload(
         final_update_payload["product_code"] = excel_product_code
 
     row_id = existing_item.get("id")
-    if not normalize_nullable_text(existing_item.get("image_url")):
+    if (
+        not normalize_nullable_text(final_update_payload.get("image_url"))
+        and not normalize_nullable_text(existing_item.get("image_url"))
+    ):
         donor_url = find_image_url_for_barcode(
             to_text(existing_item.get("barcode")).upper(),
             existing_rows_full,
@@ -402,9 +411,10 @@ def main() -> int:
             insert_payload["vendor_code"] = resolved_vendor_code
             insert_payload["product_code"] = None
             insert_payload["is_available"] = is_available
-            donor_url = find_image_url_for_barcode(barcode_key, existing_rows_full)
-            if donor_url:
-                insert_payload["image_url"] = donor_url
+            if not normalize_nullable_text(insert_payload.get("image_url")):
+                donor_url = find_image_url_for_barcode(barcode_key, existing_rows_full)
+                if donor_url:
+                    insert_payload["image_url"] = donor_url
             inserts.append(insert_payload)
 
     scope_params = build_scope_params(resolved_vendor_id, market_code, tenant_id)
@@ -426,7 +436,10 @@ def main() -> int:
         f"tenant_id={tenant_id} "
         f"inserted_by_tenant_id={inserted_by_tenant_id}"
     )
-    print("Image handling: preserve existing DB image_url; Excel input never supplies images.")
+    print(
+        "Image handling: update image_url when supplied by input; "
+        "otherwise preserve existing DB image_url (or copy from matching barcode)."
+    )
     print(
         "Parallel workers: "
         f"update={max(1, args.update_workers)}, "

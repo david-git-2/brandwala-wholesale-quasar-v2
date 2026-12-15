@@ -76,6 +76,10 @@ secret = "env(GOOGLE_CLIENT_SECRET)"
 # Local GoTrue callback (add this URI in Google Cloud Console).
 redirect_uri = "http://127.0.0.1:54321/auth/v1/callback"
 
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/custom_access_token_hook"
+
 [functions.image-proxy]
 verify_jwt = false
 

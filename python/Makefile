@@ -37,14 +37,14 @@ pc-sync-dry:
 	CATALOG_REFRESH_SOURCE=pc python3 scripts/uk/sync_pc_products_to_supabase.py --input "$(PC_JSON)" --vendor "$(PC_VENDOR)" --market "$(PC_MARKET)" --catalog-source pc $(PC_SYNC_FLAGS) --dry-run
 
 wts:
-	python scripts/uk/export_wts_data.py --skip-images --tenant-id 15
+	python scripts/uk/export_wts_data.py --skip-images --tenant-id 15 $(WTS_EXPORT_FLAGS)
 	python scripts/uk/normalize_pc_data.py --input "$(WTS_JSON)" --no-backup
 	python scripts/uk/remove_vat_from_names.py --input "$(WTS_JSON)" --fields name --no-backup
 	python scripts/uk/move_ml_to_end.py --input "$(WTS_JSON)" --fields name --no-backup
 	CATALOG_REFRESH_SOURCE=wts python scripts/uk/sync_wts_products_to_supabase.py --input "$(WTS_JSON)" --market "$(WTS_MARKET)" --catalog-source wts $(WTS_SYNC_FLAGS)
 
 wts-scrape:
-	python scripts/uk/export_wts_data.py --skip-images --tenant-id 15
+	python scripts/uk/export_wts_data.py --skip-images --tenant-id 15 $(WTS_EXPORT_FLAGS)
 
 wts-sync:
 	CATALOG_REFRESH_SOURCE=wts python scripts/uk/sync_wts_products_to_supabase.py --input "$(WTS_JSON)" --market "$(WTS_MARKET)" --catalog-source wts $(WTS_SYNC_FLAGS)

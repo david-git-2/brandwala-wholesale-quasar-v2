@@ -28,4 +28,14 @@ fi
 
 export PATH="${VENV_DIR}/bin:${PATH}"
 "${VENV_PYTHON}" -m pip install -r "${REQ_FILE}"
-make -C "${ROOT_DIR}/python" wts
+
+WTS_EXPORT_FLAGS=""
+for arg in "$@"; do
+  case "${arg}" in
+    --force)
+      WTS_EXPORT_FLAGS="${WTS_EXPORT_FLAGS} --no-cache"
+      ;;
+  esac
+done
+
+make -C "${ROOT_DIR}/python" WTS_EXPORT_FLAGS="${WTS_EXPORT_FLAGS}" wts

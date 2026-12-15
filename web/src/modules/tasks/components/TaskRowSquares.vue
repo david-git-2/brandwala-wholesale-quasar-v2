@@ -4,7 +4,7 @@
       v-if="item.entry_type === 'task'"
       type="button"
       class="task-row-square task-row-square--priority"
-      :class="`task-row-square--${priorityGroup}`"
+      :class="`task-row-square--${priorityTone}`"
       :disabled="disabled"
       :aria-label="`Priority: ${priorityLabel}. Change priority`"
       @click.stop
@@ -29,7 +29,7 @@
       v-if="item.entry_type === 'task'"
       type="button"
       class="task-row-square task-row-square--status"
-      :class="`task-row-square--${statusGroupName}`"
+      :class="`task-row-square--${statusTone}`"
       :disabled="disabled"
       :aria-label="`Status: ${statusLabel}. Change status`"
       @click.stop
@@ -54,7 +54,7 @@
       v-if="showDueSquare"
       type="button"
       class="task-row-square task-row-square--due"
-      :class="`task-row-square--${dueGroup}`"
+      :class="`task-row-square--${dueTone}`"
       :disabled="disabled"
       :aria-label="dueAriaLabel"
       @click.stop
@@ -87,7 +87,7 @@
 <script setup lang="ts">
 import { date } from 'quasar';
 import { computed } from 'vue';
-import { statusGroup, type TfStatusGroup } from 'src/utils/statusMap';
+import { normalizeStatus } from 'src/utils/statusMap';
 import type { TaskItem, TaskPriority, TaskStatus } from '../types';
 
 const props = withDefaults(
@@ -106,8 +106,20 @@ const emit = defineEmits<{
   'change-due-date': [string | null];
 }>();
 
-const priorityGroup = computed(() => statusGroup(props.item.priority ?? 'medium'));
-const statusGroupName = computed(() => statusGroup(props.item.status ?? 'todo'));
+const priorityTone = computed(() => {
+  const p = normalizeStatus(props.item.priority ?? 'medium');
+  if (p === 'urgent') return 'pri-urgent';
+  if (p === 'high') return 'pri-high';
+  if (p === 'low') return 'pri-low';
+  return 'pri-med';
+});
+
+const statusTone = computed(() => {
+  const s = normalizeStatus(props.item.status ?? 'todo');
+  if (s === 'done') return 'st-done';
+  if (s === 'in_progress') return 'st-doing';
+  return 'st-todo';
+});
 
 const priorityLabel = computed(() => {
   const p = props.item.priority ?? 'medium';
@@ -153,12 +165,12 @@ const daysLabel = computed(() => {
   return `${d}d`;
 });
 
-const dueGroup = computed((): TfStatusGroup => {
+const dueTone = computed(() => {
   const d = remainingDays.value;
-  if (d === null) return 'wait';
-  if (d < 0) return 'bad';
-  if (d <= 2) return 'attention';
-  return 'progress';
+  if (d === null) return 'due-none';
+  if (d < 0) return 'due-overdue';
+  if (d <= 2) return 'due-soon';
+  return 'due-upcoming';
 });
 
 const dueTooltip = computed(() => {
@@ -196,6 +208,7 @@ function onDuePicked(value: string | null) {
   align-self: stretch;
   flex: 1 0 auto;
   min-height: 44px;
+  --task-chip-ink: #ffffff;
 }
 
 .task-row-square {
@@ -209,6 +222,8 @@ function onDuePicked(value: string | null) {
   border: 0;
   cursor: pointer;
   flex-shrink: 0;
+  background: var(--task-chip-bg);
+  color: var(--task-chip-ink);
 
   &:disabled {
     opacity: 0.6;
@@ -226,38 +241,43 @@ function onDuePicked(value: string | null) {
   font-weight: 700;
   line-height: 1.15;
   text-align: center;
-  color: var(--tf-status-ink);
+  color: var(--task-chip-ink);
   word-break: break-word;
 }
 
-.task-row-square--wait {
-  --tf-status-color: var(--tf-status-wait);
-  --tf-status-soft: var(--tf-status-wait-soft);
-  --tf-status-ink: var(--tf-neutral-muted);
-  background: var(--tf-status-soft);
+.task-row-square--pri-low {
+  --task-chip-bg: #475569;
 }
-.task-row-square--attention {
-  --tf-status-color: var(--tf-status-attention);
-  --tf-status-soft: var(--tf-status-attention-soft);
-  --tf-status-ink: var(--tf-neutral-ink);
-  background: var(--tf-status-soft);
+.task-row-square--pri-med {
+  --task-chip-bg: #a16207;
 }
-.task-row-square--progress {
-  --tf-status-color: var(--tf-status-progress);
-  --tf-status-soft: var(--tf-status-progress-soft);
-  --tf-status-ink: var(--tf-neutral-ink);
-  background: var(--tf-status-soft);
+.task-row-square--pri-high {
+  --task-chip-bg: #c2410c;
 }
-.task-row-square--done {
-  --tf-status-color: var(--tf-status-done);
-  --tf-status-soft: var(--tf-status-done-soft);
-  --tf-status-ink: var(--tf-neutral-ink);
-  background: var(--tf-status-soft);
+.task-row-square--pri-urgent {
+  --task-chip-bg: #7f1d1d;
 }
-.task-row-square--bad {
-  --tf-status-color: var(--tf-status-bad);
-  --tf-status-soft: var(--tf-status-bad-soft);
-  --tf-status-ink: var(--tf-neutral-ink);
-  background: var(--tf-status-soft);
+
+.task-row-square--st-todo {
+  --task-chip-bg: #1e3a5f;
+}
+.task-row-square--st-doing {
+  --task-chip-bg: #0369a1;
+}
+.task-row-square--st-done {
+  --task-chip-bg: #15803d;
+}
+
+.task-row-square--due-none {
+  --task-chip-bg: #3e4c59;
+}
+.task-row-square--due-upcoming {
+  --task-chip-bg: #1b6b63;
+}
+.task-row-square--due-soon {
+  --task-chip-bg: #8a5a2b;
+}
+.task-row-square--due-overdue {
+  --task-chip-bg: #9c383c;
 }
 </style>

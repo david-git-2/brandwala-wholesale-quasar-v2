@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 
+import { syncJwtSessionTenant } from 'src/modules/workspace/submodules/auth/utils/jwtSessionTenant';
 import { handleApiFailure, showSuccessNotification } from 'src/utils/appFeedback';
 import {
   childTenantRefsCacheKey,
@@ -179,6 +180,7 @@ export const useTenantStore = defineStore('tenant', {
 
       this.selectedTenantId = matched.id;
       this.selectedTenantSlug = matched.slug;
+      void syncJwtSessionTenant(matched.id);
       return true;
     },
 
@@ -212,6 +214,7 @@ export const useTenantStore = defineStore('tenant', {
 
       this.selectedTenantSlug = selectedTenant.slug;
       this.persistWorkspaceState();
+      void syncJwtSessionTenant(selectedTenant.id);
     },
 
     setAvailableAdminTenants(tenants: Tenant[]) {
@@ -223,6 +226,9 @@ export const useTenantStore = defineStore('tenant', {
       this.selectedTenantId = tenant?.id ?? null;
       this.selectedTenantSlug = tenant?.slug ?? null;
       this.persistWorkspaceState();
+      if (tenant?.id) {
+        void syncJwtSessionTenant(tenant.id);
+      }
     },
 
     clearSelectedTenant() {

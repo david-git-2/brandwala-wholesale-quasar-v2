@@ -1,6 +1,10 @@
 import { defineBoot } from '#q-app';
 import { createClient } from '@supabase/supabase-js';
 import { beginGlobalRequest, endGlobalRequest } from 'src/composables/useGlobalNetworkActivity';
+import {
+  parseUserJwtClaims,
+  syncJwtSessionTenant,
+} from 'src/modules/workspace/submodules/auth/utils/jwtSessionTenant';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
@@ -185,13 +189,58 @@ const isMonitoredSupabase401 = (urlStr: string): boolean => {
   }
 };
 
+const ensureJwtMatchesSelectedTenant = async (
+  urlStr: string,
+  modifiedInit: RequestInit | undefined,
+): Promise<RequestInit | undefined> => {
+  if (!modifiedInit?.headers || !urlStr.startsWith(supabaseUrl)) {
+    return modifiedInit;
+  }
+  let path = '';
+  try {
+    path = new URL(urlStr).pathname;
+  } catch {
+    return modifiedInit;
+  }
+  if (!path.startsWith('/rest/v1/') || path === '/rest/v1/rpc/set_session_tenant') {
+    return modifiedInit;
+  }
+
+  const headers = new Headers(modifiedInit.headers);
+  const selectedRaw = headers.get('x-selected-tenant-id');
+  const targetTenantId = selectedRaw ? Number(selectedRaw) : NaN;
+  if (!Number.isFinite(targetTenantId) || targetTenantId <= 0) {
+    return modifiedInit;
+  }
+
+  const authHeader = headers.get('Authorization') ?? headers.get('authorization') ?? '';
+  const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  const claims = parseUserJwtClaims(bearerToken);
+  if (!claims.isUserJwt || claims.tenantId === targetTenantId) {
+    return modifiedInit;
+  }
+
+  const freshToken = await syncJwtSessionTenant(targetTenantId);
+  if (!freshToken) {
+    return modifiedInit;
+  }
+
+  headers.set('Authorization', `Bearer ${freshToken}`);
+  return { ...modifiedInit, headers };
+};
+
 const trackedFetch: typeof fetch = async (input, init) => {
   beginGlobalRequest();
   try {
-    const modifiedInit = withSelectedTenantHeader(init);
+    const urlStr = typeof input === 'string' ? input : input instanceof Request ? input.url : '';
+    const modifiedInit = await ensureJwtMatchesSelectedTenant(
+      urlStr,
+      withSelectedTenantHeader(init),
+    );
     let response = await defaultFetch(input, modifiedInit);
 
-    const urlStr = typeof input === 'string' ? input : input instanceof Request ? input.url : '';
     if (response.status === 401 && isMonitoredSupabase401(urlStr)) {
       const headers = new Headers(modifiedInit?.headers);
       const alreadyRetried = headers.get(AUTH_RETRY_HEADER) === '1';
