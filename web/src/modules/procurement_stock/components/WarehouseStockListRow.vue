@@ -19,6 +19,14 @@
         <span class="warehouse-name">{{ row.item_name }}</span>
       </div>
       <div class="warehouse-meta-line">
+        <span
+          class="meta-item font-mono warehouse-sku-badge cursor-pointer"
+          @click.stop="emit('copy-code', stockSku)"
+        >
+          {{ stockSku }}
+          <q-tooltip>Copy SKU</q-tooltip>
+        </span>
+        <span v-if="row.product_code || row.barcode || row.shipment_name" class="meta-dot">·</span>
         <span v-if="row.product_code" class="meta-item font-mono">{{ row.product_code }}</span>
         <span v-if="row.product_code && row.barcode" class="meta-dot">·</span>
         <span v-if="row.barcode" class="meta-item font-mono">{{ row.barcode }}</span>
@@ -105,10 +113,12 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import SmartImage from 'src/components/SmartImage.vue';
 import type { GlobalStock } from '../repositories/globalStockRepository';
+import { formatGlobalStockSku } from '../utils/globalStockSku';
 
-defineProps<{
+const props = defineProps<{
   row: GlobalStock;
   index: number;
   readOnly?: boolean;
@@ -119,6 +129,17 @@ defineProps<{
   unitCostLabel: string;
   lineTotalLabel: string;
 }>();
+
+const stockSku = computed(() =>
+  formatGlobalStockSku({
+    id: props.row.id,
+    shipment_id: props.row.shipment_id,
+    product_id: props.row.product_id ?? null,
+    shipment_item_id: props.row.shipment_item_id,
+    grade_name: props.gradeLabel,
+    grade_tag_id: props.row.grade_tag_id ?? null,
+  }),
+);
 
 const emit = defineEmits<{
   location: [row: GlobalStock];
@@ -213,6 +234,11 @@ const emit = defineEmits<{
 
 .warehouse-meta-line--secondary {
   font-size: 11px;
+}
+
+.warehouse-sku-badge {
+  color: var(--q-primary, #1976d2);
+  font-weight: 600;
 }
 
 .meta-inbound {
