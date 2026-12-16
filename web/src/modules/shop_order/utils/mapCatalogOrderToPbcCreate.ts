@@ -101,7 +101,6 @@ export function mapCatalogOrderToPbcCreate(
 
   const file: Omit<ProductBasedCostingFileCreateInput, 'tenant_id'> = {
     name: pbcFileNameFromOrder(order),
-    order_for: order.customer_group_name?.trim() || order.name?.trim() || null,
     customer_group_id: order.customer_group_id ?? null,
     note: null,
     vendor_code: order.shop_vendor_code?.trim() || null,

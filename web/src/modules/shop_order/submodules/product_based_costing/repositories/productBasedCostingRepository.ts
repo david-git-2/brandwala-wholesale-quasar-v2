@@ -62,7 +62,6 @@ const buildProductBasedCostingFileCreatePayload = (
 ) => ({
   tenant_id: payload.tenant_id ?? null,
   name: normalizeText(payload.name),
-  order_for: normalizeText(payload.order_for),
   customer_group_id: payload.customer_group_id ?? null,
   note: normalizeText(payload.note),
   vendor_code: normalizeText(payload.vendor_code),
@@ -89,10 +88,6 @@ const buildProductBasedCostingFileUpdatePayload = (
 
   if (payload.name !== undefined) {
     updatePayload.name = normalizeText(payload.name);
-  }
-
-  if (payload.order_for !== undefined) {
-    updatePayload.order_for = normalizeText(payload.order_for);
   }
 
   if (payload.customer_group_id !== undefined) {

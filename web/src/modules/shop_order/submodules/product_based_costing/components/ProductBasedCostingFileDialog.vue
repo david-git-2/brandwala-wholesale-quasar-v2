@@ -27,21 +27,17 @@
           />
 
           <q-select
-            v-model="selectedCustomer"
-            :options="customerOptions"
-            option-label="group_name"
+            v-model="form.customer_group_id"
+            :options="customerSelectOptions"
+            emit-value
+            map-options
             :label="$t('product_based_costing.customer')"
             outlined
             dense
-            clearable
             use-input
             input-debounce="300"
             :loading="loadingCustomers"
-            :rules="[
-              (val) => !!val || $t('product_based_costing.customer_required'),
-            ]"
             @filter="filterCustomers"
-            @update:model-value="onCustomerChange"
           >
             <template #no-option>
               <q-item dense class="column items-center q-py-md q-gutter-y-xs">
@@ -62,16 +58,6 @@
               </q-item>
             </template>
           </q-select>
-
-          <q-input
-            v-model="form.order_for"
-            :label="$t('product_based_costing.col_created_for')"
-            :hint="$t('product_based_costing.created_for_pdf_hint')"
-            outlined
-            dense
-            clearable
-            :rules="[(val) => !!val || $t('product_based_costing.created_for_required')]"
-          />
 
           <div class="row q-col-gutter-sm">
             <div class="col-12 col-sm-6">
@@ -152,7 +138,6 @@ import { useGlobalCurrencies } from 'src/modules/tenant/submodules/global_refere
 interface CostingFileForm {
   id: number | null;
   name: string;
-  order_for: string;
   customer_group_id: number | null;
   note: string;
   vendor_code: string | null;
@@ -181,7 +166,6 @@ const formRef = ref<FormRef | null>(null);
 const emptyForm = (): CostingFileForm => ({
   id: null,
   name: '',
-  order_for: '',
   customer_group_id: null,
   note: '',
   vendor_code: null,
@@ -191,8 +175,7 @@ const emptyForm = (): CostingFileForm => ({
 });
 
 const form = reactive(emptyForm());
-const selectedCustomer = ref<CustomerAccount | null>(null);
-const customerOptions = ref<CustomerAccount[]>([]);
+const customerSelectOptions = ref<Array<{ label: string; value: number | null }>>([]);
 const allCustomers = ref<CustomerAccount[]>([]);
 const loadingCustomers = ref(false);
 const showCreateCustomerDialog = ref(false);
@@ -234,19 +217,28 @@ function applyDefaultCurrenciesIfCreate() {
   }
 }
 
+function buildCustomerSelectOptions(accounts: CustomerAccount[]) {
+  return [
+    { label: t('product_based_costing.customer_none'), value: null },
+    ...accounts.map((row) => ({
+      label: row.group_name,
+      value: row.customer_group_id,
+    })),
+  ];
+}
+
 async function loadCustomers(search?: string) {
   const id = tenantId.value;
   if (!id) {
     allCustomers.value = [];
-    customerOptions.value = [];
+    customerSelectOptions.value = buildCustomerSelectOptions([]);
     return;
   }
 
   loadingCustomers.value = true;
   try {
     allCustomers.value = await customerRepository.listCustomers(id, search);
-    customerOptions.value = allCustomers.value;
-    syncSelectedCustomer();
+    customerSelectOptions.value = buildCustomerSelectOptions(allCustomers.value);
   } catch (err: unknown) {
     showErrorNotification(
       err instanceof Error ? err.message : t('product_based_costing.create_customer_failed'),
@@ -256,41 +248,18 @@ async function loadCustomers(search?: string) {
   }
 }
 
-function syncSelectedCustomer() {
-  if (form.customer_group_id) {
-    const found = allCustomers.value.find(
-      (row) => row.customer_group_id === form.customer_group_id,
-    );
-    if (found) {
-      selectedCustomer.value = found;
-      return;
-    }
-  }
-  selectedCustomer.value = null;
-}
-
 function filterCustomers(val: string, update: (fn: () => void) => void) {
   update(() => {
     if (!val.trim()) {
-      customerOptions.value = allCustomers.value;
+      customerSelectOptions.value = buildCustomerSelectOptions(allCustomers.value);
     } else {
       const needle = val.toLowerCase();
-      customerOptions.value = allCustomers.value.filter((row) =>
+      const filtered = allCustomers.value.filter((row) =>
         row.group_name.toLowerCase().includes(needle),
       );
+      customerSelectOptions.value = buildCustomerSelectOptions(filtered);
     }
   });
-}
-
-function onCustomerChange(val: CustomerAccount | null) {
-  if (val) {
-    form.customer_group_id = val.customer_group_id;
-    if (!form.order_for || form.order_for.trim() === '') {
-      form.order_for = val.group_name;
-    }
-  } else {
-    form.customer_group_id = null;
-  }
 }
 
 async function handleCreateCustomer(payload: {
@@ -316,8 +285,7 @@ async function handleCreateCustomer(payload: {
     );
     showCreateCustomerDialog.value = false;
     await loadCustomers();
-    selectedCustomer.value = created;
-    onCustomerChange(created);
+    form.customer_group_id = created.customer_group_id;
   } catch (err: unknown) {
     showErrorNotification(
       err instanceof Error ? err.message : t('product_based_costing.create_customer_failed'),
@@ -330,14 +298,12 @@ function fillForm(source: CostingFileForm | null) {
 
   form.id = values.id ?? null;
   form.name = values.name ?? '';
-  form.order_for = values.order_for ?? '';
   form.customer_group_id = values.customer_group_id ?? null;
   form.note = values.note ?? '';
   form.vendor_code = values.vendor_code ?? null;
   form.market_code = values.market_code ?? null;
   form.buy_currency_id = values.buy_currency_id ?? null;
   form.sell_currency_id = values.sell_currency_id ?? null;
-  syncSelectedCustomer();
   applyDefaultCurrenciesIfCreate();
 }
 
@@ -372,7 +338,6 @@ async function handleSubmit() {
   emit('submit', {
     id: form.id,
     name: form.name,
-    order_for: form.order_for,
     customer_group_id: form.customer_group_id,
     note: form.note,
     vendor_code: form.vendor_code,

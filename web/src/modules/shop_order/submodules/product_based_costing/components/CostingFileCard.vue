@@ -11,7 +11,13 @@
           <div class="col min-width-0">
             <div class="text-subtitle1 text-weight-bold ellipsis">#{{ item.id }} {{ item.name }}</div>
             <div class="text-caption ellipsis tf-card-sub">
-              {{ $t('product_based_costing.created_for', { name: item.order_for || $t('product_based_costing.untitled') }) }}
+              {{
+                $t('product_based_costing.created_for', {
+                  name:
+                    item.customer_group_name ||
+                    $t('product_based_costing.customer_none'),
+                })
+              }}
             </div>
           </div>
 

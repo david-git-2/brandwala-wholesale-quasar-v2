@@ -32874,6 +32874,86 @@ $$;
 ALTER FUNCTION "public"."list_procurement_shop_order_lines"("p_tenant_id" bigint, "p_child_tenant_id" bigint, "p_search" "text", "p_limit" integer, "p_offset" integer) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."create_product_based_costing_file_for_tenant"("p_payload" "jsonb") RETURNS "public"."product_based_costing_files"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_tenant_id bigint;
+  v_row public.product_based_costing_files;
+begin
+  v_tenant_id := nullif(p_payload->>'tenant_id', '')::bigint;
+  if v_tenant_id is null or not public.can_manage_costing(v_tenant_id) then
+    raise exception 'not allowed';
+  end if;
+
+  insert into public.product_based_costing_files (
+    tenant_id, name, note, cargo_rate_kg_gbp, profit_rate, conversion_rate,
+    status, vendor_code, market_code, default_shipment_id, vendor_id, profile_id,
+    customer_group_id, vat_rate, offer_pricing_mode,
+    buy_currency_id, buy_currency_code, sell_currency_id, sell_currency_code
+  ) values (
+    v_tenant_id,
+    nullif(p_payload->>'name', ''),
+    nullif(p_payload->>'note', ''),
+    nullif(p_payload->>'cargo_rate_kg_gbp', '')::numeric,
+    nullif(p_payload->>'profit_rate', '')::numeric,
+    nullif(p_payload->>'conversion_rate', '')::numeric,
+    coalesce(nullif(p_payload->>'status', ''), 'pending'),
+    nullif(p_payload->>'vendor_code', ''),
+    nullif(p_payload->>'market_code', ''),
+    nullif(p_payload->>'default_shipment_id', '')::bigint,
+    nullif(p_payload->>'vendor_id', '')::bigint,
+    nullif(p_payload->>'profile_id', '')::bigint,
+    nullif(p_payload->>'customer_group_id', '')::bigint,
+    nullif(p_payload->>'vat_rate', '')::numeric,
+    coalesce(nullif(p_payload->>'offer_pricing_mode', ''), 'landed_cost_plus')::public.pbc_offer_pricing_mode,
+    nullif(p_payload->>'buy_currency_id', '')::bigint,
+    coalesce(nullif(p_payload->>'buy_currency_code', ''), 'GBP'),
+    nullif(p_payload->>'sell_currency_id', '')::bigint,
+    coalesce(nullif(p_payload->>'sell_currency_code', ''), 'BDT')
+  )
+  returning * into v_row;
+
+  return v_row;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."create_product_based_costing_file_for_tenant"("p_payload" "jsonb") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."delete_product_based_costing_file_for_tenant"("p_file_id" bigint) RETURNS "public"."product_based_costing_files"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare
+  v_row public.product_based_costing_files;
+begin
+  select * into v_row
+  from public.product_based_costing_files
+  where id = p_file_id;
+
+  if not found then
+    raise exception 'costing file not found';
+  end if;
+
+  if not public.can_manage_costing(v_row.tenant_id) then
+    raise exception 'not allowed';
+  end if;
+
+  delete from public.product_based_costing_files
+  where id = p_file_id
+  returning * into v_row;
+
+  return v_row;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."delete_product_based_costing_file_for_tenant"("p_file_id" bigint) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."list_product_based_costing_files"("p_search" "text" DEFAULT NULL::"text", "p_status" "text" DEFAULT NULL::"text", "p_tenant_id" bigint DEFAULT NULL::bigint, "p_limit" integer DEFAULT 20, "p_cursor_created_at" timestamp with time zone DEFAULT NULL::timestamp with time zone, "p_cursor_id" bigint DEFAULT NULL::bigint) RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE
     SET "search_path" TO 'public'
@@ -32898,10 +32978,10 @@ BEGIN
       jsonb_build_object(
         'id', f.id,
         'name', f.name,
-        'order_for', f.order_for,
         'status', f.status,
         'created_at', f.created_at,
         'customer_group_id', f.customer_group_id,
+        'customer_group_name', cg.name,
         'note', f.note,
         'vendor_code', f.vendor_code,
         'market_code', f.market_code,
@@ -32909,12 +32989,13 @@ BEGIN
         'sell_currency_id', f.sell_currency_id
       ) AS row_json
     FROM public.product_based_costing_files f
+    LEFT JOIN public.customer_groups cg ON cg.id = f.customer_group_id
     WHERE
       (p_tenant_id IS NULL OR f.tenant_id = p_tenant_id)
       AND (
         coalesce(trim(p_search), '') = ''
         OR coalesce(f.name, '') ILIKE ('%' || trim(p_search) || '%')
-        OR coalesce(f.order_for, '') ILIKE ('%' || trim(p_search) || '%')
+        OR coalesce(cg.name, '') ILIKE ('%' || trim(p_search) || '%')
         OR coalesce(f.note, '') ILIKE ('%' || trim(p_search) || '%')
       )
       AND (
@@ -59549,7 +59630,6 @@ CREATE TABLE IF NOT EXISTS "public"."product_based_costing_files" (
     "id" bigint NOT NULL,
     "tenant_id" bigint,
     "name" "text",
-    "order_for" "text",
     "note" "text",
     "cargo_rate_kg_gbp" numeric(12,4),
     "profit_rate" numeric(12,4),

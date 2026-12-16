@@ -10,9 +10,8 @@ export function formatShopOrderSourceLabel(order: {
 export function formatPbcSourceLabel(file: {
   id: number;
   name?: string | null;
-  order_for?: string | null;
 }): string {
-  const name = file.name?.trim() || file.order_for?.trim();
+  const name = file.name?.trim();
   if (name) return `${name} (#${file.id})`;
   return `Costing file #${file.id}`;
 }

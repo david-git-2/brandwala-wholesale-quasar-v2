@@ -56,25 +56,6 @@
               </q-input>
             </div>
 
-            <!-- Customer / Order For -->
-            <div>
-              <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">Customer Name (Order For)</div>
-              <q-input
-                v-model="drawerOrderFor"
-                outlined
-                dense
-                placeholder="e.g. Acme Wholesale Ltd."
-                class="bg-white"
-                :loading="updatingFile"
-                @blur="saveOrderFor"
-                @keyup.enter="saveOrderFor"
-              >
-                <template #prepend>
-                  <q-icon name="ph ph-user" size="18px" color="grey-6" />
-                </template>
-              </q-input>
-            </div>
-
             <!-- Customer -->
             <div>
               <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
@@ -407,7 +388,6 @@ import CostingTotalsSummaryCards from 'src/components/ui/CostingTotalsSummaryCar
 
 export type PbcSummaryFileMeta = {
   name?: string | null;
-  orderFor?: string | null;
   customerLabel?: string | null;
   status?: string | null;
   vendorCode?: string | null;
@@ -473,7 +453,6 @@ const settingsTabs = [
 ] as const;
 
 const drawerFileName = ref('');
-const drawerOrderFor = ref('');
 const drawerCustomerGroupId = ref<number | null>(null);
 const drawerNote = ref('');
 
@@ -553,7 +532,6 @@ watch(
   (newFile) => {
     if (newFile) {
       drawerFileName.value = newFile.name ?? '';
-      drawerOrderFor.value = newFile.order_for ?? '';
       drawerCustomerGroupId.value = newFile.customer_group_id ?? null;
       drawerNote.value = newFile.note ?? '';
 
@@ -573,10 +551,11 @@ watch(
 );
 
 const customerGroupOptions = computed(() => {
-  return (props.customers ?? []).map((row) => ({
+  const rows = (props.customers ?? []).map((row) => ({
     label: row.group_name || `Group #${row.customer_group_id}`,
     value: row.customer_group_id,
   }));
+  return [{ label: t('product_based_costing.customer_none'), value: null }, ...rows];
 });
 
 const statusColor = computed(() => {
@@ -596,12 +575,6 @@ const statusColor = computed(() => {
 function saveFileName() {
   if (drawerFileName.value.trim() && drawerFileName.value !== props.file?.name) {
     emit('update-file', { name: drawerFileName.value.trim() });
-  }
-}
-
-function saveOrderFor() {
-  if (drawerOrderFor.value !== props.file?.order_for) {
-    emit('update-file', { order_for: drawerOrderFor.value.trim() });
   }
 }
 

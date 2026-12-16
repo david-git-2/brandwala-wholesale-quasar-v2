@@ -214,10 +214,10 @@
           @update-status="onWorkflowStatusClick"
         />
         <span
-          v-if="file?.order_for"
+          v-if="fileCustomerGroupLabel"
           class="text-caption text-grey-6 ellipsis text-weight-medium col-auto"
         >
-          {{ file.order_for }}
+          {{ fileCustomerGroupLabel }}
         </span>
       </div>
     </div>
@@ -1601,14 +1601,20 @@ const totalItemsCount = computed(
   () => summaryMetrics.value.lineCount || costingItems.value.length,
 );
 
+const fileCustomerGroupLabel = computed(() => {
+  const customer = customerAccounts.value.find(
+    (row) => row.customer_group_id === file.value?.customer_group_id,
+  );
+  return customer?.group_name ?? file.value?.customer_group_name?.trim() ?? null;
+});
+
 const summaryFileMeta = computed(() => {
   const customer = customerAccounts.value.find(
     (row) => row.customer_group_id === file.value?.customer_group_id,
   );
   return {
     name: file.value?.name ?? null,
-    orderFor: file.value?.order_for ?? null,
-    customerLabel: customer?.group_name ?? null,
+    customerLabel: customer?.group_name ?? file.value?.customer_group_name?.trim() ?? null,
     status: file.value?.status ?? null,
     vendorCode: file.value?.vendor_code ?? null,
     marketCode: file.value?.market_code ?? null,
@@ -2437,7 +2443,6 @@ const editFormData = computed(() => {
   return {
     id: file.value.id,
     name: file.value.name ?? '',
-    order_for: file.value.order_for ?? '',
     customer_group_id: file.value.customer_group_id ?? null,
     note: file.value.note ?? '',
     vendor_code: file.value.vendor_code ?? null,
@@ -2450,7 +2455,6 @@ const editFormData = computed(() => {
 async function handleUpdateFileDialog(payload: {
   id: number | null;
   name: string;
-  order_for: string;
   customer_group_id: number | null;
   note: string;
   vendor_code: string | null;
@@ -2462,7 +2466,6 @@ async function handleUpdateFileDialog(payload: {
   await updateFileMutation.mutateAsync({
     id: payload.id,
     name: payload.name,
-    order_for: payload.order_for,
     customer_group_id: payload.customer_group_id,
     note: payload.note,
     vendor_code: payload.vendor_code,

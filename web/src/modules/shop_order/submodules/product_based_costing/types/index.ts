@@ -45,8 +45,8 @@ export type ProductBasedCostingFileListRow = Pick<
   ProductBasedCostingFile,
   | 'id'
   | 'name'
-  | 'order_for'
   | 'status'
+  | 'customer_group_name'
   | 'created_at'
   | 'customer_group_id'
   | 'note'

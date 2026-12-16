@@ -275,7 +275,6 @@ const activeFilterCount = computed(() => (statusFilter.value !== '__all__' ? 1 :
 type CostingFileForm = {
   id: number | null;
   name: string;
-  order_for: string;
   customer_group_id: number | null;
   note: string;
   vendor_code: string | null;
@@ -296,7 +295,6 @@ function openEditDialog(row: ProductBasedCostingFileListRow) {
   selectedRow.value = {
     id: row.id,
     name: row.name ?? '',
-    order_for: row.order_for ?? '',
     customer_group_id: row.customer_group_id ?? null,
     note: row.note ?? '',
     vendor_code: row.vendor_code ?? null,
@@ -312,7 +310,6 @@ async function handleDialogSubmit(payload: CostingFileForm) {
     await updateCostingFile({
       id: payload.id,
       name: payload.name,
-      order_for: payload.order_for,
       customer_group_id: payload.customer_group_id,
       note: payload.note,
       vendor_code: payload.vendor_code,
@@ -323,7 +320,6 @@ async function handleDialogSubmit(payload: CostingFileForm) {
   } else {
     await createCostingFile({
       name: payload.name,
-      order_for: payload.order_for,
       customer_group_id: payload.customer_group_id,
       note: payload.note,
       vendor_code: payload.vendor_code,

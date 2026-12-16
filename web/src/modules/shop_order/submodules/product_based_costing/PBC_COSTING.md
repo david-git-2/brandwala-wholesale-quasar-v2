@@ -23,7 +23,7 @@ Table `product_based_costing_files`:
 | Field | Meaning |
 | --- | --- |
 | `tenant_id` | Books tenant |
-| `name`, `order_for`, `note` | Labels |
+| `name`, `note` | Labels |
 | `customer_group_id` | Who the quote is for |
 | `vendor_id` / `vendor_code`, `market_code` | Catalog scope |
 | `cargo_rate_kg_gbp` | Freight £ per kg |

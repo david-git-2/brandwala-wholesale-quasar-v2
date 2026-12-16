@@ -141,7 +141,6 @@ export function useCopyProductBasedCostingFileMutation() {
       const fileCreateResult = await productBasedCostingRepository.createProductBasedCostingFile({
         tenant_id: storageTenantId,
         name: nextName,
-        order_for: source.order_for ?? null,
         customer_group_id: source.customer_group_id ?? null,
         note: source.note ?? null,
         vendor_code: source.vendor_code ?? null,
