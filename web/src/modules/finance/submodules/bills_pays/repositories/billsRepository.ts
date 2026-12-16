@@ -178,6 +178,8 @@ export type BillDetailBundleLine = {
   product_id?: number | null;
   shipment_item_id?: number | null;
   shipment_id?: number | null;
+  image_url?: string | null;
+  sku?: string | null;
   meta?: Record<string, unknown> | null;
 };
 
@@ -299,6 +301,7 @@ const mapListBillItemRow = (row: any): GlobalInvoiceItemRow => {
     image_url: row.image_url || null,
     shipment_item_id: shipmentItemId,
     shipment_id: shipmentId,
+    sku: typeof row.sku === 'string' && row.sku.trim() ? row.sku.trim() : null,
   };
 };
 
@@ -327,6 +330,8 @@ export function parseBillDetailBundleFromRpc(data: unknown): BillDetailBundle {
           shipment_item_id:
             r.shipment_item_id == null ? null : Number(r.shipment_item_id),
           shipment_id: r.shipment_id == null ? null : Number(r.shipment_id),
+          image_url: typeof r.image_url === 'string' && r.image_url.trim() ? r.image_url.trim() : null,
+          sku: typeof r.sku === 'string' && r.sku.trim() ? r.sku.trim() : null,
           meta:
             r.meta != null && typeof r.meta === 'object' && !Array.isArray(r.meta)
               ? (r.meta as Record<string, unknown>)

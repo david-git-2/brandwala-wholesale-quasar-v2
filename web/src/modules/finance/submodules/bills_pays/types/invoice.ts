@@ -173,6 +173,7 @@ export type GlobalInvoiceItemRow = {
   image_url?: string | null | undefined;
   shipment_item_id?: number | null;
   shipment_id?: number | null;
+  sku?: string | null;
 };
 
 

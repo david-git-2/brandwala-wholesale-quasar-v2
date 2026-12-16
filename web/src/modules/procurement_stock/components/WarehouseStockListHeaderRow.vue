@@ -1,6 +1,5 @@
 <template>
   <div class="warehouse-list-header row items-center no-wrap">
-    <div class="warehouse-list-header__sl">#</div>
     <div class="warehouse-list-header__thumb" />
     <div class="warehouse-list-header__product col">Product</div>
     <div class="warehouse-list-header__cost">Cost</div>
@@ -27,12 +26,6 @@ defineProps<{ readOnly?: boolean }>();
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--tf-neutral-chrome, #64748b);
-}
-
-.warehouse-list-header__sl {
-  width: 28px;
-  text-align: center;
-  flex-shrink: 0;
 }
 
 .warehouse-list-header__thumb {

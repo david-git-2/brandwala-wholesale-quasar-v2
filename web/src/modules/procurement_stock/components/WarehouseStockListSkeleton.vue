@@ -7,7 +7,6 @@
         :key="n"
         class="warehouse-list-item warehouse-list-item--skeleton"
       >
-        <q-skeleton type="text" width="18px" height="14px" class="warehouse-list-sl shrink-0" />
         <q-skeleton type="rect" width="1in" height="1in" class="warehouse-list-thumb shrink-0" />
         <div class="warehouse-list-info">
           <q-skeleton type="text" width="72%" height="16px" />
@@ -79,11 +78,6 @@ withDefaults(
 
 .warehouse-list-item--skeleton {
   cursor: default;
-}
-
-.warehouse-list-sl {
-  width: 28px;
-  text-align: center;
 }
 
 .warehouse-list-thumb {

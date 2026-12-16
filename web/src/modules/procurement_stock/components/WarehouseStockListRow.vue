@@ -1,6 +1,5 @@
 <template>
   <div class="warehouse-list-item">
-    <div class="warehouse-list-sl text-caption font-mono shrink-0">{{ index }}</div>
     <div class="warehouse-list-thumb shrink-0">
       <q-avatar
         square
@@ -53,7 +52,7 @@
     <div class="warehouse-list-aside">
       <div class="warehouse-metric warehouse-metric--cost font-mono">
         <div class="row items-center justify-center no-wrap q-gutter-x-xs">
-          <div class="text-weight-bold" style="font-size: 12px">{{ unitCostLabel }}</div>
+          <div class="warehouse-unit-cost text-weight-bold">{{ unitCostLabel }}</div>
           <q-btn
             flat
             round
@@ -120,7 +119,6 @@ import { formatGlobalStockSku } from '../utils/globalStockSku';
 
 const props = defineProps<{
   row: GlobalStock;
-  index: number;
   readOnly?: boolean;
   gradeLabel: string;
   availabilityLabel: string;
@@ -136,7 +134,7 @@ const stockSku = computed(() =>
     shipment_id: props.row.shipment_id,
     product_id: props.row.product_id ?? null,
     shipment_item_id: props.row.shipment_item_id,
-    grade_name: props.gradeLabel,
+    grade_name: props.row.grade_name ?? props.gradeLabel,
     grade_tag_id: props.row.grade_tag_id ?? null,
   }),
 );
@@ -162,12 +160,6 @@ const emit = defineEmits<{
 
 .warehouse-list-item:hover {
   background: var(--tf-hover-bg);
-}
-
-.warehouse-list-sl {
-  width: 28px;
-  text-align: center;
-  color: var(--tf-neutral-chrome, #64748b);
 }
 
 .border-grey {
@@ -268,8 +260,14 @@ const emit = defineEmits<{
 }
 
 .warehouse-metric--qty {
-  font-size: 13px;
+  font-size: 18px;
+  font-weight: 700;
   min-width: 1in;
   color: var(--tf-neutral-ink, #1e293b);
+}
+
+.warehouse-unit-cost {
+  font-size: 18px;
+  line-height: 1.1;
 }
 </style>

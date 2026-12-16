@@ -14,67 +14,46 @@
         }}
       </q-banner>
 
-      <!-- Toolbar -->
-      <q-card flat bordered class="q-pa-xs flex-shrink-0">
-        <div class="pbc-toolbar">
-          <div class="pbc-toolbar__tabs">
-            <TfDrawerSectionTabs
-              v-model="quickFilter"
-              :tabs="quickFilterSectionTabs"
-              ariaLabel="Filter costing files"
-              @update:model-value="setQuickFilter"
-            />
-          </div>
-
-          <div class="pbc-toolbar__actions">
-            <q-input
-              v-model="searchText"
-              outlined
-              rounded
-              dense
-              clearable
-              class="pbc-toolbar__search dense-search-input"
-              :placeholder="$t('product_based_costing.search')"
-              @keyup.enter="onApplyFilters"
-              @clear="onApplyFilters"
-            >
-              <template #prepend>
-                <q-icon name="ph ph-magnifying-glass" size="16px" />
-              </template>
-            </q-input>
-
-            <TfBtn variant="icon" size="md" icon="ph ph-funnel" @click="openFilterDrawer">
-              <q-badge v-if="activeFilterCount > 0" color="primary" rounded floating>
-                {{ activeFilterCount }}
-              </q-badge>
-              <q-tooltip :delay="400">{{ $t('product_based_costing.filters') }}</q-tooltip>
-            </TfBtn>
-
-            <TfBtn
-              variant="primary"
-              size="md"
-              class="rounded-sq-btn text-weight-bold q-px-sm"
-              :label="$t('product_based_costing.create_file')"
-              icon="ph ph-plus"
-              :loading="isCreating"
-              @click="openCreateDialog"
-            />
-          </div>
-        </div>
-      </q-card>
+      <ProcurementOpsListToolbar
+        :search="searchText"
+        :search-placeholder="$t('product_based_costing.search')"
+        :filter-count="activeFilterCount"
+        icon-search
+        search-on-enter
+        @update:search="onToolbarSearch"
+        @open-filters="openFilterDrawer"
+      >
+        <template #trailing>
+          <q-btn
+            flat
+            round
+            dense
+            color="primary"
+            icon="ph ph-plus"
+            :loading="isCreating"
+            :aria-label="$t('product_based_costing.create_file')"
+            @click="openCreateDialog"
+          >
+            <q-tooltip :delay="400">{{ $t('product_based_costing.create_file') }}</q-tooltip>
+          </q-btn>
+        </template>
+      </ProcurementOpsListToolbar>
 
       <FilterSidebar v-model="filterDrawerOpen" :title="$t('product_based_costing.filters')">
-        <q-select
-          v-model="draftStatusFilter"
-          :options="statusFilterOptions"
-          outlined
-          dense
-          class="soft-input q-mb-md"
-          emit-value
-          map-options
-          :label="$t('product_based_costing.status')"
-          @update:model-value="onDrawerStatusChange"
-        />
+        <div class="text-caption text-grey-7 q-mb-xs">{{ $t('product_based_costing.status') }}</div>
+        <div class="row q-gutter-xs">
+          <q-chip
+            v-for="opt in statusFilterOptions"
+            :key="opt.value"
+            clickable
+            :outline="draftStatusFilter !== opt.value"
+            :color="draftStatusFilter === opt.value ? 'primary' : 'grey-7'"
+            :text-color="draftStatusFilter === opt.value ? 'white' : undefined"
+            @click="selectStatusFilter(opt.value)"
+          >
+            {{ opt.label }}
+          </q-chip>
+        </div>
         <template #footer>
           <div class="row q-gutter-sm justify-end">
             <TfBtn variant="tertiary" :label="$t('product_based_costing.reset')" @click="onResetFilters" />
@@ -89,7 +68,7 @@
 
       <!-- Empty -->
       <div
-        v-else-if="!items.length && quickFilter === '__all__' && !searchText.trim()"
+        v-else-if="!items.length && statusFilter === '__all__' && !searchText.trim()"
         class="column items-center justify-center q-pa-md empty-state-block col"
       >
         <TfEmptyState
@@ -118,36 +97,38 @@
         <div class="text-subtitle2 text-weight-medium">{{ $t('product_based_costing.no_matches') }}</div>
       </div>
 
-      <!-- Card list -->
       <div
         v-else
-        class="col overflow-auto q-pa-sm"
+        class="col column no-wrap pbc-files-list-wrapper"
         :class="{ 'pbc-list--placeholder': isPlaceholderData }"
+        style="min-height: 0"
       >
-        <CostingFileCard
-          :items="items"
-          @select="onSelect"
-          @copy="onCopy"
-          @edit="openEditDialog"
-          @delete="onDelete"
-        />
-        <q-infinite-scroll
-          v-if="items.length"
-          ref="infiniteScrollRef"
-          :offset="200"
-          @load="onLoadMoreFiles"
-        >
-          <template #loading>
-            <div class="row justify-center q-py-md">
-              <q-spinner-dots color="primary" size="32px" />
-            </div>
-          </template>
-        </q-infinite-scroll>
-        <div
-          v-if="isFetching && !isFetchingNextPage && items.length"
-          class="row justify-center q-py-sm"
-        >
-          <q-spinner-dots color="grey-6" size="24px" />
+        <div class="pbc-files-list-scroll col">
+          <q-infinite-scroll
+            v-if="items.length"
+            ref="infiniteScrollRef"
+            :offset="200"
+            @load="onLoadMoreFiles"
+          >
+            <CostingFileCard
+              :items="items"
+              @select="onSelect"
+              @copy="onCopy"
+              @edit="openEditDialog"
+              @delete="onDelete"
+            />
+            <template #loading>
+              <div class="row justify-center q-py-md">
+                <q-spinner-dots color="primary" size="32px" />
+              </div>
+            </template>
+          </q-infinite-scroll>
+          <div
+            v-if="isFetching && !isFetchingNextPage && items.length"
+            class="row justify-center q-py-sm"
+          >
+            <q-spinner-dots color="grey-6" size="24px" />
+          </div>
         </div>
       </div>
     </div>
@@ -168,7 +149,7 @@ import { useRouter, useRoute } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
-import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
+import ProcurementOpsListToolbar from 'src/modules/procurement_stock/components/ProcurementOpsListToolbar.vue';
 import ProductBasedCostingFileDialog from '../components/ProductBasedCostingFileDialog.vue';
 import CostingFileCard from '../components/CostingFileCard.vue';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
@@ -195,7 +176,6 @@ const searchText = ref('');
 const statusFilter = ref<string>('__all__');
 const draftStatusFilter = ref<string>('__all__');
 const filterDrawerOpen = ref(false);
-const quickFilter = ref('__all__');
 
 const queryParams = computed<ProductBasedCostingFileListInput>(() => {
   const payload: ProductBasedCostingFileListInput = {
@@ -251,24 +231,6 @@ const statusFilterOptions = computed(() => [
   { label: t('product_based_costing.status_delivered'), value: 'delivered' },
   { label: t('product_based_costing.status_cancelled'), value: 'cancelled' },
 ]);
-
-const filterTabs = computed(() => [
-  { label: t('product_based_costing.filter_all'), value: '__all__' },
-  { label: t('product_based_costing.status_pending'), value: '__pending__' },
-  { label: t('product_based_costing.status_offered'), value: 'offered' },
-  { label: t('product_based_costing.status_confirmed'), value: 'confirmed' },
-  { label: t('product_based_costing.status_procuring'), value: 'procuring' },
-  { label: t('product_based_costing.status_dispatch'), value: 'dispatch' },
-  { label: t('product_based_costing.status_delivered'), value: 'delivered' },
-]);
-
-const quickFilterSectionTabs = computed(() =>
-  filterTabs.value.map((tab) => ({ name: tab.value, label: tab.label })),
-);
-
-watch(statusFilter, (value) => {
-  quickFilter.value = value;
-});
 
 const activeFilterCount = computed(() => (statusFilter.value !== '__all__' ? 1 : 0));
 
@@ -381,11 +343,15 @@ const onApplyFilters = () => {
   }
 };
 
+const onToolbarSearch = (value: string | null | undefined) => {
+  searchText.value = (value ?? '').trim();
+  onApplyFilters();
+};
+
 const onResetFilters = () => {
   searchText.value = '';
   statusFilter.value = '__all__';
   draftStatusFilter.value = '__all__';
-  quickFilter.value = '__all__';
   filterDrawerOpen.value = false;
   onApplyFilters();
 };
@@ -395,56 +361,23 @@ const openFilterDrawer = () => {
   filterDrawerOpen.value = true;
 };
 
-const onDrawerStatusChange = () => {
-  statusFilter.value = draftStatusFilter.value;
-  quickFilter.value = draftStatusFilter.value;
-  onApplyFilters();
-};
-
-const setQuickFilter = (value: string | number) => {
-  const next = String(value);
-  quickFilter.value = next;
-  statusFilter.value = next;
-  draftStatusFilter.value = next;
+const selectStatusFilter = (value: string) => {
+  draftStatusFilter.value = value;
+  statusFilter.value = value;
   onApplyFilters();
 };
 </script>
 
 <style scoped>
-.pbc-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.pbc-files-list-wrapper {
+  overflow: hidden;
 }
-.pbc-toolbar__tabs {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  overflow-x: auto;
+
+.pbc-files-list-scroll {
+  overflow-y: auto;
+  min-height: 0;
 }
-.pbc-toolbar__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  flex: 1 1 320px;
-  min-width: 0;
-}
-.pbc-toolbar__search {
-  flex: 1 1 140px;
-  min-width: 0;
-  max-width: 280px;
-}
-@media (max-width: 599px) {
-  .pbc-toolbar__tabs,
-  .pbc-toolbar__actions {
-    flex-basis: 100%;
-  }
-  .pbc-toolbar__search {
-    max-width: none;
-  }
-}
+
 .page-fixed-layout {
   height: calc(100vh - 55px);
   overflow: hidden;

@@ -29,6 +29,8 @@ export function kernelBillLinesToStockRows(
       costing: null,
       shipment_item_id: line.shipment_item_id ?? null,
       shipment_id: line.shipment_id ?? null,
+      image_url: line.image_url ?? null,
+      sku: line.sku ?? null,
     };
   });
 }

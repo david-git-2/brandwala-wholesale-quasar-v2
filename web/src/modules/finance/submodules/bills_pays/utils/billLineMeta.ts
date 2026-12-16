@@ -13,10 +13,14 @@ export function metaNumber(
 }
 
 export function billLineRefsCaption(input: {
+  sku?: string | null;
   globalStockId?: number | null;
   shipmentItemId?: number | null;
   shipmentId?: number | null;
 }): string | null {
+  const sku = typeof input.sku === 'string' ? input.sku.trim() : '';
+  if (sku) return sku;
+
   const parts: string[] = [];
   const stock = input.globalStockId;
   if (stock != null && Number(stock) > 0) {

@@ -1,10 +1,9 @@
 <template>
   <div class="warehouse-group-lots column">
     <WarehouseStockListRow
-      v-for="(row, idx) in stockRows"
+      v-for="row in stockRows"
       :key="row.id"
       :row="row"
-      :index="idx + 1"
       :read-only="readOnly"
       :grade-label="gradeLabel(row)"
       :availability-label="formatStockAvailability(row.availability)"

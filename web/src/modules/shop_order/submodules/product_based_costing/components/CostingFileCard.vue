@@ -1,48 +1,58 @@
 <template>
-  <div class="row q-col-gutter-sm">
-    <div v-for="item in items" :key="item.id" class="col-12">
-      <q-card
-        class="q-px-sm q-py-xs cursor-pointer"
-        bordered
-        flat
-        @click="handleSelect(item)"
-      >
-        <div class="row items-center justify-between no-wrap">
-          <div class="col min-width-0">
-            <div class="text-subtitle1 text-weight-bold ellipsis">#{{ item.id }} {{ item.name }}</div>
-            <div class="text-caption ellipsis tf-card-sub">
-              {{
-                $t('product_based_costing.created_for', {
-                  name:
-                    item.customer_group_name ||
-                    $t('product_based_costing.customer_none'),
-                })
-              }}
-            </div>
-          </div>
-
-          <div class="row items-center q-gutter-xs">
-            <TfStatusBadge unique="pbc" :status="normalizeStatus(item.status)" :label="statusLabel(item.status)" />
-            <TfBtn variant="icon" icon="ph ph-dots-three-vertical" @click.stop>
-              <q-menu auto-close>
-                <q-list dense style="min-width: 140px">
-                  <q-item clickable v-ripple @click="handleCopy(item)">
-                    <q-item-section>{{ $t('product_based_costing.copy') }}</q-item-section>
-                  </q-item>
-                  <q-item clickable v-ripple @click="handleEdit(item)">
-                    <q-item-section>{{ $t('product_based_costing.edit') }}</q-item-section>
-                  </q-item>
-                  <q-item clickable v-ripple @click="handleDelete(item)">
-                    <q-item-section class="text-negative">{{
-                      $t('product_based_costing.delete')
-                    }}</q-item-section>
-                  </q-item>
-                </q-list>
-              </q-menu>
-            </TfBtn>
-          </div>
+  <div class="pbc-files-list-container">
+    <div
+      v-for="item in items"
+      :key="item.id"
+      class="order-list-row cursor-pointer"
+      tabindex="0"
+      role="button"
+      @click="handleSelect(item)"
+      @keydown.enter="handleSelect(item)"
+      @keydown.space.prevent="handleSelect(item)"
+    >
+      <div class="order-list-row__col order-list-row__col--identity min-width-0">
+        <div class="order-card__title ellipsis">
+          <span class="order-card__order-no font-mono">#{{ item.id }}</span>
+          {{ ' ' }}
+          {{ item.name || $t('product_based_costing.untitled') }}
         </div>
-      </q-card>
+        <div class="order-card__reference order-card__ops-line ellipsis">
+          {{
+            $t('product_based_costing.created_for', {
+              name:
+                item.customer_group_name ||
+                $t('product_based_costing.customer_none'),
+            })
+          }}
+        </div>
+      </div>
+
+      <div class="order-list-row__col order-list-row__col--status">
+        <div class="row items-center no-wrap q-gutter-x-xs justify-end">
+          <TfStatusBadge
+            unique="pbc"
+            :status="normalizeStatus(item.status)"
+            :label="statusLabel(item.status)"
+          />
+          <TfBtn variant="icon" icon="ph ph-dots-three-vertical" @click.stop>
+            <q-menu auto-close>
+              <q-list dense style="min-width: 140px">
+                <q-item clickable v-ripple @click="handleCopy(item)">
+                  <q-item-section>{{ $t('product_based_costing.copy') }}</q-item-section>
+                </q-item>
+                <q-item clickable v-ripple @click="handleEdit(item)">
+                  <q-item-section>{{ $t('product_based_costing.edit') }}</q-item-section>
+                </q-item>
+                <q-item clickable v-ripple @click="handleDelete(item)">
+                  <q-item-section class="text-negative">
+                    {{ $t('product_based_costing.delete') }}
+                  </q-item-section>
+                </q-item>
+              </q-list>
+            </q-menu>
+          </TfBtn>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -94,7 +104,87 @@ const normalizeStatus = (status: string | null | undefined) =>
 </script>
 
 <style scoped>
-.tf-card-sub {
-  color: var(--tf-neutral-muted);
+.pbc-files-list-container {
+  display: flex;
+  flex-direction: column;
+}
+
+.order-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 20px;
+  row-gap: 4px;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--tf-neutral-border);
+  background: var(--tf-neutral-surface);
+  transition:
+    background-color var(--tf-dur-fast, 0.15s) ease,
+    border-color var(--tf-dur-fast, 0.15s) ease;
+}
+
+.order-list-row:last-child {
+  border-bottom: none;
+}
+
+.order-list-row:hover,
+.order-list-row:focus-within {
+  background: var(--tf-hover-bg);
+}
+
+.order-list-row:focus-visible {
+  outline: 2px solid var(--tf-theme-primary, var(--q-primary));
+  outline-offset: -2px;
+}
+
+.order-list-row__col--identity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.order-list-row__col--status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 108px;
+}
+
+.order-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--tf-neutral-ink, #0f172a);
+}
+
+.order-card__reference {
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.order-card__order-no {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  color: var(--tf-neutral-ink, #334155);
+}
+
+.order-card__ops-line {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--tf-neutral-muted, #64748b);
+}
+
+.font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.min-width-0 {
+  min-width: 0;
+}
+
+body.body--dark .order-list-row {
+  border-color: var(--tf-neutral-border);
 }
 </style>

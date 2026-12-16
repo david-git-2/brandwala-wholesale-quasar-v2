@@ -9,32 +9,31 @@
         :search="searchText"
         search-placeholder="Search product, code, barcode, shipment..."
         :filter-count="activeFilterCount"
+        icon-search
         @update:search="onSearchInput"
         @open-filters="openFilterDrawer"
       >
-        <template #pills>
-          <div class="row items-center q-gutter-x-sm no-wrap">
-            <TfDrawerSectionTabs
-              v-model="quickAvailability"
-              :tabs="availabilitySectionTabs"
-              ariaLabel="Stock availability"
-              @update:model-value="setQuickAvailability"
-            />
-            <q-select
-              v-if="!isWarehouseReadOnly"
-              v-model="groupBy"
-              :options="groupByOptions"
-              dense
-              outlined
-              emit-value
-              map-options
-              label="Group by"
-              class="warehouse-group-by-select"
-              style="min-width: 140px"
-            />
-          </div>
-        </template>
         <template #chips>
+          <q-chip
+            v-if="groupByChipLabel"
+            removable
+            dense
+            outline
+            color="primary"
+            @remove="clearGroupBy"
+          >
+            Group by: {{ groupByChipLabel }}
+          </q-chip>
+          <q-chip
+            v-if="availabilityChipLabel"
+            removable
+            dense
+            outline
+            color="primary"
+            @remove="clearAvailabilityFilter"
+          >
+            {{ availabilityChipLabel }}
+          </q-chip>
           <q-chip
             v-if="shipmentIdFilter"
             removable
@@ -75,27 +74,101 @@
         </template>
       </ProcurementOpsListToolbar>
 
-      <FilterSidebar v-model="filterDrawerOpen" title="Filters">
+      <FilterSidebar v-model="filterDrawerOpen" title="Filters" width="min(440px, 92vw)">
         <div class="column q-gutter-y-md">
           <div>
-            <div class="text-caption text-weight-medium q-mb-xs">Location (any level)</div>
-            <StockLocationHierarchyPicker
-              v-model="draftLocationFilter"
-              :locations="stockLocationStore.items"
-              pick-any-node
-            />
+            <div class="text-caption text-weight-medium q-mb-sm">Sell status</div>
+            <div class="row q-gutter-sm" role="tablist" aria-label="Stock availability">
+              <q-chip
+                v-for="pill in availabilityQuickPills"
+                :key="pill.value"
+                clickable
+                :outline="draftQuickAvailability !== pill.value"
+                :color="draftQuickAvailability === pill.value ? 'primary' : 'grey-7'"
+                :text-color="draftQuickAvailability === pill.value ? 'white' : undefined"
+                class="q-px-md"
+                :aria-selected="draftQuickAvailability === pill.value"
+                role="tab"
+                @click="draftQuickAvailability = pill.value"
+              >
+                {{ pill.label }}
+              </q-chip>
+            </div>
           </div>
 
-          <q-select
-            v-model="draftGradeTagIdFilter"
-            :options="gradeTagOptions"
-            filled
-            dense
-            clearable
-            emit-value
-            map-options
-            label="Condition"
-          />
+          <div v-if="!isWarehouseReadOnly">
+            <div class="text-caption text-weight-medium q-mb-sm">Group by</div>
+            <div class="row q-gutter-sm">
+              <q-chip
+                v-for="opt in groupByOptions"
+                :key="String(opt.value)"
+                clickable
+                class="q-px-md"
+                :outline="draftGroupBy !== opt.value"
+                :color="draftGroupBy === opt.value ? 'primary' : 'grey-7'"
+                :text-color="draftGroupBy === opt.value ? 'white' : undefined"
+                @click="draftGroupBy = opt.value"
+              >
+                {{ opt.label }}
+              </q-chip>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-caption text-weight-medium q-mb-sm">Location</div>
+            <div class="row q-gutter-sm">
+              <q-chip
+                clickable
+                class="q-px-md"
+                :outline="draftLocationFilter != null"
+                :color="draftLocationFilter == null ? 'primary' : 'grey-7'"
+                :text-color="draftLocationFilter == null ? 'white' : undefined"
+                @click="draftLocationFilter = null"
+              >
+                All
+              </q-chip>
+              <q-chip
+                v-for="loc in locationChipOptions"
+                :key="loc.id"
+                clickable
+                class="q-px-md"
+                :outline="draftLocationFilter !== loc.id"
+                :color="draftLocationFilter === loc.id ? 'primary' : 'grey-7'"
+                :text-color="draftLocationFilter === loc.id ? 'white' : undefined"
+                @click="draftLocationFilter = loc.id"
+              >
+                {{ loc.label }}
+              </q-chip>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-caption text-weight-medium q-mb-sm">Condition</div>
+            <div class="row q-gutter-sm">
+              <q-chip
+                clickable
+                class="q-px-md"
+                :outline="draftGradeTagIdFilter != null"
+                :color="draftGradeTagIdFilter == null ? 'primary' : 'grey-7'"
+                :text-color="draftGradeTagIdFilter == null ? 'white' : undefined"
+                @click="draftGradeTagIdFilter = null"
+              >
+                All
+              </q-chip>
+              <q-chip
+                v-for="opt in gradeTagOptions"
+                :key="opt.value"
+                clickable
+                class="q-px-md"
+                :outline="draftGradeTagIdFilter !== opt.value"
+                :color="draftGradeTagIdFilter === opt.value ? 'primary' : 'grey-7'"
+                :text-color="draftGradeTagIdFilter === opt.value ? 'white' : undefined"
+                @click="draftGradeTagIdFilter = opt.value"
+              >
+                {{ opt.label }}
+              </q-chip>
+            </div>
+          </div>
 
           <q-select
             v-model="draftShipmentIdFilter"
@@ -114,16 +187,33 @@
             @filter="filterShipments"
           />
 
-          <q-select
-            v-model="draftShipmentStatusFilter"
-            :options="shipmentStatusOptions"
-            filled
-            dense
-            clearable
-            emit-value
-            map-options
-            label="Shipment status"
-          />
+          <div>
+            <div class="text-caption text-weight-medium q-mb-sm">Shipment status</div>
+            <div class="row q-gutter-sm">
+              <q-chip
+                clickable
+                class="q-px-md"
+                :outline="draftShipmentStatusFilter != null"
+                :color="draftShipmentStatusFilter == null ? 'primary' : 'grey-7'"
+                :text-color="draftShipmentStatusFilter == null ? 'white' : undefined"
+                @click="draftShipmentStatusFilter = null"
+              >
+                All
+              </q-chip>
+              <q-chip
+                v-for="opt in shipmentStatusOptions"
+                :key="opt.value"
+                clickable
+                class="q-px-md"
+                :outline="draftShipmentStatusFilter !== opt.value"
+                :color="draftShipmentStatusFilter === opt.value ? 'primary' : 'grey-7'"
+                :text-color="draftShipmentStatusFilter === opt.value ? 'white' : undefined"
+                @click="draftShipmentStatusFilter = opt.value"
+              >
+                {{ opt.label }}
+              </q-chip>
+            </div>
+          </div>
 
           <q-toggle v-model="draftHideZeroStockFilter" label="Hide Zero Stock" left-label />
         </div>
@@ -175,10 +265,9 @@
         <div ref="scrollContainerRef" class="warehouse-list-scroll col">
           <template v-if="!groupBy">
             <WarehouseStockListRow
-              v-for="(row, index) in stockRows"
+              v-for="row in stockRows"
               :key="row.id"
               :row="row"
-              :index="rowSl(index)"
               :read-only="isWarehouseReadOnly"
               :grade-label="gradeLabel(row)"
               :availability-label="formatStockAvailability(row.availability)"
@@ -188,7 +277,7 @@
               :line-total-label="formatCost(getUnitCost(row) * row.quantity)"
               @location="openLocationDialog"
               @condition="openMoveGradeDialog"
-              @copy-code="(code) => copyText(code, 'Product Code')"
+              @copy-code="(code) => copyText(code, 'SKU')"
               @cost-detail="openCostDetailDrawer"
             />
           </template>
@@ -226,7 +315,7 @@
                 :format-cost="formatCost"
                 @location="openLocationDialog"
                 @condition="openMoveGradeDialog"
-                @copy-code="(code) => copyText(code, 'Product Code')"
+                @copy-code="(code) => copyText(code, 'SKU')"
                 @cost-detail="openCostDetailDrawer"
               />
             </div>
@@ -302,8 +391,6 @@ import { useTagStore } from 'src/modules/procurement_stock/submodules/tag/stores
 import type { Tag } from 'src/modules/procurement_stock/submodules/tag/types';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
 import ProcurementOpsListToolbar from '../components/ProcurementOpsListToolbar.vue';
-import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
-import StockLocationHierarchyPicker from '../components/StockLocationHierarchyPicker.vue';
 import WarehouseStockListHeaderRow from '../components/WarehouseStockListHeaderRow.vue';
 import WarehouseStockListRow from '../components/WarehouseStockListRow.vue';
 import WarehouseStockListSkeleton from '../components/WarehouseStockListSkeleton.vue';
@@ -342,6 +429,7 @@ const shipmentIdFilter = ref<number | null>(
   route.query.shipment_id ? Number(route.query.shipment_id) : null,
 );
 const groupBy = ref<WarehouseStockGroupBy | null>(null);
+const draftGroupBy = ref<WarehouseStockGroupBy | null>(null);
 const expandedGroupKey = ref<string | null>(null);
 const quickAvailability = ref<'all' | StockAvailability>('all');
 
@@ -350,6 +438,7 @@ const draftGradeTagIdFilter = ref<number | null>(null);
 const draftShipmentStatusFilter = ref<string | null>(null);
 const draftShipmentIdFilter = ref<number | null>(null);
 const draftHideZeroStockFilter = ref<boolean>(true);
+const draftQuickAvailability = ref<'all' | StockAvailability>('all');
 const shipmentSelectOptions = ref<Array<{ label: string; value: number }>>([]);
 const shipmentsLoading = ref(false);
 
@@ -433,10 +522,6 @@ const gradeLabel = (row: GlobalStock): string =>
   row.grade_name || gradeNameById.value.get(row.grade_tag_id ?? 0) || 'Standard';
 
 const availabilityQuickPills = WAREHOUSE_AVAILABILITY_QUICK_FILTERS;
-const availabilitySectionTabs = availabilityQuickPills.map((pill) => ({
-  name: pill.value,
-  label: pill.label,
-}));
 const groupByOptions = WAREHOUSE_STOCK_GROUP_BY_OPTIONS;
 
 const shipmentStatusOptions = [
@@ -448,6 +533,12 @@ const shipmentStatusOptions = [
 
 const gradeTagOptions = computed(() =>
   gradeTags.value.map((t) => ({ label: t.name, value: t.id })),
+);
+
+const locationChipOptions = computed(() =>
+  stockLocationStore.items
+    .filter((loc) => loc.is_active)
+    .map((loc) => ({ id: loc.id, label: formatLocationOption(loc) })),
 );
 
 const locationFilterChipLabel = computed(() => {
@@ -464,10 +555,30 @@ const gradeFilterChipLabel = computed(() => {
   return name ? `Condition: ${name}` : `Condition #${id}`;
 });
 
-const setQuickAvailability = (value: string | number) => {
-  const next = value as 'all' | StockAvailability;
-  quickAvailability.value = next;
-  availabilityFilter.value = next === 'all' ? null : next;
+const availabilityChipLabel = computed(() => {
+  if (quickAvailability.value === 'all') return '';
+  return availabilityQuickPills.find((pill) => pill.value === quickAvailability.value)?.label ?? '';
+});
+
+const groupByChipLabel = computed(() => {
+  if (groupBy.value == null) return '';
+  return groupByOptions.find((opt) => opt.value === groupBy.value)?.label ?? '';
+});
+
+const clearGroupBy = () => {
+  draftGroupBy.value = null;
+  groupBy.value = null;
+  resetScrollPosition();
+};
+
+const applyQuickAvailability = (value: 'all' | StockAvailability) => {
+  quickAvailability.value = value;
+  availabilityFilter.value = value === 'all' ? null : value;
+};
+
+const clearAvailabilityFilter = () => {
+  draftQuickAvailability.value = 'all';
+  applyQuickAvailability('all');
   resetScrollPosition();
 };
 
@@ -512,8 +623,6 @@ const shipmentChipLabel = computed(() => {
 const scrollContainerRef = ref<HTMLElement | null>(null);
 const scrollSentinelRef = ref<HTMLElement | null>(null);
 let scrollObserver: IntersectionObserver | null = null;
-
-const rowSl = (index: number) => index + 1;
 
 const disconnectScrollObserver = () => {
   scrollObserver?.disconnect();
@@ -635,6 +744,8 @@ const activeFilterCount = computed(() => {
   if (shipmentStatusFilter.value !== null) count++;
   if (!hideZeroStockFilter.value) count++;
   if (shipmentIdFilter.value !== null) count++;
+  if (quickAvailability.value !== 'all') count++;
+  if (groupBy.value != null) count++;
   return count;
 });
 
@@ -707,6 +818,8 @@ const openFilterDrawer = () => {
   draftShipmentStatusFilter.value = shipmentStatusFilter.value;
   draftShipmentIdFilter.value = shipmentIdFilter.value;
   draftHideZeroStockFilter.value = hideZeroStockFilter.value;
+  draftQuickAvailability.value = quickAvailability.value;
+  draftGroupBy.value = groupBy.value;
   filterDrawerOpen.value = true;
   void loadShipmentOptions();
 };
@@ -717,6 +830,8 @@ const onApplyDrawerFilters = () => {
   shipmentStatusFilter.value = draftShipmentStatusFilter.value;
   hideZeroStockFilter.value = draftHideZeroStockFilter.value;
   shipmentIdFilter.value = draftShipmentIdFilter.value;
+  applyQuickAvailability(draftQuickAvailability.value);
+  groupBy.value = draftGroupBy.value;
   filterDrawerOpen.value = false;
   resetScrollPosition();
   writeShipmentQuery(draftShipmentIdFilter.value);
@@ -728,6 +843,10 @@ const onResetFilters = () => {
   draftShipmentStatusFilter.value = null;
   draftShipmentIdFilter.value = null;
   draftHideZeroStockFilter.value = true;
+  draftQuickAvailability.value = 'all';
+  draftGroupBy.value = null;
+  applyQuickAvailability('all');
+  groupBy.value = null;
   locationFilter.value = null;
   gradeTagIdFilter.value = null;
   shipmentStatusFilter.value = null;

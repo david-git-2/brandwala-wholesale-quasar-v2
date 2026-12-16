@@ -1,7 +1,13 @@
 <template>
   <q-page class="q-pa-sm page-fixed-layout column no-wrap overflow-hidden bill-detail-page">
-    <div v-if="bundleQuery.isPending.value" class="col flex flex-center">
-      <q-spinner color="primary" size="32px" />
+    <div v-if="bundleQuery.isPending.value" class="col q-pa-md" aria-busy="true">
+      <div class="row justify-end q-gutter-sm q-mb-md">
+        <q-skeleton type="QBtn" width="96px" />
+        <q-skeleton type="QBtn" width="96px" />
+      </div>
+      <q-skeleton type="text" width="36%" class="text-h6" />
+      <q-skeleton type="text" width="22%" class="q-mt-sm" />
+      <TfSkeletonRows :rows="8" :cols="4" class="q-mt-lg" />
     </div>
 
     <div v-else-if="bundleQuery.isError.value" class="col flex flex-center text-negative">
@@ -304,6 +310,7 @@
           <q-markup-table v-else flat dense class="bill-lines-table">
             <thead>
               <tr>
+                <th class="text-left" style="width: 40px">SL</th>
                 <th class="text-left">Item</th>
                 <th class="text-right">Qty</th>
                 <th class="text-right">Sell</th>
@@ -312,10 +319,12 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="line in lines" :key="line.id">
+              <tr v-for="(line, idx) in lines" :key="line.id">
+                <td class="text-left text-grey-7">{{ idx + 1 }}</td>
                 <td class="bill-line-item-cell">
                   <BillLineItemDisplay
                     :name="line.name_snapshot"
+                    :sku="line.sku ?? null"
                     :global-stock-id="line.global_stock_id > 0 ? line.global_stock_id : null"
                     :shipment-item-id="line.shipment_item_id ?? null"
                     :shipment-id="line.shipment_id ?? null"
@@ -519,6 +528,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';

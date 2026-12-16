@@ -29,6 +29,7 @@ const props = withDefaults(
     imageUrl?: string | null;
     /** Thumbnails only on compose; issued bill detail/preview are text-only. */
     showThumbnail?: boolean;
+    sku?: string | null;
     globalStockId?: number | null;
     shipmentItemId?: number | null;
     shipmentId?: number | null;
@@ -38,6 +39,7 @@ const props = withDefaults(
 
 const refsCaption = computed(() =>
   billLineRefsCaption({
+    sku: props.sku,
     globalStockId: props.globalStockId,
     shipmentItemId: props.shipmentItemId,
     shipmentId: props.shipmentId,

@@ -464,13 +464,29 @@ BEGIN
       'product_id', coalesce(bl.product_id, gsi.product_id),
       'shipment_item_id', bl.shipment_item_id,
       'shipment_id', bl.shipment_id,
+      'image_url', coalesce(nullif(trim(gsi.image_url), ''), nullif(trim(p.image_url), '')),
+      'sku', CASE
+        WHEN bl.global_stock_id IS NOT NULL AND bl.global_stock_id > 0 THEN
+          public.format_global_stock_sku(
+            bl.global_stock_id,
+            coalesce(bl.shipment_id, gsi.shipment_id),
+            coalesce(bl.product_id, gsi.product_id),
+            coalesce(bl.shipment_item_id, gs.shipment_item_id),
+            t.slug,
+            t.name,
+            gs.grade_tag_id
+          )
+        ELSE NULL
+      END,
       'meta', coalesce(bl.meta, '{}'::jsonb)
     )
     ORDER BY bl.line_no
   ), '[]'::jsonb)
   INTO v_bill_lines
   FROM money_kernel.bill_lines bl
-  LEFT JOIN public.global_shipment_items gsi ON gsi.id = bl.shipment_item_id
+  LEFT JOIN public.global_stocks gs ON gs.id = bl.global_stock_id
+  LEFT JOIN public.global_shipment_items gsi ON gsi.id = coalesce(bl.shipment_item_id, gs.shipment_item_id)
+  LEFT JOIN public.tags t ON t.id = gs.grade_tag_id
   LEFT JOIN public.products p ON p.id = coalesce(bl.product_id, gsi.product_id)
   WHERE bl.bill_id = p_bill_id AND bl.tenant_id = v_parent_id;
 
@@ -524,7 +540,21 @@ BEGIN
           'return_quantity', 0,
           'shipment_item_id', bl.shipment_item_id,
           'shipment_id', bl.shipment_id,
-          'product_id', coalesce(bl.product_id, gsi.product_id)
+          'product_id', coalesce(bl.product_id, gsi.product_id),
+          'image_url', coalesce(nullif(trim(gsi.image_url), ''), nullif(trim(p.image_url), '')),
+          'sku', CASE
+            WHEN bl.global_stock_id IS NOT NULL AND bl.global_stock_id > 0 THEN
+              public.format_global_stock_sku(
+                bl.global_stock_id,
+                coalesce(bl.shipment_id, gsi.shipment_id),
+                coalesce(bl.product_id, gsi.product_id),
+                coalesce(bl.shipment_item_id, gs.shipment_item_id),
+                t.slug,
+                t.name,
+                gs.grade_tag_id
+              )
+            ELSE NULL
+          END
         )
         ORDER BY bl.line_no
       ),
@@ -532,7 +562,9 @@ BEGIN
     )
     INTO v_stock_items
     FROM money_kernel.bill_lines bl
-    LEFT JOIN public.global_shipment_items gsi ON gsi.id = bl.shipment_item_id
+    LEFT JOIN public.global_stocks gs ON gs.id = bl.global_stock_id
+    LEFT JOIN public.global_shipment_items gsi ON gsi.id = coalesce(bl.shipment_item_id, gs.shipment_item_id)
+    LEFT JOIN public.tags t ON t.id = gs.grade_tag_id
     LEFT JOIN public.products p ON p.id = coalesce(bl.product_id, gsi.product_id)
     WHERE bl.bill_id = p_bill_id
       AND bl.tenant_id = v_parent_id;
@@ -543,7 +575,17 @@ BEGIN
           'id', bl.id,
           'global_stock_id', bl.global_stock_id,
           'quantity', bl.quantity,
-          'sell_price_amount', bl.unit_price
+          'sell_price_amount', bl.unit_price,
+          'image_url', coalesce(nullif(trim(gsi.image_url), ''), nullif(trim(p.image_url), '')),
+          'sku', public.format_global_stock_sku(
+            bl.global_stock_id,
+            coalesce(bl.shipment_id, gsi.shipment_id),
+            coalesce(bl.product_id, gsi.product_id),
+            coalesce(bl.shipment_item_id, gs.shipment_item_id),
+            t.slug,
+            t.name,
+            gs.grade_tag_id
+          )
         )
         ORDER BY bl.line_no
       ),
@@ -551,6 +593,10 @@ BEGIN
     )
     INTO v_stock_items
     FROM money_kernel.bill_lines bl
+    LEFT JOIN public.global_stocks gs ON gs.id = bl.global_stock_id
+    LEFT JOIN public.global_shipment_items gsi ON gsi.id = coalesce(bl.shipment_item_id, gs.shipment_item_id)
+    LEFT JOIN public.tags t ON t.id = gs.grade_tag_id
+    LEFT JOIN public.products p ON p.id = coalesce(bl.product_id, gsi.product_id)
     WHERE bl.bill_id = p_bill_id
       AND bl.tenant_id = v_parent_id
       AND bl.global_stock_id IS NOT NULL

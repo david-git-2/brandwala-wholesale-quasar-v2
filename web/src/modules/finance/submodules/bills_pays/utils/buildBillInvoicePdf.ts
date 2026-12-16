@@ -15,6 +15,7 @@ export type BillPdfLineStandard = {
   kind: 'standard';
   name: string;
   refs?: string | null;
+  imageDataUrl?: string | null;
   quantity: string;
   sell: string;
   discount: string;
@@ -46,6 +47,7 @@ export type BillInvoicePdfInput = {
   issuedToName: string;
   issuedToPhone?: string | null;
   adjustmentReason?: string | null;
+  showImages?: boolean;
   lines: BillPdfLine[];
   totalQty?: string | null;
   discountAmount?: string | null;
@@ -134,7 +136,7 @@ const pdfLineItemCell = (name: string, refs?: string | null): Content =>
       }
     : { text: name, style: 'tableCell' };
 
-const buildLinesTable = (lines: BillPdfLine[]): Content | null => {
+const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | null => {
   if (!lines.length) return null;
 
   if (lines[0]?.kind === 'adjustment') {
@@ -170,6 +172,7 @@ const buildLinesTable = (lines: BillPdfLine[]): Content | null => {
   const body: Content[][] = [
     [
       { text: 'SL', style: 'tableHeader', alignment: 'center' },
+      ...(showImages ? [{ text: 'Image', style: 'tableHeader', alignment: 'center' as const }] : []),
       { text: 'Item', style: 'tableHeader' },
       { text: 'Qty', style: 'tableHeader', alignment: 'right' },
       { text: 'Sell', style: 'tableHeader', alignment: 'right' },
@@ -178,8 +181,12 @@ const buildLinesTable = (lines: BillPdfLine[]): Content | null => {
     ],
     ...lines.map((line, index) => {
       const row = line as BillPdfLineStandard;
+      const imageCell: Content = row.imageDataUrl
+        ? { image: row.imageDataUrl, fit: [28, 28], alignment: 'center' }
+        : { text: '', style: 'tableCell' };
       return [
         { text: String(index + 1), style: 'tableCell', alignment: 'center' },
+        ...(showImages ? [imageCell] : []),
         pdfLineItemCell(row.name, row.refs),
         { text: row.quantity, style: 'tableCell', alignment: 'right' },
         { text: row.sell, style: 'tableCell', alignment: 'right' },
@@ -192,7 +199,9 @@ const buildLinesTable = (lines: BillPdfLine[]): Content | null => {
   return {
     table: {
       headerRows: 1,
-      widths: [22, '*', 'auto', 'auto', 'auto', 'auto'],
+      widths: showImages
+        ? [22, 34, '*', 'auto', 'auto', 'auto', 'auto']
+        : [22, '*', 'auto', 'auto', 'auto', 'auto'],
       body,
     },
     layout: 'lightHorizontalLines',
@@ -276,7 +285,7 @@ export function buildBillInvoicePdfDoc(input: BillInvoicePdfInput): TDocumentDef
     content.push({ text: input.adjustmentReason.trim(), fontSize: 9 });
   }
 
-  const linesTable = buildLinesTable(input.lines);
+  const linesTable = buildLinesTable(input.lines, Boolean(input.showImages));
   if (linesTable) content.push(linesTable);
 
   content.push({

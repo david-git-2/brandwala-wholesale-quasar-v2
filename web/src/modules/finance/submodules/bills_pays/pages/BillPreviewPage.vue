@@ -30,6 +30,7 @@
           style="min-width: 240px"
           :disable="!selectedBrandId"
         />
+        <q-toggle v-model="showLineImages" dense label="Show images" />
         <q-btn
           unelevated
           dense
@@ -46,8 +47,10 @@
       </div>
     </div>
 
-    <div v-if="detailQuery.isPending.value" class="flex flex-center q-pa-xl">
-      <q-spinner color="primary" size="32px" />
+    <div v-if="detailQuery.isPending.value" class="preview-sheet q-pa-md" aria-busy="true">
+      <q-skeleton type="text" width="28%" class="text-h6" />
+      <q-skeleton type="text" width="18%" class="q-mt-sm q-mb-md" />
+      <TfSkeletonRows :rows="8" :cols="5" />
     </div>
 
     <div v-else-if="bill" class="preview-sheet q-pa-md">
@@ -259,6 +262,8 @@
         <q-markup-table v-else flat dense class="preview-lines">
           <thead>
             <tr>
+              <th class="text-left" style="width: 40px">SL</th>
+              <th v-if="showLineImages" class="text-left" style="width: 56px">Image</th>
               <th class="text-left">Item</th>
               <th class="text-right">Qty</th>
               <th class="text-right">Sell</th>
@@ -267,10 +272,22 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="line in lines" :key="line.id">
+            <tr v-for="(line, idx) in lines" :key="line.id">
+              <td class="text-left text-grey-7">{{ idx + 1 }}</td>
+              <td v-if="showLineImages" class="preview-line-image-cell">
+                <SmartImage
+                  :src="line.image_url ?? null"
+                  :alt="line.name_snapshot"
+                  img-class="preview-line-thumb"
+                  fallback-class="preview-line-thumb preview-line-thumb--fallback"
+                  :enable-lightbox="false"
+                  :enable-edit="false"
+                />
+              </td>
               <td class="preview-line-item-cell">
                 <BillLineItemDisplay
                   :name="line.name_snapshot"
+                  :sku="line.sku ?? null"
                   :global-stock-id="line.global_stock_id > 0 ? line.global_stock_id : null"
                   :shipment-item-id="line.shipment_item_id ?? null"
                   :shipment-id="line.shipment_id ?? null"
@@ -353,6 +370,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -371,6 +389,8 @@ import { isDeliveryPaperOutcomeBillSource } from '../utils/billRoutes';
 import type { GlobalInvoiceDetail, GlobalInvoiceItemRow } from 'src/modules/finance/submodules/bills_pays/types/invoice';
 import { billsRepository, type InvoiceBrand } from '../repositories/billsRepository';
 import BillLineItemDisplay from '../components/BillLineItemDisplay.vue';
+import SmartImage from 'src/components/SmartImage.vue';
+import { fetchImageForExcel } from 'src/modules/shop_order/submodules/product_based_costing/utils/excelImageExport';
 import ApBillPaper from '../components/ApBillPaper.vue';
 import BillAdjustmentLinesTable from '../components/BillAdjustmentLinesTable.vue';
 import type { BillLineDisplayRow } from '../repositories/billLinesRepository';
@@ -426,6 +446,7 @@ const brandsQuery = useQuery({
 const brandOptions = computed(() => brandsQuery.data.value ?? []);
 const selectedBrandId = ref<number | null>(null);
 const selectedTermIds = ref<number[]>([]);
+const showLineImages = ref(false);
 const pdfDownloading = ref(false);
 const printSelectionBootstrapped = ref(false);
 let printPersistTimer: ReturnType<typeof setTimeout> | null = null;
@@ -752,6 +773,7 @@ const buildBillPdfInput = (): BillInvoicePdfInput => {
       kind: 'standard' as const,
       name: line.name_snapshot ?? 'Line',
       refs: billLineRefsCaption({
+        sku: line.sku ?? null,
         globalStockId: line.global_stock_id > 0 ? line.global_stock_id : null,
         shipmentItemId: line.shipment_item_id ?? null,
         shipmentId: line.shipment_id ?? null,
@@ -802,11 +824,35 @@ const buildBillPdfInput = (): BillInvoicePdfInput => {
   };
 };
 
+function arrayBufferToDataUrl(buffer: ArrayBuffer, extension: string): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return `data:image/${extension};base64,${btoa(binary)}`;
+}
+
 const onDownloadPdf = async () => {
   if (!bill.value || pdfDownloading.value) return;
   pdfDownloading.value = true;
   try {
-    await downloadBillInvoicePdf(buildBillPdfInput());
+    const pdfInput = buildBillPdfInput();
+    if (showLineImages.value && !isAdjustmentBill.value && lines.value.length) {
+      const images = await Promise.all(
+        lines.value.map(async (line) => {
+          const url = line.image_url?.trim();
+          if (!url) return null;
+          const img = await fetchImageForExcel(url);
+          return img ? arrayBufferToDataUrl(img.buffer, img.extension) : null;
+        }),
+      );
+      pdfInput.showImages = true;
+      pdfInput.lines = pdfInput.lines.map((line, i) =>
+        line.kind === 'standard' ? { ...line, imageDataUrl: images[i] ?? null } : line,
+      );
+    }
+    await downloadBillInvoicePdf(pdfInput);
   } finally {
     pdfDownloading.value = false;
   }
@@ -883,6 +929,26 @@ const onDownloadPdf = async () => {
 .preview-line-item-cell {
   vertical-align: top;
   max-width: 300px;
+}
+.preview-line-image-cell {
+  vertical-align: top;
+  width: 56px;
+}
+:deep(.preview-line-thumb) {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #f1f5f9;
+}
+:deep(.preview-line-thumb--fallback) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: #94a3b8;
+  text-align: center;
 }
 @media print {
   .no-print {
