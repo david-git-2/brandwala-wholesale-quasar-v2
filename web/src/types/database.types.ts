@@ -20417,6 +20417,10 @@ export type Database = {
         }
         Returns: Json
       }
+      reverse_committed_sales_bill_stock: {
+        Args: { p_bill_id: number }
+        Returns: number
+      }
       reverse_pay:
         | { Args: { p_payment_id: number }; Returns: undefined }
         | {

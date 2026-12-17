@@ -2564,6 +2564,8 @@ BEGIN
     END LOOP;
   END IF;
 
+  PERFORM public.reverse_committed_sales_bill_stock(p_bill_id);
+
   UPDATE money_kernel.bills
      SET status             = 'voided',
          due_amount         = 0,
