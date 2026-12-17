@@ -73,6 +73,7 @@ export interface PpPurchaseRequestStaffListItem extends PpPurchaseRequestListIte
   people_group_id: number;
   people_group_name: string;
   bucket_instructions: PpBucketInstruction[];
+  store_hosts: string[];
 }
 
 export interface PpPurchaseRequest {

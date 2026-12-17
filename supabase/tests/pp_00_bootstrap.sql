@@ -161,6 +161,20 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public._test_pp_parcel_id_for_batch(p_tenant_id bigint, p_batch_id bigint)
+RETURNS bigint
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO public
+AS $$
+  SELECT a.parcel_id
+  FROM public.pp_batch_parcel_alloc a
+  WHERE a.tenant_id = p_tenant_id
+    AND a.purchase_batch_id = p_batch_id
+  LIMIT 1;
+$$;
+
 REVOKE ALL ON FUNCTION public._test_pp_auth(text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public._test_pp_auth(text, text) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._test_pp_auth(text, text) TO postgres, service_role;
@@ -180,6 +194,10 @@ GRANT EXECUTE ON FUNCTION public._test_pp_auth_supplier() TO postgres, service_r
 REVOKE ALL ON FUNCTION public._test_pp_bootstrap() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public._test_pp_bootstrap() FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._test_pp_bootstrap() TO postgres, service_role;
+
+REVOKE ALL ON FUNCTION public._test_pp_parcel_id_for_batch(bigint, bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public._test_pp_parcel_id_for_batch(bigint, bigint) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public._test_pp_parcel_id_for_batch(bigint, bigint) TO postgres, service_role;
 
 BEGIN;
 

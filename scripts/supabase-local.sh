@@ -10,9 +10,16 @@ ROLES_FILE="${DUMP_DIR}/roles.sql"
 SCHEMA_FILE="${DUMP_DIR}/schema.sql"
 DATA_FILE="${DUMP_DIR}/data.sql"
 DATA_PUBLIC_FILE="${DUMP_DIR}/data_public.sql"
+DATA_MONEY_KERNEL_FILE="${DUMP_DIR}/data_money_kernel.sql"
 DATA_AUTH_FILE="${DUMP_DIR}/data_auth.sql"
 DATA_COMPAT_FILE="${DUMP_DIR}/data.compat.sql"
 COLUMNS_MAP_FILE="${DUMP_DIR}/local_columns.map"
+PULL_LOG="${DUMP_DIR}/pull.log"
+CHECKS_DROP_FILE="${DUMP_DIR}/unvalidated_checks_drop.sql"
+CHECKS_ADD_FILE="${DUMP_DIR}/unvalidated_checks_add.sql"
+PULL_STEP=0
+PULL_TOTAL=10
+CURRENT_STEP_LABEL=""
 
 supabase_cli() {
   if [[ -x "${ROOT_DIR}/node_modules/.bin/supabase" ]]; then
@@ -396,38 +403,196 @@ run_local_psql() {
     exit 1
   fi
 
-  echo "Using psql inside Docker container: ${container}"
+  echo "Using psql inside Docker container: ${container}" >&2
   # Map host-style flags to in-container defaults (user/db from local supabase).
   docker exec -i "$container" psql -U postgres -d postgres "$@"
+}
+
+# One line on the terminal with live spinner + elapsed timer during long steps.
+render_progress_line() {
+  local label="$1"
+  local suffix="${2:-}"
+  local width=24
+  local filled=$((PULL_STEP * width / PULL_TOTAL))
+  if (( filled > width )); then filled=$width; fi
+  local empty=$((width - filled))
+  local bar pad
+  bar="$(printf '%*s' "$filled" '' | tr ' ' '#')"
+  pad="$(printf '%*s' "$empty" '' | tr ' ' '.')"
+  if [[ -t 2 ]]; then
+    printf '\r[%s%s] %d/%d %s%s\033[K' "$bar" "$pad" "$PULL_STEP" "$PULL_TOTAL" "$label" "$suffix" >&2
+  else
+    printf '[%d/%d] %s%s\n' "$PULL_STEP" "$PULL_TOTAL" "$label" "$suffix" >&2
+  fi
+}
+
+progress() {
+  local label="$1"
+  PULL_STEP=$((PULL_STEP + 1))
+  CURRENT_STEP_LABEL="$label"
+  render_progress_line "$label" " ..."
+}
+
+progress_done() {
+  local label="${1:-$CURRENT_STEP_LABEL}"
+  local elapsed="${2:-}"
+  local suffix="  ✓"
+  if [[ -n "$elapsed" ]]; then
+    suffix="  ✓ (${elapsed}s)"
+  fi
+  render_progress_line "$label" "$suffix"
+  if [[ -t 2 ]]; then
+    printf '\n' >&2
+  fi
+}
+
+pull_fail() {
+  local label="$1"
+  if [[ -t 2 ]]; then
+    render_progress_line "$label" "  ✗"
+    printf '\n' >&2
+  fi
+  echo "Failed: ${label}" >&2
+  echo "Last lines of ${PULL_LOG}:" >&2
+  tail -n 40 "$PULL_LOG" >&2 || true
+  exit 1
+}
+
+run_logged() {
+  local label="$1"
+  shift
+  local start_ts now_ts elapsed idx
+  local -a spin=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+  start_ts="$(date +%s)"
+
+  "$@" >>"$PULL_LOG" 2>&1 &
+  local pid=$!
+  idx=0
+
+  if [[ -t 2 ]]; then
+    while kill -0 "$pid" 2>/dev/null; do
+      now_ts="$(date +%s)"
+      elapsed=$((now_ts - start_ts))
+      render_progress_line "${CURRENT_STEP_LABEL:-$label}" "  ${spin[$idx]} ${elapsed}s"
+      idx=$(( (idx + 1) % ${#spin[@]} ))
+      sleep 0.15
+    done
+  fi
+
+  local rc=0
+  wait "$pid" || rc=$?
+  now_ts="$(date +%s)"
+  elapsed=$((now_ts - start_ts))
+
+  if (( rc != 0 )); then
+    pull_fail "$label"
+  fi
+  progress_done "${CURRENT_STEP_LABEL:-$label}" "$elapsed"
+}
+
+restore_sql_file_docker() {
+  local db_url="$1"
+  local file="$2"
+  run_local_psql "$db_url" \
+    --quiet \
+    --single-transaction \
+    --variable ON_ERROR_STOP=1 \
+    --command 'SET session_replication_role = replica' \
+    -f - <"$file"
 }
 
 restore_sql_file() {
   local db_url="$1"
   local file="$2"
   if [[ ! -f "$file" ]]; then
-    echo "Warning: missing $file — skip" >&2
+    echo "Warning: missing $file — skip" >>"$PULL_LOG"
+    progress_done "${CURRENT_STEP_LABEL:-restore $(basename "$file")}"
     return 0
   fi
-  echo "  restoring $(basename "$file")…"
+  echo "restoring $(basename "$file")" >>"$PULL_LOG"
   if command -v psql >/dev/null 2>&1; then
-    run_local_psql "$db_url" \
+    run_logged "restore $(basename "$file")" \
+      run_local_psql "$db_url" \
+      --quiet \
       --single-transaction \
       --variable ON_ERROR_STOP=1 \
       --command 'SET session_replication_role = replica' \
       --file "$file"
   else
-    run_local_psql "$db_url" \
-      --single-transaction \
-      --variable ON_ERROR_STOP=1 \
-      --command 'SET session_replication_role = replica' \
-      -f - <"$file"
+    run_logged "restore $(basename "$file")" \
+      restore_sql_file_docker "$db_url" "$file"
+  fi
+}
+
+# Prod keeps legacy rows behind NOT VALID checks. COPY still enforces them.
+# Drop those checks for the load, then add them back NOT VALID.
+snapshot_unvalidated_checks() {
+  local db_url="$1"
+  local sql
+  sql=$(cat <<'SQL'
+COPY (
+  SELECT format(
+    'ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I;',
+    conrelid::regclass,
+    conname
+  )
+  FROM pg_constraint
+  WHERE contype = 'c'
+    AND NOT convalidated
+    AND connamespace IN ('public'::regnamespace, 'money_kernel'::regnamespace)
+  ORDER BY conrelid::regclass::text, conname
+) TO STDOUT;
+SQL
+)
+  if command -v psql >/dev/null 2>&1; then
+    run_local_psql "$db_url" --quiet --tuples-only --no-align --command "$sql" >"$CHECKS_DROP_FILE"
+  else
+    printf '%s\n' "$sql" | run_local_psql "$db_url" --quiet --tuples-only --no-align -f - >"$CHECKS_DROP_FILE"
+  fi
+  sql=$(cat <<'SQL'
+COPY (
+  SELECT format(
+    'ALTER TABLE %s ADD CONSTRAINT %I %s NOT VALID;',
+    conrelid::regclass,
+    conname,
+    pg_get_constraintdef(oid)
+  )
+  FROM pg_constraint
+  WHERE contype = 'c'
+    AND NOT convalidated
+    AND connamespace IN ('public'::regnamespace, 'money_kernel'::regnamespace)
+  ORDER BY conrelid::regclass::text, conname
+) TO STDOUT;
+SQL
+)
+  if command -v psql >/dev/null 2>&1; then
+    run_local_psql "$db_url" --quiet --tuples-only --no-align --command "$sql" >"$CHECKS_ADD_FILE"
+  else
+    printf '%s\n' "$sql" | run_local_psql "$db_url" --quiet --tuples-only --no-align -f - >"$CHECKS_ADD_FILE"
+  fi
+}
+
+apply_sql_quiet() {
+  local db_url="$1"
+  local file="$2"
+  local label="$3"
+  if [[ ! -s "$file" ]]; then
+    return 0
+  fi
+  if command -v psql >/dev/null 2>&1; then
+    run_logged "$label" \
+      run_local_psql "$db_url" --quiet --single-transaction --variable ON_ERROR_STOP=1 --file "$file"
+  else
+    if ! run_local_psql "$db_url" --quiet --single-transaction --variable ON_ERROR_STOP=1 -f - <"$file" >>"$PULL_LOG" 2>&1; then
+      pull_fail "$label"
+    fi
   fi
 }
 
 export_local_columns_map() {
   local db_url="$1"
   local out_file="$2"
-  echo "→ Exporting local column map…"
+  echo "export local column map" >>"$PULL_LOG"
   local sql
   sql=$(cat <<'SQL'
 COPY (
@@ -435,31 +600,31 @@ COPY (
     table_schema || '.' || table_name,
     string_agg(column_name, ',' ORDER BY ordinal_position)
   FROM information_schema.columns
-  WHERE table_schema IN ('public', 'auth')
+  WHERE table_schema IN ('public', 'auth', 'money_kernel')
   GROUP BY table_schema, table_name
   ORDER BY 1
 ) TO STDOUT
 SQL
 )
   if command -v psql >/dev/null 2>&1; then
-    run_local_psql "$db_url" --command "$sql" >"$out_file"
+    run_local_psql "$db_url" --quiet --command "$sql" >"$out_file"
   else
-    printf '%s\n' "$sql" | run_local_psql "$db_url" -f - >"$out_file"
+    printf '%s\n' "$sql" | run_local_psql "$db_url" --quiet -f - >"$out_file"
   fi
 }
 
 rewrite_dump_for_local() {
   local infile="$1"
   local outfile="$2"
-  echo "→ Rewriting $(basename "$infile") to local columns…"
+  echo "rewrite $(basename "$infile")" >>"$PULL_LOG"
   python3 "${ROOT_DIR}/scripts/compat_rewrite_pg_dump.py" \
-    "$COLUMNS_MAP_FILE" "$infile" "$outfile"
+    "$COLUMNS_MAP_FILE" "$infile" "$outfile" >>"$PULL_LOG" 2>&1
 }
 
 # Clear migration-seeded rows so prod COPY does not hit unique conflicts.
 truncate_local_data() {
   local db_url="$1"
-  echo "→ Truncating public (+ auth user) tables before data restore…"
+  echo "truncate local tables" >>"$PULL_LOG"
   local sql
   sql=$(cat <<'SQL'
 SET session_replication_role = replica;
@@ -471,7 +636,7 @@ BEGIN
   FOR r IN
     SELECT format('%I.%I', schemaname, tablename) AS fq
     FROM pg_tables
-    WHERE schemaname = 'public'
+    WHERE schemaname IN ('public', 'money_kernel')
   LOOP
     EXECUTE 'TRUNCATE TABLE ' || r.fq || ' CASCADE';
   END LOOP;
@@ -515,9 +680,12 @@ END $$;
 SQL
 )
   if command -v psql >/dev/null 2>&1; then
-    run_local_psql "$db_url" --variable ON_ERROR_STOP=1 --command "$sql"
+    run_logged "truncate local tables" \
+      run_local_psql "$db_url" --quiet --variable ON_ERROR_STOP=1 --command "$sql"
   else
-    printf '%s\n' "$sql" | run_local_psql "$db_url" --variable ON_ERROR_STOP=1 -f -
+    if ! printf '%s\n' "$sql" | run_local_psql "$db_url" --quiet --variable ON_ERROR_STOP=1 -f - >>"$PULL_LOG" 2>&1; then
+      pull_fail "truncate local tables"
+    fi
   fi
 }
 
@@ -556,7 +724,7 @@ with open(path, "r", encoding="utf-8", errors="replace") as f:
 if stripped:
     with open(path, "w", encoding="utf-8") as f:
         f.writelines(out)
-    print(f"stripped auth.custom_oauth_providers from {path}", file=sys.stderr)
+    print(f"stripped auth.custom_oauth_providers from {path}")
 else:
     print(f"warning: custom_oauth_providers present but strip failed: {path}", file=sys.stderr)
 PY
@@ -583,21 +751,30 @@ cmd_pull_prod_data() {
   require_dump_dir
   confirm_pull "$force"
 
+  : >"$PULL_LOG"
   if [[ "$reuse" == true ]] && [[ -f "$DATA_PUBLIC_FILE" || -f "$DATA_FILE" ]]; then
-    echo "→ Reusing dumps in ${DUMP_DIR} (--reuse-dumps)"
+    PULL_TOTAL=7
+    progress "reuse dumps"
+    echo "reuse dumps in ${DUMP_DIR}" >>"$PULL_LOG"
+    progress_done "reuse dumps"
   else
-    echo "→ Dumping linked remote (roles / schema / public+auth data)…"
-    supabase_cli db dump --linked -f "$ROLES_FILE" --role-only
-    supabase_cli db dump --linked -f "$SCHEMA_FILE"
-
-    # Public business data (matches local migration schema)
-    supabase_cli db dump --linked -f "$DATA_PUBLIC_FILE" \
+    PULL_TOTAL=10
+    progress "dump roles"
+    run_logged "dump roles" supabase_cli db dump --linked -f "$ROLES_FILE" --role-only
+    progress "dump schema"
+    run_logged "dump schema" supabase_cli db dump --linked -f "$SCHEMA_FILE"
+    progress "dump public data"
+    run_logged "dump public data" supabase_cli db dump --linked -f "$DATA_PUBLIC_FILE" \
       --data-only \
       --use-copy \
       --schema public
-
-    # Auth users/identities for Google login — exclude GoTrue tables that drift vs local image
-    supabase_cli db dump --linked -f "$DATA_AUTH_FILE" \
+    progress "dump money_kernel data"
+    run_logged "dump money_kernel data" supabase_cli db dump --linked -f "$DATA_MONEY_KERNEL_FILE" \
+      --data-only \
+      --use-copy \
+      --schema money_kernel
+    progress "dump auth data"
+    run_logged "dump auth data" supabase_cli db dump --linked -f "$DATA_AUTH_FILE" \
       --data-only \
       --use-copy \
       --schema auth \
@@ -612,37 +789,53 @@ cmd_pull_prod_data() {
   fi
 
   sanitize_dump_file "$DATA_PUBLIC_FILE"
+  sanitize_dump_file "$DATA_MONEY_KERNEL_FILE"
   sanitize_dump_file "$DATA_AUTH_FILE"
   sanitize_dump_file "$DATA_FILE"
 
-  echo "→ Resetting local DB from migrations (clean schema)…"
-  supabase_cli db reset --local --yes
+  progress "reset local"
+  run_logged "reset local" supabase_cli db reset --local --yes
 
   # shellcheck disable=SC1090
-  eval "$(supabase_cli status -o env)"
+  eval "$(supabase_cli status -o env 2>>"$PULL_LOG")"
   local db_url="${DB_URL:-}"
   if [[ -z "$db_url" ]]; then
     echo "Error: could not read DB_URL from supabase status -o env" >&2
     exit 1
   fi
 
-  echo "→ Restoring data into local…"
+  progress "prepare restore"
   truncate_local_data "$db_url"
   export_local_columns_map "$db_url" "$COLUMNS_MAP_FILE"
+  snapshot_unvalidated_checks "$db_url"
+  apply_sql_quiet "$db_url" "$CHECKS_DROP_FILE" "drop unvalidated checks"
+  progress_done "prepare restore"
 
   if [[ -f "$DATA_PUBLIC_FILE" ]]; then
     rewrite_dump_for_local "$DATA_PUBLIC_FILE" "${DUMP_DIR}/data_public.compat.sql"
+    if [[ -f "$DATA_MONEY_KERNEL_FILE" ]]; then
+      rewrite_dump_for_local "$DATA_MONEY_KERNEL_FILE" "${DUMP_DIR}/data_money_kernel.compat.sql"
+    fi
     rewrite_dump_for_local "$DATA_AUTH_FILE" "${DUMP_DIR}/data_auth.compat.sql"
+    progress "restore public"
     restore_sql_file "$db_url" "${DUMP_DIR}/data_public.compat.sql"
+    progress "restore money_kernel"
+    restore_sql_file "$db_url" "${DUMP_DIR}/data_money_kernel.compat.sql"
+    progress "restore auth"
     restore_sql_file "$db_url" "${DUMP_DIR}/data_auth.compat.sql"
   elif [[ -f "$DATA_FILE" ]]; then
-    echo "  (legacy data.sql — prefer re-dump without --reuse-dumps if this fails)"
+    echo "legacy data.sql" >>"$PULL_LOG"
     rewrite_dump_for_local "$DATA_FILE" "$DATA_COMPAT_FILE"
+    progress "restore data"
     restore_sql_file "$db_url" "$DATA_COMPAT_FILE"
   else
+    printf '\n' >&2
     echo "Error: no data dump found in ${DUMP_DIR}" >&2
     exit 1
   fi
+
+  apply_sql_quiet "$db_url" "$CHECKS_ADD_FILE" "restore unvalidated checks"
+  printf '\n' >&2
 
   cat <<EOF
 

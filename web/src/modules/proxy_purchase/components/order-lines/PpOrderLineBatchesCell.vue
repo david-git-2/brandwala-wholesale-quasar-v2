@@ -28,7 +28,7 @@
             #{{ batch.origin_order_number }}
           </span>
           <TfBtn
-            v-if="batch.order_url"
+            v-if="batch.order_url && !hideOrderLink"
             variant="icon"
             size="sm"
             icon="ph ph-arrow-square-out"
@@ -86,7 +86,7 @@
               class="shrink-0"
             />
             <TfBtn
-              v-if="parcel.tracking_url?.trim()"
+              v-if="parcel.tracking_url?.trim() && !hideTrackingLink"
               variant="link"
               size="sm"
               class="font-mono text-caption ellipsis pp-order-line-batches-cell__tracking-link"
@@ -182,6 +182,8 @@ const props = withDefaults(
     showTrackers?: boolean;
     canReceive?: boolean;
     readonly?: boolean;
+    hideOrderLink?: boolean;
+    hideTrackingLink?: boolean;
   }>(),
   {
     supplierGroupId: null,
@@ -192,6 +194,8 @@ const props = withDefaults(
     showTrackers: false,
     canReceive: false,
     readonly: false,
+    hideOrderLink: false,
+    hideTrackingLink: false,
   },
 );
 

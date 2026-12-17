@@ -9,7 +9,7 @@
 
 BEGIN;
 
-SELECT plan(21);
+SELECT plan(22);
 
 CREATE TEMP TABLE _manual_order_test_ctx (
   tenant_id bigint,
@@ -786,6 +786,87 @@ BEGIN
   END IF;
 END $$;
 SELECT pass('Test 16: delete_catalog_shop_order_draft_bill deletes draft bill and releases held stock');
+
+-- Test 16b: bulk_fifo_pick_catalog_draft_bill reconciles stale picks whose held_stock_id was depleted to 0
+DO $$
+DECLARE
+  v_ctx _manual_order_test_ctx%rowtype;
+  v_bill_res jsonb;
+  v_bill_id bigint;
+  v_pick_res jsonb;
+  v_held_id bigint;
+  v_held_qty integer;
+  v_line_stock_id bigint;
+BEGIN
+  SELECT * INTO v_ctx FROM _manual_order_test_ctx;
+
+  v_bill_res := public.rpc_create_bill(jsonb_build_object(
+    'tenant_id', v_ctx.tenant_id,
+    'kind', 'sales_invoice_wholesale',
+    'currency_code', 'BDT',
+    'from_profile_id', v_ctx.customer_profile_id,
+    'to_profile_id', v_ctx.mirror_profile_id,
+    'counterparty_profile_id', v_ctx.customer_profile_id,
+    'source_entity', 'public.shop_orders',
+    'source_type', 'shop_order',
+    'source_id', v_ctx.catalog_order_id::text,
+    'source_key', 'catalog_wholesale:pgtap-stale-' || v_ctx.catalog_order_id,
+    'auto_issue', false,
+    'lines', '[]'::jsonb,
+    'meta', jsonb_build_object(
+      'shop_order_id', v_ctx.catalog_order_id,
+      'delivery_kind', 'take',
+      'subtotal_amount', 0
+    )
+  ));
+  v_bill_id := (v_bill_res ->> 'bill_id')::bigint;
+
+  v_pick_res := public.bulk_fifo_pick_catalog_draft_bill(
+    v_ctx.tenant_id,
+    v_bill_id,
+    ARRAY[v_ctx.catalog_order_item_id]
+  );
+  IF coalesce((v_pick_res ->> 'success')::boolean, false) IS NOT true THEN
+    RAISE EXCEPTION 'Expected initial bulk_fifo_pick_catalog_draft_bill success, got %', v_pick_res;
+  END IF;
+
+  SELECT sp.held_stock_id
+  INTO v_held_id
+  FROM public.shop_order_item_stock_picks sp
+  WHERE sp.order_item_id = v_ctx.catalog_order_item_id
+  ORDER BY sp.id DESC
+  LIMIT 1;
+
+  -- Simulate held stock already consumed by an earlier issued bill (quantity = 0)
+  -- and remove the draft bill line so bulk_fifo_pick_catalog_draft_bill must re-pick.
+  UPDATE public.global_stocks SET quantity = 0 WHERE id = v_held_id;
+  DELETE FROM money_kernel.bill_lines WHERE bill_id = v_bill_id;
+
+  v_pick_res := public.bulk_fifo_pick_catalog_draft_bill(
+    v_ctx.tenant_id,
+    v_bill_id,
+    ARRAY[v_ctx.catalog_order_item_id]
+  );
+  IF coalesce((v_pick_res ->> 'success')::boolean, false) IS NOT true THEN
+    RAISE EXCEPTION 'Expected re-pick after depleted held stock to succeed, got %', v_pick_res;
+  END IF;
+
+  SELECT bl.global_stock_id, gs.quantity
+  INTO v_line_stock_id, v_held_qty
+  FROM money_kernel.bill_lines bl
+  JOIN public.global_stocks gs ON gs.id = bl.global_stock_id
+  WHERE bl.bill_id = v_bill_id
+    AND bl.item_kind = 'stock'
+  LIMIT 1;
+
+  IF v_line_stock_id IS NULL OR coalesce(v_held_qty, 0) <= 0 THEN
+    RAISE EXCEPTION 'Expected re-picked bill line to point to held stock with qty > 0, got stock=%, qty=%',
+      v_line_stock_id, v_held_qty;
+  END IF;
+
+  PERFORM public.delete_catalog_shop_order_draft_bill(v_bill_id);
+END $$;
+SELECT pass('Test 16b: bulk_fifo_pick_catalog_draft_bill reconciles depleted held stock picks');
 
 -- Test 17: cancel_shop_order deletes linked draft AR bill and sets cancel_reason
 DO $$

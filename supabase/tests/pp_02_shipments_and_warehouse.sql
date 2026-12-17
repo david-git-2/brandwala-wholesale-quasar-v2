@@ -101,7 +101,7 @@ BEGIN
   -- Receive 5 good on the batch's auto-created default origin parcel at UK warehouse
   PERFORM public.receive_pp_origin_parcel(
     v_tenant_id,
-    (SELECT p.id FROM public.pp_origin_parcels p WHERE p.tenant_id = v_tenant_id AND p.purchase_batch_id = v_batch1_id LIMIT 1),
+    public._test_pp_parcel_id_for_batch(v_tenant_id, v_batch1_id),
     jsonb_build_array(jsonb_build_object('purchase_batch_id', v_batch1_id, 'received_qty', 5, 'item_condition', 'good'))
   );
 

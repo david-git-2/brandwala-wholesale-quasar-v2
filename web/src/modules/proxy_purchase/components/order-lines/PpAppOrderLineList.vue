@@ -115,6 +115,7 @@
             <span class="text-center">Need</span>
             <span class="text-center">Cart</span>
             <span class="text-center">Orders &amp; Parcels</span>
+            <span class="text-center">Links</span>
             <span class="text-center">Cust Price</span>
             <span class="text-center">Web Price</span>
             <span class="text-center">Cur</span>
@@ -499,7 +500,7 @@ defineExpose({
 }
 
 .pp-app-order-line-table__sheet {
-  min-width: 2220px;
+  min-width: 2360px;
 }
 
 .pp-app-order-line-table__scroll-footer {
@@ -519,6 +520,7 @@ defineExpose({
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
+    minmax(11rem, 0.7fr)
     5.25rem
     5.25rem
     minmax(3.5rem, 0.5fr)

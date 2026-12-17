@@ -6,6 +6,25 @@
     :resizable="false"
     @update:model-value="$emit('update:modelValue', $event)"
   >
+    <q-card flat bordered class="row no-wrap items-center q-pa-sm q-mb-sm pp-add-item-preview">
+      <q-img
+        v-if="imageUrl.trim()"
+        :src="imageUrl.trim()"
+        class="pp-add-item-preview__thumb"
+        fit="cover"
+      />
+      <div v-else class="pp-add-item-preview__thumb flex flex-center">
+        <q-icon name="ph ph-image" size="20px" color="grey-6" />
+      </div>
+      <div class="col min-width-0 q-pl-sm">
+        <div class="text-weight-medium ellipsis">
+          {{ productName.trim() || 'Product name' }}
+        </div>
+        <div class="text-caption text-grey-8">
+          {{ unitPrice == null ? 'Price' : unitPrice }}
+        </div>
+      </div>
+    </q-card>
     <div class="text-caption text-grey-7 q-mb-sm">Customer link &amp; ops fields</div>
     <div class="q-gutter-y-sm">
       <q-input
@@ -199,6 +218,13 @@
                   @click="openParcelsDialog(b)"
                 />
                 <TfBtn
+                  v-if="b.origin_order_number?.trim()"
+                  variant="tertiary"
+                  size="sm"
+                  label="AP bill"
+                  @click="openApBill(b)"
+                />
+                <TfBtn
                   v-if="b.placed_qty - b.uk_good_received > 0"
                   variant="tertiary"
                   size="sm"
@@ -339,6 +365,7 @@
 <script setup lang="ts">
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
@@ -379,6 +406,7 @@ const emit = defineEmits<{
 }>();
 
 const isAddMode = computed(() => props.addMode === true);
+const router = useRouter();
 const authStore = useAuthStore();
 const queryClient = useQueryClient();
 
@@ -551,6 +579,19 @@ const openEditOrderDialog = (batch: PpPurchaseBatch) => {
 const openParcelsDialog = (batch: PpPurchaseBatch) => {
   activeParcelsBatchId.value = batch.id;
   parcelsDialogOpen.value = true;
+};
+
+const openApBill = (batch: PpPurchaseBatch) => {
+  const order = batch.origin_order_number?.trim();
+  if (!order) return;
+  const store = storeLabel.value.trim().toLowerCase();
+  void router.push({
+    name: 'proxy-purchase-store-ap-bill-page',
+    query: {
+      ...(store ? { store } : {}),
+      order,
+    },
+  });
 };
 
 const onSaveBatch = async (payload: {
@@ -779,6 +820,14 @@ const submit = () => {
   font-variant-numeric: tabular-nums;
   font-family: var(--tf-font-mono);
   color: var(--tf-neutral-muted);
+}
+
+.pp-add-item-preview__thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  background: var(--tf-disabled-bg);
+  flex-shrink: 0;
 }
 
 .pp-app-edit-line__url :deep(.q-field__control) {

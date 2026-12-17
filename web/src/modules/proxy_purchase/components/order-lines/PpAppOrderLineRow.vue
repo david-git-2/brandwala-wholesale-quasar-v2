@@ -201,6 +201,8 @@
             :disabled="updating"
             :saving="batchSaving"
             show-trackers
+            hide-order-link
+            hide-tracking-link
             can-receive
             @save-batch="onSaveBatch"
             @delete-batch="onDeleteBatch"
@@ -211,6 +213,55 @@
             @unreceive-parcel="onUnreceiveParcel"
             @mark-parcel-lost="onMarkParcelLost"
           />
+        </div>
+      </div>
+
+      <div
+        class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--links"
+        @click.stop
+      >
+        <div class="column items-center q-gutter-y-xs">
+          <div
+            v-for="batch in lineBatches"
+            :key="batch.id"
+            class="row items-center justify-center no-wrap q-gutter-x-xs"
+          >
+            <span>
+              <TfBtn
+                variant="primary"
+                size="sm"
+                label="Page"
+                :disable="!batch.order_url?.trim()"
+                @click="openPpOrderLineUrl(batch.order_url!)"
+              />
+              <q-tooltip v-if="!batch.order_url?.trim()">URL is missing</q-tooltip>
+            </span>
+            <template v-if="batch.parcels?.length">
+              <span v-for="parcel in batch.parcels" :key="parcel.id">
+                <TfBtn
+                  variant="primary"
+                  color="info"
+                  size="sm"
+                  label="Track"
+                  :disable="!parcel.tracking_url?.trim()"
+                  @click="openPpOrderLineUrl(parcel.tracking_url!)"
+                />
+                <q-tooltip v-if="!parcel.tracking_url?.trim()">URL is missing</q-tooltip>
+              </span>
+            </template>
+            <span v-else>
+              <TfBtn variant="primary" color="info" size="sm" label="Track" disable />
+              <q-tooltip>URL is missing</q-tooltip>
+            </span>
+            <TfBtn
+              variant="primary"
+              color="positive"
+              size="sm"
+              label="AP bill"
+              :disable="!batch.origin_order_number?.trim()"
+              @click="openApBill(batch)"
+            />
+          </div>
         </div>
       </div>
 
@@ -357,6 +408,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { usePpStaffOrderLineMutations } from '../../composables/usePpStaffOrderLineMutations';
@@ -486,7 +538,20 @@ const {
   unreceiveParcel,
   markParcelLost,
 } = usePpStaffOrderLineMutations();
+const router = useRouter();
 const lineBatches = computed(() => props.line.purchase_batches ?? []);
+const openApBill = (batch: (typeof lineBatches.value)[number]) => {
+  const order = batch.origin_order_number.trim();
+  if (!order) return;
+  const store = hostLabel.value.trim().toLowerCase();
+  void router.push({
+    name: 'proxy-purchase-store-ap-bill-page',
+    query: {
+      ...(store ? { store } : {}),
+      order,
+    },
+  });
+};
 const batchSaving = computed(
   () =>
     upsertBatch.isPending.value ||
@@ -719,6 +784,7 @@ const onCurrencyChange = (value: string | null) => {
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
+    minmax(11rem, 0.7fr)
     5.25rem
     5.25rem
     minmax(3.5rem, 0.5fr)
@@ -755,6 +821,11 @@ const onCurrencyChange = (value: string | null) => {
 .pp-app-order-line-row__cell--center {
   justify-content: center;
   text-align: center;
+}
+
+.pp-app-order-line-row__cell--links :deep(.q-btn) {
+  padding-left: 0.7rem;
+  padding-right: 0.7rem;
 }
 
 .pp-app-order-line-row__cell--description {

@@ -82,12 +82,12 @@ BEGIN
 
   PERFORM public.receive_pp_origin_parcel(
     v_tenant_id,
-    (SELECT p.id FROM public.pp_origin_parcels p WHERE p.purchase_batch_id = v_batch1_id LIMIT 1),
+    public._test_pp_parcel_id_for_batch(v_tenant_id, v_batch1_id),
     jsonb_build_array(jsonb_build_object('purchase_batch_id', v_batch1_id, 'received_qty', 4, 'item_condition', 'good'))
   );
   PERFORM public.receive_pp_origin_parcel(
     v_tenant_id,
-    (SELECT p.id FROM public.pp_origin_parcels p WHERE p.purchase_batch_id = v_batch2_id LIMIT 1),
+    public._test_pp_parcel_id_for_batch(v_tenant_id, v_batch2_id),
     jsonb_build_array(jsonb_build_object('purchase_batch_id', v_batch2_id, 'received_qty', 2, 'item_condition', 'good'))
   );
 

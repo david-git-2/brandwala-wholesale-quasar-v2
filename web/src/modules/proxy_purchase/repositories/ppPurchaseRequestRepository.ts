@@ -93,11 +93,15 @@ function parseStaffRequestList(data: unknown): PpPurchaseRequestStaffListItem[] 
       if (!Number.isFinite(id) || !Number.isFinite(peopleGroupId) || !status) return null;
       const base = parseRequestList([row])[0];
       if (!base) return null;
+      const storeHosts = Array.isArray(r.store_hosts)
+        ? r.store_hosts.filter((host): host is string => typeof host === 'string' && host.trim().length > 0)
+        : [];
       return {
         ...base,
         people_group_id: peopleGroupId,
         people_group_name: peopleGroupName,
         bucket_instructions: parsePpBucketInstructions(r.bucket_instructions),
+        store_hosts: storeHosts,
       };
     })
     .filter((row): row is PpPurchaseRequestStaffListItem => row != null);
@@ -497,6 +501,20 @@ export const ppPurchaseRequestRepository = {
     return parseStaffRequestList(data);
   },
 
+  async listForStaffPage(
+    tenantId: number,
+    options?: { limit?: number; cursor?: PpCreatedAtIdCursor },
+  ): Promise<PpCursorPage<PpPurchaseRequestStaffListItem, PpCreatedAtIdCursor>> {
+    const { data, error } = await supabase.rpc('list_pp_purchase_requests_for_staff_page', {
+      p_tenant_id: tenantId,
+      p_limit: options?.limit ?? 25,
+      p_cursor_created_at: options?.cursor?.created_at ?? undefined,
+      p_cursor_id: options?.cursor?.id ?? undefined,
+    });
+    if (error) throw error;
+    return parseCreatedAtIdPage(data, parseStaffRequestList);
+  },
+
   async createRequestForCustomerStaff(
     tenantId: number,
     customerGroupId: number,
@@ -571,6 +589,25 @@ export const ppPurchaseRequestRepository = {
     });
     if (error) throw error;
     return parseStaffOrderLineFilterOptions(data);
+  },
+
+  async listStoresForCustomer(
+    tenantId: number,
+    customerGroupId: number,
+  ): Promise<Array<{ store_code: string }>> {
+    const { data, error } = await supabase.rpc('list_pp_stores', {
+      p_tenant_id: tenantId,
+      p_customer_group_id: customerGroupId,
+    });
+    if (error) throw error;
+    if (!Array.isArray(data)) return [];
+    return data
+      .map((row) => {
+        if (row == null || typeof row !== 'object') return null;
+        const code = (row as Record<string, unknown>).store_code;
+        return typeof code === 'string' && code.trim() ? { store_code: code.trim() } : null;
+      })
+      .filter((row): row is { store_code: string } => row != null);
   },
 
   async updateLineForSupplier(
@@ -734,8 +771,6 @@ export const ppPurchaseRequestRepository = {
       p_needed_qty: payload.needed_qty,
       p_tracking_url: payload.tracking_url ?? undefined,
       p_tracking_urls: payload.tracking_urls ?? undefined,
-      p_tracking_id: payload.tracking_id ?? undefined,
-      p_tracking_ids: payload.tracking_ids ?? undefined,
       p_origin_order_number: payload.origin_order_number ?? undefined,
       p_description: payload.description ?? undefined,
       p_product_name: payload.product_name ?? undefined,
@@ -749,7 +784,12 @@ export const ppPurchaseRequestRepository = {
     if (error) throw error;
     const parsed = parseLineRow(data as Record<string, unknown>);
     if (!parsed) throw new Error('Invalid order line response.');
-    return parsed;
+    const cartQty = payload.cart_qty;
+    if (cartQty == null || !Number.isFinite(cartQty)) return parsed;
+    return this.updateLineForStaff(tenantId, {
+      lineId: parsed.id,
+      cart_qty: cartQty,
+    });
   },
 
   async createDraft(tenantId: number): Promise<PpPurchaseRequest> {

@@ -5,6 +5,7 @@ ALTER TABLE "public"."pp_people_group_member" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."pp_shipment" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."pp_purchase_requests" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."pp_order_lines" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."pp_stores" ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "pp_people_group_select" ON "public"."pp_people_group"
     FOR SELECT TO "authenticated"
@@ -25,6 +26,22 @@ CREATE POLICY "pp_purchase_requests_select" ON "public"."pp_purchase_requests"
 CREATE POLICY "pp_order_lines_select" ON "public"."pp_order_lines"
     FOR SELECT TO "authenticated"
     USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+CREATE POLICY "pp_stores_select" ON "public"."pp_stores"
+    FOR SELECT TO "authenticated"
+    USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+GRANT SELECT ON TABLE "public"."pp_stores" TO "anon";
+GRANT SELECT ON TABLE "public"."pp_stores" TO "authenticated";
+GRANT SELECT ON TABLE "public"."pp_stores" TO "service_role";
+
+GRANT ALL ON SEQUENCE "public"."pp_stores_id_seq" TO "anon";
+GRANT ALL ON SEQUENCE "public"."pp_stores_id_seq" TO "authenticated";
+GRANT ALL ON SEQUENCE "public"."pp_stores_id_seq" TO "service_role";
+
+GRANT ALL ON FUNCTION "public"."list_pp_stores"(bigint, bigint) TO "anon";
+GRANT ALL ON FUNCTION "public"."list_pp_stores"(bigint, bigint) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_pp_stores"(bigint, bigint) TO "service_role";
 
 GRANT ALL ON TABLE "public"."pp_people_group" TO "anon";
 GRANT ALL ON TABLE "public"."pp_people_group" TO "authenticated";
@@ -107,6 +124,7 @@ GRANT ALL ON SEQUENCE "public"."pp_order_lines_id_seq" TO "service_role";
 GRANT ALL ON FUNCTION "public"."create_pp_purchase_request_draft"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."get_pp_purchase_request"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_purchase_requests"(bigint) TO "anon", "authenticated", "service_role";
+GRANT ALL ON FUNCTION "public"."list_pp_purchase_requests_for_staff_page"(bigint, integer, timestamp with time zone, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_purchase_requests_for_customer"(bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_purchase_requests_for_customer_page"(bigint, text, text, integer, timestamp with time zone, bigint) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."list_pp_order_lines_for_request"(bigint, bigint) TO "anon", "authenticated", "service_role";

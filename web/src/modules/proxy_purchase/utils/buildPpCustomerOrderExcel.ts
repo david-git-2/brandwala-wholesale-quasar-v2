@@ -30,6 +30,17 @@ function isPpLineDeliveredForExcel(line: PpOrderLine): boolean {
   );
 }
 
+/** Includes any non-cancelled line with placed quantity (all fulfillment stages). */
+export function ppLineEligibleForExcelExport(line: PpOrderLine): boolean {
+  if (line.status === 'cancelled' || line.placement_status === 'cancelled') return false;
+
+  return (
+    (line.purchase_batches ?? []).some((b) => Number(b.placed_qty ?? 0) > 0) ||
+    Number(line.placed_qty ?? 0) > 0
+  );
+}
+
+/** @deprecated Excel export no longer filters by item status; use {@link ppLineEligibleForExcelExport}. */
 export function ppLineMatchesExcelExportStatus(
   line: PpOrderLine,
   status: PpOrderExcelStatus,
@@ -89,6 +100,8 @@ export type PpExcelOrderGroup = {
   taxFee: number;
   otherFee: number;
   grandTotal: number;
+  /** Latest contributing line/batch timestamp for this Order ID (ISO). */
+  createdAt: string | null;
 };
 
 export type PpExcelStoreGroup = {
@@ -100,6 +113,20 @@ export type PpExcelStoreGroup = {
 };
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+function isoToMs(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function laterIso(a: string | null, b: string | null | undefined): string | null {
+  const aMs = isoToMs(a);
+  const bMs = isoToMs(b);
+  if (aMs == null) return b ?? null;
+  if (bMs == null) return a;
+  return bMs >= aMs ? (b as string) : a;
+}
 
 export function sanitizeExcelFilePart(value: string): string {
   return value
@@ -137,7 +164,6 @@ export function sanitizeExcelSheetName(raw: string, usedNames: Set<string>): str
 
 export function groupPpCustomerLinesByStoreAndOrder(
   lines: PpOrderLine[],
-  status: PpOrderExcelStatus,
   chargesByOrder: Map<string, PpOrderBillCharges>,
 ): PpExcelStoreGroup[] {
   type MutableOrder = {
@@ -147,6 +173,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
     items: PpExcelOrderItem[];
     lineIdSet: Set<number>;
     currencyCode: string;
+    createdAt: string | null;
   };
 
   const storeMap = new Map<string, Map<string, MutableOrder>>();
@@ -161,6 +188,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
     quantity: number,
     webPrice: number,
     currencyCode: string,
+    createdAt: string | null,
   ) => {
     let ordersMap = storeMap.get(storeHost);
     if (!ordersMap) {
@@ -176,11 +204,13 @@ export function groupPpCustomerLinesByStoreAndOrder(
         items: [],
         lineIdSet: new Set<number>(),
         currencyCode,
+        createdAt: null,
       };
       ordersMap.set(orderNumber, order);
     } else if (!order.orderUrl && orderUrl) {
       order.orderUrl = orderUrl;
     }
+    order.createdAt = laterIso(order.createdAt, createdAt);
     order.lineIdSet.add(lineId);
     order.items.push({
       lineId,
@@ -194,7 +224,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
   };
 
   for (const line of lines) {
-    if (!ppLineMatchesExcelExportStatus(line, status)) continue;
+    if (!ppLineEligibleForExcelExport(line)) continue;
 
     const storeHost = ppOrderLineHostLabel(line.url) || 'unknown-store';
     const productName =
@@ -210,6 +240,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
 
         const webPrice = Number(batch.web_purchase_price ?? 0);
         const ccy = batch.currency_code || line.currency_code || 'GBP';
+        const createdAt = batch.created_at ?? line.created_at ?? null;
         addItem(
           storeHost,
           orderNo,
@@ -220,6 +251,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
           qty,
           Number.isFinite(webPrice) ? webPrice : 0,
           ccy,
+          createdAt,
         );
       }
       continue;
@@ -240,6 +272,7 @@ export function groupPpCustomerLinesByStoreAndOrder(
         fallbackQty,
         Number.isFinite(webPrice) ? webPrice : 0,
         ccy,
+        line.created_at ?? null,
       );
     }
   }
@@ -250,9 +283,8 @@ export function groupPpCustomerLinesByStoreAndOrder(
   for (const storeHost of sortedStoreHosts) {
     const ordersMap = storeMap.get(storeHost)!;
     const orders: PpExcelOrderGroup[] = [];
-    const sortedOrderNos = [...ordersMap.keys()].sort((a, b) => a.localeCompare(b));
 
-    for (const orderNo of sortedOrderNos) {
+    for (const orderNo of ordersMap.keys()) {
       const raw = ordersMap.get(orderNo)!;
       const charges = chargesByOrder.get(orderNo);
       const totalQty = raw.items.reduce((s, item) => s + item.quantity, 0);
@@ -278,8 +310,16 @@ export function groupPpCustomerLinesByStoreAndOrder(
         taxFee,
         otherFee,
         grandTotal,
+        createdAt: raw.createdAt,
       });
     }
+
+    orders.sort((a, b) => {
+      const aMs = isoToMs(a.createdAt) ?? 0;
+      const bMs = isoToMs(b.createdAt) ?? 0;
+      if (bMs !== aMs) return bMs - aMs;
+      return b.orderNumber.localeCompare(a.orderNumber);
+    });
 
     stores.push({
       storeHost,

@@ -171,6 +171,14 @@
           >
             <template #title>
               <span class="text-weight-medium">{{ requestLabel(row) }}</span>
+              <q-chip
+                v-for="host in row.store_hosts"
+                :key="host"
+                dense
+                outline
+                color="primary"
+                :label="host"
+              />
             </template>
             <template #meta>
               <span>{{ row.people_group_name }}</span>
@@ -194,11 +202,20 @@
                   :loading="addLine.isPending.value && addItemRequestId === row.id"
                   @click.stop="openAddItemForRequest(row)"
                 />
-                <TfStatusBadge :status="row.status" :label="statusLabel(row.status)" />
+                <TfStatusBadge :status="displayStatus(row)" :label="statusLabel(displayStatus(row))" />
               </div>
             </template>
           </TfEntityListRow>
         </TfEntityListShell>
+        <div v-if="requestsQuery.hasNextPage.value" class="row justify-center q-py-sm">
+          <TfBtn
+            variant="secondary"
+            size="md"
+            label="Load more"
+            :loading="requestsQuery.isFetchingNextPage.value"
+            @click="requestsQuery.fetchNextPage()"
+          />
+        </div>
       </template>
 
       <template v-else-if="activeTab === 'parcels'">
@@ -413,7 +430,7 @@ const staffRequestsQueryEnabled = computed(() => activeTab.value === 'requests')
 const staffOrderLinesQueryEnabled = computed(() => activeTab.value === 'lines');
 
 const requestsQuery = usePpStaffRequestsQuery(staffRequestsQueryEnabled);
-const requests = computed(() => requestsQuery.data.value ?? []);
+const requests = computed(() => requestsQuery.items.value);
 
 const appliedLineFilters = ref<PpAppOrderLineListFilters>({ ...initialLineFilters.filters });
 const draftLineFilters = ref<PpAppOrderLineListFilters>({ ...initialLineFilters.filters });
@@ -735,8 +752,23 @@ const onCreateArBillFromSelection = () => {
 const requestLabel = (row: PpPurchaseRequestStaffListItem) =>
   row.request_number?.trim() || `Request #${row.id}`;
 
-const statusLabel = (status: PpPurchaseRequestStatus) =>
-  status === 'requested' ? 'Requested' : 'Draft';
+const displayStatus = (row: PpPurchaseRequestStaffListItem) =>
+  row.progress_status ?? row.status;
+
+const statusLabel = (status: PpPurchaseRequestStaffListItem['progress_status'] | PpPurchaseRequestStatus) => {
+  switch (status) {
+    case 'processing':
+      return 'Processing';
+    case 'done':
+      return 'Done';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'draft':
+      return 'Draft';
+    default:
+      return 'Requested';
+  }
+};
 
 const formatDate = (value: string) => date.formatDate(value, 'D MMM YYYY');
 

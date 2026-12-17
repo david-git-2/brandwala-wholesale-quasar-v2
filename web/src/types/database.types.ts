@@ -4002,6 +4002,59 @@ export type Database = {
           },
         ]
       }
+      pp_batch_parcel_alloc: {
+        Row: {
+          allocated_qty: number
+          created_at: string
+          id: number
+          parcel_id: number
+          purchase_batch_id: number
+          tenant_id: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allocated_qty?: number
+          created_at?: string
+          id?: number
+          parcel_id: number
+          purchase_batch_id: number
+          tenant_id: number
+          updated_at?: string
+        }
+        Update: {
+          allocated_qty?: number
+          created_at?: string
+          id?: number
+          parcel_id?: number
+          purchase_batch_id?: number
+          tenant_id?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pp_batch_parcel_alloc_parcel_id_fkey"
+            columns: ["parcel_id"]
+            isOneToOne: false
+            referencedRelation: "pp_origin_parcels"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pp_batch_parcel_alloc_purchase_batch_id_fkey"
+            columns: ["purchase_batch_id"]
+            isOneToOne: true
+            referencedRelation: "pp_purchase_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pp_batch_parcel_alloc_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pp_bundle_box_lines: {
         Row: {
           box_id: number
@@ -4427,6 +4480,8 @@ export type Database = {
           estimated_arrival_at: string | null
           id: number
           order_line_id: number
+          origin_order_number: string | null
+          pp_supplier_group_id: number | null
           purchase_batch_id: number | null
           received_at: string | null
           received_by: string | null
@@ -4444,6 +4499,8 @@ export type Database = {
           estimated_arrival_at?: string | null
           id?: number
           order_line_id: number
+          origin_order_number?: string | null
+          pp_supplier_group_id?: number | null
           purchase_batch_id?: number | null
           received_at?: string | null
           received_by?: string | null
@@ -4460,6 +4517,8 @@ export type Database = {
           estimated_arrival_at?: string | null
           id?: number
           order_line_id?: number
+          origin_order_number?: string | null
+          pp_supplier_group_id?: number | null
           purchase_batch_id?: number | null
           received_at?: string | null
           received_by?: string | null
@@ -4475,6 +4534,13 @@ export type Database = {
             columns: ["order_line_id"]
             isOneToOne: false
             referencedRelation: "pp_order_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pp_origin_parcels_pp_supplier_group_id_fkey"
+            columns: ["pp_supplier_group_id"]
+            isOneToOne: false
+            referencedRelation: "pp_people_group"
             referencedColumns: ["id"]
           },
           {
@@ -5108,6 +5174,42 @@ export type Database = {
           },
           {
             foreignKeyName: "pp_shipment_line_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pp_stores: {
+        Row: {
+          created_at: string
+          customer_group_ids: number[]
+          id: number
+          store_code: string
+          tenant_id: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_group_ids?: number[]
+          id?: number
+          store_code: string
+          tenant_id: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          customer_group_ids?: number[]
+          id?: number
+          store_code?: string
+          tenant_id?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pp_stores_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -12475,6 +12577,15 @@ export type Database = {
         Args: { p_batch_id: number; p_tenant_id: number }
         Returns: undefined
       }
+      _pp_find_order_parcel_by_tracking: {
+        Args: {
+          p_origin_order_number: string
+          p_supplier_group_id: number
+          p_tenant_id: number
+          p_tracking_number: string
+        }
+        Returns: number
+      }
       _pp_mark_report_snapshot_stale: {
         Args: { p_tenant_id: number }
         Returns: undefined
@@ -12654,6 +12765,14 @@ export type Database = {
           p_order_line_id: number
           p_tenant_id: number
           p_web_purchase_price: number
+        }
+        Returns: undefined
+      }
+      _pp_touch_store: {
+        Args: {
+          p_customer_group_id: number
+          p_tenant_id: number
+          p_url: string
         }
         Returns: undefined
       }
@@ -18007,6 +18126,15 @@ export type Database = {
         }
         Returns: Json
       }
+      list_pp_purchase_requests_for_staff_page: {
+        Args: {
+          p_cursor_created_at?: string
+          p_cursor_id?: number
+          p_limit?: number
+          p_tenant_id: number
+        }
+        Returns: Json
+      }
       list_pp_shipments: { Args: { p_tenant_id: number }; Returns: Json }
       list_pp_shipments_page: {
         Args: {
@@ -18026,6 +18154,10 @@ export type Database = {
           p_store_host: string
           p_tenant_id: number
         }
+        Returns: Json
+      }
+      list_pp_stores: {
+        Args: { p_customer_group_id?: number; p_tenant_id: number }
         Returns: Json
       }
       list_pp_uk_complaints: {

@@ -252,6 +252,25 @@ BEGIN
       CONTINUE;
     END IF;
 
+    -- Reconcile stale picks whose held_stock_id was already consumed/reduced.
+    DELETE FROM public.shop_order_item_stock_picks sp
+    USING public.global_stocks gs_held
+    WHERE sp.order_item_id = v_item_id
+      AND sp.held_stock_id IS NOT NULL
+      AND gs_held.id = sp.held_stock_id
+      AND coalesce(gs_held.quantity, 0) <= 0;
+
+    UPDATE public.shop_order_item_stock_picks sp
+    SET
+      quantity = gs_held.quantity::integer,
+      updated_at = now()
+    FROM public.global_stocks gs_held
+    WHERE sp.order_item_id = v_item_id
+      AND sp.held_stock_id IS NOT NULL
+      AND gs_held.id = sp.held_stock_id
+      AND gs_held.quantity > 0
+      AND gs_held.quantity < sp.quantity;
+
     v_need := greatest(
       coalesce(v_item.quantity, 0) - public._shop_order_item_billed_qty(v_item_id),
       0
@@ -306,9 +325,15 @@ BEGIN
       );
       v_target := v_on_bill + v_take;
 
-      SELECT coalesce(sp.quantity, 0)::integer, sp.id
+      SELECT
+        CASE
+          WHEN sp.held_stock_id IS NULL THEN coalesce(sp.quantity, 0)::integer
+          ELSE least(coalesce(sp.quantity, 0)::integer, greatest(coalesce(gs_held.quantity, 0)::integer, 0))
+        END,
+        sp.id
       INTO v_existing_pick, v_pick_id
       FROM public.shop_order_item_stock_picks sp
+      LEFT JOIN public.global_stocks gs_held ON gs_held.id = sp.held_stock_id
       WHERE sp.order_item_id = v_item_id
         AND sp.global_stock_id = v_stock.global_stock_id
       LIMIT 1;

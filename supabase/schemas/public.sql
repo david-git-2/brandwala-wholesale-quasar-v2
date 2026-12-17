@@ -39385,10 +39385,11 @@ begin
             where id = v_target_stock.id;
 
             if v_stock.quantity = v_move_qty then
-              delete from public.global_stocks where id = v_stock.id;
-              update public.stock_movement_lines
-              set stock_id = v_target_stock.id
-              where id = v_line.id;
+              -- Keep the source row. Picks reference global_stock_id, and
+              -- deleting it here fails shop_order_item_stock_picks_global_stock_id_fkey.
+              update public.global_stocks
+              set quantity = 0, updated_at = now()
+              where id = v_stock.id;
             else
               update public.global_stocks
               set quantity = quantity - v_move_qty, updated_at = now()
@@ -41140,10 +41141,11 @@ ALTER FUNCTION "public"."profile_valid_for_issuer"("p_profile_id" bigint, "p_iss
 
 CREATE OR REPLACE FUNCTION "public"."purge_archived_shipment"("p_id" bigint) RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
+    SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
     AS $$
 declare
   v_ship public.global_shipments%rowtype;
+  v_bill_id bigint;
 begin
   select * into v_ship
   from public.global_shipments
@@ -41161,6 +41163,41 @@ begin
   if v_ship.is_archived is not true then
     raise exception 'shipment must be archived before it can be permanently deleted';
   end if;
+
+  for v_bill_id in
+    with ap_ids as (
+      select b.id
+      from money_kernel.bills b
+      where b.tenant_id = v_ship.tenant_id
+        and b.kind = 'shipment_cost_ap'
+        and (
+          (b.source_type = 'shipment_cost' and b.source_id = p_id::text)
+          or (b.meta->>'shipment_id')::bigint = p_id
+        )
+    )
+    select b.id
+    from money_kernel.bills b
+    where b.tenant_id = v_ship.tenant_id
+      and b.status <> 'voided'
+      and (
+        b.id in (select id from ap_ids)
+        or (
+          b.kind = 'credit_note'
+          and (
+            b.parent_bill_id in (select id from ap_ids)
+            or (b.meta->>'shipment_id')::bigint = p_id
+          )
+        )
+      )
+    order by case when b.kind = 'credit_note' then 0 else 1 end, b.id
+  loop
+    perform public.rpc_void_bill(
+      v_ship.tenant_id,
+      v_bill_id,
+      'Archived shipment #' || p_id::text || ' permanently deleted',
+      true
+    );
+  end loop;
 
   delete from public.shop_order_item_stock_picks sp
   where sp.shipment_id = p_id
@@ -41180,26 +41217,43 @@ begin
        where gsi.shipment_id = p_id
      );
 
-  update public.bill_lines bl
+  update money_kernel.bill_lines bl
   set
-    line_meta = bl.line_meta - 'stock_ref',
     shipment_item_id = null,
-    updated_at = now()
-  where bl.shipment_item_id in (
-    select id from public.global_shipment_items where shipment_id = p_id
-  )
-  or nullif(bl.line_meta->'stock_ref'->>'global_stock_id', '')::bigint in (
-    select gs.id
-    from public.global_stocks gs
-    inner join public.global_shipment_items gsi on gsi.id = gs.shipment_item_id
-    where gsi.shipment_id = p_id
-  );
+    global_stock_id = null,
+    meta = coalesce(bl.meta, '{}'::jsonb)
+      - 'stock_ref'
+      - 'shipment_ref'
+      - 'source_global_stock_id'
+      - 'shop_order_item_stock_pick_id'
+  from money_kernel.bills b
+  where b.id = bl.bill_id
+    and b.status = 'draft'
+    and (
+      bl.shipment_item_id in (
+        select id from public.global_shipment_items where shipment_id = p_id
+      )
+      or bl.global_stock_id in (
+        select gs.id
+        from public.global_stocks gs
+        inner join public.global_shipment_items gsi on gsi.id = gs.shipment_item_id
+        where gsi.shipment_id = p_id
+      )
+    );
 
   update public.sales_return_items sri
   set
     global_stock_id = null,
     updated_at = now()
   where sri.global_stock_id in (
+    select gs.id
+    from public.global_stocks gs
+    inner join public.global_shipment_items gsi on gsi.id = gs.shipment_item_id
+    where gsi.shipment_id = p_id
+  );
+
+  delete from public.stock_physical_count_lines spcl
+  where spcl.global_stock_id in (
     select gs.id
     from public.global_stocks gs
     inner join public.global_shipment_items gsi on gsi.id = gs.shipment_item_id

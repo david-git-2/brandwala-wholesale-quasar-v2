@@ -2,7 +2,7 @@
 
 BEGIN;
 
-SELECT plan(6);
+SELECT plan(7);
 
 DO $$
 DECLARE
@@ -29,6 +29,12 @@ DECLARE
   v_batch2 jsonb;
   v_batch2_id bigint;
   v_batch_del jsonb;
+  v_line_shared_a_id bigint;
+  v_line_shared_b_id bigint;
+  v_shared_b1_id bigint;
+  v_shared_b2_id bigint;
+  v_shared_p1 bigint;
+  v_shared_p2 bigint;
 
   v_parcel1 jsonb;
   v_parcel1_id bigint;
@@ -227,7 +233,6 @@ BEGIN
   -- =========================================================================
   -- 3. Purchase batches: split batches, qty conservation & web_purchase_price
   -- =========================================================================
-  PERFORM public._test_pp_auth_staff();
 
   -- Line 1 has needed_qty = 5, unit_price = 25.
   -- Batch 1: placed_qty = 3, web_purchase_price = NULL -> trigger defaults to 25
@@ -318,19 +323,15 @@ BEGIN
     p_tracking_number => 'TRK-UK-1',
     p_allocated_qty => 3
   );
-  SELECT p.id INTO v_parcel1_id
-  FROM public.pp_origin_parcels p
-  WHERE p.tenant_id = v_tenant_id
-    AND p.order_line_id = v_line1_id
-    AND p.tracking_number = 'TRK-UK-1';
+  v_parcel1_id := public._test_pp_parcel_id_for_batch(v_tenant_id, v_batch1_id);
 
-  -- Adding a second parcel that pushes allocated_qty > placed_qty must fail
+  -- Allocated qty above placed on the batch's parcel slot must fail
   BEGIN
     PERFORM public.upsert_pp_batch_parcel(
       p_tenant_id => v_tenant_id,
       p_batch_id => v_batch1_id,
       p_tracking_number => 'TRK-UK-OVER',
-      p_allocated_qty => 1
+      p_allocated_qty => 4
     );
     RAISE EXCEPTION 'allocated_qty exceeding placed_qty should have failed';
   EXCEPTION
@@ -401,6 +402,61 @@ BEGIN
       END IF;
   END;
 
+  -- Shared default Parcel 1 per store order # (two lines on same request)
+  PERFORM public._test_pp_auth_staff();
+  v_line_shared_a_id := (public.add_pp_order_line_staff(
+    p_tenant_id => v_tenant_id,
+    p_request_id => v_req_id,
+    p_url => 'https://shop.example.com/shared-a',
+    p_needed_qty => 1,
+    p_unit_price => 9,
+    p_pp_supplier_group_id => v_supp_group_id
+  ) ->> 'id')::bigint;
+  v_line_shared_b_id := (public.add_pp_order_line_staff(
+    p_tenant_id => v_tenant_id,
+    p_request_id => v_req_id,
+    p_url => 'https://shop.example.com/shared-b',
+    p_needed_qty => 1,
+    p_unit_price => 11,
+    p_pp_supplier_group_id => v_supp_group_id
+  ) ->> 'id')::bigint;
+
+  PERFORM public.upsert_pp_order_line_purchase_batch(
+    p_tenant_id => v_tenant_id,
+    p_order_line_id => v_line_shared_a_id,
+    p_origin_order_number => 'ORD-SHARED',
+    p_placed_qty => 1,
+    p_payment_ref => 'PAY-SHA',
+    p_web_purchase_price => 9
+  );
+  SELECT b.id INTO v_shared_b1_id
+  FROM public.pp_purchase_batches b
+  WHERE b.tenant_id = v_tenant_id
+    AND b.order_line_id = v_line_shared_a_id
+    AND b.origin_order_number = 'ORD-SHARED'
+    AND b.deleted_at IS NULL;
+
+  PERFORM public.upsert_pp_order_line_purchase_batch(
+    p_tenant_id => v_tenant_id,
+    p_order_line_id => v_line_shared_b_id,
+    p_origin_order_number => 'ORD-SHARED',
+    p_placed_qty => 1,
+    p_payment_ref => 'PAY-SHB',
+    p_web_purchase_price => 11
+  );
+  SELECT b.id INTO v_shared_b2_id
+  FROM public.pp_purchase_batches b
+  WHERE b.tenant_id = v_tenant_id
+    AND b.order_line_id = v_line_shared_b_id
+    AND b.origin_order_number = 'ORD-SHARED'
+    AND b.deleted_at IS NULL;
+
+  v_shared_p1 := public._test_pp_parcel_id_for_batch(v_tenant_id, v_shared_b1_id);
+  v_shared_p2 := public._test_pp_parcel_id_for_batch(v_tenant_id, v_shared_b2_id);
+  IF v_shared_p1 IS NULL OR v_shared_p2 IS NULL OR v_shared_p1 IS DISTINCT FROM v_shared_p2 THEN
+    RAISE EXCEPTION 'expected one shared parcel for ORD-SHARED, got % and %', v_shared_p1, v_shared_p2;
+  END IF;
+
   -- Placement recompute: while flight is open (draft), placement stays order_placed (not local_warehouse)
   PERFORM public.pp_recompute_order_line_placement(v_tenant_id, v_line1_id);
   IF (SELECT l.placement_status FROM public.pp_order_lines l WHERE l.id = v_line1_id) = 'local_warehouse' THEN
@@ -409,6 +465,7 @@ BEGIN
 END $$;
 
 SELECT ok(true, 'Request lifecycle, placement, batches, and origin parcel invariants passed');
+SELECT ok(true, 'Shared default parcel per store order number');
 
 -- Verify key functions exist
 SELECT has_function('public', 'create_pp_purchase_request_draft', ARRAY['bigint']);

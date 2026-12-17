@@ -125,7 +125,7 @@ describe('buildPpCustomerOrderExcel', () => {
       ],
     ]);
 
-    const stores = groupPpCustomerLinesByStoreAndOrder(lines, 'ordered', charges);
+    const stores = groupPpCustomerLinesByStoreAndOrder(lines, charges);
     expect(stores).toHaveLength(2);
 
     const hm = stores.find((s) => s.storeHost === 'hm.com');
@@ -185,16 +185,9 @@ describe('buildPpCustomerOrderExcel', () => {
       ],
     });
 
-    const ordered = groupPpCustomerLinesByStoreAndOrder([warehouseLine], 'ordered', new Map());
-    expect(ordered).toHaveLength(0);
-
-    const local = groupPpCustomerLinesByStoreAndOrder(
-      [warehouseLine],
-      'local_warehouse',
-      new Map(),
-    );
-    expect(local).toHaveLength(1);
-    expect(local[0]?.orders[0]?.orderNumber).toBe('301-0068097-7192732');
+    const stores = groupPpCustomerLinesByStoreAndOrder([warehouseLine], new Map());
+    expect(stores).toHaveLength(1);
+    expect(stores[0]?.orders[0]?.orderNumber).toBe('301-0068097-7192732');
   });
 
   it('creates one workbook per store with a separate worksheet per Order ID and required columns', async () => {
@@ -244,7 +237,7 @@ describe('buildPpCustomerOrderExcel', () => {
       ],
     ]);
 
-    const stores = groupPpCustomerLinesByStoreAndOrder(lines, 'ordered', charges);
+    const stores = groupPpCustomerLinesByStoreAndOrder(lines, charges);
     expect(stores).toHaveLength(1);
 
     const { buffer, filename } = await buildPpStoreExcelWorkbook({
