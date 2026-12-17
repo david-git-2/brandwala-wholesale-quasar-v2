@@ -6,7 +6,10 @@ import { useI18n } from 'vue-i18n';
 import SmartImage from 'src/components/SmartImage.vue';
 import CatalogOrderBillStockDialog from '../../components/CatalogOrderBillStockDialog.vue';
 import CatalogOrderBillChargesSheet from '../../components/CatalogOrderBillChargesSheet.vue';
-import { shopOrderRepository } from '../../repositories/shopOrderRepository';
+import {
+  shopOrderRepository,
+  type CatalogBillStockQtysResult,
+} from '../../repositories/shopOrderRepository';
 import { qtyOnBillForOrderItem } from '../../utils/catalogBillKernelLines';
 import { useShopOrderBillItemCoverage } from '../../composables/useShopOrderBillItemCoverage';
 import { useShopOrderBills } from '../../composables/useShopOrderBills';
@@ -510,8 +513,17 @@ const onConfirmBulkClear = async () => {
   }
 };
 
-const onBillStockUpdated = async () => {
-  await refreshPickMeta();
+const onBillStockUpdated = (payload: CatalogBillStockQtysResult) => {
+  if (billId.value > 0) {
+    queryClient.setQueryData(['shopOrder', 'catalogBillLines', billId.value], payload.catalogLines);
+  }
+  const deskId = deskTenantId.value;
+  if (deskId != null && orderId.value > 0) {
+    queryClient.setQueryData(
+      shopOrderQueryKeys.billItemCoverage(deskId, orderId.value),
+      payload.coverage,
+    );
+  }
 };
 
 const canDeleteDraftBill = computed(
