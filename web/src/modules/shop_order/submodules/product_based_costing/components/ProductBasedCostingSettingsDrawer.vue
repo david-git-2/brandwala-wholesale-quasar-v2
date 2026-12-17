@@ -365,6 +365,19 @@
             />
           </div>
         </q-tab-panel>
+
+        <!-- 6. Bills Tab Panel -->
+        <q-tab-panel name="bills" class="q-pa-md bg-white">
+          <ProductBasedCostingBillsPanel
+            :tenant-id="booksTenantId"
+            :file-id="fileId"
+            :enabled="fileId > 0"
+            :can-create-bill="canCreateBill"
+            :creating-bill="creatingBill"
+            @create-bill="emit('create-bill')"
+            @open-bill="emit('open-bill', $event)"
+          />
+        </q-tab-panel>
       </q-tab-panels>
     </div>
   </AppResizableOverlayPanel>
@@ -396,6 +409,8 @@ export type PbcSummaryFileMeta = {
 import type { StaffPbcPrimaryAction } from '../utils/pbcFileStatus';
 import ProductBasedCostingProgressBar from './ProductBasedCostingProgressBar.vue';
 import ProductBasedCostingStaffActions from './ProductBasedCostingStaffActions.vue';
+import ProductBasedCostingBillsPanel from './ProductBasedCostingBillsPanel.vue';
+import type { ShopOrderBillListItem } from 'src/modules/shop_order/types/shopOrderBillList';
 
 export type PbcSettingsDrawerAction =
   | 'edit-file'
@@ -421,6 +436,10 @@ const props = defineProps<{
   primaryDisabledReason?: string;
   initialTab?: string;
   canOpenOfferPdf?: boolean;
+  booksTenantId?: number | null;
+  fileId?: number;
+  canCreateBill?: boolean;
+  creatingBill?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -439,6 +458,8 @@ const emit = defineEmits<{
   (e: 'cancel-file'): void;
   (e: 'override-status'): void;
   (e: 'drawer-action', action: PbcSettingsDrawerAction): void;
+  (e: 'create-bill'): void;
+  (e: 'open-bill', bill: ShopOrderBillListItem): void;
 }>();
 
 const { t } = useI18n();
@@ -450,7 +471,13 @@ const settingsTabs = [
   { name: 'rates', label: 'Rates', icon: 'ph ph-percent' },
   { name: 'status', label: 'Status', icon: 'ph ph-traffic-signal' },
   { name: 'actions', label: 'Actions', icon: 'ph ph-dots-three-outline' },
+  { name: 'bills', label: 'Bills', icon: 'ph ph-receipt' },
 ] as const;
+
+const booksTenantId = computed(() => props.booksTenantId ?? null);
+const fileId = computed(() => Number(props.fileId ?? props.file?.id ?? 0));
+const canCreateBill = computed(() => props.canCreateBill === true);
+const creatingBill = computed(() => props.creatingBill === true);
 
 const drawerFileName = ref('');
 const drawerCustomerGroupId = ref<number | null>(null);

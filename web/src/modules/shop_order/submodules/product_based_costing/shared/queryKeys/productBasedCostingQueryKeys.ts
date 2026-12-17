@@ -7,6 +7,9 @@ export const productBasedCostingQueryKeys = {
   filesList: (params: ProductBasedCostingFileListInput) =>
     ['productBasedCosting', 'files', 'list', params] as const,
   fileDetail: (id: number) => ['productBasedCosting', 'files', 'detail', id] as const,
+  billsForFile: (tenantId: number, fileId: number) =>
+    ['productBasedCosting', 'files', 'bills', tenantId, fileId] as const,
+  billLines: (billId: number) => ['productBasedCosting', 'billLines', billId] as const,
   itemsRoot: (fileId: number) => ['productBasedCosting', 'items', fileId] as const,
   itemsList: (fileId: number) =>
     [...productBasedCostingQueryKeys.itemsRoot(fileId), 'list'] as const,

@@ -1,5 +1,5 @@
 <template>
-  <q-page class="pbc-file-details-v2-page bg-grey-1 column no-wrap">
+  <q-page class="pbc-file-details-v2-page tf-page-full-width bg-grey-1 column no-wrap">
     <!-- Top Sticky Header Section: Compact Title, Status Badge, Rates Summary & Actions -->
     <div class="pbc-v2-top-section bg-white border-bottom shrink-0 shadow-xs column no-wrap">
       <div class="pbc-v2-top-section__main row items-center justify-between no-wrap">
@@ -299,13 +299,13 @@
       ref="tableScrollContainerRef"
       class="pbc-v2-middle-section col overflow-auto q-pa-none hide-native-scrollbar"
       :class="itemsView === 'table' ? 'bg-white' : 'bg-grey-1'"
-      style="overflow-x: auto !important; overflow-y: auto !important; flex: 1 1 0%; min-height: 0"
+      style="overflow-x: auto !important; overflow-y: auto !important; flex: 1 1 0%; min-height: 0; min-width: 0; max-width: 100%"
       @scroll="onTableScroll"
     >
       <table
         v-if="itemsView === 'table'"
         class="pbc-v2-markup-table bg-white"
-        style="min-width: 1080px; width: 100%"
+        style="width: max-content; min-width: 100%"
       >
         <thead>
           <tr class="bg-grey-2 text-grey-9 text-weight-bold" style="font-size: 11px">
@@ -657,7 +657,7 @@
                     hide-bottom-space
                     class="inline-edit-input excel-cell-input"
                     style="max-width: 50px"
-                    input-class="text-center text-weight-bold"
+                    input-class="text-center text-weight-bold pbc-key-number"
                     @update:model-value="(val) => setDraftValue(row, 'quantity', val)"
                     @blur="saveDraftValue(row, 'quantity')"
                     @keyup.enter="(e: any) => (e.target as HTMLElement)?.blur()"
@@ -678,7 +678,7 @@
                     hide-bottom-space
                     class="inline-edit-input excel-cell-input"
                     style="max-width: 50px"
-                    input-class="text-center text-weight-bold text-teal-10"
+                    input-class="text-center text-weight-bold text-teal-10 pbc-key-number"
                     @update:model-value="(val) => setDraftValue(row, 'confirmed_quantity', val)"
                     @blur="saveDraftValue(row, 'confirmed_quantity')"
                     @keyup.enter="(e: any) => (e.target as HTMLElement)?.blur()"
@@ -754,7 +754,7 @@
                     hide-bottom-space
                     class="inline-edit-input excel-cell-input"
                     style="max-width: 50px"
-                    input-class="text-center text-weight-bold"
+                    input-class="text-center text-weight-bold pbc-key-number"
                     @update:model-value="(val) => setDraftValue(row, 'price_gbp', val)"
                     @blur="saveDraftValue(row, 'price_gbp', { decimals: 2 })"
                     @keyup.enter="(e: any) => (e.target as HTMLElement)?.blur()"
@@ -846,7 +846,7 @@
 
               <!-- Cost BDT -->
               <td v-if="visibleColumnMap.costBdt" class="text-center tf-ops-col-tint--cost font-mono text-weight-bold text-grey-9" style="width: 60px; min-width: 60px">
-                <span class="pbc-cost-bdt-cell">
+                <span class="pbc-cost-bdt-cell pbc-key-number">
                   {{ formatMoney(row.costBdt) }}
                   <q-tooltip
                     anchor="top middle"
@@ -886,7 +886,7 @@
                       hide-bottom-space
                       class="inline-edit-input excel-cell-input"
                       style="max-width: 58px"
-                      input-class="text-center text-weight-bold text-positive"
+                      input-class="text-center text-weight-bold text-positive pbc-key-number"
                       @update:model-value="(val) => setDraftValue(row, 'offer_price', val)"
                       @blur="saveDraftValue(row, 'offer_price', { decimals: 0 })"
                       @keyup.enter="(e: any) => (e.target as HTMLElement)?.blur()"
@@ -1058,7 +1058,7 @@
       class="pbc-v2-footer-section bg-white border-top q-px-md q-py-xs shrink-0 shadow-xs row items-center justify-end"
     >
       <div class="excel-scrollbar-wrapper row items-center no-wrap">
-        <button class="excel-scroll-arrow-btn" @click="scrollTableByStep(-150)">
+        <button type="button" class="excel-scroll-arrow-btn" @click="scrollTableByStep(-150)">
           <q-icon name="ph ph-caret-left" size="13px" />
         </button>
         <div
@@ -1072,7 +1072,7 @@
             @mousedown="startThumbDrag"
           />
         </div>
-        <button class="excel-scroll-arrow-btn" @click="scrollTableByStep(150)">
+        <button type="button" class="excel-scroll-arrow-btn" @click="scrollTableByStep(150)">
           <q-icon name="ph ph-caret-right" size="13px" />
         </button>
       </div>
@@ -1114,12 +1114,18 @@
         :primary-disabled-reason="pbcPrimaryDisabledReason"
         :initial-tab="settingsDrawerInitialTab"
         :can-open-offer-pdf="costingItems.length > 0"
+        :books-tenant-id="booksTenantId"
+        :file-id="fileId"
+        :can-create-bill="canCreatePbcBill"
+        :creating-bill="createPbcBillMutation.isPending.value"
         @update-file="handleUpdateFileDirect"
         @update-rates="handleUpdateRatesDirect"
         @primary-action="handlePbcPrimaryAction"
         @cancel-file="onCancelFile"
         @override-status="showStatusOverrideDialog = true"
         @drawer-action="onSettingsDrawerAction"
+        @create-bill="onCreatePbcBillFromDrawer"
+        @open-bill="onOpenPbcBillFromDrawer"
       />
 
       <ProductBasedCostingStatusOverrideDialog
@@ -1247,7 +1253,15 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useQuasar, copyToClipboard } from 'quasar';
 import { useI18n } from 'vue-i18n';
-import { useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQueryClient } from '@tanstack/vue-query';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { pbcBillRepository } from '../repositories/pbcBillRepository';
+import type { ShopOrderBillListItem } from 'src/modules/shop_order/types/shopOrderBillList';
+import {
+  showErrorNotification,
+  showSuccessNotification,
+  parseSupabaseError,
+} from 'src/utils/appFeedback';
 import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel.vue';
 import SmartImage from 'src/components/SmartImage.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -1361,6 +1375,7 @@ const copyAllLineNames = () => {
 
 const route = useRoute();
 const router = useRouter();
+const authStore = useAuthStore();
 const tenantStore = useTenantStore();
 const queryClient = useQueryClient();
 const backlog = usePbcBacklog();
@@ -1370,6 +1385,11 @@ const fileId = computed(() => {
   const parsed = Number(rawId);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 });
+
+const deskTenantId = computed(() => authStore.tenantId ?? null);
+const booksTenantId = computed(
+  () => authStore.selectedTenant?.parent_id ?? authStore.tenantId ?? null,
+);
 
 // Queries (single bundle RPC on first page; same RPC for load-more with cursor)
 const {
@@ -1419,6 +1439,60 @@ const selectedRowIds = ref<number[]>([]);
 const showBacklogDrawer = ref(false);
 const showFileDialog = ref(false);
 const showSettingsDrawer = ref(false);
+const canCreatePbcBill = computed(() => {
+  const profileId = file.value?.profile_id;
+  return profileId != null && profileId > 0;
+});
+
+const navigateToPbcCreateBillPage = (billId: number) => {
+  if (fileId.value <= 0 || billId <= 0) return;
+  showSettingsDrawer.value = false;
+  void router.push({
+    name: 'product-based-costing-create-bill-page',
+    params: { id: String(fileId.value) },
+    query: { bill: String(billId) },
+  });
+};
+
+const createPbcBillMutation = useMutation({
+  mutationFn: async () => {
+    const currentFile = file.value;
+    const deskId = deskTenantId.value;
+    if (!currentFile || deskId == null) {
+      throw new Error('File or tenant context is missing');
+    }
+    return pbcBillRepository.createPbcKernelDraftBill(deskId, currentFile);
+  },
+  onSuccess: (res) => {
+    if (!res.success || res.bill_id == null) {
+      const msg =
+        res.error === 'billing profile is required'
+          ? t('product_based_costing.bills_need_profile', 'Set a billing profile on this file first.')
+          : (res.error ?? 'Failed to create bill');
+      showErrorNotification(msg);
+      return;
+    }
+    showSuccessNotification(
+      t('shop_admin.catalog_create_bill_success', {
+        no: res.invoice_no ?? res.bill_id,
+      }),
+    );
+    navigateToPbcCreateBillPage(res.bill_id);
+  },
+  onError: (err) => {
+    showErrorNotification(parseSupabaseError(err, 'Failed to create bill'));
+  },
+});
+
+const onCreatePbcBillFromDrawer = () => {
+  if (createPbcBillMutation.isPending.value || !canCreatePbcBill.value) return;
+  createPbcBillMutation.mutate();
+};
+
+const onOpenPbcBillFromDrawer = (bill: ShopOrderBillListItem) => {
+  navigateToPbcCreateBillPage(bill.id);
+};
+
 const settingsDrawerInitialTab = ref<string | undefined>(undefined);
 const showStatusOverrideDialog = ref(false);
 const showItemDialog = ref(false);
@@ -2842,12 +2916,41 @@ const startThumbDrag = (e: MouseEvent) => {
 
 import { onMounted, onUnmounted } from 'vue';
 
+let scrollbarResizeObserver: ResizeObserver | null = null;
+
+const observeTableScrollDimensions = () => {
+  scrollbarResizeObserver?.disconnect();
+  const el = tableScrollContainerRef.value;
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  scrollbarResizeObserver = new ResizeObserver(() => {
+    updateScrollbarFromTable();
+  });
+  scrollbarResizeObserver.observe(el);
+  if (el.firstElementChild) {
+    scrollbarResizeObserver.observe(el.firstElementChild);
+  }
+};
+
+watch(
+  [() => tableRows.value.length, itemsView, visibleColumnMap],
+  () => {
+    void nextTick(() => {
+      observeTableScrollDimensions();
+      updateScrollbarFromTable();
+    });
+  },
+  { deep: true },
+);
+
 onMounted(() => {
+  observeTableScrollDimensions();
   updateScrollbarFromTable();
   window.addEventListener('resize', updateScrollbarFromTable);
 });
 
 onUnmounted(() => {
+  scrollbarResizeObserver?.disconnect();
+  scrollbarResizeObserver = null;
   window.removeEventListener('resize', updateScrollbarFromTable);
 });
 
@@ -2864,6 +2967,15 @@ function goBackToList() {
 .pbc-file-details-v2-page {
   height: calc(100vh - var(--workspace-header-offset, 44px));
   overflow: hidden;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pbc-v2-middle-section {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .pbc-v2-top-section {
@@ -2947,6 +3059,8 @@ function goBackToList() {
 
 .pbc-v2-markup-table {
   border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
 }
 
 .pbc-v2-markup-table th.pbc-select-col,
@@ -3252,6 +3366,13 @@ function goBackToList() {
   border-bottom: 1px dashed color-mix(in srgb, var(--tf-neutral-muted) 55%, transparent);
 }
 
+.pbc-key-number,
+:deep(.excel-cell-input input.pbc-key-number) {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
 .pbc-cost-bdt-tooltip__pre {
   margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -3266,55 +3387,40 @@ function goBackToList() {
 }
 
 .excel-scrollbar-wrapper {
-  background-color: var(--tf-neutral-border);
-  height: 22px;
-  width: 220px;
-  max-width: 260px;
-  border-radius: 4px;
-  border: 1px solid var(--tf-neutral-border-strong);
-  padding: 0 2px;
+  width: min(420px, 100%);
+  gap: 4px;
 }
 
 .excel-scroll-arrow-btn {
-  background: transparent;
   border: none;
-  color: var(--tf-neutral-muted);
-  width: 16px;
-  height: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: transparent;
+  color: #64748b;
   cursor: pointer;
-  padding: 0;
-  border-radius: 2px;
+  padding: 2px 4px;
+  border-radius: 4px;
 }
 
 .excel-scroll-arrow-btn:hover {
-  background-color: var(--tf-neutral-border-strong);
-  color: var(--tf-neutral-ink);
+  background: var(--tf-hover-bg);
+  color: #334155;
 }
 
 .excel-scroll-track {
-  height: 12px;
-  width: 160px;
-  background-color: var(--tf-neutral-border-strong);
-  border-radius: 3px;
   position: relative;
-  margin: 0 4px;
+  flex: 1;
+  height: 10px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
 }
 
 .excel-scroll-thumb {
-  height: 12px;
-  background-color: var(--tf-neutral-muted);
-  border-radius: 3px;
   position: absolute;
   top: 0;
+  height: 100%;
+  background: #64748b;
+  border-radius: 999px;
   cursor: grab;
-  transition: background-color 0.15s ease;
-}
-
-.excel-scroll-thumb:hover {
-  background-color: var(--tf-neutral-muted);
 }
 
 .hide-native-scrollbar {

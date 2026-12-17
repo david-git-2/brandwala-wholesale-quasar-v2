@@ -408,4 +408,12 @@ export default {
   preview_total_weight: 'মোট ওজন',
   preview_landed_cost_bdt: 'ল্যান্ডেড কস্ট ({sell})',
   preview_est_profit_bdt: 'আনুমানিক লাভ ({sell})',
+  bills_tab: 'বিল',
+  bills_hint: 'এই কস্টিং ফাইলের সাথে যুক্ত সেলস ইনভয়েস।',
+  bills_empty: 'এই ফাইলের জন্য এখনো কোনো বিল নেই।',
+  bills_need_profile: 'আগে এই ফাইলে বিলিং প্রোফাইল সেট করুন।',
+  create_bill_page_title: 'বিল তৈরি',
+  pick_stock: 'স্টক বাছুন',
+  confirmed_qty: 'নিশ্চিত পরিমাণ',
+  no_product_for_pick: 'স্টক পিক করতে ক্যাটালগ প্রোডাক্ট ও অফার দাম প্রয়োজন।',
 };

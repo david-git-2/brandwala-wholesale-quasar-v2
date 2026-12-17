@@ -30,6 +30,13 @@ const productBasedCostingRoutes: RouteRecordRaw[] = [
         meta: { hasPageToolbar: true },
       },
       {
+        path: ':id/create-bill',
+        name: 'product-based-costing-create-bill-page',
+        component: () => import('../pages/ProductBasedCostingCreateBillPage.vue'),
+        props: true,
+        meta: { hasPageToolbar: true },
+      },
+      {
         path: ':id',
         name: 'product-based-costing-file-details-page',
         component: () => import('../pages/ProductBasedCostingFileDetailsPage.vue'),

@@ -409,4 +409,12 @@ export default {
   preview_total_weight: 'Total Weight',
   preview_landed_cost_bdt: 'Landed Cost ({sell})',
   preview_est_profit_bdt: 'Est. Profit ({sell})',
+  bills_tab: 'Bills',
+  bills_hint: 'Sales invoices linked to this costing file.',
+  bills_empty: 'No bills yet for this file.',
+  bills_need_profile: 'Set a billing profile on this file first.',
+  create_bill_page_title: 'Create bill',
+  pick_stock: 'Pick stock',
+  confirmed_qty: 'Confirmed qty',
+  no_product_for_pick: 'Catalog product and offer price are required to pick stock.',
 };
