@@ -53025,6 +53025,28 @@ begin
     raise exception 'order not found';
   end if;
 
+  if v_order.status in (
+    'procuring'::public.shop_order_status,
+    'dispatch'::public.shop_order_status,
+    'delivered'::public.shop_order_status,
+    'closed'::public.shop_order_status,
+    'ordered'::public.shop_order_status,
+    'packed'::public.shop_order_status
+  ) and p_payload ?| array['staff_offer_amount', 'final_price_amount', 'is_first_offer_manual', 'is_final_offer_manual'] then
+    raise exception 'offer prices cannot be changed after procurement has started';
+  end if;
+
+  if v_order.status in (
+    'dispatch'::public.shop_order_status,
+    'delivered'::public.shop_order_status,
+    'closed'::public.shop_order_status,
+    'ordered'::public.shop_order_status,
+    'packed'::public.shop_order_status,
+    'cancelled'::public.shop_order_status
+  ) and p_payload ?| array['quantity', 'confirmed_quantity'] then
+    raise exception 'quantity cannot be changed after dispatch';
+  end if;
+
   update public.shop_order_items soi
   set
     weight_kg = case when p_payload ? 'weight_kg' then (p_payload->>'weight_kg')::numeric else soi.weight_kg end,
@@ -53035,10 +53057,22 @@ begin
     customer_offer_currency_id = case when p_payload ? 'customer_offer_currency_id' then nullif(p_payload->>'customer_offer_currency_id', '')::bigint else soi.customer_offer_currency_id end,
     final_price_amount = case when p_payload ? 'final_price_amount' then (p_payload->>'final_price_amount')::numeric else soi.final_price_amount end,
     is_final_offer_manual = case when p_payload ? 'is_final_offer_manual' then coalesce((p_payload->>'is_final_offer_manual')::boolean, false) else soi.is_final_offer_manual end,
-    confirmed_quantity = case when p_payload ? 'confirmed_quantity' then (p_payload->>'confirmed_quantity')::integer else soi.confirmed_quantity end,
-    quantity = case when p_payload ? 'quantity' then (p_payload->>'quantity')::integer else soi.quantity end,
+    confirmed_quantity = case
+      when p_payload ? 'confirmed_quantity' then greatest(coalesce((p_payload->>'confirmed_quantity')::integer, 0), 0)
+      when p_payload ? 'quantity' and soi.confirmed_quantity is not null then greatest(coalesce((p_payload->>'quantity')::integer, 0), 0)
+      else soi.confirmed_quantity
+    end,
+    quantity = case
+      when p_payload ? 'quantity' then greatest(coalesce((p_payload->>'quantity')::integer, 0), 0)
+      else soi.quantity
+    end,
     updated_at = now()
   where soi.id = p_item_id and soi.order_id = p_order_id;
+
+  if v_order.status = 'procuring'::public.shop_order_status
+     and p_payload ?| array['quantity', 'confirmed_quantity'] then
+    perform public.ensure_preorder_demand_for_procuring_document('shop_order', p_order_id);
+  end if;
 
   select soi.product_id into v_product_id
   from public.shop_order_items soi

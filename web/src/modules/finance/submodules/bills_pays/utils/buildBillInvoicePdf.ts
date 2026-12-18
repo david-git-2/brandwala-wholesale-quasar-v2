@@ -176,7 +176,6 @@ const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | nu
       { text: 'Item', style: 'tableHeader' },
       { text: 'Qty', style: 'tableHeader', alignment: 'right' },
       { text: 'Sell', style: 'tableHeader', alignment: 'right' },
-      { text: 'Disc.', style: 'tableHeader', alignment: 'right' },
       { text: 'Total', style: 'tableHeader', alignment: 'right' },
     ],
     ...lines.map((line, index) => {
@@ -190,7 +189,6 @@ const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | nu
         pdfLineItemCell(row.name, row.refs),
         { text: row.quantity, style: 'tableCell', alignment: 'right' },
         { text: row.sell, style: 'tableCell', alignment: 'right' },
-        { text: row.discount, style: 'tableCell', alignment: 'right' },
         { text: row.total, style: 'tableCell', alignment: 'right' },
       ];
     }),
@@ -200,8 +198,8 @@ const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | nu
     table: {
       headerRows: 1,
       widths: showImages
-        ? [22, 34, '*', 'auto', 'auto', 'auto', 'auto']
-        : [22, '*', 'auto', 'auto', 'auto', 'auto'],
+        ? [22, 34, '*', 'auto', 'auto', 'auto']
+        : [22, '*', 'auto', 'auto', 'auto'],
       body,
     },
     layout: 'lightHorizontalLines',

@@ -295,7 +295,25 @@
 
             <!-- 7. Qty (Customer) -->
             <td v-if="isColVisible('qty_customer')" class="text-center text-weight-bold font-mono tf-ops-col-tint--qty" style="width: 56px; min-width: 56px">
-              {{ row.quantity }}
+              <span v-if="!isQuantityEditable" class="font-mono text-weight-bold">
+                {{ row.quantity }}
+              </span>
+              <q-input
+                v-else
+                v-model.number="row.quantity"
+                type="number"
+                dense
+                outlined
+                hide-bottom-space
+                input-class="text-center font-mono text-weight-bold"
+                class="inline-edit-input excel-cell-input"
+                style="max-width: 56px"
+                min="0"
+                step="1"
+                @focus="editingQuantityItemId = row.id"
+                @blur="onItemQuantityBlur(row)"
+                @keyup.enter="blurInput"
+              />
             </td>
 
             <!-- 8. Purchase Price Unit -->
@@ -588,7 +606,7 @@ import {
   getFinalOfferUnitAmount as catalogGetFinalOfferUnitAmount,
   getFinalOfferMargin as catalogGetFinalOfferMargin,
 } from '../utils/catalogPricingUtils';
-import { normalizeCatalogOrderStatus, isCatalogFirstOfferLocked, isCatalogFinalOfferEditable, isCatalogOfferPriceLocked, isCatalogStaffReadOnly, getCatalogItemNegotiationStatusLabel } from '../utils/catalogOrderStatus';
+import { normalizeCatalogOrderStatus, isCatalogFirstOfferLocked, isCatalogFinalOfferEditable, isCatalogOfferPriceLocked, isCatalogStaffQuantityEditable, isCatalogStaffReadOnly, getCatalogItemNegotiationStatusLabel } from '../utils/catalogOrderStatus';
 
 const props = withDefaults(
   defineProps<{
@@ -815,6 +833,7 @@ const isFirstOfferLocked = computed(
   () => isCatalogFirstOfferLocked(status.value) || isOfferPriceLocked.value,
 );
 const isFinalOfferEditable = computed(() => isCatalogFinalOfferEditable(status.value));
+const isQuantityEditable = computed(() => isCatalogStaffQuantityEditable(status.value));
 const isStaffReadOnly = computed(() => isCatalogStaffReadOnly(status.value));
 
 const FX = computed(() => props.order?.conversion_rate ?? 140);
@@ -950,11 +969,20 @@ const getItemStatusLabel = (item: ShopOrderItem): string => {
   );
 };
 
+const editingQuantityItemId = ref<number | null>(null);
+
 const filteredRows = computed(() => {
   if (quantityFilter.value === 'all') {
     return props.items;
   }
   return props.items.filter((item) => {
+    if (
+      editingQuantityItemId.value === item.id
+      || item.quantity == null
+      || (item.quantity as unknown) === ''
+    ) {
+      return true;
+    }
     const hasQty = getItemLineQuantity(item) > 0;
     return quantityFilter.value === 'non_zero' ? hasQty : !hasQty;
   });
@@ -1133,6 +1161,22 @@ function onUnlockFinalOffer(item: ShopOrderItem) {
     final_price_amount: autoOffer,
     is_final_offer_manual: false,
   });
+}
+
+function onItemQuantityBlur(item: ShopOrderItem) {
+  if (editingQuantityItemId.value === item.id) {
+    editingQuantityItemId.value = null;
+  }
+  if (!isQuantityEditable.value) return;
+  const nextQty = Math.max(0, Math.floor(Number(item.quantity) || 0));
+  item.quantity = nextQty;
+  const payload: Record<string, any> = { quantity: nextQty };
+  const normalizedStatus = normalizeCatalogOrderStatus(status.value);
+  if (item.confirmed_quantity != null || normalizedStatus === 'confirmed' || normalizedStatus === 'procuring') {
+    item.confirmed_quantity = nextQty;
+    payload.confirmed_quantity = nextQty;
+  }
+  emitItemUpdate(item, payload);
 }
 
 function onItemCostBlur(item: ShopOrderItem) {

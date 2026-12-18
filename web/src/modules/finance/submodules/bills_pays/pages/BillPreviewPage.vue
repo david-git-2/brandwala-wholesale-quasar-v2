@@ -267,7 +267,6 @@
               <th class="text-left">Item</th>
               <th class="text-right">Qty</th>
               <th class="text-right">Sell</th>
-              <th class="text-right">Disc.</th>
               <th class="text-right">Total</th>
             </tr>
           </thead>
@@ -295,7 +294,6 @@
               </td>
               <td class="text-right">{{ line.quantity }}</td>
               <td class="text-right">{{ formatDeskAmount(line.sell_price_amount) }}</td>
-              <td class="text-right">{{ formatDeskAmount(line.line_discount_amount) }}</td>
               <td class="text-right">{{ formatDeskAmount(line.line_total_amount) }}</td>
             </tr>
           </tbody>

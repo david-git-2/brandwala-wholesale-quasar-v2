@@ -338,6 +338,7 @@ import {
 import {
   isCatalogFirstOfferLocked,
   isCatalogOfferPriceLocked,
+  isCatalogStaffQuantityEditable,
   getStaffCatalogPrimaryAction,
   getStaffCatalogPrimaryActionTargetStatus,
   getCatalogWorkflowStatusConfirmation,
@@ -573,6 +574,14 @@ const handleUpdateCatalogOrderItem = ({
       cost_price_amount: _cost,
       staff_offer_amount: _staff,
       is_first_offer_manual: _manual,
+      ...rest
+    } = nextPayload;
+    nextPayload = rest;
+  }
+  if (!isCatalogStaffQuantityEditable(orderStatus)) {
+    const {
+      quantity: _qty,
+      confirmed_quantity: _confirmedQty,
       ...rest
     } = nextPayload;
     nextPayload = rest;

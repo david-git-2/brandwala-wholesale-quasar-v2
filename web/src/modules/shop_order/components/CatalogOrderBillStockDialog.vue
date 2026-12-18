@@ -139,6 +139,22 @@ const billLinesForItem = computed(() => {
   return props.billLines.filter((line) => lineBelongsToOrderItem(line, item));
 });
 
+const applyPickListResult = (result: {
+  data?: OrderItemPickStockRow[];
+  meta?: { active_picks?: ActiveStockPick[] };
+}) => {
+  const list = Array.isArray(result.data) ? result.data : [];
+  const seen = new Set(list.map((row) => stockKey(row.global_stock_id)));
+  const fromPicks: OrderItemPickStockRow[] = [];
+  for (const pick of result.meta?.active_picks ?? []) {
+    const key = stockKey(pick.global_stock_id);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    fromPicks.push(activePickToStockRow(pick));
+  }
+  rows.value = [...list, ...fromPicks];
+};
+
 const loadRows = async () => {
   if (!props.orderItem) return;
   loading.value = true;
@@ -147,15 +163,7 @@ const loadRows = async () => {
       productId: props.orderItem.product_id,
       limit: 50,
     });
-    const seen = new Set(result.data.map((row) => stockKey(row.global_stock_id)));
-    const fromPicks: OrderItemPickStockRow[] = [];
-    for (const pick of result.meta.active_picks ?? []) {
-      const key = stockKey(pick.global_stock_id);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      fromPicks.push(activePickToStockRow(pick));
-    }
-    rows.value = [...result.data, ...fromPicks];
+    applyPickListResult(result);
   } catch (err) {
     showErrorNotification(parseSupabaseError(err, 'Failed to load stock'));
   } finally {
@@ -279,6 +287,14 @@ const onRemoveRow = async (row: OrderItemPickStockRow) => {
     const key = stockKey(row.global_stock_id);
     if (key) {
       qtyEditsByStockId.value = { ...qtyEditsByStockId.value, [key]: 0 };
+    }
+    if (payload.pick_list && typeof payload.pick_list === 'object') {
+      applyPickListResult(
+        payload.pick_list as {
+          data?: OrderItemPickStockRow[];
+          meta?: { active_picks?: ActiveStockPick[] };
+        },
+      );
     }
     emit('updated', payload);
   } catch (err) {

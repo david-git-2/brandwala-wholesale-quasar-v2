@@ -204,6 +204,9 @@ DECLARE
   v_existing_pick integer;
   v_pick_id bigint;
   v_add integer;
+  v_reduce integer;
+  v_pick_row public.shop_order_item_stock_picks%rowtype;
+  v_held_stock public.global_stocks%rowtype;
   v_pick_res jsonb;
   v_sell numeric;
   v_bill_stock_id bigint;
@@ -685,6 +688,9 @@ DECLARE
   v_existing_pick integer;
   v_pick_id bigint;
   v_add integer;
+  v_reduce integer;
+  v_pick_row public.shop_order_item_stock_picks%rowtype;
+  v_held_stock public.global_stocks%rowtype;
   v_pick_res jsonb;
   v_bill_stock_id bigint;
   v_sell numeric;
@@ -851,6 +857,7 @@ BEGIN
     LIMIT 1;
 
     v_add := greatest(0, v_target_qty - coalesce(v_existing_pick, 0));
+    v_reduce := greatest(0, coalesce(v_existing_pick, 0) - v_target_qty);
 
     IF v_add > 0 THEN
       v_pick_res := public.add_shop_order_item_stock_pick(
@@ -868,6 +875,47 @@ BEGIN
         );
       END IF;
       v_pick_id := nullif(v_pick_res->>'pick_id', '')::bigint;
+    ELSIF v_reduce > 0 AND v_pick_id IS NOT NULL THEN
+      SELECT *
+      INTO v_pick_row
+      FROM public.shop_order_item_stock_picks
+      WHERE id = v_pick_id
+      FOR UPDATE;
+
+      IF FOUND THEN
+        IF v_pick_row.held_stock_id IS NOT NULL THEN
+          SELECT *
+          INTO v_held_stock
+          FROM public.global_stocks
+          WHERE id = v_pick_row.held_stock_id
+          FOR UPDATE;
+
+          IF FOUND
+             AND v_held_stock.availability = 'held'::public.stock_availability
+             AND v_held_stock.quantity >= v_reduce THEN
+            PERFORM public.create_and_post_stock_movement(
+              p_tenant_id => v_books,
+              p_stock_id => v_held_stock.id,
+              p_quantity => v_reduce,
+              p_to_location_id => v_held_stock.location_id,
+              p_to_availability => 'sellable'::public.stock_availability,
+              p_to_grade_tag_id => v_held_stock.grade_tag_id,
+              p_movement_type => 'availability_transfer'::public.stock_movement_type,
+              p_notes => 'Reduce catalog draft bill pick',
+              p_reference_type => 'shop_order',
+              p_reference_id => v_order.id::text
+            );
+          END IF;
+        END IF;
+
+        UPDATE public.shop_order_item_stock_picks
+        SET quantity = v_target_qty,
+            updated_at = now()
+        WHERE id = v_pick_id;
+
+        PERFORM public._recompute_shop_order_item_fulfillment(p_order_item_id);
+        PERFORM public.recompute_dropship_cod_collect_amount(v_order.id);
+      END IF;
     END IF;
 
     IF v_pick_id IS NULL THEN

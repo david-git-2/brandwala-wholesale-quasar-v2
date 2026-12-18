@@ -307,21 +307,35 @@
             :lines="deskBillLines"
             :channel-meta="(bill?.channel_meta as Record<string, unknown> | null) ?? null"
           />
-          <q-markup-table v-else flat dense class="bill-lines-table">
-            <thead>
-              <tr>
-                <th class="text-left" style="width: 40px">SL</th>
-                <th class="text-left">Item</th>
-                <th class="text-right">Qty</th>
-                <th class="text-right">Sell</th>
-                <th class="text-right">Disc.</th>
-                <th class="text-right">Line total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(line, idx) in lines" :key="line.id">
-                <td class="text-left text-grey-7">{{ idx + 1 }}</td>
-                <td class="bill-line-item-cell">
+          <template v-else>
+            <div v-if="hasAnyLineImage" class="row justify-end q-mb-xs no-print">
+              <q-toggle v-model="showLineImages" dense label="Show images" />
+            </div>
+            <q-markup-table flat dense class="bill-lines-table">
+              <thead>
+                <tr>
+                  <th class="text-left" style="width: 40px">SL</th>
+                  <th v-if="showLineImages" class="text-left" style="width: 56px">Image</th>
+                  <th class="text-left">Item</th>
+                  <th class="text-right">Qty</th>
+                  <th class="text-right">Sell</th>
+                  <th class="text-right">Line total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(line, idx) in lines" :key="line.id">
+                  <td class="text-left text-grey-7">{{ idx + 1 }}</td>
+                  <td v-if="showLineImages" class="bill-line-image-cell">
+                    <SmartImage
+                      :src="line.image_url ?? null"
+                      :alt="line.name_snapshot"
+                      img-class="bill-line-thumb"
+                      fallback-class="bill-line-thumb bill-line-thumb--fallback"
+                      :enable-lightbox="true"
+                      :enable-edit="false"
+                    />
+                  </td>
+                  <td class="bill-line-item-cell">
                   <BillLineItemDisplay
                     :name="line.name_snapshot"
                     :sku="line.sku ?? null"
@@ -332,11 +346,11 @@
                 </td>
                 <td class="text-right">{{ line.quantity }}</td>
                 <td class="text-right">{{ formatDeskAmount(line.sell_price_amount) }}</td>
-                <td class="text-right">{{ formatDeskAmount(line.line_discount_amount) }}</td>
                 <td class="text-right text-weight-medium">{{ formatDeskAmount(line.line_total_amount) }}</td>
               </tr>
             </tbody>
-          </q-markup-table>
+            </q-markup-table>
+          </template>
 
           <div class="row justify-end q-mt-md">
             <div class="bill-totals-panel">
@@ -563,6 +577,7 @@ import {
 import ProfilePayDetailDialog from '../components/ProfilePayDetailDialog.vue';
 import type { PayListRow } from '../repositories/paysRepository';
 import BillLineItemDisplay from '../components/BillLineItemDisplay.vue';
+import SmartImage from 'src/components/SmartImage.vue';
 import ApBillPaper from '../components/ApBillPaper.vue';
 import ApBillPartiesBlock from '../components/ApBillPartiesBlock.vue';
 import ArBillPartiesBlock from '../components/ArBillPartiesBlock.vue';
@@ -796,6 +811,11 @@ const lines = computed((): GlobalInvoiceItemRow[] => {
   }
   return stockItems ?? fromQuery ?? [];
 });
+
+const showLineImages = ref(false);
+const hasAnyLineImage = computed(() =>
+  lines.value.some((line) => Boolean(line.image_url?.trim())),
+);
 
 const billLinesQuantityTotal = computed(() => sumBillLineQuantities(lines.value));
 
@@ -1600,6 +1620,29 @@ function openAdjustmentInNewTab(adjustmentKind?: BillDetailAdjustmentKind) {
 .bill-line-item-cell {
   vertical-align: top;
   max-width: 320px;
+}
+
+.bill-line-image-cell {
+  vertical-align: top;
+  width: 56px;
+}
+
+:deep(.bill-line-thumb) {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: var(--tf-neutral-surface-2, #f1f5f9);
+}
+
+:deep(.bill-line-thumb--fallback) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  color: var(--tf-neutral-muted, #94a3b8);
+  text-align: center;
 }
 
 .note-amount-input {
