@@ -174,6 +174,7 @@ export type BillDetailBundleLine = {
   books_amount: number;
   quantity: number;
   sell_price_amount?: number | null;
+  line_discount_amount?: number | null;
   global_stock_id?: number | null;
   product_id?: number | null;
   shipment_item_id?: number | null;

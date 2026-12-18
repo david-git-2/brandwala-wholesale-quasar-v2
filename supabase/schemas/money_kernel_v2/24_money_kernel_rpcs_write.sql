@@ -1998,6 +1998,9 @@ DECLARE
   v_registry      bill_kind_registry;
   v_invoice_no    text;
   v_total         numeric(18,4) := 0;
+  v_lines_sum     numeric(18,4) := 0;
+  v_bill_discount numeric(18,4) := 0;
+  v_line_discount numeric(18,4) := 0;
   v_lines         jsonb;
   v_line          jsonb;
   v_line_no       int := 0;
@@ -2069,12 +2072,36 @@ BEGIN
   FOR v_line IN SELECT * FROM jsonb_array_elements(v_lines) LOOP
     v_qty   := COALESCE((v_line->>'quantity')::numeric,   1);
     v_price := COALESCE((v_line->>'unit_price')::numeric, 0);
-    v_line_total := COALESCE((v_line->>'line_total')::numeric, v_qty * v_price);
-    v_total := v_total + v_line_total;
+    v_line_discount := GREATEST(COALESCE(
+      (v_line->>'line_discount_amount')::numeric,
+      (v_line->'meta'->>'line_discount_amount')::numeric,
+      0
+    ), 0);
+    v_line_total := COALESCE(
+      (v_line->>'line_total')::numeric,
+      GREATEST((v_qty * v_price) - v_line_discount, 0)
+    );
+    v_lines_sum := v_lines_sum + v_line_total;
     PERFORM money_kernel.validate_bill_source_plug(
       v_line->>'source_entity', NULL, v_line->>'source_id', NULL
     );
   END LOOP;
+
+  v_bill_discount := LEAST(
+    GREATEST(COALESCE(
+      (p_payload->>'discount_amount')::numeric,
+      (v_meta->>'discount_amount')::numeric,
+      0
+    ), 0),
+    v_lines_sum
+  );
+  v_total := GREATEST(v_lines_sum - v_bill_discount, 0);
+  IF v_bill_discount > 0 OR v_meta ? 'discount_amount' THEN
+    v_meta := v_meta || jsonb_build_object(
+      'subtotal_amount', v_lines_sum,
+      'discount_amount', v_bill_discount
+    );
+  END IF;
 
   IF v_kind = 'credit_note' THEN
     IF (p_payload->>'parent_bill_id') IS NULL THEN
@@ -2254,6 +2281,9 @@ DECLARE
   v_lines         jsonb;
   v_line          jsonb;
   v_total         numeric(18,4) := 0;
+  v_lines_sum     numeric(18,4) := 0;
+  v_bill_discount numeric(18,4) := 0;
+  v_line_discount numeric(18,4) := 0;
   v_line_total    numeric(18,4);
   v_qty           numeric(18,4);
   v_price         numeric(18,4);
@@ -2286,14 +2316,38 @@ BEGIN
   FOR v_line IN SELECT * FROM jsonb_array_elements(v_lines) LOOP
     v_qty   := COALESCE((v_line->>'quantity')::numeric, 1);
     v_price := COALESCE((v_line->>'unit_price')::numeric, 0);
-    v_line_total := COALESCE((v_line->>'line_total')::numeric, v_qty * v_price);
-    v_total := v_total + v_line_total;
+    v_line_discount := GREATEST(COALESCE(
+      (v_line->>'line_discount_amount')::numeric,
+      (v_line->'meta'->>'line_discount_amount')::numeric,
+      0
+    ), 0);
+    v_line_total := COALESCE(
+      (v_line->>'line_total')::numeric,
+      GREATEST((v_qty * v_price) - v_line_discount, 0)
+    );
+    v_lines_sum := v_lines_sum + v_line_total;
     PERFORM money_kernel.validate_bill_source_plug(
       v_line->>'source_entity', NULL, v_line->>'source_id', NULL
     );
   END LOOP;
 
   v_meta := COALESCE(v_bill.meta, '{}'::jsonb) || COALESCE(p_payload->'meta', '{}'::jsonb);
+
+  v_bill_discount := LEAST(
+    GREATEST(COALESCE(
+      (p_payload->>'discount_amount')::numeric,
+      (v_meta->>'discount_amount')::numeric,
+      0
+    ), 0),
+    v_lines_sum
+  );
+  v_total := GREATEST(v_lines_sum - v_bill_discount, 0);
+  IF v_bill_discount > 0 OR v_meta ? 'discount_amount' THEN
+    v_meta := v_meta || jsonb_build_object(
+      'subtotal_amount', v_lines_sum,
+      'discount_amount', v_bill_discount
+    );
+  END IF;
 
   IF v_bill.kind = 'credit_note' AND v_bill.parent_bill_id IS NOT NULL THEN
     SELECT * INTO v_parent FROM money_kernel.bills
@@ -2899,5 +2953,110 @@ BEGIN
 
   RETURN v_prefix || '-' || to_char(money_kernel.fn_tenant_payment_date(p_tenant_id), 'YYYYMMDD') || '-'
          || lpad(v_seq::text, 5, '0');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_update_draft_bill_discounts(
+  p_tenant_id            bigint,
+  p_bill_id              bigint,
+  p_bill_discount_amount numeric DEFAULT NULL,
+  p_line_discounts       jsonb   DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = money_kernel, public, pg_temp
+AS $$
+DECLARE
+  v_bill          money_kernel.bills;
+  v_elem          jsonb;
+  v_line_id       bigint;
+  v_line_disc     numeric(18,4);
+  v_lines_sum     numeric(18,4) := 0;
+  v_bill_discount numeric(18,4) := 0;
+  v_total         numeric(18,4) := 0;
+  v_due           numeric(18,4) := 0;
+  v_meta          jsonb;
+BEGIN
+  IF p_tenant_id IS NULL OR p_bill_id IS NULL THEN
+    RAISE EXCEPTION 'invalid_arguments: tenant_id and bill_id required';
+  END IF;
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  SELECT * INTO v_bill FROM money_kernel.bills
+   WHERE id = p_bill_id AND tenant_id = p_tenant_id
+   FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found: bill % in tenant %', p_bill_id, p_tenant_id;
+  END IF;
+  IF v_bill.status NOT IN ('draft', 'proforma_generated') THEN
+    RAISE EXCEPTION 'invalid_state: only draft bills can be updated (got %)', v_bill.status;
+  END IF;
+  IF v_bill.kind IN ('credit_note', 'debit_note') THEN
+    RAISE EXCEPTION 'invalid_state: discounts are not supported on %', v_bill.kind;
+  END IF;
+
+  IF p_line_discounts IS NOT NULL THEN
+    IF jsonb_typeof(p_line_discounts) <> 'array' THEN
+      RAISE EXCEPTION 'invalid_arguments: p_line_discounts must be a jsonb array';
+    END IF;
+    FOR v_elem IN SELECT * FROM jsonb_array_elements(p_line_discounts) LOOP
+      v_line_id := NULLIF(v_elem->>'line_id', '')::bigint;
+      IF v_line_id IS NULL THEN
+        CONTINUE;
+      END IF;
+      v_line_disc := GREATEST(COALESCE(NULLIF(v_elem->>'line_discount_amount', '')::numeric, 0), 0);
+      UPDATE money_kernel.bill_lines
+         SET line_total = GREATEST(
+               GREATEST(quantity * unit_price, 0) - LEAST(v_line_disc, GREATEST(quantity * unit_price, 0)),
+               0
+             ),
+             meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object(
+               'line_discount_amount',
+               LEAST(v_line_disc, GREATEST(quantity * unit_price, 0))
+             )
+       WHERE id = v_line_id
+         AND bill_id = p_bill_id
+         AND tenant_id = p_tenant_id;
+    END LOOP;
+  END IF;
+
+  SELECT COALESCE(SUM(line_total), 0)
+    INTO v_lines_sum
+    FROM money_kernel.bill_lines
+   WHERE tenant_id = p_tenant_id
+     AND bill_id = p_bill_id;
+
+  v_meta := COALESCE(v_bill.meta, '{}'::jsonb);
+  IF p_bill_discount_amount IS NOT NULL THEN
+    v_bill_discount := LEAST(GREATEST(p_bill_discount_amount, 0), v_lines_sum);
+  ELSE
+    v_bill_discount := LEAST(
+      GREATEST(COALESCE(NULLIF(v_meta->>'discount_amount', '')::numeric, 0), 0),
+      v_lines_sum
+    );
+  END IF;
+
+  v_total := GREATEST(v_lines_sum - v_bill_discount, 0);
+  v_due   := GREATEST(v_total - COALESCE(v_bill.paid_amount, 0) - COALESCE(v_bill.written_off_amount, 0), 0);
+  v_meta  := v_meta || jsonb_build_object(
+    'subtotal_amount', v_lines_sum,
+    'discount_amount', v_bill_discount
+  );
+
+  UPDATE money_kernel.bills
+     SET total_amount = v_total,
+         due_amount   = v_due,
+         meta         = v_meta,
+         updated_at   = now()
+   WHERE id = p_bill_id
+     AND tenant_id = p_tenant_id;
+
+  RETURN jsonb_build_object(
+    'bill_id', p_bill_id,
+    'subtotal_amount', v_lines_sum,
+    'discount_amount', v_bill_discount,
+    'total_amount', v_total,
+    'due_amount', v_due
+  );
 END;
 $$;

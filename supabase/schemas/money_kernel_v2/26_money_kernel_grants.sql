@@ -132,7 +132,7 @@ BEGIN
          'rpc_pay_bills', 'rpc_pay_bill', 'rpc_collect_and_pay_bills',
          'rpc_apply_document_settlement',
          'rpc_void_document_settlement', 'rpc_void_pays', 'rpc_revert_pays', 'rpc_update_pays',
-         'rpc_create_bill', 'rpc_update_draft_bill_v2',
+         'rpc_create_bill', 'rpc_update_draft_bill_v2', 'rpc_update_draft_bill_discounts',
          'rpc_issue_bill', 'rpc_void_bill', 'rpc_write_off_bill',
          'rpc_provision_cashbook_currency', 'rpc_provision_tenant_cashbook',
          'rpc_close_cash_bundle', 'rpc_list_profile_cashbook_bundles',

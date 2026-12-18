@@ -216,14 +216,14 @@ const settlementTabs = computed<TfDrawerSectionTab[]>(() => [
     name: 'take',
     label: t('shop_admin.catalog_bill_take', 'Take'),
     icon: 'ph ph-arrow-circle-down',
-    activeColor: 'positive',
+    activeColor: '#16a34a',
     disable: settlementSaving.value,
   },
   {
     name: 'condition',
     label: t('shop_admin.catalog_bill_condition', 'Condition'),
     icon: 'ph ph-seal-check',
-    activeColor: 'warning',
+    activeColor: '#2563eb',
     disable: settlementSaving.value,
   },
 ]);
@@ -711,25 +711,24 @@ watch(
         <div class="row items-center q-gutter-x-sm">
           <TfBtn
             v-if="isDraftBill"
-            variant="tertiary"
+            variant="secondary"
+            size="sm"
             icon="ph ph-plus-circle"
             :label="$t('shop_admin.catalog_bill_extra_charges', 'Additional charges')"
             @click="chargesSheetOpen = true"
           />
-          <q-btn
+          <TfBtn
             v-if="billId > 0"
-            flat
-            no-caps
-            color="primary"
+            variant="primary"
+            size="sm"
             icon="ph ph-receipt"
             :label="$t('shop_admin.catalog_open_bill_detail', 'Open bill')"
             @click="router.push(billDetailRoute(billId, authStore.tenantSlug || undefined))"
           />
-          <q-btn
+          <TfBtn
             v-if="canDeleteDraftBill"
-            flat
-            no-caps
-            color="negative"
+            variant="danger-trigger"
+            size="sm"
             icon="ph ph-trash"
             :label="$t('shop_admin.catalog_delete_draft_bill', 'Delete draft bill')"
             :loading="deleteBillLoading"
@@ -753,40 +752,35 @@ watch(
         }}
       </q-banner>
 
-      <div class="catalog-create-bill-chrome shrink-0 row items-end justify-between wrap q-gutter-md">
-        <div v-if="isBillIssued" class="column q-gutter-y-xs">
-          <div class="text-caption text-weight-bold text-grey-8">
-            {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}
-          </div>
-          <div class="text-body1 text-weight-medium">{{ settlementKindLabel }}</div>
+      <div class="catalog-create-bill-chrome shrink-0 row items-center justify-between wrap q-gutter-sm q-py-xs">
+        <TfDrawerSectionTabs
+          v-model="rowFilter"
+          :tabs="filterTabs"
+          aria-label="Filter items"
+          data-test="catalog-create-bill-filter"
+        />
+
+        <div v-if="isBillIssued" class="row items-center q-gutter-x-xs">
+          <span class="text-caption text-weight-bold text-grey-7">
+            {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}:
+          </span>
+          <span class="text-body2 text-weight-medium">{{ settlementKindLabel }}</span>
         </div>
 
         <div
           v-else-if="isDraftBill"
           class="compose-kind-group row items-center no-wrap q-gutter-x-sm"
         >
-          <div class="column">
-            <div class="text-caption text-weight-bold text-grey-8 q-mb-xs">
-              {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}
-            </div>
-            <TfDrawerSectionTabs
-              :model-value="settlementKind"
-              :tabs="settlementTabs"
-              aria-label="Settlement"
-              @update:model-value="(v) => onSettlementKindChange(String(v) as 'take' | 'condition')"
-            />
-          </div>
-          <q-spinner v-if="settlementSaving" size="16px" color="primary" class="q-mt-lg" />
-        </div>
-
-        <div class="column">
-          <div class="text-caption text-weight-bold text-grey-8 q-mb-xs">Filter</div>
+          <span class="text-caption text-weight-bold text-grey-7">
+            {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}
+          </span>
           <TfDrawerSectionTabs
-            v-model="rowFilter"
-            :tabs="filterTabs"
-            aria-label="Filter items"
-            data-test="catalog-create-bill-filter"
+            :model-value="settlementKind"
+            :tabs="settlementTabs"
+            aria-label="Settlement"
+            @update:model-value="(v) => onSettlementKindChange(String(v) as 'take' | 'condition')"
           />
+          <q-spinner v-if="settlementSaving" size="16px" color="primary" />
         </div>
       </div>
 

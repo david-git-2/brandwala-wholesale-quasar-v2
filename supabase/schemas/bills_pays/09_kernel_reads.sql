@@ -730,7 +730,7 @@ BEGIN
     bl.unit_price AS sell_price_amount,
     nullif(bl.meta->>'resell_price_amount', '')::numeric AS recipient_price_amount,
     (bl.quantity * nullif(bl.meta->>'resell_price_amount', '')::numeric) AS line_face_total_amount,
-    0::numeric AS line_discount_amount,
+    COALESCE((bl.meta->>'line_discount_amount')::numeric, 0) AS line_discount_amount,
     bl.line_total AS line_total_amount,
     0::numeric AS return_quantity,
     CASE

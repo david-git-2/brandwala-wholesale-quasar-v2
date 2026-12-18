@@ -9737,6 +9737,9 @@ isOneToOne: false
 "rpc_update_bill_bundle":
 { Args: { "p_bundle_id": number,"p_meta"?: Json,"p_note"?: string,"p_status"?: string,"p_tenant_id": number,"p_title"?: string }; Returns: Json
                            },
+"rpc_update_draft_bill_discounts":
+{ Args: { "p_bill_discount_amount"?: number,"p_bill_id": number,"p_line_discounts"?: Json,"p_tenant_id": number }; Returns: Json
+                           },
 "rpc_update_draft_bill_v2":
 { Args: { "p_bill_id": number,"p_payload": Json,"p_tenant_id": number }; Returns: Json
                            },

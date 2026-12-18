@@ -327,6 +327,7 @@
                   <th class="text-left">Item</th>
                   <th class="text-right">Qty</th>
                   <th class="text-right">Sell</th>
+                  <th v-if="showLineDiscountColumn" class="text-right">Discount</th>
                   <th class="text-right">Line total</th>
                 </tr>
               </thead>
@@ -352,9 +353,43 @@
                     :shipment-id="line.shipment_id ?? null"
                   />
                 </td>
-                <td class="text-right">{{ line.quantity }}</td>
-                <td class="text-right">{{ formatDeskAmount(line.sell_price_amount) }}</td>
-                <td class="text-right text-weight-medium">{{ formatDeskAmount(line.line_total_amount) }}</td>
+                <td class="text-right font-mono">{{ line.quantity }}</td>
+                <td class="text-right font-mono">{{ formatDeskAmount(line.sell_price_amount) }}</td>
+                <td v-if="showLineDiscountColumn" class="text-right font-mono">
+                  <q-btn
+                    v-if="canEditDraftDiscounts"
+                    flat
+                    dense
+                    no-caps
+                    size="sm"
+                    :ripple="false"
+                    class="bill-discount-trigger no-print"
+                    :class="{ 'bill-discount-trigger--active': Number(line.line_discount_amount ?? 0) > 0 }"
+                    :icon="Number(line.line_discount_amount ?? 0) > 0 ? undefined : 'ph ph-tag'"
+                    :label="
+                      Number(line.line_discount_amount ?? 0) > 0
+                        ? `-${formatDeskAmount(line.line_discount_amount)}`
+                        : 'Discount'
+                    "
+                  >
+                    <BillDiscountPopover
+                      title="Line discount"
+                      :base-amount="lineGrossAmount(line)"
+                      :discount-amount="Number(line.line_discount_amount ?? 0)"
+                      :currency-code="billCurrencyCode"
+                      :loading="updateDiscountsMutation.isPending.value"
+                      @save="(val) => saveLineDiscount(line, val)"
+                    />
+                  </q-btn>
+                  <span
+                    v-else-if="Number(line.line_discount_amount ?? 0) > 0"
+                    class="bill-discount-value"
+                  >
+                    -{{ formatDeskAmount(line.line_discount_amount) }}
+                  </span>
+                  <span v-else class="bill-discount-empty">—</span>
+                </td>
+                <td class="text-right font-mono text-weight-medium">{{ formatDeskAmount(line.line_total_amount) }}</td>
               </tr>
             </tbody>
             </q-markup-table>
@@ -366,10 +401,55 @@
                 <span>Total qty</span>
                 <span class="font-mono">{{ formatBillQuantityTotal(billLinesQuantityTotal) }}</span>
               </div>
-              <div v-if="bill.discount_amount" class="bill-total-row">
-                <span>Discount</span>
-                <span>{{ formatDeskAmount(bill.discount_amount) }}</span>
+              <div v-if="totalLineDiscounts > 0" class="bill-total-row">
+                <span>Line discounts</span>
+                <span class="font-mono bill-discount-value">-{{ formatDeskAmount(totalLineDiscounts) }}</span>
               </div>
+              <div
+                v-if="Number(bill.discount_amount ?? 0) > 0"
+                class="bill-total-row"
+              >
+                <span>Subtotal</span>
+                <span class="font-mono">{{ formatDeskAmount(linesSubtotal) }}</span>
+              </div>
+              <div
+                v-if="Number(bill.discount_amount ?? 0) > 0 || canEditDraftDiscounts"
+                class="bill-total-row"
+              >
+                <span>Bill discount</span>
+                <q-btn
+                  v-if="canEditDraftDiscounts"
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  :ripple="false"
+                  class="bill-discount-trigger font-mono no-print"
+                  :class="{ 'bill-discount-trigger--active': Number(bill.discount_amount ?? 0) > 0 }"
+                  :icon="Number(bill.discount_amount ?? 0) > 0 ? undefined : 'ph ph-tag'"
+                  :label="
+                    Number(bill.discount_amount ?? 0) > 0
+                      ? `-${formatDeskAmount(bill.discount_amount)}`
+                      : 'Add discount'
+                  "
+                >
+                  <BillDiscountPopover
+                    title="Bill discount"
+                    :base-amount="linesSubtotal"
+                    :discount-amount="Number(bill.discount_amount ?? 0)"
+                    :currency-code="billCurrencyCode"
+                    :loading="updateDiscountsMutation.isPending.value"
+                    @save="saveBillDiscount"
+                  />
+                </q-btn>
+                <span v-else class="font-mono bill-discount-value">
+                  -{{ formatDeskAmount(bill.discount_amount) }}
+                </span>
+              </div>
+              <div
+                v-if="totalLineDiscounts > 0 || Number(bill.discount_amount ?? 0) > 0 || canEditDraftDiscounts"
+                class="bill-totals-divider"
+              />
               <div v-if="bill.shipping_charge" class="bill-total-row">
                 <span>Shipping</span>
                 <span>{{ formatDeskAmount(bill.shipping_charge) }}</span>
@@ -557,6 +637,7 @@ import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authS
 import { useBreadcrumbs } from 'src/composables/useBreadcrumbs';
 import { isDeliveryPaperOutcomeBillSource } from '../utils/billRoutes';
 import { billsRepository } from '../repositories/billsRepository';
+import { moneyKernelRepository } from '../repositories/moneyKernelRepository';
 import { billsQueryKeys } from '../services/billsQueryKeys';
 import {
   formatAmountBdt,
@@ -585,6 +666,7 @@ import {
 import ProfilePayDetailDialog from '../components/ProfilePayDetailDialog.vue';
 import type { PayListRow } from '../repositories/paysRepository';
 import BillLineItemDisplay from '../components/BillLineItemDisplay.vue';
+import BillDiscountPopover from '../components/BillDiscountPopover.vue';
 import SmartImage from 'src/components/SmartImage.vue';
 import ApBillPaper from '../components/ApBillPaper.vue';
 import ApBillPartiesBlock from '../components/ApBillPartiesBlock.vue';
@@ -826,6 +908,66 @@ const hasAnyLineImage = computed(() =>
 );
 
 const billLinesQuantityTotal = computed(() => sumBillLineQuantities(lines.value));
+const linesSubtotal = computed(() =>
+  lines.value.reduce((sum, l) => sum + Number(l.line_total_amount ?? 0), 0),
+);
+const totalLineDiscounts = computed(() =>
+  lines.value.reduce((sum, l) => sum + Number(l.line_discount_amount ?? 0), 0),
+);
+
+const canEditDraftDiscounts = computed(() => {
+  const b = bill.value;
+  if (!b || !isStandardBill.value || isApBill.value || isProxyPurchaseAr.value) return false;
+  return b.invoice_status === 'draft' || b.invoice_status === 'proforma_generated';
+});
+
+const showLineDiscountColumn = computed(
+  () => canEditDraftDiscounts.value || totalLineDiscounts.value > 0,
+);
+
+const lineGrossAmount = (line: GlobalInvoiceItemRow): number =>
+  Math.max(0, Number(line.quantity ?? 0) * Number(line.sell_price_amount ?? 0));
+
+const updateDiscountsMutation = useMutation({
+  mutationFn: async (params: {
+    billDiscountAmount?: number | null;
+    lineDiscounts?: Array<{ line_id: number; line_discount_amount: number }> | null;
+  }) => {
+    const id = billId.value ?? bill.value?.id;
+    if (!id) throw new Error('Bill ID missing');
+    return moneyKernelRepository.updateDraftBillDiscounts(operatingTenantId.value, id, params);
+  },
+  onSuccess: async () => {
+    const id = billId.value ?? bill.value?.id;
+    if (id != null) {
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detailBundle(id) });
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detail(id) });
+    }
+    await queryClient.invalidateQueries({ queryKey: billsQueryKeys.root });
+    await bundleQuery.refetch();
+    showSuccessNotification('Discount updated.');
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not update discount.');
+  },
+});
+
+const saveLineDiscount = async (line: GlobalInvoiceItemRow, discountValue: number) => {
+  const gross = lineGrossAmount(line);
+  const clamped = Number.isFinite(discountValue) ? Math.min(Math.max(discountValue, 0), gross) : 0;
+  await updateDiscountsMutation.mutateAsync({
+    lineDiscounts: [{ line_id: line.id, line_discount_amount: clamped }],
+  });
+};
+
+const saveBillDiscount = async (discountValue: number) => {
+  const clamped = Number.isFinite(discountValue)
+    ? Math.min(Math.max(discountValue, 0), linesSubtotal.value)
+    : 0;
+  await updateDiscountsMutation.mutateAsync({
+    billDiscountAmount: clamped,
+  });
+};
 
 const parentInvoiceNoFromMeta = computed(() => {
   const meta = bill.value?.channel_meta as Record<string, unknown> | null;
@@ -1663,6 +1805,46 @@ function openAdjustmentInNewTab(adjustmentKind?: BillDetailAdjustmentKind) {
 .note-amount-input {
   max-width: 120px;
   margin-left: auto;
+}
+
+.bill-discount-trigger {
+  min-height: 24px;
+  padding: 0 8px;
+  color: var(--tf-neutral-muted);
+  border: 1px solid var(--tf-neutral-border);
+  background: var(--tf-neutral-canvas);
+  border-radius: var(--tf-radius-sm, 8px);
+  font-variant-numeric: tabular-nums;
+
+  &:hover {
+    color: var(--tf-theme-primary);
+    border-color: var(--tf-theme-primary);
+  }
+}
+
+.bill-discount-trigger--active {
+  color: var(--tf-error);
+  background: var(--tf-error-soft);
+  border-color: var(--tf-error);
+
+  &:hover {
+    color: var(--tf-error);
+    border-color: var(--tf-error);
+  }
+}
+
+.bill-discount-value {
+  color: var(--tf-error);
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-discount-empty {
+  color: var(--tf-neutral-muted);
+}
+
+.bill-totals-divider {
+  border-top: 1px solid var(--tf-neutral-border);
+  margin: 4px 0;
 }
 
 .bill-page-actions :deep(.q-btn) {

@@ -481,10 +481,41 @@ const updateDraftBillV2 = async (
   return (data as RpcCreateBillResponse | null) ?? {};
 };
 
+export type UpdateDraftBillDiscountsResult = {
+  bill_id?: number;
+  subtotal_amount?: number;
+  discount_amount?: number;
+  total_amount?: number;
+  due_amount?: number;
+};
+
+const updateDraftBillDiscounts = async (
+  tenantId: number,
+  billId: number,
+  params: {
+    billDiscountAmount?: number | null;
+    lineDiscounts?: Array<{ line_id: number; line_discount_amount: number }> | null;
+  },
+): Promise<UpdateDraftBillDiscountsResult> => {
+  const { data, error } = await db.rpc('rpc_update_draft_bill_discounts', {
+    p_tenant_id: tenantId,
+    p_bill_id: billId,
+    ...(params.billDiscountAmount !== undefined
+      ? { p_bill_discount_amount: params.billDiscountAmount }
+      : {}),
+    ...(params.lineDiscounts !== undefined
+      ? { p_line_discounts: params.lineDiscounts as unknown as Json }
+      : {}),
+  });
+  if (error) throw error;
+  return (data as UpdateDraftBillDiscountsResult | null) ?? {};
+};
+
 export const moneyKernelRepository = {
   createBill,
   issueBill,
   updateDraftBillV2,
+  updateDraftBillDiscounts,
   listCurrencies,
   provisionCashbookCurrency,
   getPotBalances,
