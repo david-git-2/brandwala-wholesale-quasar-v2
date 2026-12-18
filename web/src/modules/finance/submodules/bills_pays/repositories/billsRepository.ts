@@ -53,6 +53,7 @@ export type BillPayloadItem = {
   global_stock_id?: number | null;
   product_id?: number | null;
   shipment_item_id?: number | null;
+  shipment_id?: number | null;
   line_kind?: 'stock' | 'description' | 'service' | 'charge' | 'adjustment';
   name_snapshot?: string;
   quantity: number;
@@ -224,18 +225,21 @@ export type IssueBillOptions = {
   }>;
 };
 
-const AP_KINDS = ['shipment_cost_ap', 'dropship_courier_ap'];
+const AP_KINDS = ['shipment_cost_ap', 'dropship_courier_ap', 'manual_ap'];
 const AR_KINDS = [
   'sales_invoice_wholesale',
   'sales_invoice_retail',
   'sales_invoice_dropship',
   'dropship_courier_ar',
+  'manual_warehouse_sale',
+  'manual_ar',
 ];
 
 function kindToInvoiceType(kind: string | null | undefined): string {
   switch (kind) {
     case 'shipment_cost_ap':
     case 'dropship_courier_ap':
+    case 'manual_ap':
       return 'ap';
     case 'sales_invoice_retail':
       return 'retail';
@@ -587,12 +591,46 @@ const kernelCreateResultToPayload = (data: {
   paid_amount: 0,
 });
 
+const ensureExternalProfile = async (tenantId: number): Promise<number> => {
+  const { data, error } = await supabase.rpc(
+    'rpc_ensure_external_profile' as never,
+    { p_tenant_id: tenantId } as never,
+  );
+  if (error) throw error;
+  const profileId = Number(data);
+  if (!Number.isFinite(profileId) || profileId <= 0) {
+    throw new Error('Failed to resolve external profile');
+  }
+  return profileId;
+};
+
+const resolveComposeExternalParties = async (
+  tenantId: number,
+  invoice: Partial<BillFromPayloadInput['invoice']>,
+): Promise<Partial<BillFromPayloadInput['invoice']>> => {
+  const channelMeta = (invoice.channel_meta ?? {}) as Record<string, unknown>;
+  const needFrom = Boolean(channelMeta.from_is_external) && !invoice.from_profile_id;
+  const needTo = Boolean(channelMeta.to_is_external) && !invoice.to_profile_id;
+  if (!needFrom && !needTo) return invoice;
+  const externalId = await ensureExternalProfile(tenantId);
+  return {
+    ...invoice,
+    ...(needFrom ? { from_profile_id: externalId } : {}),
+    ...(needTo ? { to_profile_id: externalId } : {}),
+  };
+};
+
 const upsertKernelComposeDraft = async (
   tenantId: number,
   payload: BillFromPayloadInput,
   autoIssue: boolean,
 ): Promise<BillFromPayloadResult> => {
-  const body = buildKernelCreateBillPayload(tenantId, payload, { autoIssue });
+  const resolvedInvoice = await resolveComposeExternalParties(tenantId, payload.invoice);
+  const body = buildKernelCreateBillPayload(
+    tenantId,
+    { ...payload, invoice: resolvedInvoice as BillFromPayloadInput['invoice'] },
+    { autoIssue },
+  );
   const created = await moneyKernelRepository.createBill(body);
   if (!created.bill_id) throw new Error(created.error ?? 'rpc_create_bill failed');
   if (autoIssue && created.status !== 'issued') {
@@ -607,11 +645,12 @@ const updateKernelComposeDraft = async (
   billId: number,
   payload: BillUpdatePayloadInput,
 ): Promise<BillFromPayloadResult> => {
+  const resolvedInvoice = await resolveComposeExternalParties(tenantId, payload.invoice ?? {});
   const body = buildKernelUpdateDraftPayload({
     invoice: {
       invoice_type: 'wholesale',
       profile_id: 0,
-      ...payload.invoice,
+      ...resolvedInvoice,
     },
     items: payload.items ?? [],
     issue: false,
@@ -1000,6 +1039,7 @@ export const billsRepository = {
   upsertKernelComposeDraft,
   updateKernelComposeDraft,
   issueKernelComposeBill,
+  ensureExternalProfile,
   updateDraftBill,
   issueBill,
   issueApBillFromDesk,

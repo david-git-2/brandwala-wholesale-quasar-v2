@@ -30,6 +30,28 @@ const billsPaysRoutes: RouteRecordRaw[] = [
         beforeEnter: guard('global_invoice'),
       },
       {
+        path: 'compose/warehouse',
+        name: 'app-bill-compose-warehouse-page',
+        component: () => import('../pages/WarehouseBillComposePage.vue'),
+        meta: {
+          hasPageToolbar: true,
+          title: 'New warehouse bill',
+          headerTitle: 'New warehouse bill',
+        },
+        beforeEnter: guard('global_invoice'),
+      },
+      {
+        path: 'compose/descriptive',
+        name: 'app-bill-compose-descriptive-page',
+        component: () => import('../pages/DescriptiveBillComposePage.vue'),
+        meta: {
+          hasPageToolbar: true,
+          title: 'New descriptive bill',
+          headerTitle: 'New descriptive bill',
+        },
+        beforeEnter: guard('global_invoice'),
+      },
+      {
         path: ':billId/preview',
         name: 'app-bill-preview-page',
         component: () => import('../pages/BillPreviewPage.vue'),

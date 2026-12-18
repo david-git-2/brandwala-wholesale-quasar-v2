@@ -105,6 +105,16 @@
             @click="openVendorRefund()"
           />
           <q-btn
+            v-if="canDeleteDraft"
+            outline
+            no-caps
+            color="negative"
+            icon="ph ph-trash"
+            label="Delete draft"
+            :loading="deleteDraftMutation.isPending.value"
+            @click="confirmDeleteDraft"
+          />
+          <q-btn
             v-if="canVoid"
             outline
             no-caps
@@ -266,6 +276,51 @@
           />
           <div class="row justify-end q-mt-md">
             <div class="bill-totals-panel">
+              <div
+                v-if="Number(bill.discount_amount ?? 0) > 0"
+                class="bill-total-row"
+              >
+                <span>Subtotal</span>
+                <span class="font-mono">{{ formatDeskAmount(linesSubtotal) }}</span>
+              </div>
+              <div
+                v-if="Number(bill.discount_amount ?? 0) > 0 || canEditDraftDiscounts"
+                class="bill-total-row"
+              >
+                <span>Bill discount</span>
+                <q-btn
+                  v-if="canEditDraftDiscounts"
+                  flat
+                  dense
+                  no-caps
+                  size="sm"
+                  :ripple="false"
+                  class="bill-discount-trigger font-mono no-print"
+                  :class="{ 'bill-discount-trigger--active': Number(bill.discount_amount ?? 0) > 0 }"
+                  :icon="Number(bill.discount_amount ?? 0) > 0 ? undefined : 'ph ph-tag'"
+                  :label="
+                    Number(bill.discount_amount ?? 0) > 0
+                      ? `-${formatDeskAmount(bill.discount_amount)}`
+                      : 'Add discount'
+                  "
+                >
+                  <BillDiscountPopover
+                    title="Bill discount"
+                    :base-amount="linesSubtotal"
+                    :discount-amount="Number(bill.discount_amount ?? 0)"
+                    :currency-code="billCurrencyCode"
+                    :loading="updateDiscountsMutation.isPending.value"
+                    @save="saveBillDiscount"
+                  />
+                </q-btn>
+                <span v-else class="font-mono bill-discount-value">
+                  -{{ formatDeskAmount(bill.discount_amount) }}
+                </span>
+              </div>
+              <div
+                v-if="Number(bill.discount_amount ?? 0) > 0 || canEditDraftDiscounts"
+                class="bill-totals-divider"
+              />
               <BillNetSettlementPanel
                 :balances="netBalances"
                 :is-ap="true"
@@ -757,6 +812,39 @@ const { itemsQuery, billLinesQuery } = useBillDetailQuery(
   billFromBundle,
   computed(() => bundleQuery.data.value),
 );
+const deleteDraftMutation = useMutation({
+  mutationFn: async () => {
+    const id = billId.value;
+    if (!id) throw new Error('Missing bill id.');
+    await billsRepository.deleteDraftBill(id);
+  },
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: billsQueryKeys.root });
+    showSuccessNotification('Draft bill deleted.');
+    const tenantSlug =
+      typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
+    void router.push({
+      name: 'app-bills-page',
+      params: tenantSlug ? { tenantSlug } : {},
+    });
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not delete draft bill.');
+  },
+});
+
+const confirmDeleteDraft = async () => {
+  const b = bill.value;
+  if (!b || !canDeleteDraft.value) return;
+  const confirmed = await requestConfirmation(
+    `Delete draft ${b.invoice_no}? This action cannot be undone.`,
+    'Delete draft bill?',
+    'Delete draft',
+  );
+  if (!confirmed) return;
+  await deleteDraftMutation.mutateAsync();
+};
+
 const voidMutation = useVoidBillMutation(
   () => billId.value,
   () => ({
@@ -919,7 +1007,7 @@ const totalLineDiscounts = computed(() =>
 
 const canEditDraftDiscounts = computed(() => {
   const b = bill.value;
-  if (!b || !isStandardBill.value || isApBill.value || isProxyPurchaseAr.value) return false;
+  if (!b || !isStandardBill.value) return false;
   return b.invoice_status === 'draft' || b.invoice_status === 'proforma_generated';
 });
 
@@ -1147,6 +1235,13 @@ const cancelBillSnapshot = computed((): BillCancelConfirmSnapshot | null => {
     ),
     currencyCode: code,
   };
+});
+
+const canDeleteDraft = computed(() => {
+  const b = bill.value;
+  if (!b) return false;
+  if (isDropshipManagerBill(b)) return false;
+  return b.invoice_status === 'draft';
 });
 
 const canVoid = computed(() => {

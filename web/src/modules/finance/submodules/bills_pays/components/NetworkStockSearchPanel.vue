@@ -49,7 +49,7 @@
       </div>
     </div>
 
-    <div class="scroll-area">
+    <div class="scroll-area" :class="{ 'scroll-area--unbounded': loadOnEmpty }">
       <q-list v-if="groupedResults.length" separator>
         <q-item
           v-for="group in groupedResults"
@@ -177,11 +177,13 @@ const props = withDefaults(
     selectable?: boolean;
     showSearchControls?: boolean;
     initialSearch?: string;
+    loadOnEmpty?: boolean;
   }>(),
   {
     selectable: false,
     showSearchControls: true,
     initialSearch: '',
+    loadOnEmpty: false,
   },
 );
 
@@ -312,7 +314,7 @@ const runSearch = async () => {
   }
 
   const query = searchQuery.value?.trim() || '';
-  if (!query && !selectedShipmentId.value) {
+  if (!query && !selectedShipmentId.value && !props.loadOnEmpty) {
     results.value = [];
     return;
   }
@@ -364,7 +366,7 @@ watch(
   () => [props.contextTenantId, props.mode] as const,
   () => {
     void loadShipments();
-    if (searchQuery.value?.trim() || selectedShipmentId.value) {
+    if (searchQuery.value?.trim() || selectedShipmentId.value || props.loadOnEmpty) {
       void runSearch();
     }
   },
@@ -378,6 +380,11 @@ defineExpose({ refresh: runSearch, costingCache });
 .scroll-area {
   max-height: 400px;
   overflow-y: auto;
+}
+
+.scroll-area--unbounded {
+  max-height: none;
+  overflow-y: visible;
 }
 
 .search-result-item {

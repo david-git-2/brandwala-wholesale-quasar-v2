@@ -2516,6 +2516,21 @@ BEGIN
       'invalid_arguments: stock bill lines require shipment_item_id, global_stock_id, and consistent shipment_id';
   END IF;
 
+  IF (
+    v_bill.kind = 'manual_warehouse_sale'
+    OR (
+      v_bill.source_type = 'compose'
+      AND EXISTS (
+        SELECT 1
+          FROM money_kernel.bill_lines bl
+         WHERE bl.bill_id = p_bill_id
+           AND bl.global_stock_id IS NOT NULL
+      )
+    )
+  ) THEN
+    PERFORM public.commit_sales_bill_stock(p_bill_id);
+  END IF;
+
   UPDATE money_kernel.bills
      SET status = 'issued', updated_at = now()
    WHERE id = p_bill_id;
