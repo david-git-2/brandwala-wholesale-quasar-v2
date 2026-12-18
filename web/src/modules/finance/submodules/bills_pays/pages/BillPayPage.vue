@@ -16,35 +16,36 @@
 
     <template v-else>
       <div class="bill-pay-page__toolbar row items-center justify-between q-mb-sm shrink-0">
-        <div class="text-h6 text-weight-bold">Pay bill</div>
-        <div class="row items-center q-gutter-sm">
-          <TfBtn variant="secondary" label="Cancel" @click="goBack" />
-          <TfBtn
-            variant="primary"
-            icon="ph ph-wallet"
-            label="Record payment"
-            :loading="recordPaymentMutation.isPending.value"
-            :disable="Boolean(finalSubmitDisabled)"
-            data-test="bill-pay-submit"
-            @click="onSubmit"
-          />
+        <div class="row items-baseline q-gutter-sm">
+          <div class="text-h6 text-weight-bold">Pay bill</div>
+          <div class="text-subtitle2 text-grey-7">· {{ billLeafLabel }}</div>
         </div>
+        <TfBtn variant="secondary" label="Cancel" @click="goBack" />
       </div>
 
       <div class="col overflow-auto bill-pay-page__body">
         <div class="bill-pay-page__stack column q-gutter-y-md">
-          <MoneyPayDialogSummary
-            :visible="true"
-            :context="moneyPaySummary"
-            :pay-amount="effectivePayAmount"
-            :pay-currency-code="paymentDueCurrencyCode"
-          />
-
-          <q-card flat bordered class="q-pa-md">
-            <div class="text-caption text-weight-bold text-uppercase text-grey-7">Bill</div>
-            <div class="text-subtitle1 text-weight-bold q-mt-xs">{{ billLeafLabel }}</div>
-            <div class="text-caption text-grey-7 q-mt-xs">
-              Due {{ paymentDueAmount.toFixed(2) }} {{ paymentDueCurrencyCode }}
+          <q-card flat bordered class="q-pa-md bill-pay-page__summary">
+            <div class="row items-center justify-between q-gutter-md wrap">
+              <div>
+                <div class="text-caption text-weight-bold text-uppercase text-grey-7">
+                  Due on bill
+                </div>
+                <div class="row items-baseline q-gutter-md wrap q-mt-xs">
+                  <span class="text-h5 text-weight-bold tf-num">
+                    {{ formatAmountBdt(paymentDueAmount) }} {{ paymentDueCurrencyCode }}
+                  </span>
+                  <span class="text-body2 text-grey-7">
+                    {{ payFromPartyName }} → {{ payToPartyName }}
+                  </span>
+                </div>
+              </div>
+              <span
+                v-if="moneyPaySummary?.modeCaption"
+                class="bill-pay-page__badge text-caption text-weight-medium text-grey-8"
+              >
+                {{ moneyPaySummary.modeCaption }}
+              </span>
             </div>
           </q-card>
 
@@ -69,20 +70,33 @@
           </q-card>
 
           <q-card v-if="showPayerBundleLines" flat bordered class="q-pa-md">
-            <div class="row items-center justify-between q-mb-sm">
-              <div class="text-caption text-weight-bold text-uppercase text-grey-7">
-                {{ isApBill ? 'Pay from' : 'Customer pays from' }}
+            <div class="row items-center justify-between q-mb-sm wrap q-gutter-sm">
+              <div class="row items-baseline q-gutter-xs">
+                <span class="text-caption text-weight-bold text-uppercase text-grey-7">
+                  {{ isApBill ? 'Pay from' : 'Customer pays from' }}
+                </span>
+                <span class="text-body2 text-weight-medium text-grey-9">· {{ payFromPartyName }}</span>
               </div>
-              <TfBtn
-                variant="secondary"
-                size="sm"
-                icon="ph ph-plus"
-                label="Add money"
-                data-test="bill-pay-add-money"
-                @click="openPayerDeposit"
-              />
+              <div class="row items-center q-gutter-xs">
+                <TfBtn
+                  variant="secondary"
+                  size="sm"
+                  icon="ph ph-plus"
+                  label="Add money"
+                  data-test="bill-pay-add-money"
+                  @click="openPayerDeposit"
+                />
+                <TfBtn
+                  variant="secondary"
+                  size="sm"
+                  icon="ph ph-plus"
+                  label="Add bundle"
+                  :disable="!canAddBundleLine"
+                  data-test="bill-pay-add-bundle-line"
+                  @click="addBundleLine"
+                />
+              </div>
             </div>
-            <div class="text-caption text-grey-7 q-mb-sm">{{ payFromPartyName }}</div>
             <BillPayBundleLinesEditor
               :lines="bundlePayLines"
               :bundle-options="fromPotOptions"
@@ -94,6 +108,7 @@
               :show-amount-error="showBundleAmountError"
               :show-bundle-error="showBundleSelectError"
               :parse-amount="parseBundleAmount"
+              hide-header
               @add-line="addBundleLine"
               @remove-line="removeBundleLine"
               @update-line="updateBundleLine"
@@ -101,6 +116,10 @@
           </q-card>
 
           <q-card v-if="showToLeg && !showPayerBundleLines" flat bordered class="q-pa-md" data-test="bill-pay-to-pot">
+            <div class="row items-baseline q-gutter-xs q-mb-sm">
+              <span class="text-caption text-weight-bold text-uppercase text-grey-7">Receive at</span>
+              <span class="text-body2 text-weight-medium text-grey-9">· {{ payToPartyName }}</span>
+            </div>
             <PaymentLegPotChips
               v-model="toPotId"
               leg-label="Receive at"
@@ -108,12 +127,17 @@
               :options="toPotOptions"
               :sections="toPotSections"
               :loading="toPotLoading"
+              hide-header
+              hide-single-bundle
             />
           </q-card>
 
           <q-card v-if="showToLeg && arDualCashbook" flat bordered class="q-pa-md" data-test="bill-pay-to-pot">
             <div class="row items-center justify-between q-mb-sm">
-              <div class="text-caption text-weight-bold text-uppercase text-grey-7">Receive at</div>
+              <div class="row items-baseline q-gutter-xs">
+                <span class="text-caption text-weight-bold text-uppercase text-grey-7">Receive at</span>
+                <span class="text-body2 text-weight-medium text-grey-9">· {{ payToPartyName }}</span>
+              </div>
               <TfBtn
                 variant="secondary"
                 size="sm"
@@ -130,10 +154,48 @@
               :options="toPotOptions"
               :sections="toPotSections"
               :loading="toPotLoading"
+              hide-header
+              hide-single-bundle
             />
           </q-card>
 
-          <q-card flat bordered class="q-pa-md">
+          <q-card v-if="showPayerBundleLines" flat bordered class="q-pa-md">
+            <div class="row q-col-gutter-md">
+              <div v-if="showDate" class="col-12 col-sm-3">
+                <BillDialogField label="Settlement date">
+                  <q-input
+                    v-model="paymentDate"
+                    outlined
+                    dense
+                    mask="####-##-##"
+                    placeholder="YYYY-MM-DD"
+                    hide-bottom-space
+                    data-test="bill-pay-date"
+                  >
+                    <template #append>
+                      <q-icon name="ph ph-calendar" class="cursor-pointer">
+                        <q-popup-proxy transition-show="scale" transition-hide="scale">
+                          <q-date v-model="paymentDate" mask="YYYY-MM-DD" />
+                        </q-popup-proxy>
+                      </q-icon>
+                    </template>
+                  </q-input>
+                </BillDialogField>
+              </div>
+              <div class="col-12 col-sm-4">
+                <BillDialogField label="Reference (Optional)">
+                  <q-input v-model="reference" outlined dense clearable hide-bottom-space placeholder="Optional" />
+                </BillDialogField>
+              </div>
+              <div class="col-12 col-sm">
+                <BillDialogField label="Note (Optional)">
+                  <q-input v-model="note" outlined dense clearable hide-bottom-space placeholder="Optional" />
+                </BillDialogField>
+              </div>
+            </div>
+          </q-card>
+
+          <q-card v-else flat bordered class="q-pa-md">
             <div class="text-caption text-weight-bold text-uppercase text-grey-7 q-mb-md">
               Payment details
             </div>
@@ -207,6 +269,40 @@
               </BillDialogField>
             </div>
           </q-card>
+
+          <q-card flat bordered class="bill-pay-page__footer">
+            <q-card-section class="row items-center justify-between q-col-gutter-md wrap">
+              <div class="row items-center q-gutter-lg wrap">
+                <div>
+                  <div class="text-caption text-uppercase text-grey-7">Paying</div>
+                  <div class="text-h6 text-weight-bold tf-num">
+                    {{ formatAmountBdt(effectivePayAmount) }} {{ paymentDueCurrencyCode }}
+                  </div>
+                </div>
+                <div>
+                  <div class="text-caption text-uppercase text-grey-7">Remaining due</div>
+                  <div class="text-subtitle1 text-weight-medium tf-num text-grey-8">
+                    {{ formatAmountBdt(remainingDueAmount) }} {{ paymentDueCurrencyCode }}
+                  </div>
+                </div>
+              </div>
+              <div class="row items-center q-gutter-sm">
+                <span v-if="finalSubmitDisabled" class="text-caption text-grey-7">
+                  {{ finalSubmitDisabled }}
+                </span>
+                <TfBtn
+                  variant="primary"
+                  size="md"
+                  icon="ph ph-check"
+                  label="Confirm payment"
+                  :loading="recordPaymentMutation.isPending.value"
+                  :disable="Boolean(finalSubmitDisabled)"
+                  data-test="bill-pay-submit"
+                  @click="onSubmit"
+                />
+              </div>
+            </q-card-section>
+          </q-card>
         </div>
       </div>
     </template>
@@ -223,9 +319,9 @@ import BillDialogField from '../components/BillDialogField.vue';
 import BdBankSelect from '../components/BdBankSelect.vue';
 import PaymentInstrumentExtrasFields from '../components/PaymentInstrumentExtrasFields.vue';
 import PaymentLegPotChips from '../components/PaymentLegPotChips.vue';
-import MoneyPayDialogSummary from '../components/MoneyPayDialogSummary.vue';
 import MoneyPayDialogAmountBlock from '../components/MoneyPayDialogAmountBlock.vue';
 import BillPayBundleLinesEditor from '../components/BillPayBundleLinesEditor.vue';
+import { formatAmountBdt } from 'src/utils/currency';
 import { PROFILE_CASH_DEFAULT_METHOD } from 'src/modules/people/constants/profileCashMovementMethods';
 import { useBillDetailBundleQuery } from '../composables/useBillDetailBundleQuery';
 import { useBillPayCashbookLegsStore } from '../stores/billPayCashbookLegsStore';
@@ -535,6 +631,10 @@ onMounted(() => {
   void refetchPayLegs();
 });
 
+const remainingDueAmount = computed(() =>
+  Math.max(0, Math.round((paymentDueAmount.value - effectivePayAmount.value) * 100) / 100),
+);
+
 onUnmounted(clearCustomBreadcrumbs);
 </script>
 
@@ -546,5 +646,24 @@ onUnmounted(clearCustomBreadcrumbs);
 
 .bill-pay-page__body {
   min-height: 0;
+}
+
+.bill-pay-page__stack {
+  padding-bottom: 16px;
+}
+
+.bill-pay-page__badge {
+  padding: 4px 10px;
+  border: 1px solid var(--tf-neutral-border, #e2e8f0);
+  border-radius: 999px;
+  background: var(--tf-neutral-canvas, #f8fafc);
+}
+
+.bill-pay-page__footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--tf-neutral-surface, #fff);
+  box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.06);
 }
 </style>

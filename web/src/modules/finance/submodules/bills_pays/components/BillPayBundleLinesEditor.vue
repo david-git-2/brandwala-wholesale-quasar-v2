@@ -1,6 +1,6 @@
 <template>
   <div class="bill-pay-bundle-lines">
-    <div class="row items-center justify-between q-mb-sm">
+    <div v-if="!hideHeader" class="row items-center justify-between q-mb-sm">
       <div class="text-caption text-weight-bold text-uppercase text-grey-7">
         Pay from bundles
       </div>
@@ -91,7 +91,7 @@
         Total paying now
       </span>
       <span class="text-body2 text-weight-medium tf-num">
-        {{ totalAmount.toFixed(2) }} {{ currencyCode }}
+        {{ formatAmountBdt(totalAmount) }} {{ currencyCode }}
       </span>
     </div>
   </div>
@@ -99,21 +99,28 @@
 
 <script setup lang="ts">
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import { formatAmountBdt } from 'src/utils/currency';
 import type { CashbookLegPotChipOption } from '../composables/useCashbookLegPots';
 import type { BillPayBundleLineDraft } from '../composables/useBillPayBundleLines';
 
-const props = defineProps<{
-  lines: BillPayBundleLineDraft[];
-  bundleOptions: CashbookLegPotChipOption[];
-  currencyCode: string;
-  totalAmount: number;
-  canAddLine: boolean;
-  usedBundleIds: Set<number>;
-  lineAvailable: (bundleId: number | null) => number | null;
-  showAmountError: (line: BillPayBundleLineDraft) => boolean;
-  showBundleError: (line: BillPayBundleLineDraft) => boolean;
-  parseAmount: (v: unknown) => number | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    lines: BillPayBundleLineDraft[];
+    bundleOptions: CashbookLegPotChipOption[];
+    currencyCode: string;
+    totalAmount: number;
+    canAddLine: boolean;
+    usedBundleIds: Set<number>;
+    lineAvailable: (bundleId: number | null) => number | null;
+    showAmountError: (line: BillPayBundleLineDraft) => boolean;
+    showBundleError: (line: BillPayBundleLineDraft) => boolean;
+    parseAmount: (v: unknown) => number | null;
+    hideHeader?: boolean;
+  }>(),
+  {
+    hideHeader: false,
+  },
+);
 
 const emit = defineEmits<{
   'add-line': [];
@@ -125,10 +132,12 @@ function bundleSelectLabel(o: CashbookLegPotChipOption): string {
   const loc = o.pointName?.trim() || 'Location';
   const bal = o.balanceDisplay?.trim() || `${o.currencyCode} ${o.amount}`;
   const rate = o.booksRate != null ? Number(o.booksRate) : null;
-  if (rate != null && Number.isFinite(rate) && rate > 0) {
-    return `${loc} · ${bal} · rate ${rate}`;
-  }
-  return `${loc} · ${bal}`;
+  const showRate =
+    rate != null
+    && Number.isFinite(rate)
+    && rate > 0
+    && (o.currencyCode !== 'BDT' || Math.abs(rate - 1) > 0.000001);
+  return showRate ? `${loc} · ${bal} · rate ${rate}` : `${loc} · ${bal}`;
 }
 
 function bundleSelectOptions(currentBundleId: number | null) {
@@ -148,7 +157,7 @@ function bundleSelectOptions(currentBundleId: number | null) {
 function formatAvail(bundleId: number) {
   const avail = props.lineAvailable(bundleId);
   if (avail == null) return '—';
-  return avail.toFixed(2);
+  return formatAmountBdt(avail);
 }
 </script>
 

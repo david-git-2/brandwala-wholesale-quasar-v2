@@ -8,6 +8,8 @@
         role="tab"
         class="tf-drawer-section-tabs__item"
         :class="{ 'tf-drawer-section-tabs__item--active': model === tab.name }"
+        :style="activeTabStyle(tab)"
+        :disabled="tab.disable"
         :aria-selected="model === tab.name"
         @click="model = tab.name"
       >
@@ -31,6 +33,26 @@ export interface TfDrawerSectionTab {
   label: string;
   icon?: string;
   count?: number;
+  disable?: boolean;
+  /** Optional active accent color (Quasar color name like 'positive'/'warning' or CSS color). */
+  activeColor?: string;
+}
+
+const QUASAR_COLORS = new Set(['primary', 'secondary', 'accent', 'positive', 'negative', 'info', 'warning']);
+
+function resolveColor(color: string): string {
+  const trimmed = color.trim();
+  return QUASAR_COLORS.has(trimmed) ? `var(--q-${trimmed})` : trimmed;
+}
+
+function activeTabStyle(tab: TfDrawerSectionTab): Record<string, string> | undefined {
+  if (model.value !== tab.name || !tab.activeColor) return undefined;
+  const c = resolveColor(tab.activeColor);
+  return {
+    color: '#ffffff',
+    background: c,
+    outline: `1px solid ${c}`,
+  };
 }
 
 const props = withDefaults(
@@ -104,6 +126,11 @@ function showCount(tab: TfDrawerSectionTab): boolean {
   color: var(--tf-neutral-ink);
 }
 
+.tf-drawer-section-tabs__item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .tf-drawer-section-tabs__item--active {
   background: var(--tf-neutral-surface);
   color: var(--q-primary);
@@ -112,7 +139,7 @@ function showCount(tab: TfDrawerSectionTab): boolean {
 }
 
 .tf-drawer-section-tabs__item--active .tf-drawer-section-tabs__icon {
-  color: var(--q-primary);
+  color: inherit;
 }
 
 .tf-drawer-section-tabs__count {

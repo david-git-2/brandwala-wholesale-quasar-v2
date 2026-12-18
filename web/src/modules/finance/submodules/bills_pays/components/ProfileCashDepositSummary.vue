@@ -23,6 +23,7 @@
         </span>
         <TfBtn
           variant="primary"
+          size="md"
           icon="ph ph-check"
           label="Confirm deposit"
           :loading="loading"
