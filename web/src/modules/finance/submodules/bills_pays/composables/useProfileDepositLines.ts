@@ -21,6 +21,7 @@ export type ProfileDepositLineDraft = {
   chequeNumber: string;
   instrumentDate: string;
   instrumentReference: string;
+  paymentDate: string;
 };
 
 const emptyInstrumentFields = (): MoneyPayInstrumentFields => ({
@@ -37,6 +38,7 @@ function newLine(defaultMethodCode: string): ProfileDepositLineDraft {
     methodCode: defaultMethodCode,
     reference: '',
     note: '',
+    paymentDate: '',
     ...emptyInstrumentFields(),
   };
 }
@@ -116,6 +118,7 @@ export function useProfileDepositLines(options: {
       methodCode: line.methodCode,
       reference: line.reference.trim() || null,
       note: line.note.trim() || null,
+      paymentDate: line.paymentDate.trim() || null,
       instrumentFields: lineInstrumentFields(line),
     }));
 

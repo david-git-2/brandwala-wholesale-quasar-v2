@@ -187,7 +187,12 @@ AS $$
     'id', py.id,
     'spine', 'kernel',
     'kernel_kind', py.kind,
-    'payment_date', py.payment_date,
+    'payment_date', coalesce(
+      nullif(btrim(py.meta->>'instrument_date'), ''),
+      nullif(btrim(py.meta->>'cheque_date'), ''),
+      nullif(btrim(py.meta->>'paid_on'), ''),
+      py.payment_date::text
+    ),
     'amount', coalesce(
       py.books_amount,
       round(
