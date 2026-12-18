@@ -1,18 +1,12 @@
 <template>
-  <q-dialog
+  <FilterSidebar
     :model-value="modelValue"
-    position="right"
-    full-height
+    title="Filters"
+    width="min(420px, 92vw)"
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <q-card class="column no-wrap bills-filter-drawer">
-      <q-card-section class="row items-center q-pb-sm">
-        <div class="text-subtitle1 text-weight-bold">Filters</div>
-        <q-space />
-        <q-btn v-close-popup flat round dense icon="ph ph-x" aria-label="Close" />
-      </q-card-section>
-      <q-separator />
-      <q-card-section class="col scroll">
+    <div class="column q-gutter-y-md">
+      <div>
         <div class="text-caption text-weight-bold text-slate-500 q-mb-sm">Status</div>
         <TfDrawerSectionTabs
           :model-value="draftStatus"
@@ -20,8 +14,10 @@
           aria-label="Bill status"
           @update:model-value="onStatusTab"
         />
+      </div>
 
-        <div class="text-caption text-weight-bold text-slate-500 q-mt-lg q-mb-sm">From profile</div>
+      <div>
+        <div class="text-caption text-weight-bold text-slate-500 q-mb-sm">From profile</div>
         <q-select
           v-model="draftFromProfileId"
           outlined
@@ -34,18 +30,21 @@
           option-value="id"
           option-label="name"
         />
-      </q-card-section>
-      <q-separator />
-      <q-card-actions align="between" class="q-pa-md">
+      </div>
+    </div>
+
+    <template #footer>
+      <div class="row items-center justify-between q-gutter-x-sm">
         <q-btn flat no-caps label="Clear" @click="onClear" />
         <q-btn unelevated no-caps color="primary" label="Apply" @click="onApply" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+      </div>
+    </template>
+  </FilterSidebar>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import FilterSidebar from 'src/components/FilterSidebar.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import type { StatusPill } from '../types/billList';
 import type { DeskBillPartyOption } from '../composables/useDeskBillPartyOptions';
@@ -102,10 +101,3 @@ const onApply = () => {
   emit('update:modelValue', false);
 };
 </script>
-
-<style scoped lang="scss">
-.bills-filter-drawer {
-  width: min(360px, 92vw);
-  max-width: 360px;
-}
-</style>

@@ -398,13 +398,13 @@ const openBill = (row: BillListRowData) => {
 
 .bills-cards--grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 
-@media (min-width: 520px) {
+@media (min-width: 640px) {
   .bills-cards--grid {
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   }
 }
 

@@ -1,23 +1,38 @@
 <template>
   <FinanceReportFrame
     layout="document"
-    :loading="isLoading"
-    :error="error ? (error as Error).message : null"
+    :loading="viewMode === 'current' && isLoading"
+    :error="viewMode === 'current' && error ? (error as Error).message : null"
     @refresh="() => refetch()"
   >
     <template #filters>
-      <q-btn
-        flat
-        dense
-        no-caps
-        color="primary"
-        icon="ph ph-arrow-left"
-        label="Back"
-        :to="listRoute"
-      />
+      <div class="row items-center justify-between full-width q-gutter-sm">
+        <q-btn
+          flat
+          dense
+          no-caps
+          color="primary"
+          icon="ph ph-arrow-left"
+          label="Back"
+          :to="listRoute"
+        />
+        <q-btn-toggle
+          v-model="viewMode"
+          dense
+          unelevated
+          no-caps
+          toggle-color="primary"
+          :options="[
+            { label: 'Current', value: 'current' },
+            { label: 'Wireframe', value: 'wireframe' },
+          ]"
+        />
+      </div>
     </template>
 
-    <div v-if="!isLoading && detail" class="column q-gutter-y-md shipment-detail-root">
+    <ShipmentReportWireframeScaffold v-if="viewMode === 'wireframe'" />
+
+    <div v-else-if="!isLoading && detail" class="column q-gutter-y-md shipment-detail-root">
       <ShipmentReportHeaderStrip
         v-if="detail.header?.shipment_id"
         :header="detail.header"
@@ -59,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import FinanceReportFrame from '../components/FinanceReportFrame.vue';
@@ -70,11 +85,13 @@ import ShipmentReportProfitBridge from '../components/shipmentReport/ShipmentRep
 import ShipmentReportCostDonut from '../components/shipmentReport/ShipmentReportCostDonut.vue';
 import ShipmentReportPiecesBar from '../components/shipmentReport/ShipmentReportPiecesBar.vue';
 import ShipmentReportDetailTabs from '../components/shipmentReport/ShipmentReportDetailTabs.vue';
+import ShipmentReportWireframeScaffold from '../components/shipmentReport/ShipmentReportWireframeScaffold.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useShipmentReportDetail } from '../composables/useShipmentReportDetail';
 import { useShipmentReportView } from '../composables/useShipmentReportView';
 
 const route = useRoute();
+const viewMode = ref<'current' | 'wireframe'>('current');
 const authStore = useAuthStore();
 const { tenantSlug } = storeToRefs(authStore);
 

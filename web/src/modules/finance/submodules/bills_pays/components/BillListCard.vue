@@ -6,27 +6,31 @@
     :class="{ 'bill-list-card--compact': compact }"
     @click="$emit('open', row)"
   >
-    <q-card-section class="row items-start q-pa-md bill-list-card__section">
-      <div class="col min-width-0 overflow-hidden">
-        <div class="row items-center q-mb-xs bill-list-card__title-row">
-          <span class="text-weight-bold text-slate-900 bill-list-card__invoice-no">{{
-            row.invoice_no
-          }}</span>
-          <span
-            class="bill-list-card__chip q-ml-sm"
-            :class="`bill-list-card__chip--${chipSlug}`"
-          >
-            {{ chipLabel }}
-          </span>
-        </div>
-        <div class="text-caption text-slate-600 bill-list-card__parties">
-          {{ partyLine }}
-        </div>
+    <q-card-section class="column q-pa-md q-gutter-y-sm bill-list-card__section">
+      <div class="row items-center justify-between no-wrap q-gutter-x-sm">
+        <span class="text-weight-bold text-slate-900 bill-list-card__invoice-no">
+          {{ row.invoice_no }}
+        </span>
+        <span class="bill-list-card__chip" :class="`bill-list-card__chip--${chipSlug}`">
+          {{ chipLabel }}
+        </span>
       </div>
-      <div class="col-auto text-right q-pl-sm bill-list-card__amount">
-        <div class="text-weight-bold text-slate-900">
+
+      <div class="text-caption text-slate-600 bill-list-card__parties">
+        {{ partyLine }}
+        <span v-if="row.invoice_date" class="text-slate-400"> · {{ row.invoice_date }}</span>
+      </div>
+
+      <div class="row items-baseline justify-between no-wrap q-pt-xs">
+        <div class="text-subtitle1 text-weight-bold text-slate-900">
           {{ formatMoney(row.total_amount) }}
           <span class="text-caption text-weight-medium text-slate-500">{{ currencyCode }}</span>
+        </div>
+        <div
+          v-if="row.due_amount > 0 && row.invoice_status === 'issued'"
+          class="text-caption text-weight-medium text-amber-9"
+        >
+          Due {{ formatMoney(row.due_amount) }}
         </div>
       </div>
     </q-card-section>
