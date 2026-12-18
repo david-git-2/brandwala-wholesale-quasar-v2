@@ -369,9 +369,11 @@ AS $$
 DECLARE
   v_parent_id bigint;
   v_b money_kernel.bills;
+  v_parent_b money_kernel.bills;
   v_invoice_type text;
   v_invoice_status text;
   v_payment_status text;
+  v_counterparty_id bigint;
   v_bill_json jsonb;
   v_bill_lines jsonb := '[]'::jsonb;
   v_adjustments jsonb := '[]'::jsonb;
@@ -395,7 +397,26 @@ BEGIN
     RAISE EXCEPTION 'bill not found';
   END IF;
 
-  v_invoice_type := public._desk_kernel_kind_invoice_type(v_b.kind);
+  v_invoice_type := NULL;
+  IF v_b.kind IN ('credit_note', 'debit_note') AND v_b.parent_bill_id IS NOT NULL THEN
+    SELECT * INTO v_parent_b
+    FROM money_kernel.bills
+    WHERE id = v_b.parent_bill_id AND tenant_id = v_parent_id;
+    IF FOUND THEN
+      v_invoice_type := public._desk_kernel_kind_invoice_type(v_parent_b.kind);
+    END IF;
+  END IF;
+  v_invoice_type := COALESCE(v_invoice_type, public._desk_kernel_kind_invoice_type(v_b.kind));
+
+  v_counterparty_id := COALESCE(
+    v_b.counterparty_profile_id,
+    CASE
+      WHEN v_b.kind IN ('credit_note', 'debit_note') AND v_invoice_type = 'ap' THEN v_b.from_profile_id
+      WHEN v_b.kind IN ('credit_note', 'debit_note') THEN v_b.to_profile_id
+      WHEN v_invoice_type = 'ap' THEN v_b.to_profile_id
+      ELSE v_b.from_profile_id
+    END
+  );
   v_invoice_status := CASE v_b.status
     WHEN 'draft' THEN 'draft'
     WHEN 'voided' THEN 'voided'
@@ -422,7 +443,7 @@ BEGIN
     'currency_code', v_b.currency_code,
     'from_profile_id', v_b.from_profile_id,
     'to_profile_id', v_b.to_profile_id,
-    'profile_id', v_b.counterparty_profile_id,
+    'profile_id', v_counterparty_id,
     'source_type', v_b.source_type,
     'source_id', v_b.source_id,
     'source_key', v_b.source_key,
@@ -435,7 +456,7 @@ BEGIN
     'kernel_kind', v_b.kind
   )
   || jsonb_build_object(
-    'profiles', public._desk_profile_json_public(v_b.counterparty_profile_id),
+    'profiles', public._desk_profile_json_public(v_counterparty_id),
     'from_profile', public._desk_profile_json_public(v_b.from_profile_id),
     'to_profile', public._desk_profile_json_public(v_b.to_profile_id)
   );

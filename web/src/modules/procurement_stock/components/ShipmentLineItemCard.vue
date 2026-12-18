@@ -394,7 +394,12 @@
         </div>
       </div>
       <div class="line-card__cell">
-        <span class="line-card__chip-btn line-card__chip-btn--vendor-credit">Vendor credit</span>
+        <span class="line-card__chip-btn line-card__chip-btn--vendor-credit">
+          Vendor credit
+          <q-tooltip v-if="credit.credit_note_no">
+            {{ credit.credit_note_no }} ({{ credit.credit_note_status || 'draft' }})
+          </q-tooltip>
+        </span>
       </div>
       <div class="line-card__cell">
         <span class="line-card__chip-btn line-card__chip-btn--reason-vendor-discount text-caption">
@@ -412,9 +417,13 @@
         color="negative"
         class="line-card__trash"
         aria-label="Remove vendor credit"
-        :disable="!canDeleteVendorCredit"
+        :disable="!canDeleteVendorCredit || isCreditNoteLocked(credit.credit_note_status)"
         @click="emit('delete-vendor-credit', credit.id)"
-      />
+      >
+        <q-tooltip v-if="isCreditNoteLocked(credit.credit_note_status)">
+          Credit note {{ credit.credit_note_no }} is {{ credit.credit_note_status }}. Void it first.
+        </q-tooltip>
+      </q-btn>
       <div v-if="showActionsColumn" class="line-card__metric-pad" aria-hidden="true" />
     </div>
     </div>
@@ -538,6 +547,9 @@ const extraCostBdt = (row: ShipmentItemOutcome) => scaledUnitCostBdt(Number(row.
 
 const vendorCreditCostBdt = (credit: ShipmentOutcomeVendorCredit) =>
   scaledUnitCostBdt(Number(credit.new_purchase_price));
+
+const isCreditNoteLocked = (status?: string | null) =>
+  status === 'issued' || status === 'partial' || status === 'paid';
 
 const onExtraKindSelect = (row: ShipmentItemOutcome, kind: 'sellable' | 'unsellable') => {
   if (kind === row.kind) return;
@@ -815,6 +827,9 @@ const onExtraNumber = (
   padding: 0 6px;
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: color-mix(in srgb, #14b8a6 22%, #fff);
   color: #0f766e;
   border: 1px solid color-mix(in srgb, #14b8a6 40%, var(--tf-theme-border));

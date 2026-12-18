@@ -7,10 +7,10 @@
     :max-width="900"
     aria-label="Record vendor credit"
   >
-    <div class="column full-height no-wrap overflow-hidden">
-      <div class="row items-center justify-between q-px-md q-py-sm" style="border-bottom: 1px solid #e2e8f0">
+    <div class="column full-height no-wrap overflow-hidden vendor-credit-sheet">
+      <div class="row items-center justify-between q-px-md q-py-sm vendor-credit-sheet__head">
         <div class="col ellipsis q-pr-sm">
-          <div class="text-subtitle1 text-weight-bold text-grey-9 row items-center q-gutter-x-xs">
+          <div class="text-subtitle1 text-weight-bold row items-center q-gutter-x-xs">
             <q-icon name="ph ph-receipt" color="primary" size="20px" />
             <span>Record vendor credit</span>
           </div>
@@ -44,7 +44,7 @@
               :options="outcomeOptions"
               emit-value
               map-options
-              filled
+              outlined
               dense
               :disable="outcomeOptions.length <= 1"
             />
@@ -59,7 +59,7 @@
               type="number"
               min="1"
               :max="maxSplitQty"
-              filled
+              outlined
               dense
               :rules="[
                 (v) => (v != null && v >= 1) || 'Enter at least 1',
@@ -77,10 +77,13 @@
               type="number"
               step="0.01"
               min="0"
-              filled
+              outlined
               dense
               :prefix="currencySymbol"
-              :rules="[(v) => v != null && v >= 0 || 'Price must be 0 or more']"
+              :rules="[
+                (v) => (v != null && v >= 0) || 'Price must be 0 or more',
+                (v) => !selectedExtra || Number(v) < Number(selectedExtra.purchase_price) || 'Must be lower than current price',
+              ]"
             />
           </div>
 
@@ -91,13 +94,21 @@
           </div>
         </q-form>
 
-        <div v-if="recentCredits.length > 0" class="q-mt-lg q-pt-md" style="border-top: 1px solid #e2e8f0">
+        <div v-if="recentCredits.length > 0" class="q-mt-lg q-pt-md vendor-credit-sheet__history">
           <div class="text-caption text-weight-bold text-grey-8 q-mb-sm">Credits on this shipment</div>
           <q-list dense bordered separator class="rounded-borders">
             <q-item v-for="row in recentCredits" :key="row.id" dense>
               <q-item-section>
-                <q-item-label class="text-caption text-weight-medium">
-                  {{ row.item_name }} · {{ row.quantity }} pcs
+                <q-item-label class="text-caption text-weight-medium row items-center q-gutter-x-xs">
+                  <span>{{ row.item_name }} · {{ row.quantity }} pcs</span>
+                  <q-badge
+                    v-if="row.credit_note_no"
+                    dense
+                    :color="creditNoteBadgeColor(row.credit_note_status)"
+                    :text-color="row.credit_note_status === 'draft' ? 'grey-9' : 'white'"
+                  >
+                    {{ row.credit_note_no }} ({{ row.credit_note_status || 'draft' }})
+                  </q-badge>
                 </q-item-label>
                 <q-item-label caption>
                   {{ currencySymbol }}{{ Number(row.previous_purchase_price).toFixed(2) }}
@@ -114,10 +125,14 @@
                   icon="ph ph-trash"
                   color="negative"
                   aria-label="Remove vendor credit"
-                  :disable="deletingCreditId === row.id"
+                  :disable="deletingCreditId === row.id || isCreditNoteLocked(row.credit_note_status)"
                   :loading="deletingCreditId === row.id"
                   @click="onDeleteCredit(row.id)"
-                />
+                >
+                  <q-tooltip v-if="isCreditNoteLocked(row.credit_note_status)">
+                    Credit note {{ row.credit_note_no }} is {{ row.credit_note_status }}. Void it in Bills &amp; Pays first.
+                  </q-tooltip>
+                </q-btn>
               </q-item-section>
             </q-item>
           </q-list>
@@ -126,8 +141,7 @@
 
       <div
         v-if="outcomeOptions.length > 0"
-        class="row items-center justify-end q-gutter-sm q-px-md q-py-sm bg-grey-1"
-        style="border-top: 1px solid #e2e8f0"
+        class="row items-center justify-end q-gutter-sm q-px-md q-py-sm vendor-credit-sheet__foot"
       >
         <TfBtn variant="secondary" label="Cancel" @click="isOpen = false" />
         <TfBtn
@@ -181,6 +195,16 @@ const recentCredits = ref<ShipmentOutcomeVendorCredit[]>([]);
 const deletingCreditId = ref<number | null>(null);
 
 const canDelete = computed(() => props.canDelete === true);
+
+const isCreditNoteLocked = (status?: string | null) =>
+  status === 'issued' || status === 'partial' || status === 'paid';
+
+const creditNoteBadgeColor = (status?: string | null) => {
+  if (status === 'paid') return 'positive';
+  if (status === 'issued' || status === 'partial') return 'primary';
+  if (status === 'voided') return 'negative';
+  return 'amber-3';
+};
 
 const discountableExtras = computed(() =>
   props.extras.filter(
@@ -268,3 +292,16 @@ const clearDeleting = () => {
 
 defineExpose({ loadCredits, clearDeleting });
 </script>
+
+<style scoped>
+.vendor-credit-sheet__head {
+  border-bottom: 1px solid var(--tf-neutral-border);
+}
+.vendor-credit-sheet__history {
+  border-top: 1px solid var(--tf-neutral-border);
+}
+.vendor-credit-sheet__foot {
+  border-top: 1px solid var(--tf-neutral-border);
+  background: var(--tf-neutral-surface);
+}
+</style>

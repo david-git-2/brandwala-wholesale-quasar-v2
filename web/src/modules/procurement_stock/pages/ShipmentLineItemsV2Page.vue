@@ -2083,8 +2083,11 @@ const onVendorDiscountSubmit = async (payload: {
     );
     await vendorDiscountDialogRef.value?.loadCredits?.();
     await loadShipmentVendorCredits();
+    const cnPart = result.credit_note_no
+      ? ` Added to ${result.credit_note_no} (${result.credit_note_status ?? 'draft'}).`
+      : '';
     showSuccessNotification(
-      `Vendor credit recorded (${currentPurchaseCurrencySymbol}${Number(result.credit_amount).toFixed(2)}). Stock unchanged.`,
+      `Vendor credit recorded (${currentPurchaseCurrencySymbol.value}${Number(result.credit_amount).toFixed(2)}).${cnPart}`,
     );
   } catch (err) {
     showErrorNotification((err as Error).message || 'Could not apply vendor discount');

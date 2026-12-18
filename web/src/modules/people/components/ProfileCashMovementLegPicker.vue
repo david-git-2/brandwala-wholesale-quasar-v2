@@ -245,6 +245,14 @@ const legData = useProfileCashMovementLegData(booksTenantIdRef, profileIdRef, en
 
 const isBdt = computed(() => currencyModel.value.trim().toUpperCase() === 'BDT');
 
+const mainLocationPointId = computed(() => {
+  const list = legData.points.value;
+  const byCode = list.find((p) => p.code?.trim().toLowerCase() === 'main');
+  if (byCode) return byCode.id;
+  const byName = list.find((p) => p.name?.trim().toLowerCase() === 'main');
+  return byName?.id ?? null;
+});
+
 const locationLabel = computed(() =>
   props.kind === 'deposit' ? 'Deposit to location' : 'Withdraw from location',
 );
@@ -376,7 +384,8 @@ watch(
 );
 
 watch(currencyModel, (ccy) => {
-  locationPointIdModel.value = null;
+  locationPointIdModel.value =
+    props.kind === 'deposit' ? mainLocationPointId.value : null;
   bundleIdModel.value = null;
   if (ccy.trim().toUpperCase() === 'BDT') {
     booksRateModel.value = 1;
@@ -384,6 +393,16 @@ watch(currencyModel, (ccy) => {
     booksRateModel.value = null;
   }
 });
+
+watch(
+  [() => props.enabled, () => props.kind, mainLocationPointId],
+  ([open, kind, mainId]) => {
+    if (open && kind === 'deposit' && locationPointIdModel.value == null && mainId != null) {
+      locationPointIdModel.value = mainId;
+    }
+  },
+  { immediate: true },
+);
 
 watch(locationPointIdModel, () => {
   bundleIdModel.value = null;

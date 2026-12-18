@@ -973,6 +973,9 @@ export interface ApplyShipmentOutcomeVendorDiscountResult {
   previous_purchase_price: number;
   new_purchase_price: number;
   credit_amount: number;
+  credit_note_id?: number | null;
+  credit_note_no?: string | null;
+  credit_note_status?: string | null;
 }
 
 export interface ShipmentOutcomeVendorCredit {
@@ -984,6 +987,9 @@ export interface ShipmentOutcomeVendorCredit {
   previous_purchase_price: number;
   new_purchase_price: number;
   credit_amount: number;
+  credit_note_id?: number | null;
+  credit_note_no?: string | null;
+  credit_note_status?: string | null;
   created_by_email: string | null;
   created_at: string;
   item_name: string;

@@ -220,7 +220,15 @@
 
         <template v-if="isApBill && !isStandardBill">
           <q-banner
-            v-if="billDocumentKind === 'credit_note' && Number(bill.due_amount ?? 0) > 0"
+            v-if="billDocumentKind === 'credit_note' && bill.invoice_status === 'draft'"
+            dense
+            rounded
+            class="bg-amber-1 text-amber-10 q-mb-md no-print"
+          >
+            Draft vendor credit note. Issue it before recording a vendor refund.
+          </q-banner>
+          <q-banner
+            v-else-if="billDocumentKind === 'credit_note' && bill.invoice_status === 'issued' && Number(bill.due_amount ?? 0) > 0"
             dense
             rounded
             class="bg-blue-1 text-blue-10 q-mb-md no-print"
@@ -1091,7 +1099,8 @@ const apDraftBooksTotal = (b: GlobalInvoiceDetail): number => {
 
 const canIssueApDraft = computed(() => {
   const b = bill.value;
-  if (!b || !isApBill.value || !isStandardBill.value) return false;
+  if (!b || !isApBill.value) return false;
+  if (!isStandardBill.value && billDocumentKind.value !== 'credit_note') return false;
   if (isDropshipCourierApBill(b)) return false;
   if (b.invoice_status !== 'draft' && b.invoice_status !== 'proforma_generated') return false;
   return apDraftBooksTotal(b) > 0;
@@ -1262,9 +1271,12 @@ const onIssuePpArDraft = async () => {
 };
 
 const onIssueApDraft = async () => {
+  const isCreditNote = billDocumentKind.value === 'credit_note';
   const ok = await requestConfirmation(
-    'No sales on this paper. Pay out later on Payments.',
-    'Issue this payable bill?',
+    isCreditNote
+      ? 'Once issued, this credit note can be refunded or applied to an open bill.'
+      : 'No sales on this paper. Pay out later on Payments.',
+    isCreditNote ? 'Issue this vendor credit note?' : 'Issue this payable bill?',
     'Issue',
   );
   if (!ok) return;
@@ -1353,7 +1365,10 @@ function openVendorRefund(noteId?: number) {
     creditNoteId = noteId;
   } else if (billDocumentKind.value !== 'credit_note') {
     const firstOpen = adjustmentRows.value.find(
-      (r) => r.document_kind === 'credit_note' && Number(r.due_amount ?? 0) > 0,
+      (r) =>
+        r.document_kind === 'credit_note' &&
+        r.invoice_status === 'issued' &&
+        Number(r.due_amount ?? 0) > 0,
     );
     if (firstOpen?.id) creditNoteId = firstOpen.id;
   }
