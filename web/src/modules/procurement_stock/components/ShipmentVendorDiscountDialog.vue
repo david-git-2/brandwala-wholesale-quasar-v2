@@ -1,18 +1,27 @@
 <template>
-  <q-dialog v-model="isOpen" persistent @show="onShow">
-    <q-card style="width: 520px; max-width: 95vw" class="q-pa-sm">
-      <q-card-section class="row items-center justify-between q-pb-none">
-        <div class="text-h6 text-weight-bold text-grey-9 row items-center q-gutter-x-xs">
-          <q-icon name="ph ph-receipt" color="primary" size="24px" />
-          <span>Record vendor credit</span>
+  <AppResizableOverlayPanel
+    v-model="isOpen"
+    storage-key="procurement.vendor-credit-drawer-width"
+    :default-width="560"
+    :min-width="380"
+    :max-width="900"
+    aria-label="Record vendor credit"
+  >
+    <div class="column full-height no-wrap overflow-hidden">
+      <div class="row items-center justify-between q-px-md q-py-sm" style="border-bottom: 1px solid #e2e8f0">
+        <div class="col ellipsis q-pr-sm">
+          <div class="text-subtitle1 text-weight-bold text-grey-9 row items-center q-gutter-x-xs">
+            <q-icon name="ph ph-receipt" color="primary" size="20px" />
+            <span>Record vendor credit</span>
+          </div>
+          <div v-if="lineLabel" class="text-caption text-grey-7 ellipsis">
+            {{ lineLabel }}
+          </div>
         </div>
-        <q-btn v-close-popup flat round dense icon="ph ph-x" color="grey-7" />
-      </q-card-section>
+        <TfBtn variant="icon" icon="ph ph-x" aria-label="Close" @click="isOpen = false" />
+      </div>
 
-      <q-card-section class="q-pt-sm">
-        <div v-if="lineLabel" class="text-caption text-grey-7 q-mb-md">
-          {{ lineLabel }}
-        </div>
+      <div class="col scroll q-pa-md">
         <p class="text-caption text-grey-8 q-mb-md" style="line-height: 1.35">
           Financial record only. Land splits and warehouse stock are not changed. Sort or re-grade
           product in the warehouse separately.
@@ -27,7 +36,7 @@
           Add a sellable land split on this line first (after receive).
         </q-banner>
 
-        <q-form v-else class="q-gutter-y-md" @submit.prevent="onSubmit">
+        <q-form v-else id="vendor-discount-form" class="q-gutter-y-md" @submit.prevent="onSubmit">
           <div>
             <div class="text-caption text-weight-medium text-grey-8 q-mb-xs">Land split</div>
             <q-select
@@ -80,18 +89,6 @@
             <span class="text-weight-bold text-primary">{{ currencySymbol }}{{ previewCredit.toFixed(2) }}</span>
             ({{ quantity }} × price drop)
           </div>
-
-          <div class="row justify-end q-gutter-sm q-pt-sm">
-            <q-btn v-close-popup flat no-caps label="Cancel" color="grey-7" />
-            <q-btn
-              type="submit"
-              color="primary"
-              unelevated
-              no-caps
-              label="Save record"
-              :loading="submitting"
-            />
-          </div>
         </q-form>
 
         <div v-if="recentCredits.length > 0" class="q-mt-lg q-pt-md" style="border-top: 1px solid #e2e8f0">
@@ -125,13 +122,30 @@
             </q-item>
           </q-list>
         </div>
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+      </div>
+
+      <div
+        v-if="outcomeOptions.length > 0"
+        class="row items-center justify-end q-gutter-sm q-px-md q-py-sm bg-grey-1"
+        style="border-top: 1px solid #e2e8f0"
+      >
+        <TfBtn variant="secondary" label="Cancel" @click="isOpen = false" />
+        <TfBtn
+          variant="primary"
+          type="submit"
+          form="vendor-discount-form"
+          label="Save record"
+          :loading="submitting"
+        />
+      </div>
+    </div>
+  </AppResizableOverlayPanel>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel.vue';
+import TfBtn from 'src/components/ui/TfBtn.vue';
 import type { ShipmentItemOutcome } from '../repositories/globalShipmentRepository';
 import {
   globalShipmentRepository,
@@ -215,6 +229,16 @@ const onShow = async () => {
   newPurchasePrice.value = first ? Number(first.purchase_price) : 0;
   await loadCredits();
 };
+
+watch(
+  isOpen,
+  (open) => {
+    if (open) {
+      void onShow();
+    }
+  },
+  { immediate: true },
+);
 
 watch(sourceOutcomeId, (id) => {
   if (id == null) return;

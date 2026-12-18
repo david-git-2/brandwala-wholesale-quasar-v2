@@ -271,7 +271,7 @@
             borderless
             input-class="font-mono text-right excel-cell-input-native"
             class="excel-cell-input excel-cell-input--price-tint"
-            :disable="!canEditSplits"
+            :disable="!canEditSplits && !canEditCosts"
             @change="(val: string | number | null) => onExtraNumber(row, 'purchase_price', val)"
           />
         </div>
