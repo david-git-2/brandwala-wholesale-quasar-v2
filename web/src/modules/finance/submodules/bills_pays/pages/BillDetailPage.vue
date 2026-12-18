@@ -374,7 +374,9 @@
                   >
                     <BillDiscountPopover
                       title="Line discount"
-                      :base-amount="lineGrossAmount(line)"
+                      :base-amount="Number(line.sell_price_amount ?? 0)"
+                      :quantity="Number(line.quantity ?? 1)"
+                      :per-unit="true"
                       :discount-amount="Number(line.line_discount_amount ?? 0)"
                       :currency-code="billCurrencyCode"
                       :loading="updateDiscountsMutation.isPending.value"
