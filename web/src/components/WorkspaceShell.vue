@@ -142,13 +142,14 @@
       v-model="drawerOpen"
       :mini="isMini"
       :mini-to-overlay="!navPinned"
-      @mouseenter="miniState = false"
-      @mouseleave="miniState = true"
+      @mouseenter="onDrawerMouseEnter"
+      @mouseleave="onDrawerMouseLeave"
       :mini-width="58"
       :width="250"
       show-if-above
       bordered
       class="workspace-shell__drawer"
+      :class="{ 'workspace-shell__drawer--floating': !isMini && !navPinned && !$q.screen.lt.md }"
     >
       <div class="workspace-shell__drawer-inner column full-height">
         <div class="workspace-shell__drawer-top row items-center justify-between">
@@ -208,13 +209,18 @@
                         link.children,
                       ),
                     }"
+                    :aria-current="
+                      isNavGroupChildActive(child, link.children) ? 'page' : undefined
+                    "
                   >
-                    <q-item-section avatar style="min-width: 36px">
+                    <q-item-section avatar class="workspace-shell__nav-icon-col">
                       <q-icon :name="child.icon" size="20px" />
                     </q-item-section>
 
                     <q-item-section>
-                      <q-item-label class="text-weight-medium">{{ translateTitle(child.title) }}</q-item-label>
+                      <q-item-label class="text-weight-medium ellipsis">{{
+                        translateTitle(child.title)
+                      }}</q-item-label>
                     </q-item-section>
 
                     <q-tooltip
@@ -236,16 +242,26 @@
                   :icon="link.icon"
                   :label="translateTitle(link.title)"
                   class="workspace-shell__nav-item workspace-shell__nav-group"
-                  :header-class="['workspace-shell__nav-header', { 'workspace-shell__nav-item--active': isGroupActive(link) }]"
+                  :header-class="[
+                    'workspace-shell__nav-header',
+                    {
+                      'workspace-shell__nav-item--active':
+                        isGroupActive(link) && (isMini || !expandedGroups[link.title]),
+                      'workspace-shell__nav-header--has-active':
+                        isGroupActive(link) && !isMini && expandedGroups[link.title],
+                    },
+                  ]"
                   expand-separator
                   dense
                 >
                   <template #header>
-                    <q-item-section avatar style="min-width: 36px">
+                    <q-item-section avatar class="workspace-shell__nav-icon-col">
                       <q-icon :name="link.icon" size="20px" />
                     </q-item-section>
                     <q-item-section>
-                      <q-item-label class="text-weight-medium">{{ translateTitle(link.title) }}</q-item-label>
+                      <q-item-label class="text-weight-medium ellipsis">{{
+                        translateTitle(link.title)
+                      }}</q-item-label>
                     </q-item-section>
                     <q-tooltip v-if="isMini" anchor="center right" self="center left" :offset="[10, 10]">
                       {{ translateTitle(link.title) }}
@@ -271,12 +287,17 @@
                             child.activeMatchTo,
                           ),
                         }"
+                        :aria-current="
+                          isLinkActive(child.to, child.activeMatchTo) ? 'page' : undefined
+                        "
                       >
-                        <q-item-section v-if="child.icon" avatar class="q-pr-none" style="min-width: 28px">
-                          <q-icon :name="child.icon" size="16px" color="grey-6" class="sub-item-icon" />
+                        <q-item-section v-if="child.icon" avatar class="q-pr-none" style="min-width: 26px">
+                          <q-icon :name="child.icon" size="15px" class="sub-item-icon" />
                         </q-item-section>
                         <q-item-section>
-                          <q-item-label class="text-weight-medium">{{ translateTitle(child.title) }}</q-item-label>
+                          <q-item-label class="text-weight-medium ellipsis">{{
+                            translateTitle(child.title)
+                          }}</q-item-label>
                         </q-item-section>
                       </q-item>
                     </template>
@@ -292,13 +313,16 @@
                   :target="link.target"
                   class="workspace-shell__nav-item"
                   :class="{ 'workspace-shell__nav-item--active': isLinkActive(link.to) }"
+                  :aria-current="isLinkActive(link.to) ? 'page' : undefined"
                 >
-                  <q-item-section avatar style="min-width: 36px">
+                  <q-item-section avatar class="workspace-shell__nav-icon-col">
                     <q-icon :name="link.icon" size="20px" />
                   </q-item-section>
 
                   <q-item-section>
-                    <q-item-label class="text-weight-medium">{{ translateTitle(link.title) }}</q-item-label>
+                    <q-item-label class="text-weight-medium ellipsis">{{
+                      translateTitle(link.title)
+                    }}</q-item-label>
                   </q-item-section>
 
                   <q-tooltip
@@ -315,19 +339,44 @@
           </div>
         </q-scroll-area>
 
-        <div class="workspace-shell__drawer-bottom q-pa-xs border-top">
+        <div class="workspace-shell__drawer-bottom">
+          <div v-if="!isMini" class="workspace-shell__drawer-footer-row">
+            <button
+              type="button"
+              class="workspace-shell__quick-jump"
+              aria-label="Quick jump to page"
+              @click="handleOpenCommandPalette"
+            >
+              <q-icon name="ph ph-magnifying-glass" size="15px" />
+              <span class="workspace-shell__quick-jump-label ellipsis">Quick jump</span>
+              <kbd class="workspace-shell__quick-jump-kbd">⌘K</kbd>
+            </button>
+
+            <q-btn
+              flat
+              round
+              dense
+              icon="ph ph-sign-out"
+              size="sm"
+              class="workspace-shell__logout-icon"
+              aria-label="Sign out"
+              @click="handleLogout"
+            >
+              <q-tooltip>Sign out</q-tooltip>
+            </q-btn>
+          </div>
+
           <q-btn
+            v-else
             flat
             dense
             no-caps
             class="workspace-shell__logout full-width"
+            aria-label="Sign out"
             @click="handleLogout"
           >
-            <div class="row items-center justify-center no-wrap q-gutter-x-sm">
-              <q-icon name="ph ph-sign-out" size="18px" color="grey-7" />
-              <span v-if="!isMini" class="text-grey-8 text-weight-medium text-caption">Sign out</span>
-            </div>
-            <q-tooltip v-if="isMini" anchor="center right" self="center left" :offset="[10, 10]">
+            <q-icon name="ph ph-sign-out" size="18px" />
+            <q-tooltip anchor="center right" self="center left" :offset="[10, 10]">
               Sign out
             </q-tooltip>
           </q-btn>
@@ -603,6 +652,53 @@ const authStore = useAuthStore();
 const $q = useQuasar();
 const { navPinned, setNavPinned, darkMode, setDarkMode, density, setDensity } = useAppearance();
 const miniState = ref(true);
+let miniHoverEnterTimer: ReturnType<typeof setTimeout> | null = null;
+let miniHoverLeaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearMiniHoverTimers = () => {
+  if (miniHoverEnterTimer) {
+    clearTimeout(miniHoverEnterTimer);
+    miniHoverEnterTimer = null;
+  }
+  if (miniHoverLeaveTimer) {
+    clearTimeout(miniHoverLeaveTimer);
+    miniHoverLeaveTimer = null;
+  }
+};
+
+const onDrawerMouseEnter = () => {
+  if (navPinned.value || $q.screen.lt.md) {
+    return;
+  }
+  if (miniHoverLeaveTimer) {
+    clearTimeout(miniHoverLeaveTimer);
+    miniHoverLeaveTimer = null;
+  }
+  if (!miniState.value) {
+    return;
+  }
+  miniHoverEnterTimer = setTimeout(() => {
+    miniState.value = false;
+    miniHoverEnterTimer = null;
+  }, 120);
+};
+
+const onDrawerMouseLeave = () => {
+  if (navPinned.value || $q.screen.lt.md) {
+    return;
+  }
+  if (miniHoverEnterTimer) {
+    clearTimeout(miniHoverEnterTimer);
+    miniHoverEnterTimer = null;
+  }
+  if (miniState.value) {
+    return;
+  }
+  miniHoverLeaveTimer = setTimeout(() => {
+    miniState.value = true;
+    miniHoverLeaveTimer = null;
+  }, 180);
+};
 
 const i18n = useI18n();
 
@@ -951,6 +1047,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  clearMiniHoverTimers();
   window.removeEventListener('keydown', handleKeyDown);
 
   if (typeof document === 'undefined') {
@@ -1205,7 +1302,36 @@ const confirmLogout = async () => {
 .workspace-shell__app-mark--mini {
   width: 24px;
   height: 24px;
-  margin-bottom: 0.15rem;
+}
+
+.workspace-shell--mini .workspace-shell__drawer-top {
+  justify-content: center;
+  padding: 0;
+}
+
+.workspace-shell--mini .workspace-shell__nav {
+  padding: 0.5rem 0.4rem 0.75rem;
+}
+
+.workspace-shell--mini .workspace-shell__nav-item,
+.workspace-shell--mini .workspace-shell__nav-group :deep(.q-item) {
+  padding: 0;
+  justify-content: center;
+}
+
+.workspace-shell--mini .workspace-shell__nav-icon-col {
+  min-width: 0 !important;
+  padding-right: 0 !important;
+  align-items: center;
+}
+
+.workspace-shell--mini .workspace-shell__nav-group :deep(.q-item__section--side),
+.workspace-shell--mini .workspace-shell__nav-group :deep(.q-expansion-item__content) {
+  display: none;
+}
+
+.workspace-shell__drawer--floating :deep(.q-drawer) {
+  box-shadow: var(--shell-shadow);
 }
 
 .workspace-shell__pin-btn {
@@ -1245,6 +1371,7 @@ const confirmLogout = async () => {
 }
 
 .workspace-shell__nav-item {
+  position: relative;
   min-height: 36px;
   height: 36px;
   padding: 0 10px;
@@ -1252,12 +1379,23 @@ const confirmLogout = async () => {
   color: var(--tf-neutral-muted);
   font-size: 13px;
   font-weight: 500;
-  transition: all 0.15s ease-in-out;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.workspace-shell__nav-icon-col {
+  min-width: 34px;
+  padding-right: 8px;
 }
 
 .workspace-shell__nav-item:hover {
   color: var(--tf-neutral-ink);
   background: color-mix(in srgb, var(--tf-neutral-ink) 4%, transparent);
+}
+
+.workspace-shell__nav-item:focus-visible,
+.workspace-shell__nav-sub-item:focus-visible {
+  outline: 2px solid var(--shell-accent);
+  outline-offset: -2px;
 }
 
 .workspace-shell__nav-item--active {
@@ -1266,6 +1404,33 @@ const confirmLogout = async () => {
   font-weight: 600;
   box-shadow: none !important;
   border: none !important;
+}
+
+.workspace-shell__nav-item--active::before,
+.workspace-shell__nav-sub-item.workspace-shell__nav-item--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--shell-accent);
+}
+
+.workspace-shell--mini .workspace-shell__nav-item--active::before {
+  left: 2px;
+  top: 8px;
+  bottom: 8px;
+}
+
+.workspace-shell__nav-header--has-active {
+  color: var(--tf-neutral-ink) !important;
+  font-weight: 600;
+}
+
+.workspace-shell__nav-header--has-active :deep(.q-icon) {
+  color: var(--shell-accent);
 }
 
 .workspace-shell__nav-group {
@@ -1279,15 +1444,17 @@ const confirmLogout = async () => {
 }
 
 .workspace-shell__nav-group :deep(.q-item) {
+  position: relative;
   min-height: 36px;
   height: 36px;
   padding: 0 10px;
   border-radius: 8px;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .workspace-shell__nav-sub-list {
-  margin: 2px 0 4px 18px;
-  padding-left: 8px;
+  margin: 2px 0 4px 19px;
+  padding-left: 10px;
   border-left: 1px solid var(--shell-border);
   display: flex;
   flex-direction: column;
@@ -1295,18 +1462,28 @@ const confirmLogout = async () => {
 }
 
 .workspace-shell__nav-sub-item {
+  position: relative;
   border-radius: 6px;
   min-height: 32px;
   height: 32px;
   padding: 0 8px;
   font-size: 12.5px;
   color: var(--tf-neutral-muted);
-  transition: all 0.15s ease-in-out;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.workspace-shell__nav-sub-item .sub-item-icon {
+  color: var(--tf-neutral-muted);
+  transition: color 0.15s ease;
 }
 
 .workspace-shell__nav-sub-item:hover {
   color: var(--tf-neutral-ink);
   background: color-mix(in srgb, var(--tf-neutral-ink) 4%, transparent);
+}
+
+.workspace-shell__nav-sub-item:hover .sub-item-icon {
+  color: var(--tf-neutral-ink);
 }
 
 .workspace-shell__nav-sub-item.workspace-shell__nav-item--active {
@@ -1315,6 +1492,10 @@ const confirmLogout = async () => {
   font-weight: 600;
   box-shadow: none !important;
   border: none !important;
+}
+
+.workspace-shell__nav-sub-item.workspace-shell__nav-item--active .sub-item-icon {
+  color: var(--shell-accent);
 }
 
 .workspace-shell__nav-sub-header {
@@ -1352,14 +1533,77 @@ const confirmLogout = async () => {
   border-top: 1px solid var(--shell-border);
 }
 
+.workspace-shell__drawer-footer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workspace-shell__quick-jump {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--shell-border);
+  background: var(--tf-neutral-canvas);
+  color: var(--tf-neutral-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.workspace-shell__quick-jump:hover {
+  color: var(--tf-neutral-ink);
+  border-color: var(--tf-neutral-border-strong);
+}
+
+.workspace-shell__quick-jump:focus-visible {
+  outline: 2px solid var(--shell-accent);
+  outline-offset: 1px;
+}
+
+.workspace-shell__quick-jump-label {
+  flex: 1 1 0;
+  text-align: left;
+}
+
+.workspace-shell__quick-jump-kbd {
+  font-family: var(--tf-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--shell-surface);
+  border: 1px solid var(--shell-border);
+  color: var(--tf-neutral-chrome);
+}
+
+.workspace-shell__logout-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--tf-neutral-muted);
+  flex-shrink: 0;
+}
+
+.workspace-shell__logout-icon:hover {
+  color: var(--tf-neutral-ink);
+  background: color-mix(in srgb, var(--tf-neutral-ink) 5%, transparent);
+}
+
 .workspace-shell__logout {
   width: 100%;
-  height: 36px;
+  height: 34px;
   border-radius: 8px;
   font-weight: 500;
   font-size: 13px;
   color: var(--tf-neutral-muted);
-  transition: all 0.15s ease-in-out;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .workspace-shell__logout:hover {
@@ -1388,6 +1632,12 @@ const confirmLogout = async () => {
 .command-palette-input :deep(.q-field__control) {
   background: transparent !important;
   padding: 0;
+}
+
+.command-palette-input :deep(.q-field__native:focus),
+.command-palette-input :deep(.q-field__native:focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 
 .command-palette-esc-kbd {
