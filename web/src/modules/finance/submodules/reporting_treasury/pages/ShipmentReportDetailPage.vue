@@ -1,22 +1,10 @@
 <template>
   <FinanceReportFrame
     layout="document"
+    hide-chrome
     :loading="isLoading"
     :error="error ? (error as Error).message : null"
-    @refresh="() => refetch()"
   >
-    <template #filters>
-      <div class="row items-center justify-between full-width q-gutter-sm">
-        <TfBtn
-          variant="tertiary"
-          size="sm"
-          icon="ph ph-arrow-left"
-          label="Back"
-          :to="listRoute"
-        />
-      </div>
-    </template>
-
     <ShipmentReportV2View
       v-if="!isLoading && summary"
       :summary="summary"
@@ -34,18 +22,13 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQuasar } from 'quasar';
-import { storeToRefs } from 'pinia';
 import FinanceReportFrame from '../components/FinanceReportFrame.vue';
-import TfBtn from 'src/components/ui/TfBtn.vue';
 import ShipmentReportV2View from '../components/shipmentReport/ShipmentReportV2View.vue';
-import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useShipmentReportDetail } from '../composables/useShipmentReportDetail';
 import type { UpdateShipmentReportDatesInput } from '../types/shipmentReportDetailTypes';
 
 const $q = useQuasar();
 const route = useRoute();
-const authStore = useAuthStore();
-const { tenantSlug } = storeToRefs(authStore);
 
 const shipmentId = computed(() => {
   const raw = route.params.shipmentId;
@@ -63,12 +46,7 @@ const {
   isSavingDates,
   recalculate,
   saveDates,
-  refetch,
 } = useShipmentReportDetail(shipmentId);
-
-const listRoute = computed(
-  () => `/${tenantSlug.value || 'tenant'}/app/finance/reports/shipment-report`,
-);
 
 async function onRecalculate() {
   try {

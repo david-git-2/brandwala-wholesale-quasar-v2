@@ -71,7 +71,9 @@ export interface GlobalShipment {
   received_weight: number | null;
   /** Plan name for cargo invoice weight (kg) */
   total_weight_kg?: number | null;
+  flight_boarded_date?: string | null;
   received_date: string | null;
+  closed_at?: string | null;
   /** Live column — dual-written with inventory_added */
   stock_ready: boolean;
   /** Plan name for stock posted */
@@ -495,6 +497,30 @@ const updateShipment = async (
 
   if (error) throw error;
   return normalizeShipment(data as GlobalShipment & Record<string, unknown>);
+};
+
+export interface UpdateShipmentDatesInput {
+  flight_boarded_date: string | null;
+  received_date: string | null;
+  closed_at: string | null;
+  bill_dates: Array<{ bill_id: number; invoice_date: string }>;
+}
+
+const updateShipmentDates = async (
+  tenantId: number,
+  shipmentId: number,
+  input: UpdateShipmentDatesInput,
+): Promise<void> => {
+  const { error } = await supabase.rpc('update_shipment_report_dates', {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+    p_flight_boarded_date: input.flight_boarded_date ?? undefined,
+    p_received_date: input.received_date ?? undefined,
+    p_closed_at: input.closed_at ?? undefined,
+    p_bill_dates: input.bill_dates as unknown as undefined,
+  });
+
+  if (error) throw error;
 };
 
 const lockShipmentCosts = async (shipmentId: number): Promise<GlobalShipment> => {
@@ -1515,6 +1541,7 @@ export const globalShipmentRepository = {
   createShipment,
   createShipmentDraft,
   updateShipment,
+  updateShipmentDates,
   lockShipmentCosts,
   archiveShipment,
   unarchiveShipment,

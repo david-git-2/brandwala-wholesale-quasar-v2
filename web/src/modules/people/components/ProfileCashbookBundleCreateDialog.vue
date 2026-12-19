@@ -68,7 +68,6 @@
 import { computed, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import type { CashbookPointRow } from 'src/modules/finance/submodules/bills_pays/repositories/cashbookRepository';
-import { cashbookRepository } from 'src/modules/finance/submodules/bills_pays/repositories/cashbookRepository';
 import { moneyKernelRepository } from 'src/modules/finance/submodules/bills_pays/repositories/moneyKernelRepository';
 import { createPayIdempotencyKey } from 'src/modules/finance/submodules/bills_pays/repositories/paysRepository';
 import { useBooksExchangeRateQuery } from 'src/modules/finance/submodules/bills_pays/composables/useBooksExchangeRateQuery';
@@ -180,24 +179,12 @@ const submit = async () => {
   saving.value = true;
   try {
     const pointCode = point.code?.trim() || 'main';
-    const existing = props.bundlesAtPoint ?? [];
-    const currenciesAtPoint = [
-      ...new Set(
-        existing.map((b) => b.currencyCode.toUpperCase()).concat(currencyCode),
-      ),
-    ];
     const prov = await moneyKernelRepository.provisionCashbookCurrency(
       props.booksTenantId,
       profileId,
       currencyCode,
       pointCode,
       rate,
-    );
-
-    await cashbookRepository.syncCashbookPointPots(
-      props.booksTenantId,
-      point.id,
-      currenciesAtPoint,
     );
 
     const bundleId: number | null =

@@ -208,15 +208,16 @@ BEGIN
     v_books_rate := 1.000000;
   ELSIF v_bill_currency = v_source_currency THEN
     v_books_rate := coalesce(
-      nullif(p_transaction_rate, 0),
-      nullif((v_cn_v.books_exchange_rate), 0),
       nullif(p_exchange_rate, 0),
+      nullif(v_bill_books_rate, 0),
+      nullif((v_cn_v.books_exchange_rate), 0),
+      nullif(p_transaction_rate, 0),
       money_kernel.fn_resolve_books_rate(v_cn_k.tenant_id, v_source_currency)
     );
   ELSE
     v_books_rate := coalesce(
-      nullif((v_cn_v.books_exchange_rate), 0),
       nullif(p_exchange_rate, 0),
+      nullif((v_cn_v.books_exchange_rate), 0),
       nullif(p_transaction_rate, 0),
       money_kernel.fn_resolve_books_rate(v_cn_k.tenant_id, v_source_currency),
       1.000000

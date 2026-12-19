@@ -63,7 +63,7 @@
               icon="ph ph-arrows-clockwise"
               :loading="isRecalculating"
               label="Recalculate"
-              @click="onRecalculate"
+              @click="emit('recalculate')"
             />
             <TfBtn
               variant="secondary"
@@ -92,6 +92,9 @@
           <div class="kpi-value font-mono">{{ fmtBdt(snap.net_cost_bdt) }}</div>
           <div class="kpi-sub">
             Gross {{ fmtBdt(snap.gross_cost_bdt) }} − {{ fmtBdt(snap.vendor_credit_bdt) }} credits
+            <template v-if="totalApDue > 0">
+              · <span class="text-warning font-mono">{{ fmtBdt(totalApDue) }} AP due</span>
+            </template>
           </div>
         </div>
 
@@ -107,7 +110,7 @@
               v-if="snap.unpaid_total_bdt > 0"
               type="button"
               class="inline-link font-mono text-warning"
-              @click="filterDueSales"
+              @click="filterDueBills"
             >
               {{ fmtBdt(snap.unpaid_total_bdt) }} due →
             </button>
@@ -120,9 +123,7 @@
             Net Cash Position
             <q-icon name="ph ph-info" size="13px" class="q-ml-xs muted-text cursor-pointer">
               <q-tooltip>
-                Total sales minus net landed spend for all {{ snap.arrived_qty.toLocaleString() }} arrived pcs.
-                Sold unit profit on the {{ snap.sold_qty.toLocaleString() }} sold pcs alone is
-                {{ fmtSignedBdt(soldUnitProfit) }}.
+                Total customer sales minus net landed spend for all {{ snap.arrived_qty.toLocaleString() }} arrived pcs.
               </q-tooltip>
             </q-icon>
           </div>
@@ -133,9 +134,9 @@
             {{ fmtSignedBdt(snap.net_cash_profit_bdt) }}
           </div>
           <div class="kpi-sub">
-            {{ costRecoveryPct }}% cost recovered · Sold unit profit
-            <span class="font-mono" :class="soldUnitProfit >= 0 ? 'text-positive' : 'text-negative'">
-              {{ fmtSignedBdt(soldUnitProfit) }}
+            {{ costRecoveryPct }}% cost recovered · AP
+            <span class="font-mono" :class="totalApDue > 0 ? 'text-warning' : 'text-positive'">
+              {{ totalApDue > 0 ? `${fmtBdt(totalApDue)} unpaid` : '100% paid' }}
             </span>
           </div>
         </div>
@@ -155,7 +156,7 @@
         <div class="unit-strip__items">
           <span>Goods <strong class="font-mono">{{ fmtBdtDec(unitGoods) }}</strong></span>
           <span class="muted-text">+</span>
-          <span>Flight <strong class="font-mono">{{ fmtBdtDec(unitFlight) }}</strong></span>
+          <span>Cargo <strong class="font-mono">{{ fmtBdtDec(unitFlight) }}</strong></span>
           <span class="muted-text">−</span>
           <span>Credits <strong class="font-mono text-positive">{{ fmtBdtDec(unitCredits) }}</strong></span>
           <span class="muted-text">=</span>
@@ -163,7 +164,7 @@
           <span class="unit-sep" />
           <span>Avg Sell <strong class="font-mono">{{ fmtBdtDec(avgSell) }}</strong></span>
           <span>
-            Avg Profit
+            Avg Spread
             <strong class="font-mono" :class="unitProfit >= 0 ? 'text-positive' : 'text-negative'">
               {{ fmtSignedBdtDec(unitProfit) }} ({{ unitMarginPct }}%)
             </strong>
@@ -179,13 +180,15 @@
           <div class="section-head q-mb-md">
             <div>
               <span class="section-title">From Sales to Cash Position</span>
-              <span class="text-caption muted-text q-ml-sm">Click any bar to inspect ledger</span>
+              <span class="text-caption muted-text q-ml-sm">Click any bar to inspect bills</span>
             </div>
             <span class="text-caption font-mono muted-text">
               {{
                 hoveredBridge
                   ? `${hoveredBridge.label}: ${hoveredBridge.exact} (${hoveredBridge.pct})`
-                  : `${cashMarginPct}% of sales`
+                  : hasUnsoldStock || hasCustomerDue
+                    ? `${hasCustomerDue ? 'Cash' : 'Net cash'} ${cashInHandPct}%${hasUnsoldStock ? ` · ${hasCustomerDue ? 'Cash + Stock' : 'Sold P&L'} ${endPositionPct}%` : ''} of sales`
+                    : `${cashMarginPct}% of sales`
               }}
             </span>
           </div>
@@ -209,11 +212,11 @@
               :class="{ 'wf-bar-group--dim': hoveredBridge && hoveredBridge.id !== bar.id }"
               @mouseenter="hoveredBridgeId = bar.id"
               @mouseleave="hoveredBridgeId = null"
-              @click="selectFromChart(bar.section)"
+              @click="bar.id === 'due' ? filterDueBills() : selectFromChart(bar.section)"
             >
               <rect :x="bar.x - 6" y="6" :width="bar.w + 12" height="196" fill="transparent" />
               <rect
-                v-if="selectedSection === bar.section && bar.id !== 'profit'"
+                v-if="selectedSection === bar.section && bar.id !== 'profit' && bar.id !== 'realized' && bar.id !== 'due'"
                 :x="bar.x - 3"
                 :y="bar.y - 3"
                 :width="bar.w + 6"
@@ -251,7 +254,7 @@
                   stroke-dashoffset="0"
                   @mouseenter="hoveredSlice = 'sold'"
                   @mouseleave="hoveredSlice = null"
-                  @click="selectFromChart('sales')"
+                  @click="selectFromChart('customer')"
                 />
                 <circle
                   cx="70"
@@ -277,7 +280,7 @@
             </div>
 
             <div class="donut-stats">
-              <div class="stat-row" @mouseenter="hoveredSlice = 'sold'" @mouseleave="hoveredSlice = null" @click="selectFromChart('sales')">
+              <div class="stat-row" @mouseenter="hoveredSlice = 'sold'" @mouseleave="hoveredSlice = null" @click="selectFromChart('customer')">
                 <div class="row items-center q-gutter-x-sm">
                   <span class="legend-dot legend-dot--sold" />
                   <span class="text-body2">Sold</span>
@@ -325,8 +328,8 @@
                 </div>
                 <div class="row items-center q-gutter-x-md text-caption muted-text q-mt-xs">
                   <span class="row items-center q-gutter-x-xs"><span class="legend-dot legend-dot--goods" /><span>Goods</span></span>
-                  <span class="row items-center q-gutter-x-xs"><span class="legend-dot legend-dot--flight" /><span>Flight</span></span>
-                  <span class="row items-center q-gutter-x-xs"><span class="legend-dot legend-dot--sold" /><span>Profit</span></span>
+                  <span class="row items-center q-gutter-x-xs"><span class="legend-dot legend-dot--flight" /><span>Cargo</span></span>
+                  <span class="row items-center q-gutter-x-xs"><span class="legend-dot legend-dot--sold" /><span>Spread</span></span>
                 </div>
               </div>
             </div>
@@ -335,10 +338,10 @@
       </div>
     </section>
 
-    <!-- 4. Navigable Ledger -->
+    <!-- 4. Bills & Stock Ledger (Customer · Vendor · Cargo · Others · Warehouse · Dates) -->
     <section ref="ledgerRef" class="section-block">
       <div class="q-mb-md">
-        <TfDrawerSectionTabs v-model="selectedSection" :tabs="sectionTabs" aria-label="Shipment report sections" />
+        <TfDrawerSectionTabs v-model="selectedSection" :tabs="sectionTabs" aria-label="Shipment bills and details" />
       </div>
 
       <div class="ledger-toolbar q-mb-md">
@@ -349,12 +352,13 @@
 
         <div v-if="selectedSection !== 'dates'" class="row items-center q-gutter-sm wrap">
           <TfDrawerSectionTabs
-            v-if="selectedSection === 'sales'"
-            v-model="salesFilter"
-            aria-label="Filter SKUs"
+            v-if="selectedSection === 'customer'"
+            v-model="customerFilter"
+            aria-label="Filter customer bills"
             :tabs="[
-              { name: 'all', label: 'All SKUs', activeColor: 'primary' },
-              { name: 'low', label: 'Loss / Low', activeColor: 'negative' },
+              { name: 'all', label: 'All Bills', activeColor: 'primary' },
+              { name: 'due', label: 'Has Due', activeColor: 'warning' },
+              { name: 'paid', label: 'Paid', activeColor: 'positive' },
             ]"
           />
           <q-input
@@ -364,7 +368,7 @@
             hide-bottom-space
             rounded
             clearable
-            placeholder="Filter SKU, PO, bill..."
+            placeholder="Filter bill #, customer, SKU..."
             class="ledger-search"
           >
             <template #prepend><q-icon name="ph ph-magnifying-glass" size="15px" /></template>
@@ -372,132 +376,200 @@
         </div>
       </div>
 
-      <div v-if="isDetailLoading" class="q-py-lg text-center muted-text">Loading ledger lines...</div>
+      <div v-if="isDetailLoading" class="q-py-lg text-center muted-text">Loading bill details...</div>
 
       <div v-else class="table-wrap">
-        <!-- SALES & SKUs -->
-        <table v-if="selectedSection === 'sales'" class="ledger-table">
+        <!-- 1. CUSTOMER BILLS -->
+        <table v-if="selectedSection === 'customer'" class="ledger-table">
           <thead>
             <tr>
-              <th class="sortable" @click="toggleSort('name')">SKU / Item {{ sortIcon('name') }}</th>
-              <th class="num sortable" @click="toggleSort('sold')">Sold {{ sortIcon('sold') }}</th>
-              <th class="num sortable" @click="toggleSort('revenue')">Revenue {{ sortIcon('revenue') }}</th>
-              <th class="num sortable" @click="toggleSort('profit')">Profit {{ sortIcon('profit') }}</th>
-              <th class="num sortable" @click="toggleSort('margin')">Margin {{ sortIcon('margin') }}</th>
+              <th>Bill #</th>
+              <th>Type</th>
+              <th>Delivery</th>
+              <th>Customer</th>
+              <th>Date</th>
+              <th>Status</th>
+              <th>Payment</th>
+              <th class="num">Qty</th>
+              <th class="num">Billed (Shipment)</th>
+              <th class="num">Due</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in filteredSalesRows" :key="row.sku">
+            <tr v-for="b in filteredCustomerBills" :key="b.id">
               <td>
-                <div class="text-weight-medium">{{ row.name }}</div>
-                <div class="text-caption muted-text font-mono">{{ row.sku }}</div>
+                <button type="button" class="inline-link font-mono text-weight-medium" @click="openBillDetail(b.id)">
+                  {{ b.invoice_no }}
+                </button>
               </td>
-              <td class="num font-mono">{{ row.sold.toLocaleString() }} / {{ row.total.toLocaleString() }}</td>
-              <td class="num font-mono">{{ fmtBdt(row.revenue) }}</td>
-              <td class="num font-mono" :class="row.profit >= 0 ? 'text-positive' : 'text-negative'">{{ fmtSignedBdt(row.profit) }}</td>
-              <td class="num font-mono" :class="row.margin < 0 ? 'text-negative' : ''">{{ row.margin.toFixed(1) }}%</td>
+              <td class="text-capitalize">{{ b.invoice_type || '—' }}</td>
+              <td class="text-capitalize">{{ b.delivery_kind || '—' }}</td>
+              <td>{{ b.customer_name }}</td>
+              <td class="font-mono muted-text">{{ fmtDate(b.invoice_date) }}</td>
+              <td><TfStatusBadge :status="b.bill_status" /></td>
+              <td><TfStatusBadge :status="b.payment_status" /></td>
+              <td class="num font-mono">{{ b.attributed_qty.toLocaleString() }}</td>
+              <td class="num font-mono">{{ fmtBdt(b.attributed_revenue_bdt) }}</td>
+              <td class="num font-mono" :class="b.open_bdt > 0 ? 'text-warning text-weight-bold' : 'text-positive'">
+                {{ b.open_bdt > 0 ? fmtBdt(b.open_bdt) : '৳0' }}
+              </td>
             </tr>
-            <tr v-if="filteredSalesRows.length === 0">
-              <td colspan="5" class="text-center muted-text q-py-lg">No matching SKUs</td>
+            <tr v-if="filteredCustomerBills.length === 0">
+              <td colspan="10" class="text-center muted-text q-py-lg">No matching customer bills</td>
             </tr>
           </tbody>
-          <tfoot v-if="filteredSalesRows.length > 0">
+          <tfoot v-if="filteredCustomerBills.length > 0">
             <tr class="totals-row">
-              <td>Total ({{ filteredSalesRows.length }} SKUs)</td>
-              <td class="num font-mono">{{ salesTotals.sold.toLocaleString() }} / {{ salesTotals.total.toLocaleString() }}</td>
-              <td class="num font-mono">{{ fmtBdt(salesTotals.revenue) }}</td>
-              <td class="num font-mono" :class="salesTotals.profit >= 0 ? 'text-positive' : 'text-negative'">{{ fmtSignedBdt(salesTotals.profit) }}</td>
-              <td class="num font-mono">{{ salesTotals.margin.toFixed(1) }}%</td>
+              <td colspan="7">Total ({{ filteredCustomerBills.length }} bills)</td>
+              <td class="num font-mono">{{ customerTotals.qty.toLocaleString() }}</td>
+              <td class="num font-mono">{{ fmtBdt(customerTotals.billed) }}</td>
+              <td class="num font-mono" :class="customerTotals.due > 0 ? 'text-warning' : 'text-positive'">
+                {{ fmtBdt(customerTotals.due) }}
+              </td>
             </tr>
           </tfoot>
         </table>
 
-        <!-- GOODS -->
-        <table v-else-if="selectedSection === 'goods'" class="ledger-table">
+        <!-- 2. VENDOR BILLS (Goods) -->
+        <table v-else-if="selectedSection === 'vendor'" class="ledger-table">
           <thead>
             <tr>
               <th>Bill #</th>
               <th>Status</th>
+              <th>Payment</th>
               <th class="num">Foreign</th>
-              <th class="num">FX Rate</th>
-              <th class="num">BDT</th>
+              <th class="num">FX</th>
+              <th class="num">Total (BDT)</th>
+              <th class="num">Due (BDT)</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="b in goodsBills" :key="b.id">
-              <td class="font-mono text-weight-medium">{{ b.invoice_no }}</td>
+            <tr v-for="b in filteredVendorBills" :key="b.id">
+              <td>
+                <button type="button" class="inline-link font-mono text-weight-medium" @click="openBillDetail(b.id)">
+                  {{ b.invoice_no }}
+                </button>
+              </td>
               <td><TfStatusBadge :status="b.invoice_status" /></td>
+              <td><TfStatusBadge :status="b.payment_status || 'unpaid'" /></td>
               <td class="num font-mono">{{ b.txn_currency_code ?? '' }} {{ Number(b.txn_total_amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 }) }}</td>
-              <td class="num font-mono">{{ b.books_exchange_rate ? Number(b.books_exchange_rate).toFixed(2) : '—' }}</td>
+              <td class="num font-mono">{{ fmtBillFx(b) }}</td>
               <td class="num font-mono">{{ fmtBdt(Number(b.bdt_amount ?? b.total_amount)) }}</td>
+              <td class="num font-mono" :class="Number(b.open_books ?? b.due_amount ?? 0) > 0 ? 'text-warning text-weight-bold' : 'text-positive'">
+                {{ fmtBdt(Number(b.open_books ?? b.due_amount ?? 0)) }}
+              </td>
+            </tr>
+            <tr v-if="filteredVendorBills.length === 0">
+              <td colspan="7" class="text-center muted-text q-py-lg">No vendor bills</td>
             </tr>
           </tbody>
-          <tfoot>
+          <tfoot v-if="filteredVendorBills.length > 0">
             <tr class="totals-row">
-              <td colspan="4">Total Goods</td>
-              <td class="num font-mono">{{ fmtBdt(snap.goods_cost_bdt) }}</td>
+              <td colspan="5">Total Vendor Bills</td>
+              <td class="num font-mono">{{ fmtBdt(vendorTotals.total) }}</td>
+              <td class="num font-mono" :class="vendorTotals.due > 0 ? 'text-warning' : 'text-positive'">{{ fmtBdt(vendorTotals.due) }}</td>
             </tr>
           </tfoot>
         </table>
 
-        <!-- FLIGHT -->
-        <table v-else-if="selectedSection === 'flight'" class="ledger-table">
+        <!-- 3. CARGO BILLS (Freight) -->
+        <table v-else-if="selectedSection === 'cargo'" class="ledger-table">
           <thead>
             <tr>
               <th>Bill #</th>
               <th>Status</th>
+              <th>Payment</th>
               <th class="num">Foreign</th>
-              <th class="num">BDT</th>
+              <th class="num">FX</th>
+              <th class="num">Total (BDT)</th>
+              <th class="num">Due (BDT)</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="b in freightBills" :key="b.id">
-              <td class="font-mono text-weight-medium">{{ b.invoice_no }}</td>
+            <tr v-for="b in filteredCargoBills" :key="b.id">
+              <td>
+                <button type="button" class="inline-link font-mono text-weight-medium" @click="openBillDetail(b.id)">
+                  {{ b.invoice_no }}
+                </button>
+              </td>
               <td><TfStatusBadge :status="b.invoice_status" /></td>
+              <td><TfStatusBadge :status="b.payment_status || 'unpaid'" /></td>
               <td class="num font-mono">{{ b.txn_currency_code ?? '' }} {{ Number(b.txn_total_amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2 }) }}</td>
+              <td class="num font-mono">{{ fmtBillFx(b) }}</td>
               <td class="num font-mono">{{ fmtBdt(Number(b.bdt_amount ?? b.total_amount)) }}</td>
+              <td class="num font-mono" :class="Number(b.open_books ?? b.due_amount ?? 0) > 0 ? 'text-warning text-weight-bold' : 'text-positive'">
+                {{ fmtBdt(Number(b.open_books ?? b.due_amount ?? 0)) }}
+              </td>
+            </tr>
+            <tr v-if="filteredCargoBills.length === 0">
+              <td colspan="7" class="text-center muted-text q-py-lg">No cargo bills</td>
             </tr>
           </tbody>
-          <tfoot>
+          <tfoot v-if="filteredCargoBills.length > 0">
             <tr class="totals-row">
-              <td colspan="3">Total Flight &amp; Logistics</td>
-              <td class="num font-mono">{{ fmtBdt(snap.freight_cost_bdt) }}</td>
+              <td colspan="5">Total Cargo Bills</td>
+              <td class="num font-mono">{{ fmtBdt(cargoTotals.total) }}</td>
+              <td class="num font-mono" :class="cargoTotals.due > 0 ? 'text-warning' : 'text-positive'">{{ fmtBdt(cargoTotals.due) }}</td>
             </tr>
           </tfoot>
         </table>
 
-        <!-- CREDITS -->
-        <table v-else-if="selectedSection === 'credits'" class="ledger-table">
-          <thead>
-            <tr>
-              <th>Credit Note</th>
-              <th>Reason</th>
-              <th>Applied To</th>
-              <th class="num">Foreign</th>
-              <th class="num">BDT</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="cn in creditNotes" :key="cn.id">
-              <td class="font-mono text-weight-medium">{{ cn.invoice_no }}</td>
-              <td>{{ cn.reason || 'Post-invoice adjustment' }}</td>
-              <td class="font-mono">{{ cn.parent_invoice_no || '—' }}</td>
-              <td class="num font-mono">{{ cn.txn_currency_code }} {{ Number(cn.txn_amount).toFixed(2) }}</td>
-              <td class="num font-mono text-positive">+{{ fmtBdt(cn.bdt_credit) }}</td>
-            </tr>
-            <tr v-if="creditNotes.length === 0">
-              <td colspan="5" class="text-center muted-text q-py-lg">No vendor credits</td>
-            </tr>
-          </tbody>
-          <tfoot v-if="creditNotes.length > 0">
-            <tr class="totals-row">
-              <td colspan="4">Total Vendor Credits</td>
-              <td class="num font-mono text-positive">+{{ fmtBdt(snap.vendor_credit_bdt) }}</td>
-            </tr>
-          </tfoot>
-        </table>
+        <!-- 4. OTHERS (Vendor Credits + Other AP Bills) -->
+        <div v-else-if="selectedSection === 'others'" class="column q-gutter-y-md">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th>Credit Note / Bill #</th>
+                <th>Type / Reason</th>
+                <th>Applied To</th>
+                <th>Status</th>
+                <th>Payment</th>
+                <th class="num">Foreign</th>
+                <th class="num">FX</th>
+                <th class="num">Settled (BDT)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="cn in creditNotes" :key="`cn-${cn.id}`">
+                <td>
+                  <button type="button" class="inline-link font-mono text-weight-medium" @click="openBillDetail(cn.id)">
+                    {{ cn.invoice_no }}
+                  </button>
+                </td>
+                <td>Vendor Credit · {{ cn.reason || 'Post-invoice adjustment' }}</td>
+                <td class="font-mono">{{ cn.parent_invoice_no || '—' }}</td>
+                <td><TfStatusBadge :status="cn.invoice_status" /></td>
+                <td><TfStatusBadge :status="cn.payment_status || 'unpaid'" /></td>
+                <td class="num font-mono">{{ cn.txn_currency_code }} {{ Number(cn.txn_amount).toFixed(2) }}</td>
+                <td class="num font-mono">
+                  {{ cn.bdt_credit > 0 && cn.txn_amount > 0 ? `৳${(cn.bdt_credit / cn.txn_amount).toFixed(2)}` : '—' }}
+                </td>
+                <td class="num font-mono" :class="cn.bdt_credit > 0 ? 'text-positive' : 'muted-text'">
+                  {{ cn.bdt_credit > 0 ? `+${fmtBdt(cn.bdt_credit)}` : '—' }}
+                </td>
+              </tr>
+              <tr v-for="b in otherApBills" :key="`other-${b.id}`">
+                <td>
+                  <button type="button" class="inline-link font-mono text-weight-medium" @click="openBillDetail(b.id)">
+                    {{ b.invoice_no }}
+                  </button>
+                </td>
+                <td class="text-capitalize">{{ b.ap_kind || 'Other Charge' }}</td>
+                <td class="font-mono">—</td>
+                <td><TfStatusBadge :status="b.invoice_status" /></td>
+                <td><TfStatusBadge :status="b.payment_status || 'unpaid'" /></td>
+                <td class="num font-mono">{{ b.txn_currency_code ?? '' }} {{ Number(b.txn_total_amount ?? 0).toFixed(2) }}</td>
+                <td class="num font-mono">{{ fmtBillFx(b) }}</td>
+                <td class="num font-mono">{{ fmtBdt(Number(b.bdt_amount ?? b.total_amount)) }}</td>
+              </tr>
+              <tr v-if="creditNotes.length === 0 && otherApBills.length === 0">
+                <td colspan="8" class="text-center muted-text q-py-lg">No credits or other bills</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-        <!-- WAREHOUSE -->
+        <!-- 5. WAREHOUSE -->
         <table v-else-if="selectedSection === 'stock'" class="ledger-table">
           <thead>
             <tr>
@@ -534,7 +606,7 @@
           </tfoot>
         </table>
 
-        <!-- DATES TAB -->
+        <!-- 6. DATES TAB -->
         <div v-else-if="selectedSection === 'dates'" class="dates-panel">
           <div class="dates-grid q-mb-md">
             <div>
@@ -586,6 +658,8 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import type { TfDrawerSectionTab } from 'src/components/ui/TfDrawerSectionTabs.vue';
@@ -596,7 +670,7 @@ import type {
   UpdateShipmentReportDatesInput,
 } from '../../types/shipmentReportDetailTypes';
 
-type SectionId = 'sales' | 'goods' | 'flight' | 'credits' | 'stock' | 'dates';
+type SectionId = 'customer' | 'vendor' | 'cargo' | 'others' | 'stock' | 'dates';
 
 const props = defineProps<{
   summary: ShipmentReportSummaryResponse;
@@ -611,17 +685,21 @@ const emit = defineEmits<{
   saveDates: [input: UpdateShipmentReportDatesInput];
 }>();
 
+const router = useRouter();
+function openBillDetail(billId: number | null | undefined) {
+  if (!billId || !router) return;
+  void router.push(billDetailRoute(billId));
+}
+
 const header = computed(() => props.summary.header);
 const snap = computed(() => props.summary.snapshot);
 
-const selectedSection = ref<SectionId>('sales');
+const selectedSection = ref<SectionId>('customer');
 const ledgerRef = ref<HTMLElement | null>(null);
 const hoveredBridgeId = ref<string | null>(null);
 const hoveredSlice = ref<'sold' | 'stock' | null>(null);
 const searchQuery = ref('');
-const salesFilter = ref<'all' | 'low'>('all');
-const sortKey = ref<'name' | 'sold' | 'revenue' | 'profit' | 'margin'>('revenue');
-const sortDir = ref<'asc' | 'desc'>('desc');
+const customerFilter = ref<'all' | 'due' | 'paid'>('all');
 const copiedSummary = ref(false);
 const dateError = ref<string | null>(null);
 
@@ -643,13 +721,12 @@ watch(
     dateForm.flight_boarded_date = sum.header.flight_boarded_date ?? '';
     dateForm.received_date = sum.header.received_date ?? '';
     dateForm.closed_at = sum.header.closed_at ? sum.header.closed_at.slice(0, 10) : '';
-    const cb = (det?.customer_bills ?? []).map((b) => ({
+    dateForm.bill_dates = (det?.customer_bills ?? []).map((b) => ({
       bill_id: b.id,
       invoice_no: b.invoice_no,
       kind: 'Customer Sale',
       invoice_date: b.invoice_date ? b.invoice_date.slice(0, 10) : '',
     }));
-    dateForm.bill_dates = cb;
   },
   { immediate: true },
 );
@@ -666,7 +743,6 @@ const avgSell = computed(() => (snap.value.sold_qty > 0 ? snap.value.total_sell_
 const unitProfit = computed(() => (snap.value.sold_qty > 0 ? avgSell.value - unitLanded.value : 0));
 const unitMarginPct = computed(() => (avgSell.value > 0 ? ((unitProfit.value / avgSell.value) * 100).toFixed(1) : '0.0'));
 
-const soldUnitProfit = computed(() => Math.round(snap.value.total_sell_bdt - snap.value.sold_cogs_bdt));
 const projectedFinalProfit = computed(() =>
   Math.round(snap.value.net_cash_profit_bdt + snap.value.warehouse_remaining * avgSell.value),
 );
@@ -687,6 +763,16 @@ const costRecoveryPct = computed(() =>
 );
 const cashMarginPct = computed(() =>
   snap.value.total_sell_bdt > 0 ? ((snap.value.net_cash_profit_bdt / snap.value.total_sell_bdt) * 100).toFixed(1) : '0.0',
+);
+const hasCustomerDue = computed(() => snap.value.unpaid_total_bdt > 0);
+const hasUnsoldStock = computed(() => snap.value.warehouse_remaining > 0 && snap.value.warehouse_value_bdt > 0);
+const cashInHandBdt = computed(() => snap.value.net_cash_profit_bdt - (hasCustomerDue.value ? snap.value.unpaid_total_bdt : 0));
+const cashInHandPct = computed(() =>
+  snap.value.total_sell_bdt > 0 ? ((cashInHandBdt.value / snap.value.total_sell_bdt) * 100).toFixed(1) : '0.0',
+);
+const endPositionBdt = computed(() => cashInHandBdt.value + (hasUnsoldStock.value ? snap.value.warehouse_value_bdt : 0));
+const endPositionPct = computed(() =>
+  snap.value.total_sell_bdt > 0 ? ((endPositionBdt.value / snap.value.total_sell_bdt) * 100).toFixed(1) : '0.0',
 );
 
 const spreadPct = computed(() => {
@@ -722,6 +808,31 @@ function fmtDate(d: string | null | undefined) {
   if (!d) return '—';
   return d.slice(0, 10);
 }
+function billFxRate(b: {
+  books_exchange_rate: number | null;
+  txn_total_amount: number | null;
+  bdt_amount?: number | null;
+  txn_currency_code: string | null;
+}) {
+  if (b.books_exchange_rate && Number(b.books_exchange_rate) > 0) {
+    return Number(b.books_exchange_rate);
+  }
+  const txn = Number(b.txn_total_amount ?? 0);
+  const bdt = Number(b.bdt_amount ?? 0);
+  if (txn > 0 && bdt > 0 && (b.txn_currency_code ?? 'BDT').toUpperCase() !== 'BDT') {
+    return bdt / txn;
+  }
+  return null;
+}
+function fmtBillFx(b: {
+  books_exchange_rate: number | null;
+  txn_total_amount: number | null;
+  bdt_amount?: number | null;
+  txn_currency_code: string | null;
+}) {
+  const r = billFxRate(b);
+  return r != null ? `৳${r.toFixed(2)}` : '—';
+}
 function fmtRelativeTime(ts: string) {
   const diffMin = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
   if (diffMin < 1) return 'just now';
@@ -737,11 +848,12 @@ const WF_HEIGHT = WF_BOTTOM - WF_TOP;
 
 const wfBounds = computed(() => {
   const s = snap.value;
-  const afterGoods = s.total_sell_bdt - s.goods_cost_bdt;
+  const collectedSales = s.total_sell_bdt - (hasCustomerDue.value ? s.unpaid_total_bdt : 0);
+  const afterGoods = collectedSales - s.goods_cost_bdt;
   const afterFlight = afterGoods - s.freight_cost_bdt;
   const afterCredits = afterFlight + s.vendor_credit_bdt;
-  const minVal = Math.min(0, afterGoods, afterFlight, afterCredits, s.net_cash_profit_bdt);
-  const maxVal = Math.max(s.total_sell_bdt, 1);
+  const minVal = Math.min(0, collectedSales, afterGoods, afterFlight, afterCredits, cashInHandBdt.value, endPositionBdt.value);
+  const maxVal = Math.max(s.total_sell_bdt, endPositionBdt.value, 1);
   return { minVal, span: Math.max(maxVal - minVal, 1) };
 });
 function yForVal(v: number) {
@@ -750,81 +862,154 @@ function yForVal(v: number) {
 const wfZeroY = computed(() => yForVal(0));
 const waterfallTicks = computed(() => [0, 0.33, 0.66, 1].map((r) => ({ y: WF_BOTTOM - r * WF_HEIGHT })));
 
-const waterfallBars = computed(() => {
+const waterfallModel = computed(() => {
   const s = snap.value;
   const base = s.total_sell_bdt || 1;
-  const afterGoods = s.total_sell_bdt - s.goods_cost_bdt;
+  const showDue = hasCustomerDue.value;
+  const showStock = hasUnsoldStock.value;
+  const collectedSales = s.total_sell_bdt - (showDue ? s.unpaid_total_bdt : 0);
+  const afterGoods = collectedSales - s.goods_cost_bdt;
   const afterFlight = afterGoods - s.freight_cost_bdt;
   const afterCredits = afterFlight + s.vendor_credit_bdt;
   const rect = (v1: number, v2: number) => ({
     y: Math.min(yForVal(v1), yForVal(v2)),
     h: Math.abs(yForVal(v2) - yForVal(v1)),
   });
-  return [
-    { id: 'sales', label: 'Sales', short: fmtShort(s.total_sell_bdt), exact: fmtBdt(s.total_sell_bdt), pct: '100%', x: 24, w: 58, ...rect(0, s.total_sell_bdt), fillClass: 'wf-fill-sales', textClass: '', section: 'sales' as SectionId },
-    { id: 'goods', label: 'Goods', short: fmtShort(-s.goods_cost_bdt), exact: fmtSignedBdt(-s.goods_cost_bdt), pct: `${((-s.goods_cost_bdt / base) * 100).toFixed(1)}%`, x: 126, w: 58, ...rect(s.total_sell_bdt, afterGoods), fillClass: 'wf-fill-goods', textClass: '', section: 'goods' as SectionId },
-    { id: 'flight', label: 'Flight', short: fmtShort(-s.freight_cost_bdt), exact: fmtSignedBdt(-s.freight_cost_bdt), pct: `${((-s.freight_cost_bdt / base) * 100).toFixed(1)}%`, x: 228, w: 58, ...rect(afterGoods, afterFlight), fillClass: 'wf-fill-flight', textClass: '', section: 'flight' as SectionId },
-    { id: 'credits', label: 'Credits', short: `+${fmtShort(s.vendor_credit_bdt)}`, exact: fmtSignedBdt(s.vendor_credit_bdt), pct: `+${((s.vendor_credit_bdt / base) * 100).toFixed(1)}%`, x: 330, w: 58, ...rect(afterFlight, afterCredits), fillClass: 'wf-fill-profit', textClass: 'wf-text-positive', section: 'credits' as SectionId },
-    { id: 'profit', label: 'Net Cash', short: fmtShort(s.net_cash_profit_bdt), exact: fmtSignedBdt(s.net_cash_profit_bdt), pct: `${((s.net_cash_profit_bdt / base) * 100).toFixed(1)}%`, x: 432, w: 58, ...rect(0, s.net_cash_profit_bdt), fillClass: s.net_cash_profit_bdt >= 0 ? 'wf-fill-profit' : 'wf-fill-negative', textClass: s.net_cash_profit_bdt >= 0 ? 'wf-text-positive' : 'wf-text-negative', section: 'sales' as SectionId },
+
+  const rawBars: Array<{
+    id: string;
+    label: string;
+    short: string;
+    exact: string;
+    pct: string;
+    y: number;
+    h: number;
+    connY?: number;
+    fillClass: string;
+    textClass: string;
+    section: SectionId;
+  }> = [
+    { id: 'sales', label: 'Sales', short: fmtShort(s.total_sell_bdt), exact: fmtBdt(s.total_sell_bdt), pct: s.total_sell_bdt > 0 ? '100%' : '0%', ...rect(0, s.total_sell_bdt), connY: yForVal(s.total_sell_bdt), fillClass: 'wf-fill-sales', textClass: '', section: 'customer' },
   ];
+  if (showDue) {
+    rawBars.push({
+      id: 'due', label: 'Cust. Due', short: fmtShort(-s.unpaid_total_bdt), exact: fmtSignedBdt(-s.unpaid_total_bdt), pct: `${((-s.unpaid_total_bdt / base) * 100).toFixed(1)}%`, ...rect(s.total_sell_bdt, collectedSales), connY: yForVal(collectedSales), fillClass: 'wf-fill-stock', textClass: 'wf-text-warning', section: 'customer',
+    });
+  }
+  rawBars.push(
+    { id: 'goods', label: 'Vendor', short: fmtShort(-s.goods_cost_bdt), exact: fmtSignedBdt(-s.goods_cost_bdt), pct: `${((-s.goods_cost_bdt / base) * 100).toFixed(1)}%`, ...rect(collectedSales, afterGoods), connY: yForVal(afterGoods), fillClass: 'wf-fill-goods', textClass: '', section: 'vendor' },
+    { id: 'flight', label: 'Cargo', short: fmtShort(-s.freight_cost_bdt), exact: fmtSignedBdt(-s.freight_cost_bdt), pct: `${((-s.freight_cost_bdt / base) * 100).toFixed(1)}%`, ...rect(afterGoods, afterFlight), connY: yForVal(afterFlight), fillClass: 'wf-fill-flight', textClass: '', section: 'cargo' },
+    { id: 'credits', label: 'Credits', short: `+${fmtShort(s.vendor_credit_bdt)}`, exact: fmtSignedBdt(s.vendor_credit_bdt), pct: `+${((s.vendor_credit_bdt / base) * 100).toFixed(1)}%`, ...rect(afterFlight, afterCredits), connY: yForVal(afterCredits), fillClass: 'wf-fill-profit', textClass: 'wf-text-positive', section: 'others' },
+    {
+      id: 'profit',
+      label: showDue ? 'Cash Pos.' : 'Net Cash',
+      short: fmtShort(cashInHandBdt.value),
+      exact: fmtSignedBdt(cashInHandBdt.value),
+      pct: `${cashInHandPct.value}%`,
+      ...rect(0, cashInHandBdt.value),
+      connY: yForVal(cashInHandBdt.value),
+      fillClass: cashInHandBdt.value >= 0 ? 'wf-fill-profit' : 'wf-fill-negative',
+      textClass: cashInHandBdt.value >= 0 ? 'wf-text-positive' : 'wf-text-negative',
+      section: 'customer',
+    },
+  );
+  if (showStock) {
+    const endVal = endPositionBdt.value;
+    rawBars.push(
+      { id: 'stock', label: 'In Stock', short: `+${fmtShort(s.warehouse_value_bdt)}`, exact: fmtSignedBdt(s.warehouse_value_bdt), pct: `+${((s.warehouse_value_bdt / base) * 100).toFixed(1)}%`, ...rect(cashInHandBdt.value, endVal), connY: yForVal(endVal), fillClass: 'wf-fill-stock', textClass: 'wf-text-warning', section: 'stock' },
+      { id: 'realized', label: showDue ? 'Cash+Stock' : 'Sold P&L', short: fmtShort(endVal), exact: fmtSignedBdt(endVal), pct: `${endPositionPct.value}%`, ...rect(0, endVal), fillClass: endVal >= 0 ? 'wf-fill-profit' : 'wf-fill-negative', textClass: endVal >= 0 ? 'wf-text-positive' : 'wf-text-negative', section: 'customer' },
+    );
+  }
+
+  const slot = 480 / rawBars.length;
+  const w = Math.min(58, Math.round(slot * 0.62));
+  const bars = rawBars.map((b, i) => ({
+    ...b,
+    x: Math.round(20 + i * slot + (slot - w) / 2),
+    w,
+  }));
+  const connectors = bars.slice(0, -1).map((b, i) => ({
+    x1: b.x + b.w,
+    x2: bars[i + 1]!.x,
+    y: b.connY!,
+  }));
+  return { bars, connectors };
 });
-const waterfallConnectors = computed(() => {
-  const s = snap.value;
-  return [
-    { x1: 82, x2: 126, y: yForVal(s.total_sell_bdt) },
-    { x1: 184, x2: 228, y: yForVal(s.total_sell_bdt - s.goods_cost_bdt) },
-    { x1: 286, x2: 330, y: yForVal(s.total_sell_bdt - s.goods_cost_bdt - s.freight_cost_bdt) },
-    { x1: 388, x2: 432, y: yForVal(s.net_cash_profit_bdt) },
-  ];
-});
+const waterfallBars = computed(() => waterfallModel.value.bars);
+const waterfallConnectors = computed(() => waterfallModel.value.connectors);
 const hoveredBridge = computed(() => waterfallBars.value.find((b) => b.id === hoveredBridgeId.value) ?? null);
 
 const circumference = 2 * Math.PI * 54;
 const soldDash = computed(() => circumference * (snap.value.sold_qty / shouldDenom.value));
 const stockDash = computed(() => circumference * (snap.value.warehouse_remaining / shouldDenom.value));
 
-// Detail rows
+// Bills & Payment Status
 const qLower = computed(() => (searchQuery.value || '').trim().toLowerCase());
-const salesRows = computed(() =>
-  (props.detail?.pnl?.items ?? []).map((it) => {
-    const rev = Number(it.sold_revenue ?? 0);
-    const prof = Number(it.gross_profit ?? 0);
+
+const unpaidByBillId = computed(() => {
+  const map = new Map<number, { open_bdt: number; payment_status: string | null }>();
+  for (const u of props.detail?.unpaid_customers ?? []) {
+    map.set(u.bill_id, { open_bdt: Number(u.open_bdt ?? 0), payment_status: u.payment_status });
+  }
+  return map;
+});
+
+const customerBills = computed(() =>
+  (props.detail?.customer_bills ?? []).map((b) => {
+    const unpaid = unpaidByBillId.value.get(b.id);
+    const openBdt = unpaid?.open_bdt ?? 0;
+    const billStatus = b.bill_status || (openBdt > 0 ? 'issued' : 'paid');
     return {
-      sku: it.barcode || String(it.item_id),
-      name: it.product_name,
-      sold: Number(it.sold_qty ?? 0),
-      total: Number(it.inbound_qty ?? 0),
-      revenue: rev,
-      profit: prof,
-      margin: rev > 0 ? (prof / rev) * 100 : 0,
+      ...b,
+      bill_status: billStatus,
+      open_bdt: openBdt,
+      payment_status: unpaid?.payment_status ?? (openBdt > 0 ? 'partial' : billStatus === 'draft' ? 'unpaid' : 'paid'),
     };
   }),
 );
-const filteredSalesRows = computed(() => {
-  let rows = salesRows.value.filter((r) => {
-    if (salesFilter.value === 'low' && r.margin >= 10) return false;
-    if (!qLower.value) return true;
-    return r.name.toLowerCase().includes(qLower.value) || r.sku.toLowerCase().includes(qLower.value);
-  });
-  rows = [...rows].sort((a, b) => {
-    const av = a[sortKey.value];
-    const bv = b[sortKey.value];
-    const cmp = typeof av === 'string' && typeof bv === 'string' ? av.localeCompare(bv) : Number(av) - Number(bv);
-    return sortDir.value === 'asc' ? cmp : -cmp;
-  });
-  return rows;
-});
-const salesTotals = computed(() => {
-  const sold = filteredSalesRows.value.reduce((s, r) => s + r.sold, 0);
-  const total = filteredSalesRows.value.reduce((s, r) => s + r.total, 0);
-  const revenue = filteredSalesRows.value.reduce((s, r) => s + r.revenue, 0);
-  const profit = filteredSalesRows.value.reduce((s, r) => s + r.profit, 0);
-  return { sold, total, revenue, profit, margin: revenue > 0 ? (profit / revenue) * 100 : 0 };
-});
 
-const goodsBills = computed(() => (props.detail?.ap_bills ?? []).filter((b) => b.ap_kind === 'material'));
-const freightBills = computed(() => (props.detail?.ap_bills ?? []).filter((b) => b.ap_kind === 'freight'));
+const filteredCustomerBills = computed(() =>
+  customerBills.value.filter((b) => {
+    if (customerFilter.value === 'due' && b.open_bdt <= 0) return false;
+    if (customerFilter.value === 'paid' && b.open_bdt > 0) return false;
+    if (!qLower.value) return true;
+    return (
+      b.invoice_no.toLowerCase().includes(qLower.value) ||
+      b.customer_name.toLowerCase().includes(qLower.value)
+    );
+  }),
+);
+
+const customerTotals = computed(() => ({
+  qty: filteredCustomerBills.value.reduce((s, b) => s + Number(b.attributed_qty ?? 0), 0),
+  billed: filteredCustomerBills.value.reduce((s, b) => s + Number(b.attributed_revenue_bdt ?? 0), 0),
+  due: filteredCustomerBills.value.reduce((s, b) => s + b.open_bdt, 0),
+}));
+
+const vendorBills = computed(() => (props.detail?.ap_bills ?? []).filter((b) => b.ap_kind === 'material'));
+const cargoBills = computed(() => (props.detail?.ap_bills ?? []).filter((b) => b.ap_kind === 'freight'));
+const otherApBills = computed(() => (props.detail?.ap_bills ?? []).filter((b) => b.ap_kind !== 'material' && b.ap_kind !== 'freight'));
 const creditNotes = computed(() => props.detail?.vendor_credit_notes ?? []);
+
+const filteredVendorBills = computed(() =>
+  vendorBills.value.filter((b) => !qLower.value || b.invoice_no.toLowerCase().includes(qLower.value)),
+);
+const filteredCargoBills = computed(() =>
+  cargoBills.value.filter((b) => !qLower.value || b.invoice_no.toLowerCase().includes(qLower.value)),
+);
+
+const vendorTotals = computed(() => ({
+  total: filteredVendorBills.value.reduce((s, b) => s + Number(b.bdt_amount ?? b.total_amount ?? 0), 0),
+  due: filteredVendorBills.value.reduce((s, b) => s + Number(b.open_books ?? b.due_amount ?? 0), 0),
+}));
+const cargoTotals = computed(() => ({
+  total: filteredCargoBills.value.reduce((s, b) => s + Number(b.bdt_amount ?? b.total_amount ?? 0), 0),
+  due: filteredCargoBills.value.reduce((s, b) => s + Number(b.open_books ?? b.due_amount ?? 0), 0),
+}));
+const totalApDue = computed(() =>
+  (props.detail?.ap_bills ?? []).reduce((s, b) => s + Number(b.open_books ?? b.due_amount ?? 0), 0),
+);
+
 const warehouseRows = computed(() =>
   (props.detail?.pnl?.items ?? [])
     .map((it) => ({
@@ -836,46 +1021,34 @@ const warehouseRows = computed(() =>
 );
 
 const sectionTabs = computed<TfDrawerSectionTab[]>(() => [
-  { name: 'sales', label: `Sales & SKUs (${fmtShort(snap.value.total_sell_bdt)})`, icon: 'ph ph-receipt', count: salesRows.value.length, activeColor: 'primary' },
-  { name: 'goods', label: `Goods (${fmtShort(snap.value.goods_cost_bdt)})`, icon: 'ph ph-package', count: goodsBills.value.length, activeColor: '#64748b' },
-  { name: 'flight', label: `Flight (${fmtShort(snap.value.freight_cost_bdt)})`, icon: 'ph ph-airplane-tilt', count: freightBills.value.length, activeColor: '#ea580c' },
-  { name: 'credits', label: `Credits (+${fmtShort(snap.value.vendor_credit_bdt)})`, icon: 'ph ph-coins', count: creditNotes.value.length, activeColor: 'positive' },
+  { name: 'customer', label: `Customer Bills (${fmtShort(snap.value.total_sell_bdt)})`, icon: 'ph ph-receipt', count: customerBills.value.length, activeColor: 'primary' },
+  { name: 'vendor', label: `Vendor Bills (${fmtShort(snap.value.goods_cost_bdt)})`, icon: 'ph ph-package', count: vendorBills.value.length, activeColor: '#64748b' },
+  { name: 'cargo', label: `Cargo Bills (${fmtShort(snap.value.freight_cost_bdt)})`, icon: 'ph ph-airplane-tilt', count: cargoBills.value.length, activeColor: '#ea580c' },
+  { name: 'others', label: `Credits & Others (+${fmtShort(snap.value.vendor_credit_bdt)})`, icon: 'ph ph-coins', count: creditNotes.value.length + otherApBills.value.length, activeColor: 'positive' },
   { name: 'stock', label: `Warehouse (${snap.value.warehouse_remaining} pcs)`, icon: 'ph ph-warehouse', count: snap.value.warehouse_remaining, activeColor: 'warning' },
   { name: 'dates', label: 'Dates', icon: 'ph ph-calendar', activeColor: 'primary' },
 ]);
 
 const activeNav = computed(() => {
   const map: Record<SectionId, { title: string; subtitle: string }> = {
-    sales: { title: `Sales & SKU Performance · ${fmtBdt(snap.value.total_sell_bdt)}`, subtitle: `${snap.value.sold_qty.toLocaleString()} pcs sold · ${collectedPct.value}% collected` },
-    goods: { title: `Goods Purchase · ${fmtBdt(snap.value.goods_cost_bdt)}`, subtitle: 'Material AP bills in foreign currency & BDT' },
-    flight: { title: `Flight & Logistics · ${fmtBdt(snap.value.freight_cost_bdt)}`, subtitle: `Avg ${fmtBdtDec(unitFlight.value)}/pc` },
-    credits: { title: `Vendor Credits · ${fmtBdt(snap.value.vendor_credit_bdt)}`, subtitle: `Reduced net batch cost to ${fmtBdt(snap.value.net_cost_bdt)}` },
+    customer: { title: `Customer Bills · ${fmtBdt(snap.value.total_sell_bdt)}`, subtitle: `${collectedPct.value}% collected · ${fmtBdt(snap.value.unpaid_total_bdt)} due` },
+    vendor: { title: `Vendor Bills (Goods) · ${fmtBdt(snap.value.goods_cost_bdt)}`, subtitle: `${fmtBdt(vendorTotals.value.due)} unpaid` },
+    cargo: { title: `Cargo Bills (Freight) · ${fmtBdt(snap.value.freight_cost_bdt)}`, subtitle: `${fmtBdt(cargoTotals.value.due)} unpaid · Avg ${fmtBdtDec(unitFlight.value)}/pc` },
+    others: { title: `Credits & Other Bills · +${fmtBdt(snap.value.vendor_credit_bdt)}`, subtitle: `Reduced net batch cost to ${fmtBdt(snap.value.net_cost_bdt)}` },
     stock: { title: `Remaining Warehouse Stock · ${snap.value.warehouse_remaining} pcs`, subtitle: `Cost basis ${fmtBdt(snap.value.warehouse_value_bdt)}` },
     dates: { title: 'Shipment & Bill Dates', subtitle: 'Review and adjust flight, receive, close, and bill dates' },
   };
   return map[selectedSection.value];
 });
 
-function toggleSort(key: typeof sortKey.value) {
-  if (sortKey.value === key) sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc';
-  else {
-    sortKey.value = key;
-    sortDir.value = key === 'name' ? 'asc' : 'desc';
-  }
-}
-function sortIcon(key: typeof sortKey.value) {
-  return sortKey.value === key ? (sortDir.value === 'asc' ? '↑' : '↓') : '';
-}
 function selectFromChart(section: SectionId) {
   selectedSection.value = section;
   ledgerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-function filterDueSales() {
-  selectedSection.value = 'sales';
+function filterDueBills() {
+  selectedSection.value = 'customer';
+  customerFilter.value = 'due';
   ledgerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-function onRecalculate() {
-  emit('recalculate');
 }
 function onSaveDates() {
   dateError.value = null;
@@ -908,8 +1081,30 @@ async function copySummary() {
   }
 }
 function exportActiveTabCsv() {
-  const headers = ['SKU', 'Item', 'Sold', 'Total', 'Revenue', 'Profit', 'Margin%'];
-  const lines = filteredSalesRows.value.map((r) => [r.sku, r.name, String(r.sold), String(r.total), String(r.revenue), String(r.profit), r.margin.toFixed(1)]);
+  let headers: string[] = [];
+  let lines: string[][] = [];
+  if (selectedSection.value === 'customer') {
+    headers = ['Bill #', 'Type', 'Delivery', 'Customer', 'Date', 'Status', 'Payment', 'Qty', 'Billed', 'Due'];
+    lines = filteredCustomerBills.value.map((b) => [
+      b.invoice_no,
+      b.invoice_type || '',
+      b.delivery_kind || '',
+      b.customer_name,
+      fmtDate(b.invoice_date),
+      b.bill_status,
+      b.payment_status,
+      String(b.attributed_qty),
+      String(b.attributed_revenue_bdt),
+      String(b.open_bdt),
+    ]);
+  } else if (selectedSection.value === 'vendor' || selectedSection.value === 'cargo') {
+    const rows = selectedSection.value === 'vendor' ? filteredVendorBills.value : filteredCargoBills.value;
+    headers = ['Bill #', 'Status', 'Payment', 'Foreign', 'FX Rate', 'BDT', 'Due'];
+    lines = rows.map((b) => [b.invoice_no, b.invoice_status, b.payment_status || 'unpaid', String(b.txn_total_amount ?? 0), fmtBillFx(b), String(b.bdt_amount ?? b.total_amount), String(b.open_books ?? b.due_amount ?? 0)]);
+  } else {
+    headers = ['SKU', 'Item', 'In Stock', 'Cost Value'];
+    lines = warehouseRows.value.map((r) => [r.sku, r.name, String(r.qty), String(Math.round(r.qty * unitLanded.value))]);
+  }
   const csv = [headers, ...lines].map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -963,9 +1158,11 @@ function exportActiveTabCsv() {
 .wf-fill-goods { fill: #64748b; }
 .wf-fill-flight { fill: #ea580c; }
 .wf-fill-profit { fill: #16a34a; }
+.wf-fill-stock { fill: #f59e0b; }
 .wf-fill-negative { fill: #dc2626; }
 .wf-val-label { font-size: 11px; font-weight: 700; fill: currentColor; }
 .wf-text-positive { fill: #16a34a; }
+.wf-text-warning { fill: #d97706; }
 .wf-text-negative { fill: #dc2626; }
 .wf-axis-label { font-size: 11px; font-weight: 600; fill: currentColor; }
 .wf-pct-label { font-size: 10px; fill: var(--tf-neutral-chrome-text, #64748b); }
@@ -999,11 +1196,10 @@ function exportActiveTabCsv() {
 .spread-bar__flight { background: #ea580c; }
 .spread-bar__profit { background: #16a34a; border-radius: 0 999px 999px 0; }
 .ledger-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
-.ledger-search { width: 220px; }
+.ledger-search { width: 230px; }
 .table-wrap { width: 100%; overflow-x: auto; }
 .ledger-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ledger-table th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--tf-neutral-chrome-text); padding: 10px 12px; border-bottom: 1px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.22)); }
-.ledger-table th.sortable { cursor: pointer; user-select: none; }
 .ledger-table td { padding: 12px; border-bottom: 1px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.12)); vertical-align: middle; }
 .totals-row td { font-weight: 700; border-top: 1px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.3)); border-bottom: none; padding-top: 14px; }
 .ledger-table th.num, .ledger-table td.num { text-align: right; font-variant-numeric: tabular-nums; }

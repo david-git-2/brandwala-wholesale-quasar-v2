@@ -511,6 +511,47 @@ const updateDraftBillDiscounts = async (
   return (data as UpdateDraftBillDiscountsResult | null) ?? {};
 };
 
+const createCashLocation = async (input: {
+  tenantId: number;
+  profileId: number;
+  name: string;
+  code?: string | null;
+}): Promise<{ id: number; cashbook_id: number; code: string; name: string; is_active: boolean }> => {
+  const { data, error } = await db.rpc('rpc_create_cash_location', {
+    p_tenant_id: input.tenantId,
+    p_profile_id: input.profileId,
+    p_name: input.name,
+    ...(input.code != null ? { p_code: input.code } : {}),
+  });
+  if (error) throw error;
+  return data as { id: number; cashbook_id: number; code: string; name: string; is_active: boolean };
+};
+
+const updateCashLocation = async (input: {
+  tenantId: number;
+  locationId: number;
+  name: string;
+}): Promise<{ id: number; cashbook_id: number; code: string; name: string; is_active: boolean }> => {
+  const { data, error } = await db.rpc('rpc_update_cash_location', {
+    p_tenant_id: input.tenantId,
+    p_location_id: input.locationId,
+    p_name: input.name,
+  });
+  if (error) throw error;
+  return data as { id: number; cashbook_id: number; code: string; name: string; is_active: boolean };
+};
+
+const deleteCashLocation = async (input: {
+  tenantId: number;
+  locationId: number;
+}): Promise<void> => {
+  const { error } = await db.rpc('rpc_delete_cash_location', {
+    p_tenant_id: input.tenantId,
+    p_location_id: input.locationId,
+  });
+  if (error) throw error;
+};
+
 export const moneyKernelRepository = {
   createBill,
   issueBill,
@@ -518,6 +559,9 @@ export const moneyKernelRepository = {
   updateDraftBillDiscounts,
   listCurrencies,
   provisionCashbookCurrency,
+  createCashLocation,
+  updateCashLocation,
+  deleteCashLocation,
   getPotBalances,
   getPotBalanceById,
   payBills,

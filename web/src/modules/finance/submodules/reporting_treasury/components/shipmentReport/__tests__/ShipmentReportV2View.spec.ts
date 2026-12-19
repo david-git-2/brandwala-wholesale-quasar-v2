@@ -3,6 +3,11 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { Quasar } from 'quasar';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ShipmentReportV2View from '../ShipmentReportV2View.vue';
+
+const pushMock = vi.fn();
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: pushMock }),
+}));
 import type {
   ShipmentReportDetailPayload,
   ShipmentReportSummaryResponse,
@@ -119,7 +124,7 @@ const sampleDetail = {
       currency_code: 'BDT',
       txn_currency_code: 'GBP',
       txn_total_amount: 4968.18,
-      books_exchange_rate: 168.5,
+      books_exchange_rate: null,
       total_amount: 837138.33,
       bdt_amount: 837138.33,
       due_amount: 0,
@@ -131,7 +136,9 @@ const sampleDetail = {
       id: 33,
       invoice_no: 'INV-WS-0005',
       invoice_date: '2026-12-18',
+      bill_status: 'paid',
       invoice_type: 'wholesale',
+      delivery_kind: 'take',
       currency_code: 'BDT',
       profile_id: 1,
       customer_name: 'Test Customer',
@@ -141,7 +148,16 @@ const sampleDetail = {
   ],
   vendor_credit_notes: [],
   cost_buckets: [],
-  sell_lines: [],
+  sell_lines: [
+    {
+      bill_id: 33,
+      invoice_no: 'INV-WS-0005',
+      invoice_item_id: 901,
+      product_name: 'Cargo Utility Pant',
+      qty: 1709,
+      amount_bdt: 1442470,
+    },
+  ],
   profit_matrix: null,
   qty_summary: null,
   unpaid_customers: [],
@@ -175,6 +191,66 @@ describe('ShipmentReportV2View', () => {
     expect(recalcBtn).toBeTruthy();
     await recalcBtn!.trigger('click');
     expect(wrapper.emitted('recalculate')).toHaveLength(1);
+  });
+
+  it('shows Customer, Vendor, Cargo, and Credits & Others bill tabs with payment status', async () => {
+    const detailWithUnpaid = {
+      ...sampleDetail,
+      customer_bills: [
+        ...sampleDetail.customer_bills,
+        {
+          id: 34,
+          invoice_no: 'INV-WS-0006',
+          invoice_date: '2026-12-19',
+          invoice_type: 'wholesale',
+          delivery_kind: 'condition',
+          currency_code: 'BDT',
+          profile_id: 2,
+          customer_name: 'Due Customer',
+          attributed_revenue_bdt: 25000,
+          attributed_qty: 30,
+        },
+      ],
+      unpaid_customers: [
+        {
+          bill_id: 34,
+          invoice_no: 'INV-WS-0006',
+          customer_name: 'Due Customer',
+          payment_status: 'partial',
+          open_bdt: 12000,
+        },
+      ],
+    } as unknown as ShipmentReportDetailPayload;
+
+    const wrapper = mount(ShipmentReportV2View, {
+      props: { summary: matureSummary, detail: detailWithUnpaid },
+      global: { plugins: [Quasar] },
+    });
+    await flushPromises();
+
+    // Default tab is Customer Bills (no item names shown in report)
+    expect(wrapper.text()).toContain('INV-WS-0005');
+    expect(wrapper.text()).toContain('wholesale');
+    expect(wrapper.text()).toContain('take');
+    expect(wrapper.text()).toContain('condition');
+    expect(wrapper.text()).not.toContain('Cargo Utility Pant');
+    expect(wrapper.text()).toContain('INV-WS-0006');
+    expect(wrapper.text()).toContain('৳12,000');
+
+    // Filter to Has Due
+    const dueTab = wrapper.findAll('[role="tab"]').find((b) => b.text().includes('Has Due'));
+    expect(dueTab).toBeTruthy();
+    await dueTab!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Due Customer');
+    expect(wrapper.text()).not.toContain('Test Customer');
+
+    // Switch to Vendor Bills
+    const vendorTab = wrapper.findAll('[role="tab"]').find((b) => b.text().includes('Vendor Bills'));
+    await vendorTab!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('AP-MAT-001');
+    expect(wrapper.text()).toContain('৳168.50');
   });
 
   it('validates reversed dates and emits saveDates on valid input in Dates tab', async () => {
@@ -212,6 +288,92 @@ describe('ShipmentReportV2View', () => {
       flight_boarded_date: '2026-12-05',
       received_date: '2026-12-08',
       bill_dates: [{ bill_id: 33, invoice_date: '2026-12-18' }],
+    });
+  });
+
+  it('shows In Stock and Sold P&L waterfall bars when unsold warehouse stock exists, and omits them when sold out', async () => {
+    const wrapper = mount(ShipmentReportV2View, {
+      props: { summary: matureSummary, detail: sampleDetail },
+      global: { plugins: [Quasar] },
+    });
+    await flushPromises();
+
+    const barsWithStock = wrapper.findAll('.wf-bar-group');
+    expect(barsWithStock).toHaveLength(7);
+    expect(wrapper.text()).toContain('In Stock');
+    expect(wrapper.text()).toContain('Sold P&L');
+    expect(wrapper.text()).toContain('Net cash 10.4% · Sold P&L 13.0% of sales');
+
+    // Clicking In Stock selects the Warehouse tab
+    await barsWithStock[5]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Remaining Warehouse Stock · 61 pcs');
+
+    // When warehouse_remaining is 0, only the 5 cash bars render
+    const soldOutSummary: ShipmentReportSummaryResponse = {
+      ...matureSummary,
+      snapshot: { ...matureSummary.snapshot, warehouse_remaining: 0, warehouse_value_bdt: 0 },
+    };
+    await wrapper.setProps({ summary: soldOutSummary });
+    await flushPromises();
+
+    const barsSoldOut = wrapper.findAll('.wf-bar-group');
+    expect(barsSoldOut).toHaveLength(5);
+    const svgText = wrapper.find('.waterfall-svg').text();
+    expect(svgText).not.toContain('In Stock');
+    expect(svgText).not.toContain('Sold P&L');
+
+    // When unpaid_total_bdt > 0, Cust. Due bar renders and clicking it filters customer bills to Has Due
+    const dueSummary: ShipmentReportSummaryResponse = {
+      ...matureSummary,
+      snapshot: { ...matureSummary.snapshot, unpaid_total_bdt: 1650 },
+    };
+    await wrapper.setProps({ summary: dueSummary });
+    await flushPromises();
+
+    const barsWithDue = wrapper.findAll('.wf-bar-group');
+    expect(barsWithDue).toHaveLength(8);
+    const svgWithDue = wrapper.find('.waterfall-svg').text();
+    expect(svgWithDue).toContain('Cust. Due');
+    expect(svgWithDue).toContain('Cash Pos.');
+    expect(svgWithDue).toContain('Cash+Stock');
+
+    await barsWithDue[1]!.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Customer Bills · ৳14,42,470');
+  });
+
+  it('navigates to bill details page when clicking a bill number in any bill tab', async () => {
+    pushMock.mockReset();
+    const wrapper = mount(ShipmentReportV2View, {
+      props: { summary: matureSummary, detail: sampleDetail },
+      global: { plugins: [Quasar] },
+    });
+    await flushPromises();
+
+    // Clicking the row itself does not navigate
+    await wrapper.find('tbody tr').trigger('click');
+    expect(pushMock).not.toHaveBeenCalled();
+
+    // Click customer bill number (id: 33)
+    const custLink = wrapper.findAll('tbody button').find((b) => b.text().includes('INV-WS-0005'));
+    expect(custLink).toBeTruthy();
+    await custLink!.trigger('click');
+    expect(pushMock).toHaveBeenCalledWith({
+      name: 'app-bill-detail-page',
+      params: { billId: '33' },
+    });
+
+    // Switch to Vendor Bills tab and click vendor bill number (id: 10)
+    const vendorTab = wrapper.findAll('[role="tab"]').find((b) => b.text().includes('Vendor Bills'));
+    await vendorTab!.trigger('click');
+    await flushPromises();
+    const vendorLink = wrapper.findAll('tbody button').find((b) => b.text().includes('AP-MAT-001'));
+    expect(vendorLink).toBeTruthy();
+    await vendorLink!.trigger('click');
+    expect(pushMock).toHaveBeenCalledWith({
+      name: 'app-bill-detail-page',
+      params: { billId: '10' },
     });
   });
 });

@@ -1,21 +1,15 @@
-import { cashbookRepository } from 'src/modules/finance/submodules/bills_pays/repositories/cashbookRepository';
+import { supabase } from 'src/boot/supabase';
 
-/** Books-tenant **main** cash point for tenant treasury deposits. */
+/** Books-tenant **main** cash location id for tenant treasury deposits. */
 export async function resolveMainCashbookPointId(booksTenantId: number): Promise<number> {
-  const accountId = await cashbookRepository.findCashbookAccountId({
-    booksTenantId,
-    entityType: 'tenant',
-    entityId: booksTenantId,
+  const { data, error } = await supabase.rpc('rpc_provision_tenant_cashbook', {
+    p_tenant_id: booksTenantId,
+    p_currency_code: 'BDT',
   });
-  if (!accountId) {
-    throw new Error('Cashbook account not found for this tenant.');
-  }
-  const points = await cashbookRepository.listCashbookPoints(accountId);
-  const main =
-    points.find((p) => p.code?.trim().toLowerCase() === 'main' && p.is_active) ??
-    points.find((p) => p.is_active);
-  if (!main?.id) {
+  if (error) throw error;
+  const locationId = Number((data as { cash_location_id?: unknown } | null)?.cash_location_id);
+  if (!Number.isFinite(locationId) || locationId <= 0) {
     throw new Error('No active cashbook location found (expected code main).');
   }
-  return main.id;
+  return locationId;
 }

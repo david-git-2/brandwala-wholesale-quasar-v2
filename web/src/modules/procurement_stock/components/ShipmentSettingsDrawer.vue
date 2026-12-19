@@ -160,7 +160,210 @@
           </div>
         </q-tab-panel>
 
-        <!-- 2. Summary Tab Panel -->
+        <!-- 2. Dates Tab Panel -->
+        <q-tab-panel name="dates" class="bg-white">
+          <div class="column q-gutter-y-md">
+            <div class="row items-center justify-between">
+              <div class="text-subtitle2 text-weight-bold text-grey-9 row items-center q-gutter-x-xs">
+                <q-icon name="ph ph-calendar" size="18px" color="primary" />
+                <span>Shipment Dates</span>
+              </div>
+              <div class="row items-center q-gutter-x-xs">
+                <q-chip
+                  v-if="transitDays !== null"
+                  dense
+                  square
+                  size="sm"
+                  color="blue-1"
+                  text-color="blue-9"
+                  class="soft-chip font-mono"
+                >
+                  Transit {{ transitDays }}d
+                </q-chip>
+                <q-chip
+                  v-if="daysOnFloor !== null"
+                  dense
+                  square
+                  size="sm"
+                  color="grey-2"
+                  text-color="grey-8"
+                  class="soft-chip font-mono"
+                >
+                  On floor {{ daysOnFloor }}d
+                </q-chip>
+              </div>
+            </div>
+
+            <!-- Milestone Dates -->
+            <div class="column q-gutter-y-sm">
+              <div>
+                <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+                  Cargo Boarded to Flight
+                </div>
+                <q-input
+                  v-model="dateForm.flight_boarded_date"
+                  type="date"
+                  outlined
+                  dense
+                  clearable
+                  hide-bottom-space
+                  :disable="!canUpdateShipmentDates || savingDates"
+                  class="bg-white"
+                >
+                  <template #prepend>
+                    <q-icon name="ph ph-airplane-takeoff" size="18px" color="grey-6" />
+                  </template>
+                </q-input>
+              </div>
+
+              <div>
+                <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+                  Received Date
+                </div>
+                <q-input
+                  v-model="dateForm.received_date"
+                  type="date"
+                  outlined
+                  dense
+                  clearable
+                  hide-bottom-space
+                  :disable="!canUpdateShipmentDates || savingDates"
+                  class="bg-white"
+                >
+                  <template #prepend>
+                    <q-icon name="ph ph-package" size="18px" color="grey-6" />
+                  </template>
+                </q-input>
+              </div>
+
+              <div>
+                <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+                  Close Date
+                </div>
+                <q-input
+                  v-model="dateForm.closed_at"
+                  type="date"
+                  outlined
+                  dense
+                  clearable
+                  hide-bottom-space
+                  :disable="!canUpdateShipmentDates || savingDates"
+                  class="bg-white"
+                >
+                  <template #prepend>
+                    <q-icon name="ph ph-check-circle" size="18px" color="grey-6" />
+                  </template>
+                </q-input>
+              </div>
+            </div>
+
+            <q-banner v-if="dateError" dense rounded class="bg-red-1 text-negative text-caption">
+              {{ dateError }}
+            </q-banner>
+
+            <q-separator class="q-my-xs" />
+
+            <!-- Linked AP Bill Dates -->
+            <div class="column q-gutter-y-xs">
+              <div class="text-xxs text-weight-bold text-grey-6 uppercase" style="letter-spacing: 0.5px">
+                Linked AP Bill Dates
+              </div>
+
+              <div v-if="apBillsLoading && dateForm.bill_dates.length === 0" class="column q-gutter-y-xs">
+                <q-skeleton type="rect" height="36px" />
+                <q-skeleton type="rect" height="36px" />
+              </div>
+
+              <div
+                v-else-if="dateForm.bill_dates.length > 0"
+                class="bg-white rounded-borders border-grey overflow-hidden"
+              >
+                <div
+                  v-for="(bill, idx) in dateForm.bill_dates"
+                  :key="bill.bill_id"
+                  class="dates-bill-row q-px-sm q-py-xs"
+                  :class="{ 'border-bottom': idx < dateForm.bill_dates.length - 1 }"
+                >
+                  <div class="min-width-0">
+                    <div class="text-caption text-weight-bold font-mono text-grey-9 ellipsis">
+                      {{ bill.invoice_no }}
+                    </div>
+                    <div class="text-xxs text-grey-6 text-capitalize">
+                      {{ bill.kind }} · {{ bill.status }}
+                    </div>
+                  </div>
+                  <q-input
+                    v-model="bill.invoice_date"
+                    type="date"
+                    outlined
+                    dense
+                    hide-bottom-space
+                    :disable="!canUpdateShipmentDates || savingDates"
+                    class="dates-bill-input bg-white"
+                  />
+                </div>
+              </div>
+
+              <div v-else class="text-caption text-grey-6 text-xxs">
+                No linked AP bills for this shipment yet.
+              </div>
+            </div>
+
+            <q-separator class="q-my-xs" />
+
+            <!-- System & Lifecycle Dates (Read-only) -->
+            <div class="column q-gutter-y-xs">
+              <div class="text-xxs text-weight-bold text-grey-6 uppercase" style="letter-spacing: 0.5px">
+                System & Lifecycle Dates
+              </div>
+              <div class="bg-white rounded-borders border-grey q-pa-sm column q-gutter-y-xs">
+                <div class="row items-center justify-between text-caption">
+                  <span class="text-grey-7">Created</span>
+                  <span class="font-mono text-grey-9">
+                    {{ formatDateTime(shipmentStore.currentShipment?.created_at) }}
+                  </span>
+                </div>
+                <div class="row items-center justify-between text-caption">
+                  <span class="text-grey-7">Last Updated</span>
+                  <span class="font-mono text-grey-9">
+                    {{ formatDateTime(shipmentStore.currentShipment?.updated_at) }}
+                  </span>
+                </div>
+                <div
+                  v-if="shipmentStore.currentShipment?.costs_locked_at"
+                  class="row items-center justify-between text-caption"
+                >
+                  <span class="text-grey-7">Costs Locked</span>
+                  <span class="font-mono text-grey-9">
+                    {{ formatDateTime(shipmentStore.currentShipment.costs_locked_at) }}
+                  </span>
+                </div>
+                <div
+                  v-if="shipmentStore.currentShipment?.archived_at"
+                  class="row items-center justify-between text-caption"
+                >
+                  <span class="text-grey-7">Archived</span>
+                  <span class="font-mono text-grey-9">
+                    {{ formatDateTime(shipmentStore.currentShipment.archived_at) }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="canUpdateShipmentDates" class="row justify-end q-pt-xs">
+              <TfBtn
+                variant="primary"
+                size="sm"
+                icon="ph ph-floppy-disk"
+                label="Save Dates"
+                :loading="savingDates"
+                @click="onSaveDates"
+              />
+            </div>
+          </div>
+        </q-tab-panel>
+
+        <!-- 3. Summary Tab Panel -->
         <q-tab-panel name="summary" class="bg-white">
           <div class="column q-gutter-y-md">
             <q-banner v-if="isCostsLockedFlag" dense rounded class="bg-grey-2 text-grey-9">
@@ -820,8 +1023,9 @@ import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import TfDrawerSectionTabsHeader from 'src/components/ui/TfDrawerSectionTabsHeader.vue';
 import ShipmentLinePreviewRateDialog from './ShipmentLinePreviewRateDialog.vue';
 import { buildLinePreviewRateBreakdown } from '../utils/linePreviewRateBreakdown';
-import { ref, computed, watch, unref, onBeforeUnmount } from 'vue';
-import { useQuasar } from 'quasar';
+import { ref, reactive, computed, watch, unref, onBeforeUnmount } from 'vue';
+import { date as quasarDate, useQuasar } from 'quasar';
+import { useQueryClient } from '@tanstack/vue-query';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useModulePermissions } from 'src/modules/workspace/submodules/navigation/modulePermissions';
@@ -943,6 +1147,10 @@ const { hasModuleAccess } = useModulePermissions();
 const canViewInvestorShipmentShare = computed(() =>
   hasModuleAccess('investor_shipment_share', 'view'),
 );
+const canUpdateShipmentDates = computed(() =>
+  hasModuleAccess('global_shipment', 'edit'),
+);
+const queryClient = useQueryClient();
 const router = useRouter();
 const $q = useQuasar();
 const shipmentStore = useGlobalShipmentStore();
@@ -953,6 +1161,7 @@ const isCurrentShipmentArchived = computed(
 const activeTab = ref(props.initialTab || 'details');
 const settingsTabs = [
   { name: 'details', label: 'Details', icon: 'ph ph-identification-badge' },
+  { name: 'dates', label: 'Dates', icon: 'ph ph-calendar' },
   { name: 'summary', label: 'Summary', icon: 'ph ph-chart-pie-slice' },
   { name: 'costs', label: 'Costs', icon: 'ph ph-coins' },
   { name: 'progress', label: 'Progress', icon: 'ph ph-traffic-signal' },
@@ -1959,6 +2168,7 @@ watch(
     }
     void refreshSettingsFinanceBundle({ force: true });
   },
+  { immediate: true },
 );
 
 watch(
@@ -2141,6 +2351,124 @@ const adjustWeightDifference = async () => {
   }
 };
 
+const savingDates = ref(false);
+const dateError = ref('');
+const dateForm = reactive<{
+  flight_boarded_date: string;
+  received_date: string;
+  closed_at: string;
+  bill_dates: Array<{
+    bill_id: number;
+    invoice_no: string;
+    kind: string;
+    status: string;
+    invoice_date: string;
+  }>;
+}>({
+  flight_boarded_date: '',
+  received_date: '',
+  closed_at: '',
+  bill_dates: [],
+});
+
+const syncShipmentDateFields = () => {
+  const shipment = shipmentStore.currentShipment;
+  dateForm.flight_boarded_date = shipment?.flight_boarded_date ?? '';
+  dateForm.received_date = shipment?.received_date ?? '';
+  dateForm.closed_at = shipment?.closed_at ? shipment.closed_at.slice(0, 10) : '';
+  dateError.value = '';
+};
+
+const syncBillDateFields = () => {
+  dateForm.bill_dates = apBills.value
+    .filter((b) => b.invoice_status !== 'voided')
+    .map((b) => ({
+      bill_id: b.id,
+      invoice_no: apBillInvoiceLabel(b),
+      kind: apBillKindLabel(b),
+      status: apBillStatusChip(b)?.label ?? b.invoice_status,
+      invoice_date: (b.invoice_date ?? '').slice(0, 10),
+    }));
+};
+
+const diffDateDays = (startStr: string, endStr: string): number | null => {
+  if (!startStr || !endStr) return null;
+  const start = new Date(`${startStr.slice(0, 10)}T00:00:00Z`);
+  const end = new Date(`${endStr.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  return Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+};
+
+const transitDays = computed(() =>
+  diffDateDays(dateForm.flight_boarded_date, dateForm.received_date),
+);
+
+const daysOnFloor = computed(() => {
+  if (!dateForm.received_date) return null;
+  const endDate = dateForm.closed_at || new Date().toISOString().slice(0, 10);
+  return diffDateDays(dateForm.received_date, endDate);
+});
+
+const formatDateTime = (iso: string | null | undefined): string => {
+  if (!iso) return '—';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso.slice(0, 10);
+  return quasarDate.formatDate(parsed, 'YYYY-MM-DD HH:mm');
+};
+
+watch(
+  () => apBills.value,
+  () => {
+    if (!savingDates.value) {
+      syncBillDateFields();
+    }
+  },
+  { immediate: true, deep: true },
+);
+
+const onSaveDates = async () => {
+  if (!props.shipmentId || Number.isNaN(props.shipmentId)) return;
+  const tenantId = shipmentApWorkspaceTenantId.value;
+  if (!tenantId) {
+    showErrorNotification('Tenant context is missing.');
+    return;
+  }
+
+  dateError.value = '';
+  const flightDate = dateForm.flight_boarded_date?.trim() || null;
+  const receivedDate = dateForm.received_date?.trim() || null;
+  const closedDate = dateForm.closed_at?.trim() || null;
+
+  if (flightDate && receivedDate && receivedDate < flightDate) {
+    dateError.value = 'Received date cannot be earlier than flight boarded date.';
+    return;
+  }
+
+  savingDates.value = true;
+  try {
+    await shipmentStore.updateShipmentDates(tenantId, props.shipmentId, {
+      flight_boarded_date: flightDate,
+      received_date: receivedDate,
+      closed_at: closedDate ? `${closedDate}T00:00:00Z` : null,
+      bill_dates: dateForm.bill_dates
+        .filter((b) => Boolean(b.invoice_date?.trim()))
+        .map((b) => ({
+          bill_id: b.bill_id,
+          invoice_date: b.invoice_date.trim().slice(0, 10),
+        })),
+    });
+    await refreshSettingsFinanceBundle({ force: true });
+    await queryClient.invalidateQueries({ queryKey: ['shipmentReport'] });
+    showSuccessNotification('Shipment dates updated.');
+  } catch (err: unknown) {
+    const message = (err as Error)?.message || 'Failed to update shipment dates.';
+    dateError.value = message;
+    showErrorNotification(message);
+  } finally {
+    savingDates.value = false;
+  }
+};
+
 // Sync from store
 watch(
   () => shipmentStore.currentShipment,
@@ -2152,6 +2480,9 @@ watch(
       if (shipment.cargo_company_id) drawerCargoId.value = shipment.cargo_company_id;
       if (shipment.vendor_id) drawerVendorId.value = shipment.vendor_id;
       totalWeightInput.value = shipment.total_weight_kg ?? shipment.received_weight ?? null;
+    }
+    if (!savingDates.value) {
+      syncShipmentDateFields();
     }
   },
   { immediate: true },
@@ -2609,6 +2940,16 @@ const saveShipmentWeightIfChanged = async () => {
 .summary-hero {
   background: color-mix(in srgb, var(--q-primary) 8%, #fff);
   border: 1px solid #e2e8f0;
+}
+.dates-bill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dates-bill-input {
+  width: 155px;
+  flex-shrink: 0;
 }
 .summary-cost-row {
   display: grid;

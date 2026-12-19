@@ -204,18 +204,6 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "cashbook_entries_cashbook_point_id_fkey"
-      columns: ["cashbook_point_id"]
-isOneToOne: false
-      referencedRelation: "cashbook_points"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "cashbook_entries_cashbook_point_pot_id_fkey"
-      columns: ["cashbook_point_pot_id"]
-isOneToOne: false
-      referencedRelation: "cashbook_point_pots"
-      referencedColumns: ["id"]
-    },{
       foreignKeyName: "universal_wallet_ledger_operating_tenant_id_fkey"
       columns: ["operating_tenant_id"]
 isOneToOne: false
@@ -223,58 +211,6 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "universal_wallet_ledger_tenant_id_fkey"
-      columns: ["tenant_id"]
-isOneToOne: false
-      referencedRelation: "tenants"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"cashbook_point_pots": {
-                  Row: {
-                    "amount": number,"cashbook_point_id": number,"created_at": string,"currency_code": string,"id": number,"tenant_id": number,"updated_at": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "amount"?: number,"cashbook_point_id": number,"created_at"?: string,"currency_code"?: string,"id"?: never,"tenant_id": number,"updated_at"?: string
-                  }
-                  Update: {
-                    "amount"?: number,"cashbook_point_id"?: number,"created_at"?: string,"currency_code"?: string,"id"?: never,"tenant_id"?: number,"updated_at"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "cashbook_point_pots_cashbook_point_id_fkey"
-      columns: ["cashbook_point_id"]
-isOneToOne: false
-      referencedRelation: "cashbook_points"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "cashbook_point_pots_parent_tenant_id_fkey"
-      columns: ["tenant_id"]
-isOneToOne: false
-      referencedRelation: "tenants"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"cashbook_points": {
-                  Row: {
-                    "cashbook_account_id": number,"code": string,"created_at": string,"id": number,"is_active": boolean,"name": string,"tenant_id": number,"updated_at": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "cashbook_account_id": number,"code": string,"created_at"?: string,"id"?: never,"is_active"?: boolean,"name": string,"tenant_id": number,"updated_at"?: string
-                  }
-                  Update: {
-                    "cashbook_account_id"?: number,"code"?: string,"created_at"?: string,"id"?: never,"is_active"?: boolean,"name"?: string,"tenant_id"?: number,"updated_at"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "cashbook_points_cashbook_account_id_fkey"
-      columns: ["cashbook_account_id"]
-isOneToOne: false
-      referencedRelation: "cashbook_accounts"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "cashbook_points_parent_tenant_id_fkey"
       columns: ["tenant_id"]
 isOneToOne: false
       referencedRelation: "tenants"
@@ -1655,12 +1591,6 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "payment_methods"
       referencedColumns: ["code"]
-    },{
-      foreignKeyName: "pay_instruments_cashbook_point_id_fkey"
-      columns: ["cashbook_point_id"]
-isOneToOne: false
-      referencedRelation: "cashbook_points"
-      referencedColumns: ["id"]
     }
                   ]
                 },"payment_methods": {
@@ -1706,18 +1636,6 @@ isOneToOne: false
       columns: ["tenant_id"]
 isOneToOne: false
       referencedRelation: "tenants"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "pays_cashbook_point_id_fkey"
-      columns: ["cashbook_point_id"]
-isOneToOne: false
-      referencedRelation: "cashbook_points"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "pays_cashbook_point_pot_id_fkey"
-      columns: ["cashbook_point_pot_id"]
-isOneToOne: false
-      referencedRelation: "cashbook_point_pots"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "pays_profile_id_fkey"
@@ -4830,14 +4748,9 @@ isOneToOne: false
                            },
 "_desk_profile_cashbook_leg_json":
 { Args: { "p_bill_profile_id": number,"p_books_tenant_id": number,"p_currency_code": string }; Returns: Json
-                           } |
-{ Args: { "p_currency_code": string,"p_profile_id": number }; Returns: Json
                            },
 "_desk_profile_json_public":
 { Args: { "p_profile_id": number }; Returns: Json
-                           },
-"_desk_sync_point_currencies_from_kernel":
-{ Args: { "p_location_code": string,"p_profile_id": number }; Returns: undefined
                            },
 "_document_number_format":
 { Args: { "cfg": Omit<Database["public"]['Tables']["document_number_configs"]['Row'], Database["public"]['Tables']["document_number_configs"]['ComputedFields']>,"p_period": string,"p_seq": number,"p_sub_type": string }; Returns: string
@@ -5050,9 +4963,6 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
-"_kernel_ensure_cashbook_point_pot":
-{ Args: { "p_cashbook_point_id": number,"p_currency_code": string,"p_tenant_id": number }; Returns: number
-                           },
 "_kernel_finalize_pay_idempotency":
 { Args: { "p_key": string,"p_pay_id": number,"p_tenant_id": number }; Returns: {
               "amount": number,
@@ -5102,9 +5012,6 @@ isOneToOne: false
                            },
 "_kernel_lock_bills":
 { Args: { "p_bill_ids": (number)[] }; Returns: undefined
-                           },
-"_kernel_lock_cashbook_point_pots":
-{ Args: { "p_cashbook_point_id": number }; Returns: undefined
                            },
 "_kernel_lock_cashbook_points_for_transfer":
 { Args: { "p_currency_code": string,"p_from_point_id": number,"p_to_point_id": number }; Returns: undefined
@@ -7097,9 +7004,6 @@ isOneToOne: false
 "delete_bill_brand_term_for_staff":
 { Args: { "p_tenant_id": number,"p_term_id": number }; Returns: Json
                            },
-"delete_cashbook_point_for_staff":
-{ Args: { "p_point_id": number,"p_tenant_id": number }; Returns: Json
-                           },
 "delete_catalog_shop_order_draft_bill":
 { Args: { "p_bill_id": number }; Returns: Json
                            },
@@ -7246,9 +7150,6 @@ isOneToOne: false
                            },
 "enqueue_notification":
 { Args: { "p_action"?: string,"p_audience": Database["public"]['Enums']["notification_audience"],"p_body"?: string,"p_entity_id"?: string,"p_entity_type"?: string,"p_event_type": string,"p_link_path"?: string,"p_module_key"?: string,"p_operating_tenant_id": number,"p_recipient_user_ids"?: (string)[],"p_tenant_id": number,"p_title": string }; Returns: Json
-                           },
-"ensure_cashbook_account_for_profile":
-{ Args: { "p_currency_code"?: string,"p_profile_id": number }; Returns: number
                            },
 "ensure_courier_bdt_bundle":
 { Args: { "p_books_tenant_id": number,"p_profile_id": number }; Returns: number
@@ -8221,9 +8122,6 @@ isOneToOne: false
 { Args: { "p_entity_id": number,"p_entity_type": string,"p_limit"?: number,"p_offset"?: number,"p_operating_tenant_id"?: number,"p_search"?: string,"p_tenant_id": number }; Returns: {
               "amount": number,"balance_after": number,"base_amount": number,"cashbook_point_id": number,"cashbook_point_name": string,"created_at": string,"currency_code": string,"entity_id": number,"entity_type": string,"exchange_rate": number,"id": string,"is_reversal": boolean,"metadata": Json,"operating_tenant_id": number,"parent_tenant_id": number,"reversed_entry_id": string,"source_id": string,"source_type": string,"type": string
             }[]
-                           },
-"list_cashbook_point_pots_for_staff":
-{ Args: { "p_point_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
 "list_catalog_draft_bill_lines":
 { Args: { "p_bill_id": number }; Returns: Json
@@ -9743,6 +9641,12 @@ isOneToOne: false
 "rpc_create_bill_bundle":
 { Args: { "p_bill_ids"?: (number)[],"p_bundle_kind"?: string,"p_counterparty_profile_id"?: number,"p_currency_code"?: string,"p_meta"?: Json,"p_note"?: string,"p_tenant_id": number,"p_title"?: string }; Returns: Json
                            },
+"rpc_create_cash_location":
+{ Args: { "p_code"?: string,"p_name": string,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"rpc_delete_cash_location":
+{ Args: { "p_location_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "rpc_deposit":
 { Args: { "p_amount": number,"p_books_rate"?: number,"p_currency_code"?: string,"p_idempotency_key"?: string,"p_location_code"?: string,"p_meta"?: Json,"p_pot_id"?: number,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
                            },
@@ -9813,6 +9717,9 @@ isOneToOne: false
                            },
 "rpc_update_bill_bundle":
 { Args: { "p_bundle_id": number,"p_meta"?: Json,"p_note"?: string,"p_status"?: string,"p_tenant_id": number,"p_title"?: string }; Returns: Json
+                           },
+"rpc_update_cash_location":
+{ Args: { "p_location_id": number,"p_name": string,"p_tenant_id": number }; Returns: Json
                            },
 "rpc_update_draft_bill_discounts":
 { Args: { "p_bill_discount_amount"?: number,"p_bill_id": number,"p_line_discounts"?: Json,"p_tenant_id": number }; Returns: Json
@@ -10096,9 +10003,6 @@ isOneToOne: false
 "sum_preorder_vendor_placements":
 { Args: { "p_placements": Json }; Returns: number
                            },
-"sync_cashbook_point_pots_for_staff":
-{ Args: { "p_currency_codes": (string)[],"p_point_id": number,"p_tenant_id": number }; Returns: Json
-                           },
 "sync_dropship_draft_bills_after_settlement":
 { Args: { "p_order_id": number }; Returns: Json
                            },
@@ -10127,9 +10031,6 @@ isOneToOne: false
 { Args: { "p_barcode_id": string }; Returns: {
               "sort_prefix": string,"sort_seq": number,"sort_year": string
             }[]
-                           },
-"transfer_cashbook_point":
-{ Args: { "p_amount": number,"p_currency_code": string,"p_from_point_id": number,"p_note"?: string,"p_tenant_id": number,"p_to_point_id": number }; Returns: Json
                            },
 "transfer_dropship_reseller_profit":
 { Args: { "p_order_id": number,"p_payload"?: Json,"p_tenant_id": number }; Returns: Json

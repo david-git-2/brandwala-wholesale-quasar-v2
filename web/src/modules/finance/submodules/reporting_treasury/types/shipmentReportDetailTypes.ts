@@ -121,7 +121,9 @@ export interface ShipmentReportCustomerBillRow {
   id: number;
   invoice_no: string;
   invoice_date: string | null;
+  bill_status?: string | null;
   invoice_type: string | null;
+  delivery_kind?: string | null;
   currency_code: string | null;
   profile_id: number | null;
   customer_name: string;

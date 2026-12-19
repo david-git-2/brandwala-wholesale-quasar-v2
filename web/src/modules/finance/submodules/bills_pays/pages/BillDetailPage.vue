@@ -247,22 +247,37 @@
           </q-banner>
           <BillAdjustmentLinesTable
             :lines="adjustmentLineRows"
-            :header-total-bdt="bill.total_amount"
+            :header-total-bdt="adjustmentBooksTotal"
+            :header-total-face="bill.total_amount"
+            :currency-code="billCurrencyCode"
           />
           <div class="row justify-end q-mt-md">
             <div class="bill-totals-panel">
               <div class="bill-total-row text-weight-bold">
                 <span>Note amount</span>
-                <span>{{ formatAmountBdt(bill.total_amount) }}</span>
+                <span>{{ formatAdjustmentAmount(bill.total_amount) }}</span>
               </div>
               <div class="bill-total-row">
                 <span>Refund received</span>
-                <span>{{ formatAmountBdt(bill.paid_amount) }}</span>
+                <span>{{ formatAdjustmentAmount(bill.paid_amount) }}</span>
               </div>
               <div class="bill-total-row text-weight-bold">
                 <span>Vendor still owes you</span>
-                <span>{{ formatAmountBdt(bill.due_amount) }}</span>
+                <span>{{ formatAdjustmentAmount(bill.due_amount) }}</span>
               </div>
+              <template v-if="isForeignCurrencyBill && (adjustmentEffectiveRate > 0 || adjustmentBooksTotal != null)">
+                <div class="bill-totals-divider" />
+                <div v-if="adjustmentEffectiveRate > 0" class="bill-total-row">
+                  <span>Transaction rate</span>
+                  <span class="font-mono">
+                    1 {{ billCurrencyCode }} = {{ formatAdjustmentRate(adjustmentEffectiveRate) }} BDT
+                  </span>
+                </div>
+                <div v-if="adjustmentBooksTotal != null" class="bill-total-row text-weight-bold">
+                  <span>BDT amount</span>
+                  <span class="font-mono">{{ formatAmountBdt(adjustmentBooksTotal) }}</span>
+                </div>
+              </template>
             </div>
           </div>
         </template>
@@ -346,22 +361,37 @@
           <template v-if="!isStandardBill">
             <BillAdjustmentLinesTable
               :lines="adjustmentLineRows"
-              :header-total-bdt="bill.total_amount"
+              :header-total-bdt="adjustmentBooksTotal"
+              :header-total-face="bill.total_amount"
+              :currency-code="billCurrencyCode"
             />
             <div class="row justify-end q-mt-md">
               <div class="bill-totals-panel">
                 <div class="bill-total-row text-weight-bold">
                   <span>Note amount</span>
-                  <span>{{ formatAmountBdt(bill.total_amount) }}</span>
+                  <span>{{ formatAdjustmentAmount(bill.total_amount) }}</span>
                 </div>
                 <div class="bill-total-row">
                   <span>Refunded</span>
-                  <span>{{ formatAmountBdt(bill.paid_amount) }}</span>
+                  <span>{{ formatAdjustmentAmount(bill.paid_amount) }}</span>
                 </div>
                 <div class="bill-total-row text-weight-bold">
                   <span>Credit still owed</span>
-                  <span>{{ formatAmountBdt(bill.due_amount) }}</span>
+                  <span>{{ formatAdjustmentAmount(bill.due_amount) }}</span>
                 </div>
+                <template v-if="isForeignCurrencyBill && (adjustmentEffectiveRate > 0 || adjustmentBooksTotal != null)">
+                  <div class="bill-totals-divider" />
+                  <div v-if="adjustmentEffectiveRate > 0" class="bill-total-row">
+                    <span>Transaction rate</span>
+                    <span class="font-mono">
+                      1 {{ billCurrencyCode }} = {{ formatAdjustmentRate(adjustmentEffectiveRate) }} BDT
+                    </span>
+                  </div>
+                  <div v-if="adjustmentBooksTotal != null" class="bill-total-row text-weight-bold">
+                    <span>BDT amount</span>
+                    <span class="font-mono">{{ formatAmountBdt(adjustmentBooksTotal) }}</span>
+                  </div>
+                </template>
               </div>
             </div>
           </template>
@@ -1314,6 +1344,44 @@ const deliveryPaperShopOrderId = computed(() => {
 const billCurrencyCode = computed(() =>
   String(bill.value?.currency_code ?? 'BDT').trim().toUpperCase(),
 );
+
+const isForeignCurrencyBill = computed(() => billCurrencyCode.value !== 'BDT');
+
+const adjustmentEffectiveRate = computed(() => {
+  if (!isForeignCurrencyBill.value) return 0;
+  const fromBalances = Number(netBalances.value?.effective_books_rate ?? 0);
+  if (Number.isFinite(fromBalances) && fromBalances > 0) return fromBalances;
+  const fromBill = Number(
+    (bill.value as { books_exchange_rate?: number | null } | null)?.books_exchange_rate ?? 0,
+  );
+  if (Number.isFinite(fromBill) && fromBill > 0 && fromBill !== 1) return fromBill;
+  return 0;
+});
+
+const adjustmentBooksTotal = computed((): number | null => {
+  if (!isForeignCurrencyBill.value) {
+    return Number(bill.value?.total_amount ?? 0);
+  }
+  const fromBalances = netBalances.value?.books_total_amount;
+  if (fromBalances != null && Number.isFinite(Number(fromBalances)) && Number(fromBalances) > 0) {
+    return Number(fromBalances);
+  }
+  if (adjustmentEffectiveRate.value > 0) {
+    return Number(bill.value?.total_amount ?? 0) * adjustmentEffectiveRate.value;
+  }
+  return null;
+});
+
+function formatAdjustmentAmount(value: number | string | null | undefined): string {
+  return formatSettlementCurrencyAmount(value, billCurrencyCode.value);
+}
+
+function formatAdjustmentRate(rate: number): string {
+  return Number(rate).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  });
+}
 
 function formatDeskAmount(value: number | string | null | undefined): string {
   if (isApBill.value) return formatAmountBdt(value);

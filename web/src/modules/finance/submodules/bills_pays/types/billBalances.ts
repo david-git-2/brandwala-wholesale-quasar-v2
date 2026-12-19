@@ -12,4 +12,7 @@ export type BillNetBalances = {
   document_kind: string;
   open_books?: number;
   open_txn?: number;
+  effective_books_rate?: number | null;
+  books_total_amount?: number | null;
+  settlement_books_amount?: number | null;
 };

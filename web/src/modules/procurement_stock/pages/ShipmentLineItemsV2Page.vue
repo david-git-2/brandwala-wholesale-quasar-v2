@@ -753,6 +753,7 @@ const router = useRouter();
 
 const SHIPMENT_SETTINGS_DRAWER_TABS = new Set([
   'details',
+  'dates',
   'summary',
   'costs',
   'progress',
@@ -761,6 +762,7 @@ const SHIPMENT_SETTINGS_DRAWER_TABS = new Set([
 
 type ShipmentSettingsDrawerTab =
   | 'details'
+  | 'dates'
   | 'summary'
   | 'costs'
   | 'progress'
