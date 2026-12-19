@@ -196,62 +196,40 @@
 
             <!-- Milestone Dates -->
             <div class="column q-gutter-y-sm">
-              <div>
+              <div v-for="field in milestoneDateFields" :key="field.key">
                 <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
-                  Cargo Boarded to Flight
+                  {{ field.label }}
                 </div>
                 <q-input
-                  v-model="dateForm.flight_boarded_date"
-                  type="date"
+                  v-model="dateForm[field.key]"
                   outlined
                   dense
+                  readonly
                   clearable
                   hide-bottom-space
+                  placeholder="YYYY-MM-DD"
                   :disable="!canUpdateShipmentDates || savingDates"
+                  :data-test="field.dataTest"
                   class="bg-white"
                 >
                   <template #prepend>
-                    <q-icon name="ph ph-airplane-takeoff" size="18px" color="grey-6" />
+                    <q-icon :name="field.icon" size="18px" color="grey-6" />
                   </template>
-                </q-input>
-              </div>
-
-              <div>
-                <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
-                  Received Date
-                </div>
-                <q-input
-                  v-model="dateForm.received_date"
-                  type="date"
-                  outlined
-                  dense
-                  clearable
-                  hide-bottom-space
-                  :disable="!canUpdateShipmentDates || savingDates"
-                  class="bg-white"
-                >
-                  <template #prepend>
-                    <q-icon name="ph ph-package" size="18px" color="grey-6" />
-                  </template>
-                </q-input>
-              </div>
-
-              <div>
-                <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
-                  Close Date
-                </div>
-                <q-input
-                  v-model="dateForm.closed_at"
-                  type="date"
-                  outlined
-                  dense
-                  clearable
-                  hide-bottom-space
-                  :disable="!canUpdateShipmentDates || savingDates"
-                  class="bg-white"
-                >
-                  <template #prepend>
-                    <q-icon name="ph ph-check-circle" size="18px" color="grey-6" />
+                  <template #append>
+                    <q-icon
+                      v-if="canUpdateShipmentDates && !savingDates"
+                      name="ph ph-calendar"
+                      size="18px"
+                      class="cursor-pointer text-grey-7"
+                    >
+                      <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                        <q-date v-model="dateForm[field.key]" mask="YYYY-MM-DD">
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Close" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
                   </template>
                 </q-input>
               </div>
@@ -294,13 +272,32 @@
                   </div>
                   <q-input
                     v-model="bill.invoice_date"
-                    type="date"
                     outlined
                     dense
+                    readonly
                     hide-bottom-space
+                    placeholder="YYYY-MM-DD"
                     :disable="!canUpdateShipmentDates || savingDates"
+                    :data-test="`date-bill-${bill.bill_id}`"
                     class="dates-bill-input bg-white"
-                  />
+                  >
+                    <template #append>
+                      <q-icon
+                        v-if="canUpdateShipmentDates && !savingDates"
+                        name="ph ph-calendar"
+                        size="16px"
+                        class="cursor-pointer text-grey-7"
+                      >
+                        <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                          <q-date v-model="bill.invoice_date" mask="YYYY-MM-DD">
+                            <div class="row items-center justify-end">
+                              <q-btn v-close-popup label="Close" color="primary" flat />
+                            </div>
+                          </q-date>
+                        </q-popup-proxy>
+                      </q-icon>
+                    </template>
+                  </q-input>
                 </div>
               </div>
 
@@ -2353,6 +2350,27 @@ const adjustWeightDifference = async () => {
 
 const savingDates = ref(false);
 const dateError = ref('');
+const milestoneDateFields = [
+  {
+    key: 'flight_boarded_date',
+    label: 'Cargo Boarded to Flight',
+    icon: 'ph ph-airplane-takeoff',
+    dataTest: 'date-flight-boarded',
+  },
+  {
+    key: 'received_date',
+    label: 'Received Date',
+    icon: 'ph ph-package',
+    dataTest: 'date-received',
+  },
+  {
+    key: 'closed_at',
+    label: 'Close Date',
+    icon: 'ph ph-check-circle',
+    dataTest: 'date-closed',
+  },
+] as const;
+
 const dateForm = reactive<{
   flight_boarded_date: string;
   received_date: string;

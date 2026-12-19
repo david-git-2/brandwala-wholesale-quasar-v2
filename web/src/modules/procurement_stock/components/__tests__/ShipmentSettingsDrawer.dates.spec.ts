@@ -207,21 +207,25 @@ describe('ShipmentSettingsDrawer — Dates tab', () => {
     expect(wrapper.text()).toContain('System & Lifecycle Dates');
     expect(wrapper.text()).toContain('Costs Locked');
 
-    const dateInputs = wrapper.findAll('input[type="date"]');
-    expect(dateInputs).toHaveLength(4);
-    expect((dateInputs[0]!.element as HTMLInputElement).value).toBe('2026-11-25');
-    expect((dateInputs[1]!.element as HTMLInputElement).value).toBe('2026-11-29');
-    expect((dateInputs[2]!.element as HTMLInputElement).value).toBe('2026-12-05');
-    expect((dateInputs[3]!.element as HTMLInputElement).value).toBe('2026-11-26');
+    const flightInput = wrapper.find('input[data-test="date-flight-boarded"]');
+    const receivedInput = wrapper.find('input[data-test="date-received"]');
+    const closedInput = wrapper.find('input[data-test="date-closed"]');
+    const billInput = wrapper.find('input[data-test="date-bill-33"]');
+    expect((flightInput.element as HTMLInputElement).value).toBe('2026-11-25');
+    expect((receivedInput.element as HTMLInputElement).value).toBe('2026-11-29');
+    expect((closedInput.element as HTMLInputElement).value).toBe('2026-12-05');
+    expect((billInput.element as HTMLInputElement).value).toBe('2026-11-26');
   });
 
   it('validates received_date >= flight_boarded_date and saves valid dates', async () => {
     const wrapper = mountDrawer();
     await flushPromises();
 
-    const dateInputs = wrapper.findAll('input[type="date"]');
-    await dateInputs[0]!.setValue('2026-12-10');
-    await dateInputs[1]!.setValue('2026-12-08');
+    const flightInput = wrapper.find('input[data-test="date-flight-boarded"]');
+    const receivedInput = wrapper.find('input[data-test="date-received"]');
+    const billInput = wrapper.find('input[data-test="date-bill-33"]');
+    await flightInput.setValue('2026-12-10');
+    await receivedInput.setValue('2026-12-08');
 
     const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Save Dates'));
     expect(saveBtn).toBeTruthy();
@@ -231,9 +235,9 @@ describe('ShipmentSettingsDrawer — Dates tab', () => {
     expect(wrapper.text()).toContain('Received date cannot be earlier than flight boarded date.');
     expect(updateShipmentDatesMock).not.toHaveBeenCalled();
 
-    await dateInputs[0]!.setValue('2026-12-05');
-    await dateInputs[1]!.setValue('2026-12-08');
-    await dateInputs[3]!.setValue('2026-12-09');
+    await flightInput.setValue('2026-12-05');
+    await receivedInput.setValue('2026-12-08');
+    await billInput.setValue('2026-12-09');
     await saveBtn!.trigger('click');
     await flushPromises();
 
