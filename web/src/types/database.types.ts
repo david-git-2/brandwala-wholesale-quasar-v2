@@ -941,6 +941,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"global_shipment_report_snapshots": {
+                  Row: {
+                    "arrived_qty": number,"blended_fx_rate": number | null,"cargo_foreign_per_kg": number | null,"computed_by": string | null,"cost_by_currency": NonNullable<Json>,"foreign_currency": string | null,"freight_cost_bdt": number,"freight_foreign_amount": number | null,"freight_fx_rate": number | null,"goods_cost_bdt": number,"goods_foreign_amount": number | null,"gross_cost_bdt": number,"is_stale": boolean,"last_computed_at": string,"lost_qty": number,"net_cash_profit_bdt": number,"net_cost_bdt": number,"product_fx_rate": number | null,"shipment_id": number,"should_arrive": number,"sold_cogs_bdt": number,"sold_qty": number,"tenant_id": number,"total_sell_bdt": number,"unpaid_total_bdt": number,"vendor_credit_bdt": number,"vendor_credit_count": number,"warehouse_remaining": number,"warehouse_stalled": number,"warehouse_value_bdt": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "arrived_qty"?: number,"blended_fx_rate"?: number | null,"cargo_foreign_per_kg"?: number | null,"computed_by"?: string | null,"cost_by_currency"?: NonNullable<Json>,"foreign_currency"?: string | null,"freight_cost_bdt"?: number,"freight_foreign_amount"?: number | null,"freight_fx_rate"?: number | null,"goods_cost_bdt"?: number,"goods_foreign_amount"?: number | null,"gross_cost_bdt"?: number,"is_stale"?: boolean,"last_computed_at"?: string,"lost_qty"?: number,"net_cash_profit_bdt"?: number,"net_cost_bdt"?: number,"product_fx_rate"?: number | null,"shipment_id": number,"should_arrive"?: number,"sold_cogs_bdt"?: number,"sold_qty"?: number,"tenant_id": number,"total_sell_bdt"?: number,"unpaid_total_bdt"?: number,"vendor_credit_bdt"?: number,"vendor_credit_count"?: number,"warehouse_remaining"?: number,"warehouse_stalled"?: number,"warehouse_value_bdt"?: number
+                  }
+                  Update: {
+                    "arrived_qty"?: number,"blended_fx_rate"?: number | null,"cargo_foreign_per_kg"?: number | null,"computed_by"?: string | null,"cost_by_currency"?: NonNullable<Json>,"foreign_currency"?: string | null,"freight_cost_bdt"?: number,"freight_foreign_amount"?: number | null,"freight_fx_rate"?: number | null,"goods_cost_bdt"?: number,"goods_foreign_amount"?: number | null,"gross_cost_bdt"?: number,"is_stale"?: boolean,"last_computed_at"?: string,"lost_qty"?: number,"net_cash_profit_bdt"?: number,"net_cost_bdt"?: number,"product_fx_rate"?: number | null,"shipment_id"?: number,"should_arrive"?: number,"sold_cogs_bdt"?: number,"sold_qty"?: number,"tenant_id"?: number,"total_sell_bdt"?: number,"unpaid_total_bdt"?: number,"vendor_credit_bdt"?: number,"vendor_credit_count"?: number,"warehouse_remaining"?: number,"warehouse_stalled"?: number,"warehouse_value_bdt"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "global_shipment_report_snapshots_shipment_id_fkey"
+      columns: ["shipment_id"]
+isOneToOne: true
+      referencedRelation: "global_shipments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "global_shipment_report_snapshots_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"global_shipment_sections": {
                   Row: {
                     "created_at": string,"id": number,"metadata": NonNullable<Json>,"shipment_id": number,"sort_order": number,"tenant_id": number,"title": string,"updated_at": string,"vendor_id": number
@@ -975,14 +1001,14 @@ isOneToOne: false
                   ]
                 },"global_shipments": {
                   Row: {
-                    "archived_at": string | null,"assigned_child_tenant_id": number | null,"buckets": NonNullable<Json>,"cargo_company_id": number | null,"cargo_invoice_total": number | null,"costs_locked": boolean,"costs_locked_at": string | null,"costs_locked_by": string | null,"created_at": string,"id": number,"inventory_added": boolean,"is_archived": boolean,"is_closed": boolean,"name": string,"progress_flow_id": number | null,"progress_tag_id": number | null,"public_tracking_token": string | null,"purchase_invoice_total": number | null,"received_date": string | null,"received_weight": number | null,"shipment_cost_currency_id": number | null,"shipment_purchase_currency_id": number | null,"status": string,"stock_ready": boolean,"tenant_id": number,"tenant_shipment_id": number | null,"total_weight_kg": number | null,"type": Database["public"]['Enums']["global_shipment_type"],"updated_at": string,"vendor_id": number | null,"global_shipment_costs_are_locked": boolean | null,"global_shipment_stock_is_posted": boolean | null
+                    "archived_at": string | null,"assigned_child_tenant_id": number | null,"buckets": NonNullable<Json>,"cargo_company_id": number | null,"cargo_invoice_total": number | null,"closed_at": string | null,"costs_locked": boolean,"costs_locked_at": string | null,"costs_locked_by": string | null,"created_at": string,"flight_boarded_date": string | null,"id": number,"inventory_added": boolean,"is_archived": boolean,"is_closed": boolean,"name": string,"progress_flow_id": number | null,"progress_tag_id": number | null,"public_tracking_token": string | null,"purchase_invoice_total": number | null,"received_date": string | null,"received_weight": number | null,"shipment_cost_currency_id": number | null,"shipment_purchase_currency_id": number | null,"status": string,"stock_ready": boolean,"tenant_id": number,"tenant_shipment_id": number | null,"total_weight_kg": number | null,"type": Database["public"]['Enums']["global_shipment_type"],"updated_at": string,"vendor_id": number | null,"global_shipment_costs_are_locked": boolean | null,"global_shipment_stock_is_posted": boolean | null
                   }
                   ComputedFields: "global_shipment_costs_are_locked" | "global_shipment_stock_is_posted"
                   Insert: {
-                    "archived_at"?: string | null,"assigned_child_tenant_id"?: number | null,"buckets"?: NonNullable<Json>,"cargo_company_id"?: number | null,"cargo_invoice_total"?: number | null,"costs_locked"?: boolean,"costs_locked_at"?: string | null,"costs_locked_by"?: string | null,"created_at"?: string,"id"?: number,"inventory_added"?: boolean,"is_archived"?: boolean,"is_closed"?: boolean,"name": string,"progress_flow_id"?: number | null,"progress_tag_id"?: number | null,"public_tracking_token"?: string | null,"purchase_invoice_total"?: number | null,"received_date"?: string | null,"received_weight"?: number | null,"shipment_cost_currency_id"?: number | null,"shipment_purchase_currency_id"?: number | null,"status"?: string,"stock_ready"?: boolean,"tenant_id": number,"tenant_shipment_id"?: number | null,"total_weight_kg"?: number | null,"type"?: Database["public"]['Enums']["global_shipment_type"],"updated_at"?: string,"vendor_id"?: number | null
+                    "archived_at"?: string | null,"assigned_child_tenant_id"?: number | null,"buckets"?: NonNullable<Json>,"cargo_company_id"?: number | null,"cargo_invoice_total"?: number | null,"closed_at"?: string | null,"costs_locked"?: boolean,"costs_locked_at"?: string | null,"costs_locked_by"?: string | null,"created_at"?: string,"flight_boarded_date"?: string | null,"id"?: number,"inventory_added"?: boolean,"is_archived"?: boolean,"is_closed"?: boolean,"name": string,"progress_flow_id"?: number | null,"progress_tag_id"?: number | null,"public_tracking_token"?: string | null,"purchase_invoice_total"?: number | null,"received_date"?: string | null,"received_weight"?: number | null,"shipment_cost_currency_id"?: number | null,"shipment_purchase_currency_id"?: number | null,"status"?: string,"stock_ready"?: boolean,"tenant_id": number,"tenant_shipment_id"?: number | null,"total_weight_kg"?: number | null,"type"?: Database["public"]['Enums']["global_shipment_type"],"updated_at"?: string,"vendor_id"?: number | null
                   }
                   Update: {
-                    "archived_at"?: string | null,"assigned_child_tenant_id"?: number | null,"buckets"?: NonNullable<Json>,"cargo_company_id"?: number | null,"cargo_invoice_total"?: number | null,"costs_locked"?: boolean,"costs_locked_at"?: string | null,"costs_locked_by"?: string | null,"created_at"?: string,"id"?: number,"inventory_added"?: boolean,"is_archived"?: boolean,"is_closed"?: boolean,"name"?: string,"progress_flow_id"?: number | null,"progress_tag_id"?: number | null,"public_tracking_token"?: string | null,"purchase_invoice_total"?: number | null,"received_date"?: string | null,"received_weight"?: number | null,"shipment_cost_currency_id"?: number | null,"shipment_purchase_currency_id"?: number | null,"status"?: string,"stock_ready"?: boolean,"tenant_id"?: number,"tenant_shipment_id"?: number | null,"total_weight_kg"?: number | null,"type"?: Database["public"]['Enums']["global_shipment_type"],"updated_at"?: string,"vendor_id"?: number | null
+                    "archived_at"?: string | null,"assigned_child_tenant_id"?: number | null,"buckets"?: NonNullable<Json>,"cargo_company_id"?: number | null,"cargo_invoice_total"?: number | null,"closed_at"?: string | null,"costs_locked"?: boolean,"costs_locked_at"?: string | null,"costs_locked_by"?: string | null,"created_at"?: string,"flight_boarded_date"?: string | null,"id"?: number,"inventory_added"?: boolean,"is_archived"?: boolean,"is_closed"?: boolean,"name"?: string,"progress_flow_id"?: number | null,"progress_tag_id"?: number | null,"public_tracking_token"?: string | null,"purchase_invoice_total"?: number | null,"received_date"?: string | null,"received_weight"?: number | null,"shipment_cost_currency_id"?: number | null,"shipment_purchase_currency_id"?: number | null,"status"?: string,"stock_ready"?: boolean,"tenant_id"?: number,"tenant_shipment_id"?: number | null,"total_weight_kg"?: number | null,"type"?: Database["public"]['Enums']["global_shipment_type"],"updated_at"?: string,"vendor_id"?: number | null
                   }
                   Relationships: [
                     {
@@ -6061,10 +6087,12 @@ isOneToOne: false
 "buckets": NonNullable<Json>,
 "cargo_company_id": number | null,
 "cargo_invoice_total": number | null,
+"closed_at": string | null,
 "costs_locked": boolean,
 "costs_locked_at": string | null,
 "costs_locked_by": string | null,
 "created_at": string,
+"flight_boarded_date": string | null,
 "id": number,
 "inventory_added": boolean,
 "is_archived": boolean,
@@ -6878,10 +6906,12 @@ isOneToOne: false
 "buckets": NonNullable<Json>,
 "cargo_company_id": number | null,
 "cargo_invoice_total": number | null,
+"closed_at": string | null,
 "costs_locked": boolean,
 "costs_locked_at": string | null,
 "costs_locked_by": string | null,
 "created_at": string,
+"flight_boarded_date": string | null,
 "id": number,
 "inventory_added": boolean,
 "is_archived": boolean,
@@ -7658,6 +7688,9 @@ isOneToOne: false
                            },
 "get_shipment_public_status":
 { Args: { "p_token": string }; Returns: Json
+                           },
+"get_shipment_report_summary":
+{ Args: { "p_force_refresh"?: boolean,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "get_shipment_settings_finance_bundle":
 { Args: { "p_shipment_id": number }; Returns: Json
@@ -8810,10 +8843,12 @@ isOneToOne: false
 "buckets": NonNullable<Json>,
 "cargo_company_id": number | null,
 "cargo_invoice_total": number | null,
+"closed_at": string | null,
 "costs_locked": boolean,
 "costs_locked_at": string | null,
 "costs_locked_by": string | null,
 "created_at": string,
+"flight_boarded_date": string | null,
 "id": number,
 "inventory_added": boolean,
 "is_archived": boolean,
@@ -9455,6 +9490,45 @@ isOneToOne: false
 "recalculate_product_based_costing_file_offer_prices":
 { Args: { "p_file_id": number }; Returns: undefined
                            },
+"recalculate_shipment_report_snapshot":
+{ Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: {
+              "arrived_qty": number,
+"blended_fx_rate": number | null,
+"cargo_foreign_per_kg": number | null,
+"computed_by": string | null,
+"cost_by_currency": NonNullable<Json>,
+"foreign_currency": string | null,
+"freight_cost_bdt": number,
+"freight_foreign_amount": number | null,
+"freight_fx_rate": number | null,
+"goods_cost_bdt": number,
+"goods_foreign_amount": number | null,
+"gross_cost_bdt": number,
+"is_stale": boolean,
+"last_computed_at": string,
+"lost_qty": number,
+"net_cash_profit_bdt": number,
+"net_cost_bdt": number,
+"product_fx_rate": number | null,
+"shipment_id": number,
+"should_arrive": number,
+"sold_cogs_bdt": number,
+"sold_qty": number,
+"tenant_id": number,
+"total_sell_bdt": number,
+"unpaid_total_bdt": number,
+"vendor_credit_bdt": number,
+"vendor_credit_count": number,
+"warehouse_remaining": number,
+"warehouse_stalled": number,
+"warehouse_value_bdt": number
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "global_shipment_report_snapshots"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "recalculate_shipment_transaction_rate":
 { Args: { "p_shipment_id": number }; Returns: number
                            },
@@ -10073,10 +10147,12 @@ isOneToOne: false
 "buckets": NonNullable<Json>,
 "cargo_company_id": number | null,
 "cargo_invoice_total": number | null,
+"closed_at": string | null,
 "costs_locked": boolean,
 "costs_locked_at": string | null,
 "costs_locked_by": string | null,
 "created_at": string,
+"flight_boarded_date": string | null,
 "id": number,
 "inventory_added": boolean,
 "is_archived": boolean,
@@ -10386,6 +10462,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"update_shipment_report_dates":
+{ Args: { "p_bill_dates"?: Json,"p_closed_at"?: string,"p_flight_boarded_date"?: string,"p_received_date"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
 "update_shop_cart_charges":
 { Args: { "p_charges": Json,"p_expected_cart_id"?: number,"p_shop_id": number }; Returns: Json
                            },

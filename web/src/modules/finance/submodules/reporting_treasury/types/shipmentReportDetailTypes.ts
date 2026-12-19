@@ -154,3 +154,71 @@ export interface ShipmentReportDetailPayload {
   vendor_credit_notes: ShipmentReportVendorCreditNote[];
   ap_books_total_bdt: number;
 }
+
+export interface ShipmentReportSummaryHeader {
+  shipment_id: number;
+  shipment_no: string;
+  shipment_name: string;
+  type: string;
+  status: string;
+  vendor_id: number | null;
+  vendor_name: string | null;
+  flight_boarded_date: string | null;
+  received_date: string | null;
+  closed_at: string | null;
+  is_closed: boolean;
+  created_at: string;
+  updated_at: string;
+  transit_days: number | null;
+  days_on_floor: number | null;
+}
+
+export interface ShipmentReportSnapshotSummary {
+  shipment_id: number;
+  tenant_id: number;
+  should_arrive: number;
+  arrived_qty: number;
+  sold_qty: number;
+  warehouse_remaining: number;
+  warehouse_stalled: number;
+  lost_qty: number;
+  warehouse_value_bdt: number;
+  goods_cost_bdt: number;
+  freight_cost_bdt: number;
+  gross_cost_bdt: number;
+  vendor_credit_bdt: number;
+  vendor_credit_count: number;
+  net_cost_bdt: number;
+  total_sell_bdt: number;
+  unpaid_total_bdt: number;
+  sold_cogs_bdt: number;
+  net_cash_profit_bdt: number;
+  foreign_currency: string | null;
+  goods_foreign_amount: number | null;
+  freight_foreign_amount: number | null;
+  product_fx_rate: number | null;
+  freight_fx_rate: number | null;
+  blended_fx_rate: number | null;
+  cargo_foreign_per_kg: number | null;
+  cost_by_currency: ShipmentReportCostByCurrency[];
+  last_computed_at: string;
+  is_stale: boolean;
+  computed_by: string | null;
+}
+
+export interface ShipmentReportSummaryResponse {
+  header: ShipmentReportSummaryHeader;
+  snapshot: ShipmentReportSnapshotSummary;
+}
+
+export interface ShipmentReportBillDateInput {
+  bill_id: number;
+  invoice_date: string;
+}
+
+export interface UpdateShipmentReportDatesInput {
+  flight_boarded_date: string | null;
+  received_date: string | null;
+  closed_at: string | null;
+  bill_dates: ShipmentReportBillDateInput[];
+}
