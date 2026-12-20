@@ -849,7 +849,7 @@ const deleteDraftMutation = useMutation({
     await billsRepository.deleteDraftBill(id);
   },
   onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: billsQueryKeys.root });
+    await queryClient.invalidateQueries({ queryKey: billsQueryKeys.root, refetchType: 'none' });
     showSuccessNotification('Draft bill deleted.');
     const tenantSlug =
       typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
@@ -1060,10 +1060,10 @@ const updateDiscountsMutation = useMutation({
   onSuccess: async () => {
     const id = billId.value ?? bill.value?.id;
     if (id != null) {
-      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detailBundle(id) });
-      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detail(id) });
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detailBundle(id), refetchType: 'none' });
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detail(id), refetchType: 'none' });
     }
-    await queryClient.invalidateQueries({ queryKey: billsQueryKeys.root });
+    await queryClient.invalidateQueries({ queryKey: billsQueryKeys.root, refetchType: 'none' });
     await bundleQuery.refetch();
     showSuccessNotification('Discount updated.');
   },

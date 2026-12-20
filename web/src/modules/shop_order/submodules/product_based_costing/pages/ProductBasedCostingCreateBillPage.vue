@@ -154,12 +154,14 @@ const onPbcBillStockUpdated = (payload?: CatalogBillStockQtysResult) => {
   if (billId.value > 0) {
     void queryClient.invalidateQueries({
       queryKey: productBasedCostingQueryKeys.billLines(billId.value),
+      refetchType: 'none',
     });
     void billLinesQuery.refetch();
   }
   if (booksTenantId.value != null && fileId.value > 0) {
     void queryClient.invalidateQueries({
       queryKey: productBasedCostingQueryKeys.billsForFile(booksTenantId.value, fileId.value),
+      refetchType: 'none',
     });
   }
 };

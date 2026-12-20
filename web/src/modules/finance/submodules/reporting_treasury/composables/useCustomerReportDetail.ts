@@ -40,11 +40,13 @@ export function useCustomerReportHeader(customerGroupId: MaybeRefOrGetter<number
       customersReportRepository.recalculateSnapshot(tenantId.value || 0, groupId.value || 0),
     onSuccess: async () => {
       await Promise.all([
+        // bandwidth-ok: user-triggered snapshot recalculation must refresh active report header
         queryClient.invalidateQueries({
           queryKey: customersReportQueryKeys.header(tenantId.value || 0, groupId.value || 0),
         }),
         queryClient.invalidateQueries({
           queryKey: customersReportQueryKeys.all,
+          refetchType: 'none',
         }),
       ]);
     },

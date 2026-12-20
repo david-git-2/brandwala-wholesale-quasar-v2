@@ -213,7 +213,7 @@ export function useManualBillCompose() {
         billId = res.invoice_id ?? null;
       }
 
-      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.root });
+      await queryClient.invalidateQueries({ queryKey: billsQueryKeys.root, refetchType: 'none' });
       $q.notify({
         type: 'positive',
         message: params.autoIssue ? 'Bill issued.' : 'Draft bill saved.',

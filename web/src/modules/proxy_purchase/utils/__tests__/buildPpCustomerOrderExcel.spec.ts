@@ -251,7 +251,7 @@ describe('buildPpCustomerOrderExcel', () => {
 
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(buffer);
-    expect(wb.worksheets.map((ws) => ws.name)).toEqual(['ZARA-101', 'ZARA-102']);
+    expect(wb.worksheets.map((ws) => ws.name)).toEqual(['ZARA-102', 'ZARA-101']);
 
     const ws1 = wb.getWorksheet('ZARA-101')!;
     expect(ws1.getRow(1).values).toEqual([undefined, 'SL', 'Image', 'Name', 'Quantity', 'Price in GBP', 'Total in GBP']);

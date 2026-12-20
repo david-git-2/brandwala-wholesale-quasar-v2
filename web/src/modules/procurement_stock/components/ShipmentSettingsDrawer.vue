@@ -2476,7 +2476,7 @@ const onSaveDates = async () => {
         })),
     });
     await refreshSettingsFinanceBundle({ force: true });
-    await queryClient.invalidateQueries({ queryKey: ['shipmentReport'] });
+    await queryClient.invalidateQueries({ queryKey: ['shipmentReport'], refetchType: 'none' });
     showSuccessNotification('Shipment dates updated.');
   } catch (err: unknown) {
     const message = (err as Error)?.message || 'Failed to update shipment dates.';

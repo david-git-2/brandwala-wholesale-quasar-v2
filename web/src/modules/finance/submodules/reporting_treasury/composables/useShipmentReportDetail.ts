@@ -50,6 +50,7 @@ export function useShipmentReportDetail(shipmentId: MaybeRefOrGetter<number | nu
       const tid = tenantId.value || 0;
       const sid = id.value || 0;
       queryClient.setQueryData(shipmentReportDetailQueryKeys.summary(tid, sid), fresh);
+      // bandwidth-ok: recalculation updates active shipment report detail
       await queryClient.invalidateQueries({
         queryKey: shipmentReportDetailQueryKeys.detail(tid, sid),
       });
@@ -63,6 +64,7 @@ export function useShipmentReportDetail(shipmentId: MaybeRefOrGetter<number | nu
       const tid = tenantId.value || 0;
       const sid = id.value || 0;
       queryClient.setQueryData(shipmentReportDetailQueryKeys.summary(tid, sid), updated);
+      // bandwidth-ok: saving dates updates active shipment report detail
       await queryClient.invalidateQueries({
         queryKey: shipmentReportDetailQueryKeys.detail(tid, sid),
       });
