@@ -1,4 +1,10 @@
-export type CustomerReportSectionKind = 'payments' | 'orders' | 'bills' | 'ledger';
+export type CustomerReportSectionKind =
+  | 'payments'
+  | 'deposits'
+  | 'withdrawals'
+  | 'orders'
+  | 'bills'
+  | 'ledger';
 
 export type CustomersReportListRow = {
   customer_group_id: number;
@@ -38,6 +44,20 @@ export type CustomerReportShopAccess = {
   credit_limit_amount: number | null;
 };
 
+export type CustomerReportAgingBucket = {
+  key: 'current' | 'days_16_30' | 'days_31_60' | 'days_60_plus';
+  label: string;
+  amount: number;
+  bill_count: number;
+};
+
+export type CustomerReportPaymentMixItem = {
+  key: string;
+  label: string;
+  amount: number;
+  pct: number;
+};
+
 export type CustomerReportHeader = {
   success: boolean;
   error?: string;
@@ -51,12 +71,28 @@ export type CustomerReportHeader = {
   accent_color: string | null;
   created_at: string;
   still_due: number;
+  overdue_amount?: number;
+  open_bill_count?: number;
+  overdue_bill_count?: number;
+  paid_bill_count?: number;
+  voided_bill_count?: number;
   total_billed: number;
   collected_cash: number;
   wallet_applied: number;
+  credit_applied?: number;
   settlement: number;
   store_credit_balance: number;
   unallocated_payments: number;
+  credit_limit?: number | null;
+  total_orders?: number;
+  avg_order_value?: number;
+  last_order_date?: string | null;
+  avg_days_to_pay?: number | null;
+  on_time_pay_rate?: number | null;
+  payment_mix?: CustomerReportPaymentMixItem[];
+  aging?: CustomerReportAgingBucket[];
+  last_computed_at?: string | null;
+  is_stale?: boolean;
   members: CustomerReportMember[];
   shop_access: CustomerReportShopAccess[];
 };
@@ -69,7 +105,32 @@ export type CustomerReportPaymentRow = {
   unallocated_amount: number;
   purpose_code: string | null;
   source: string | null;
+  deposit_to?: string | null;
   voided_at: string | null;
+  note: string | null;
+};
+
+export type CustomerReportDepositRow = {
+  deposit_id: number;
+  deposit_date: string;
+  record_date?: string | null;
+  paid_date?: string | null;
+  method: string | null;
+  amount: number;
+  deposit_to: string | null;
+  bank_name: string | null;
+  cheque_number: string | null;
+  cheque_date: string | null;
+  note: string | null;
+};
+
+export type CustomerReportWithdrawalRow = {
+  withdrawal_id: number;
+  record_date: string;
+  paid_date: string | null;
+  method: string | null;
+  amount: number;
+  withdrawn_from: string | null;
   note: string | null;
 };
 
@@ -98,6 +159,7 @@ export type CustomerReportBillRow = {
   written_off_amount: number;
   shop_order_id: number | null;
   invoice_date: string;
+  due_date?: string | null;
 };
 
 export type CustomerReportLedgerRow = {

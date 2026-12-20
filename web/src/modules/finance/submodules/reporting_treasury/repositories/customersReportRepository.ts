@@ -62,4 +62,13 @@ export const customersReportRepository = {
     const payload = (data ?? {}) as CustomerReportSectionPayload;
     return assertSuccess(payload, 'Could not load customer section.');
   },
+
+  async recalculateSnapshot(tenantId: number, customerGroupId: number): Promise<void> {
+    const { data, error } = await supabase.rpc('recalculate_customer_report_snapshot', {
+      p_tenant_id: tenantId,
+      p_customer_group_id: customerGroupId,
+    });
+    if (error) throw error;
+    assertSuccess((data ?? {}) as { success?: boolean; error?: string }, 'Could not recalculate customer report.');
+  },
 };

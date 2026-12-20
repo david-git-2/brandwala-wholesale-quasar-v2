@@ -587,6 +587,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"customer_report_snapshots": {
+                  Row: {
+                    "avg_days_to_pay": number | null,"avg_order_value": number,"collected_cash": number,"computed_by": string | null,"credit_applied": number,"credit_limit": number | null,"customer_group_id": number,"is_stale": boolean,"last_computed_at": string,"last_order_date": string | null,"on_time_pay_rate": number | null,"open_bill_count": number,"overdue_amount": number,"overdue_bill_count": number,"paid_bill_count": number,"payment_mix": NonNullable<Json>,"settlement_writeoff": number,"still_due": number,"store_credit_balance": number,"tenant_id": number,"total_billed": number,"total_orders": number,"unallocated_payments": number,"voided_bill_count": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avg_days_to_pay"?: number | null,"avg_order_value"?: number,"collected_cash"?: number,"computed_by"?: string | null,"credit_applied"?: number,"credit_limit"?: number | null,"customer_group_id": number,"is_stale"?: boolean,"last_computed_at"?: string,"last_order_date"?: string | null,"on_time_pay_rate"?: number | null,"open_bill_count"?: number,"overdue_amount"?: number,"overdue_bill_count"?: number,"paid_bill_count"?: number,"payment_mix"?: NonNullable<Json>,"settlement_writeoff"?: number,"still_due"?: number,"store_credit_balance"?: number,"tenant_id": number,"total_billed"?: number,"total_orders"?: number,"unallocated_payments"?: number,"voided_bill_count"?: number
+                  }
+                  Update: {
+                    "avg_days_to_pay"?: number | null,"avg_order_value"?: number,"collected_cash"?: number,"computed_by"?: string | null,"credit_applied"?: number,"credit_limit"?: number | null,"customer_group_id"?: number,"is_stale"?: boolean,"last_computed_at"?: string,"last_order_date"?: string | null,"on_time_pay_rate"?: number | null,"open_bill_count"?: number,"overdue_amount"?: number,"overdue_bill_count"?: number,"paid_bill_count"?: number,"payment_mix"?: NonNullable<Json>,"settlement_writeoff"?: number,"still_due"?: number,"store_credit_balance"?: number,"tenant_id"?: number,"total_billed"?: number,"total_orders"?: number,"unallocated_payments"?: number,"voided_bill_count"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "customer_report_snapshots_customer_group_id_fkey"
+      columns: ["customer_group_id"]
+isOneToOne: true
+      referencedRelation: "customer_groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_report_snapshots_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"document_number_configs": {
                   Row: {
                     "date_format": string | null,"doc_type": string,"id": number,"is_active": boolean,"padding": number,"period": string,"prefix": string,"separator": string,"sub_type_literal": string | null,"sub_type_mode": string,"tenant_id": number | null,"timezone": string
@@ -5342,6 +5368,9 @@ isOneToOne: false
 "_list_shipment_cost_ap_bills_json":
 { Args: { "p_books_tenant_id": number,"p_include_voided"?: boolean,"p_shipment_id": number }; Returns: Json
                            },
+"_mark_customer_report_stale_by_profiles":
+{ Args: { "p_profile_ids": (number)[] }; Returns: undefined
+                           },
 "_newest_pickable_stock_for_network_search":
 { Args: { "p_context_tenant_id": number,"p_product_id"?: number,"p_search"?: string,"p_search_field"?: string }; Returns: {
               "available_atp": number,"global_stock_id": number,"location_name": string,"shipment_name": string
@@ -7366,9 +7395,6 @@ isOneToOne: false
 "get_customer_dashboard_summary":
 { Args: { "p_shop_type"?: Database["public"]['Enums']["shop_type_enum"],"p_tenant_id": number }; Returns: Json
                            },
-"get_customer_dues_report":
-{ Args: { "p_aging_bucket"?: string,"p_issued_by_tenant_id"?: number,"p_min_due"?: number,"p_over_limit_only"?: boolean,"p_page"?: number,"p_page_size"?: number,"p_search"?: string,"p_skip_count"?: boolean,"p_tenant_id": number }; Returns: Json
-                           },
 "get_customer_report_header":
 { Args: { "p_customer_group_id": number,"p_tenant_id": number }; Returns: Json
                            },
@@ -9384,6 +9410,9 @@ isOneToOne: false
                            },
 "recalc_shop_display_quantities":
 { Args: { "p_shop_id": number }; Returns: number
+                           },
+"recalculate_customer_report_snapshot":
+{ Args: { "p_customer_group_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "recalculate_product_based_costing_file_offer_prices":
 { Args: { "p_file_id": number }; Returns: undefined
