@@ -153,28 +153,32 @@ BEGIN
   v_cp_id := (v_ctx ->> 'cashbook_point_id')::bigint;
   PERFORM public._test_fund_cashbook_pot(v_tenant, v_cp_id, 50000.00, 'BDT');
 
-  SELECT id INTO v_pot_id
-  FROM public.cashbook_point_pots
-  WHERE cashbook_point_id = v_cp_id AND upper(currency_code) = 'BDT'
+  SELECT cb.id INTO v_pot_id
+  FROM money_kernel.cash_bundles cb
+  WHERE cb.cash_location_id = v_cp_id
+    AND upper(btrim(cb.currency_code)) = 'BDT'
+    AND cb.closed_at IS NULL
   LIMIT 1;
 
-  -- Second cashbook point & pot for cross-point/cross-tenant pot test
-  SELECT id INTO v_other_pot_id
-  FROM public.cashbook_point_pots
-  WHERE cashbook_point_id <> v_cp_id
+  -- Second cash location & bundle for cross-location/cross-tenant bundle test
+  SELECT cb.id INTO v_other_pot_id
+  FROM money_kernel.cash_bundles cb
+  WHERE cb.cash_location_id <> v_cp_id
+    AND cb.closed_at IS NULL
   LIMIT 1;
 
   IF v_other_pot_id IS NULL THEN
-    INSERT INTO public.cashbook_points (tenant_id, cashbook_account_id, name, point_type, is_active)
-    SELECT tenant_id, cashbook_account_id, 'B2 Second Point', 'cash', true
-    FROM public.cashbook_points WHERE id = v_cp_id
+    INSERT INTO money_kernel.cash_locations (tenant_id, cashbook_id, location_code, name, is_active)
+    SELECT cl.tenant_id, cl.cashbook_id, 'b2_second_loc', 'B2 Second Point', true
+    FROM money_kernel.cash_locations cl
+    WHERE cl.id = v_cp_id
     RETURNING id INTO v_other_cp_id;
 
-    PERFORM public._test_fund_cashbook_pot(v_tenant, v_other_cp_id, 1000.00, 'BDT');
-    SELECT id INTO v_other_pot_id
-    FROM public.cashbook_point_pots
-    WHERE cashbook_point_id = v_other_cp_id
-    LIMIT 1;
+    INSERT INTO money_kernel.cash_bundles (
+      tenant_id, cash_location_id, currency_code, currency_id, amount, books_rate
+    )
+    VALUES (v_tenant, v_other_cp_id, 'BDT', v_bdt, 0, 1)
+    RETURNING id INTO v_other_pot_id;
   END IF;
 
   INSERT INTO _b2_ctx VALUES (

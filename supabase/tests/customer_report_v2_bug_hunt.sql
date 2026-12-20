@@ -29,6 +29,8 @@ CREATE TEMP TABLE cr_ctx (
   pay_void_id      bigint
 );
 
+GRANT SELECT ON cr_ctx TO authenticated, anon;
+
 CREATE OR REPLACE FUNCTION pg_temp._cr_set_auth(
   p_uid uuid,
   p_email text,
@@ -81,8 +83,8 @@ BEGIN
 
   v_ta := (v_ka ->> 'tenant_id')::bigint;
   v_tb := (v_kb ->> 'tenant_id')::bigint;
-  v_ua := (v_ka ->> 'user_id')::uuid;
-  v_ub := (v_kb ->> 'user_id')::uuid;
+  v_ua := coalesce((v_ka ->> 'user_id')::uuid, gen_random_uuid());
+  v_ub := coalesce((v_kb ->> 'user_id')::uuid, gen_random_uuid());
 
   PERFORM public._test_enable_tenant_module(v_ta, 'reporting_treasury');
   PERFORM public._test_enable_tenant_module(v_ta, 'cashbook');
@@ -120,9 +122,9 @@ BEGIN
     total_amount, paid_amount, due_amount
   )
   VALUES (
-    v_ta, 'sales_invoice_wholesale', 'paid', 'CR-INV-PAID', DATE '2026-12-18',
+    v_ta, 'sales_invoice_wholesale', 'issued', 'CR-INV-PAID', DATE '2026-12-18',
     v_p1, v_p1, 'BDT',
-    10000.00, 10000.00, 0.00
+    10000.00, 0.00, 10000.00
   )
   RETURNING id INTO v_inv_paid;
 
@@ -133,9 +135,9 @@ BEGIN
     total_amount, paid_amount, due_amount
   )
   VALUES (
-    v_ta, 'sales_invoice_wholesale', 'partial', 'CR-INV-PART', DATE '2026-12-10', DATE '2026-12-15',
+    v_ta, 'sales_invoice_wholesale', 'issued', 'CR-INV-PART', DATE '2026-12-10', DATE '2026-12-15',
     v_p2, v_p2, 'BDT',
-    5000.00, 2000.00, 3000.00
+    5000.00, 0.00, 5000.00
   )
   RETURNING id INTO v_inv_partial;
 
@@ -220,7 +222,7 @@ SELECT is(
 );
 
 -- 2. Security: cross-tenant isolation
-SELECT pg_temp._cr_set_auth((SELECT user_a FROM cr_ctx), 'a@local', (SELECT tenant_a FROM cr_ctx));
+SELECT pg_temp._cr_set_auth((SELECT user_a FROM cr_ctx), 'pgtap+money@kernel.test', (SELECT tenant_a FROM cr_ctx));
 SELECT is(
   (public.get_customer_report_header((SELECT tenant_a FROM cr_ctx), (SELECT cg_b_id FROM cr_ctx)) ->> 'success')::boolean,
   false,
