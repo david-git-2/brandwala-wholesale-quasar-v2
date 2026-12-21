@@ -44,8 +44,8 @@ pm AS (
   SELECT j->'profit_matrix' AS m, j->'qty_summary' AS q, j->'cost_buckets' AS cb FROM p
 )
 SELECT ok(
-  (q->>'arrived')::int = (q->>'sold')::int + (q->>'warehouse_remaining')::int,
-  'TC-SR-01: arrived qty equals sold + warehouse_remaining'
+  (q->>'arrived')::int = (q->>'sold')::int + (q->>'warehouse_remaining')::int + COALESCE((q->>'warehouse_stalled')::int, 0),
+  'TC-SR-01: arrived qty equals sold + warehouse_remaining + warehouse_stalled'
 ) FROM pm;
 
 WITH p AS (

@@ -125,6 +125,15 @@
             @click="openCancelBillDialog"
           />
           <q-btn
+            v-if="isStandardBill && !isApBill"
+            outline
+            no-caps
+            color="primary"
+            icon="ph ph-package"
+            label="Delivery Paper"
+            @click="onDeliveryPaper"
+          />
+          <q-btn
             unelevated
             no-caps
             color="primary"
@@ -1751,6 +1760,19 @@ watch(
   },
   { immediate: true },
 );
+
+const onDeliveryPaper = () => {
+  const tenantSlug = typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
+  const id = billId.value;
+  if (!id) return;
+  void router.push({
+    name: 'app-bill-delivery-paper-page',
+    params: {
+      ...(tenantSlug ? { tenantSlug } : {}),
+      billId: String(id),
+    },
+  });
+};
 
 const onPrint = () => {
   const tenantSlug = typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;

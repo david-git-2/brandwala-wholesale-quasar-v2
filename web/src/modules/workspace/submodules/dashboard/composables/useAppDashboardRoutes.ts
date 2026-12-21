@@ -47,5 +47,6 @@ export const useAppDashboardRoutes = (tenantSlugOverride?: string) => {
     capitalShipments: () => withSlug('app-capital-shipments-page'),
     thriftCodReport: () => withSlug('thrift-cod-report'),
     thriftSales: () => withSlug('thrift-sales-page'),
+    collectionLogs: () => withSlug('app-collections-page'),
   };
 };

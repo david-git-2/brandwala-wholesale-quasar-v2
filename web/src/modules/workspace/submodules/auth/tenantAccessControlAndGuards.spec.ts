@@ -348,7 +348,10 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
         'You do not have permission to access this page.',
         'Access denied',
       );
-      expect(deniedResult).toBe('/app/dashboard');
+      expect(deniedResult).toEqual({
+        name: 'admin-login-page',
+        query: { redirect: '/app/settings' },
+      });
     });
 
     it('TC-2.1-08: roleMatchesAllowed never promotes non-app roles, and guard blocks them at role gate', async () => {
@@ -374,10 +377,13 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
 
       const result = await guard({ fullPath: '/app/dashboard' });
       expect(showWarningDialogMock).toHaveBeenCalled();
-      expect(result).toBe('/app/dashboard');
+      expect(result).toEqual({
+        name: 'admin-login-page',
+        query: { redirect: '/app/dashboard' },
+      });
     });
 
-    it('TC-2.1-09: role denied on procurement module redirects to /app/procurement', async () => {
+    it('TC-2.1-09: role denied on procurement module redirects to login screen', async () => {
       const authStore = useAuthStore();
       const base = buildAccessSnapshot();
       authStore.saveAccess({
@@ -396,10 +402,13 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
 
       const result = await guard({ fullPath: '/app/shipments' });
       expect(showWarningDialogMock).toHaveBeenCalled();
-      expect(result).toBe('/app/procurement');
+      expect(result).toEqual({
+        name: 'admin-login-page',
+        query: { redirect: '/app/shipments' },
+      });
     });
 
-    it('TC-2.1-10: role denied in shop and proxy scopes redirects to scope home', async () => {
+    it('TC-2.1-10: role denied in shop and proxy scopes redirects to login screen', async () => {
       const authStore = useAuthStore();
       const base = buildAccessSnapshot();
 
@@ -420,9 +429,10 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
         requiredScope: 'shop',
         allowedRoles: ['customer_admin'],
       });
-      expect(await shopGuard({ fullPath: '/shop/acme/catalog/admin-only' })).toBe(
-        '/shop/acme/catalog/dashboard',
-      );
+      expect(await shopGuard({ fullPath: '/shop/acme/catalog/admin-only' })).toEqual({
+        name: 'customer-login-page',
+        query: { redirect: '/shop/acme/catalog/admin-only' },
+      });
 
       authStore.saveAccess({
         ...base,
@@ -441,7 +451,10 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
         requiredScope: 'proxy',
         allowedRoles: ['proxy_customer_admin'],
       });
-      expect(await proxyGuard({ fullPath: '/acme/proxy/admin-only' })).toBe('/acme/proxy');
+      expect(await proxyGuard({ fullPath: '/acme/proxy/admin-only' })).toEqual({
+        name: 'proxy-login-page',
+        query: { redirect: '/acme/proxy/admin-only' },
+      });
     });
 
     it('TC-2.1-35: mid-session revocation caught by checkFreshness() inside createAccessGuard', async () => {
@@ -563,7 +576,7 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
       });
     });
 
-    it('TC-2.1-39: deny target falls back to /shop/login or /proxy/login when tenantSlug is null', async () => {
+    it('TC-2.1-39: deny target returns loginRoute even when tenantSlug is null', async () => {
       const authStore = useAuthStore();
       const base = buildAccessSnapshot();
 
@@ -585,7 +598,10 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
         requiredScope: 'shop',
         allowedRoles: ['customer_admin'],
       });
-      expect(await shopGuard({ fullPath: '/shop/acme/catalog/admin' })).toBe('/shop/login');
+      expect(await shopGuard({ fullPath: '/shop/acme/catalog/admin' })).toEqual({
+        name: 'customer-login-page',
+        query: { redirect: '/shop/acme/catalog/admin' },
+      });
 
       authStore.saveAccess({
         ...base,
@@ -605,7 +621,10 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
         requiredScope: 'proxy',
         allowedRoles: ['proxy_customer_admin'],
       });
-      expect(await proxyGuard({ fullPath: '/acme/proxy/admin' })).toBe('/proxy/login');
+      expect(await proxyGuard({ fullPath: '/acme/proxy/admin' })).toEqual({
+        name: 'proxy-login-page',
+        query: { redirect: '/acme/proxy/admin' },
+      });
       expect(showWarningDialogMock).toHaveBeenCalledTimes(2);
     });
 
@@ -777,9 +796,11 @@ describe('2.1 Tenant Access Control, Auth & Route Guards', () => {
         },
         customerGroup: { id: 12, name: 'Supplier Co', isActive: true, accentColor: null },
       });
-      expect(await guard({ fullPath: '/acme/proxy/orders', params: { tenantSlug: 'acme' } })).toBe(
-        '/acme/proxy',
-      );
+      expect(await guard({ fullPath: '/acme/proxy/orders', params: { tenantSlug: 'acme' } })).toEqual({
+        name: 'proxy-login-page',
+        params: { tenantSlug: 'acme' },
+        query: { redirect: '/acme/proxy/orders' },
+      });
       expect(showWarningDialogMock).toHaveBeenCalledWith(
         'You do not have permission to access this page.',
         'Access denied',

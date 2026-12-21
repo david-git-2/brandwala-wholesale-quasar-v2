@@ -223,6 +223,14 @@ const BILLS_PAYS_HUB = {
       icon: 'ph ph-receipt',
       routeSegment: 'bills',
     },
+    {
+      navWeight: 46,
+      moduleKey: 'payments' as ModuleKey,
+      title: 'Collection Log',
+      caption: 'Cheques & cash reminders',
+      icon: 'ph ph-notebook',
+      routeSegment: 'collections',
+    },
   ] satisfies HubPrimaryLinkDef[],
 };
 

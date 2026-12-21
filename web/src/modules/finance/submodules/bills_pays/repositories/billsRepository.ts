@@ -978,6 +978,22 @@ const patchBillPrintFromDesk = async (params: {
   if (error) throw error;
 };
 
+const patchBillDeliveryNoteFromDesk = async (params: {
+  tenantId: number;
+  billId: number;
+  lineBatches: Record<string, string[]>;
+}): Promise<void> => {
+  const { error } = await (supabase.rpc as (
+    fn: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ error: Error | null }>)('patch_bill_delivery_note_from_desk', {
+    p_tenant_id: params.tenantId,
+    p_bill_id: params.billId,
+    p_line_batches: params.lineBatches,
+  });
+  if (error) throw error;
+};
+
 const listBillsForSource = async (params: {
   tenantId: number;
   sourceType: string;
@@ -1059,4 +1075,5 @@ export const billsRepository = {
   updateBillBrandTerm,
   deleteBillBrandTerm,
   patchBillPrintFromDesk,
+  patchBillDeliveryNoteFromDesk,
 };

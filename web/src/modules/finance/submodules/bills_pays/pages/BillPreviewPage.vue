@@ -42,7 +42,6 @@
           :disable="pdfDownloading || detailQuery.isPending.value || !detailQuery.data.value"
           @click="onDownloadPdf"
         />
-        <q-btn unelevated dense no-caps color="primary" icon="ph ph-printer" label="Print" @click="onPrint" />
         <q-btn flat dense no-caps label="Manage brands" @click="goBrands" />
       </div>
     </div>
@@ -287,6 +286,7 @@
               <td class="preview-line-item-cell">
                 <BillLineItemDisplay
                   :name="line.name_snapshot"
+                  :show-refs="showLineRefs"
                   :sku="line.sku ?? null"
                   :global-stock-id="line.global_stock_id > 0 ? line.global_stock_id : null"
                   :shipment-item-id="line.shipment_item_id ?? null"
@@ -334,6 +334,9 @@
               <span>Total</span><span>{{ formatDeskAmount(bill.total_amount) }}</span>
             </div>
           </div>
+        </div>
+        <div v-if="billTotalInWords" class="text-caption text-italic text-grey-8 q-mt-sm text-right">
+          In words: {{ billTotalInWords }}
         </div>
       </template>
 
@@ -390,10 +393,15 @@ import {
   formatSettlementCurrencyAmount,
   settlementCurrencyDisplayLabel,
 } from 'src/utils/currency';
+import { formatAmountInWords } from 'src/utils/amountInWords';
 import { parseBillPrintMeta } from '../utils/billPrintMeta';
 import { useBillDetailBundleQuery } from '../composables/useBillDetailBundleQuery';
 import { kernelBillLinesToStockRows } from '../utils/kernelBillLinesToStockRows';
-import { billLineRefsCaption, isProxyPurchaseArBill } from '../utils/billLineMeta';
+import {
+  billPreviewLineRefsCaption,
+  isProxyPurchaseArBill,
+} from '../utils/billLineMeta';
+import { isInvWsWholesaleBill } from '../utils/wholesaleKernelBill';
 import PpArBillLinesTable from '../components/PpArBillLinesTable.vue';
 import { formatBillQuantityTotal, sumBillLineQuantities } from '../utils/billLineQuantityTotal';
 import { isDeliveryPaperOutcomeBillSource } from '../utils/billRoutes';
@@ -601,6 +609,7 @@ const hasPrintFooter = computed(
 );
 
 const isProxyPurchaseAr = computed(() => isProxyPurchaseArBill(bill.value));
+const showLineRefs = computed(() => !isInvWsWholesaleBill(bill.value));
 const deskBillLines = computed(() => bundleQuery.data.value?.billLines ?? []);
 const documentTitle = computed(() => {
   if (billDocumentKind.value === 'credit_note') return 'Credit note';
@@ -669,6 +678,10 @@ const deliveryPaperShopOrderId = computed(() => {
 
 const billCurrencyCode = computed(() =>
   String(bill.value?.currency_code ?? 'BDT').trim().toUpperCase(),
+);
+
+const billTotalInWords = computed(() =>
+  bill.value ? formatAmountInWords(Number(bill.value.total_amount ?? 0), billCurrencyCode.value) : null,
 );
 
 function formatDeskAmount(value: number | string | null | undefined): string {
@@ -756,18 +769,18 @@ const goBrands = () => {
   });
 };
 
-const onPrint = () => {
-  window.print();
-};
-
 function formatPdfAmount(value: number | string | null | undefined): string {
-  return formatDeskAmount(value).replace(/^৳/, 'Tk ');
+  const formatted = formatDeskAmount(value);
+  if (formatted.includes('৳')) {
+    return `${formatted.replace('৳', '')}/-`;
+  }
+  return formatted;
 }
 
 function formatAdjustmentLineAmount(line: BillLineDisplayRow): string {
   const code = (line.currency_code || 'BDT').toUpperCase();
   const amt = Number(line.line_total_amount ?? 0);
-  if (code === 'BDT') return `Tk ${formatAmountBdt(amt)}`;
+  if (code === 'BDT') return `${formatAmountBdt(amt)}/-`;
   const formatted = amt.toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -783,13 +796,13 @@ const buildBillPdfInput = (): BillInvoicePdfInput => {
       kind: 'adjustment' as const,
       name: line.name_snapshot ?? 'Line',
       amount: formatAdjustmentLineAmount(line),
-      booksBdt: `Tk ${formatAmountBdt(line.books_amount)}`,
+      booksBdt: `${formatAmountBdt(line.books_amount)}/-`,
     }));
   } else if (lines.value.length) {
     pdfLines = lines.value.map((line) => ({
       kind: 'standard' as const,
       name: line.name_snapshot ?? 'Line',
-      refs: billLineRefsCaption({
+      refs: billPreviewLineRefsCaption(b, {
         sku: line.sku ?? null,
         globalStockId: line.global_stock_id > 0 ? line.global_stock_id : null,
         shipmentItemId: line.shipment_item_id ?? null,
@@ -813,6 +826,7 @@ const buildBillPdfInput = (): BillInvoicePdfInput => {
     issuedToName: issuedToName.value,
     issuedToPhone: issuedToPhone.value,
     adjustmentReason: isAdjustmentBill.value ? adjustmentReason.value : null,
+    showDiscounts: totalLineDiscounts.value > 0,
     lines: pdfLines,
     totalQty:
       !isAdjustmentBill.value && billLinesQuantityTotal.value > 0
@@ -823,13 +837,14 @@ const buildBillPdfInput = (): BillInvoicePdfInput => {
     wrappingCharge: b.wrapping_charge ? formatPdfAmount(b.wrapping_charge) : null,
     printCharge: b.print_charge ? formatPdfAmount(b.print_charge) : null,
     billTotal: formatPdfAmount(b.total_amount),
+    amountInWords: billTotalInWords.value,
     paidAmount:
       isAdjustmentBill.value && b.paid_amount != null
-        ? `Tk ${formatAmountBdt(b.paid_amount)}`
+        ? `${formatAmountBdt(b.paid_amount)}/-`
         : null,
     dueAmount:
       isAdjustmentBill.value && b.due_amount != null
-        ? `Tk ${formatAmountBdt(b.due_amount)}`
+        ? `${formatAmountBdt(b.due_amount)}/-`
         : null,
     showBooksTotals: isAdjustmentBill.value,
     terms: printTermGroups.value.map((t) => ({

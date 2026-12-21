@@ -334,7 +334,7 @@ describe('Group F1 — Permission Matrix Enforcement (admin, customer, investor,
       await guard({ fullPath: '/app/access-control/roles/5/grants', params: { id: '5' } }),
     ).toBe(true);
 
-    // Denied: staff in app scope -> /app/dashboard + warning dialog
+    // Denied: staff in app scope -> login screen + warning dialog
     authStore.saveAccess({
       ...buildSnapshot({
         scope: 'app',
@@ -356,7 +356,10 @@ describe('Group F1 — Permission Matrix Enforcement (admin, customer, investor,
     });
     expect(
       await guard({ fullPath: '/app/access-control/roles/5/grants', params: { id: '5' } }),
-    ).toBe('/app/dashboard');
+    ).toEqual({
+      name: 'admin-login-page',
+      query: { redirect: '/app/access-control/roles/5/grants' },
+    });
     expect(showWarningDialogMock).toHaveBeenCalled();
 
     // Denied: superadmin in platform scope -> redirected to admin-login-page

@@ -84,6 +84,13 @@ const billsPaysRoutes: RouteRecordRaw[] = [
         beforeEnter: guard('global_invoice'),
       },
       {
+        path: ':billId/delivery-paper',
+        name: 'app-bill-delivery-paper-page',
+        component: () => import('../pages/BillDeliveryPaperPreviewPage.vue'),
+        meta: { hasPageToolbar: true, title: 'Delivery Paper', headerTitle: 'Delivery Paper' },
+        beforeEnter: guard('global_invoice'),
+      },
+      {
         path: ':billId',
         name: 'app-bill-detail-page',
         component: () => import('../pages/BillDetailPage.vue'),
@@ -146,6 +153,19 @@ const billsPaysRoutes: RouteRecordRaw[] = [
         name: 'app-pay-detail-page',
         component: () => import('../pages/PayDetailPage.vue'),
         meta: { hasPageToolbar: true, title: 'Payment', headerTitle: 'Payment' },
+        beforeEnter: guard('payments'),
+      },
+    ],
+  },
+  {
+    path: '/app/collections',
+    component: () => import('layouts/AppLayout.vue'),
+    children: [
+      {
+        path: '',
+        name: 'app-collections-page',
+        component: () => import('../pages/CollectionLogsPage.vue'),
+        meta: { hasPageToolbar: true, title: 'Collection Log', headerTitle: 'Collection Log' },
         beforeEnter: guard('payments'),
       },
     ],

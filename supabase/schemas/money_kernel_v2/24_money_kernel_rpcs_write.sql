@@ -2252,6 +2252,8 @@ BEGIN
       NULLIF(a.elem->'meta'->>'shipment_item_id', '')::bigint
     );
 
+  PERFORM public.hold_draft_sales_bill_stock(v_bill.id);
+
   -- Optional auto-issue
   IF (p_payload->>'auto_issue')::boolean = true AND v_registry.can_be_issued THEN
     PERFORM public.rpc_issue_bill(v_tenant_id, v_bill.id);
@@ -2367,6 +2369,8 @@ BEGIN
     END IF;
   END IF;
 
+  PERFORM public.release_draft_sales_bill_stock(p_bill_id);
+
   UPDATE money_kernel.bills
      SET invoice_date = COALESCE((p_payload->>'invoice_date')::date, invoice_date),
          due_date     = COALESCE((p_payload->>'due_date')::date, due_date),
@@ -2430,6 +2434,8 @@ BEGIN
       NULLIF(a.elem->>'shipment_item_id', '')::bigint,
       NULLIF(a.elem->'meta'->>'shipment_item_id', '')::bigint
     );
+
+  PERFORM public.hold_draft_sales_bill_stock(p_bill_id);
 
   SELECT * INTO v_bill FROM money_kernel.bills WHERE id = p_bill_id;
 
@@ -2530,6 +2536,8 @@ BEGIN
   ) THEN
     PERFORM public.commit_sales_bill_stock(p_bill_id);
   END IF;
+
+  PERFORM public.release_draft_sales_bill_stock(p_bill_id);
 
   UPDATE money_kernel.bills
      SET status = 'issued', updated_at = now()
@@ -2633,7 +2641,13 @@ BEGIN
     END LOOP;
   END IF;
 
+  IF v_bill.status = 'draft' THEN
+    PERFORM public.release_draft_sales_bill_stock(p_bill_id);
+  END IF;
+
   PERFORM public.reverse_committed_sales_bill_stock(p_bill_id);
+
+  PERFORM public.release_draft_sales_bill_stock(p_bill_id);
 
   UPDATE money_kernel.bills
      SET status             = 'voided',
@@ -2701,6 +2715,8 @@ BEGIN
   v_new_status  := money_kernel.derive_bill_status(
     v_bill.total_amount, v_bill.paid_amount, v_new_due, v_new_written
   );
+
+  PERFORM public.release_draft_sales_bill_stock(p_bill_id);
 
   UPDATE money_kernel.bills
      SET due_amount         = v_new_due,
@@ -3057,6 +3073,8 @@ BEGIN
     'subtotal_amount', v_lines_sum,
     'discount_amount', v_bill_discount
   );
+
+  PERFORM public.release_draft_sales_bill_stock(p_bill_id);
 
   UPDATE money_kernel.bills
      SET total_amount = v_total,

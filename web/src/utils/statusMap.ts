@@ -6,10 +6,10 @@
 export type TfStatusGroup = 'wait' | 'attention' | 'progress' | 'done' | 'bad';
 
 const GROUPS: Record<TfStatusGroup, string[]> = {
-  wait: ['draft', 'on_hold', 'inactive', 'closed', 'open', 'abandoned', 'popped', 'todo', 'low'],
+  wait: ['draft', 'on_hold', 'inactive', 'closed', 'open', 'abandoned', 'popped', 'todo', 'low', 'in_hand', 'scheduled'],
   attention: [
     'pending', 'offered', 'low_stock', 'submitted', 'costing_pending', 'negotiating',
-    'countered', 'priced', 'final_offered', 'partial', 'unpaid', 'requested', 'medium',
+    'countered', 'priced', 'final_offered', 'partial', 'unpaid', 'requested', 'medium', 'rescheduled',
   ],
   progress: [
     'confirmed', 'placed', 'order_placed', 'procuring', 'processing', 'packed', 'shipped',
@@ -26,8 +26,10 @@ const GROUPS: Record<TfStatusGroup, string[]> = {
     'received',
     'done',
     'billed',
+    'cashed',
+    'collected',
   ],
-  bad: ['cancelled', 'rejected', 'returned', 'overdue', 'failed', 'out_of_stock', 'high'],
+  bad: ['cancelled', 'rejected', 'returned', 'overdue', 'failed', 'out_of_stock', 'high', 'bounced', 'not_fulfilled'],
 };
 
 const LOOKUP = new Map<string, TfStatusGroup>();

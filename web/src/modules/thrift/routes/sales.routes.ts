@@ -17,7 +17,7 @@ const thriftSalesGuard = createAccessGuard({
 const thriftSalesCreateGuard = createAccessGuard({
   ...thriftGuard,
   requiredModule: 'thrift_sales',
-  validateAccess: ({ authStore }) => {
+  validateAccess: ({ authStore, to }) => {
     const accessArgs = {
       scope: authStore.scope,
       tenantId: authStore.tenantId,
@@ -38,8 +38,12 @@ const thriftSalesCreateGuard = createAccessGuard({
     }
 
     showWarningDialog('You do not have permission to access this page.', 'Access denied');
-    const tenantSlug = authStore.tenantSlug;
-    return tenantSlug ? `/${tenantSlug}/app/dashboard` : '/app/dashboard';
+    return {
+      name: thriftGuard.loginRoute,
+      query: {
+        redirect: to.fullPath,
+      },
+    };
   },
 });
 

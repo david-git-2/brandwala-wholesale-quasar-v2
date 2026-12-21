@@ -1,5 +1,6 @@
 import type { GlobalInvoiceDetail } from 'src/modules/finance/submodules/bills_pays/types/invoice';
 import type { BillDetailBundleLine } from 'src/modules/finance/submodules/bills_pays/repositories/billsRepository';
+import { isInvWsWholesaleBill } from './wholesaleKernelBill';
 
 export function metaNumber(
   meta: Record<string, unknown> | null | undefined,
@@ -35,6 +36,19 @@ export function billLineRefsCaption(input: {
     parts.push(`Shipment #${ship}`);
   }
   return parts.length ? parts.join(' · ') : null;
+}
+
+export function billPreviewLineRefsCaption(
+  bill: { invoice_type?: string | null; invoice_no?: string | null } | null | undefined,
+  input: {
+    sku?: string | null;
+    globalStockId?: number | null;
+    shipmentItemId?: number | null;
+    shipmentId?: number | null;
+  },
+): string | null {
+  if (isInvWsWholesaleBill(bill)) return null;
+  return billLineRefsCaption(input);
 }
 
 export function metaString(
