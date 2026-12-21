@@ -48,6 +48,7 @@ export type BillInvoicePdfInput = {
   issuedToPhone?: string | null;
   adjustmentReason?: string | null;
   showImages?: boolean;
+  showDiscounts?: boolean;
   lines: BillPdfLine[];
   totalQty?: string | null;
   discountAmount?: string | null;
@@ -55,6 +56,7 @@ export type BillInvoicePdfInput = {
   wrappingCharge?: string | null;
   printCharge?: string | null;
   billTotal: string;
+  amountInWords?: string | null;
   paidAmount?: string | null;
   dueAmount?: string | null;
   showBooksTotals?: boolean;
@@ -136,7 +138,11 @@ const pdfLineItemCell = (name: string, refs?: string | null): Content =>
       }
     : { text: name, style: 'tableCell' };
 
-const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | null => {
+const buildLinesTable = (
+  lines: BillPdfLine[],
+  showImages = false,
+  showDiscounts = false,
+): Content | null => {
   if (!lines.length) return null;
 
   if (lines[0]?.kind === 'adjustment') {
@@ -176,7 +182,7 @@ const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | nu
       { text: 'Item', style: 'tableHeader' },
       { text: 'Qty', style: 'tableHeader', alignment: 'right' },
       { text: 'Sell', style: 'tableHeader', alignment: 'right' },
-      { text: 'Disc.', style: 'tableHeader', alignment: 'right' },
+      ...(showDiscounts ? [{ text: 'Disc.', style: 'tableHeader', alignment: 'right' as const }] : []),
       { text: 'Total', style: 'tableHeader', alignment: 'right' },
     ],
     ...lines.map((line, index) => {
@@ -190,18 +196,29 @@ const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | nu
         pdfLineItemCell(row.name, row.refs),
         { text: row.quantity, style: 'tableCell', alignment: 'right', noWrap: true },
         { text: row.sell, style: 'tableCell', alignment: 'right', noWrap: true },
-        { text: row.discount, style: 'tableCell', alignment: 'right', noWrap: true },
+        ...(showDiscounts
+          ? [{ text: row.discount, style: 'tableCell', alignment: 'right' as const, noWrap: true }]
+          : []),
         { text: row.total, style: 'tableCell', alignment: 'right', noWrap: true },
       ];
     }),
   ];
 
+  let widths: Array<number | string>;
+  if (showImages && showDiscounts) {
+    widths = [22, 34, '*', 34, 62, 54, 72];
+  } else if (showImages) {
+    widths = [22, 34, '*', 36, 68, 78];
+  } else if (showDiscounts) {
+    widths = [22, '*', 36, 66, 56, 76];
+  } else {
+    widths = [22, '*', 38, 72, 82];
+  }
+
   return {
     table: {
       headerRows: 1,
-      widths: showImages
-        ? [22, 34, '*', 34, 62, 54, 72]
-        : [22, '*', 36, 66, 56, 76],
+      widths,
       body,
     },
     layout: 'lightHorizontalLines',
@@ -285,7 +302,11 @@ export function buildBillInvoicePdfDoc(input: BillInvoicePdfInput): TDocumentDef
     content.push({ text: input.adjustmentReason.trim(), fontSize: 9 });
   }
 
-  const linesTable = buildLinesTable(input.lines, Boolean(input.showImages));
+  const linesTable = buildLinesTable(
+    input.lines,
+    Boolean(input.showImages),
+    Boolean(input.showDiscounts),
+  );
   if (linesTable) content.push(linesTable);
 
   content.push({
@@ -293,6 +314,16 @@ export function buildBillInvoicePdfDoc(input: BillInvoicePdfInput): TDocumentDef
     columnGap: 12,
     margin: [0, 4, 0, 0],
   });
+
+  if (input.amountInWords?.trim()) {
+    content.push({
+      text: `In words: ${input.amountInWords.trim()}`,
+      fontSize: 9,
+      italics: true,
+      color: '#444444',
+      margin: [0, 8, 0, 0],
+    });
+  }
 
   if (input.terms.length) {
     content.push({
@@ -338,11 +369,5 @@ export function buildBillInvoicePdfDoc(input: BillInvoicePdfInput): TDocumentDef
 export function downloadBillInvoicePdf(input: BillInvoicePdfInput): Promise<void> {
   const doc = buildBillInvoicePdfDoc(input);
   const filename = billPdfFilename(input.invoiceNo);
-  return new Promise((resolve, reject) => {
-    try {
-      pdfMake.createPdf(doc).download(filename, () => resolve());
-    } catch (err) {
-      reject(err);
-    }
-  });
+  return pdfMake.createPdf(doc).download(filename);
 }

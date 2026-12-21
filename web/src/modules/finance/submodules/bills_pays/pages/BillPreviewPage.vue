@@ -266,7 +266,7 @@
               <th class="text-left">Item</th>
               <th class="text-right">Qty</th>
               <th class="text-right">Sell</th>
-              <th class="text-right">Disc.</th>
+              <th v-if="totalLineDiscounts > 0" class="text-right">Disc.</th>
               <th class="text-right">Total</th>
             </tr>
           </thead>
@@ -295,7 +295,7 @@
               </td>
               <td class="text-right">{{ line.quantity }}</td>
               <td class="text-right">{{ formatDeskAmount(line.sell_price_amount) }}</td>
-              <td class="text-right">{{ formatDeskAmount(line.line_discount_amount) }}</td>
+              <td v-if="totalLineDiscounts > 0" class="text-right">{{ formatDeskAmount(line.line_discount_amount) }}</td>
               <td class="text-right">{{ formatDeskAmount(line.line_total_amount) }}</td>
             </tr>
           </tbody>
@@ -323,6 +323,9 @@
               <span>Total</span><span>{{ formatDeskAmount(bill.total_amount) }}</span>
             </div>
           </div>
+        </div>
+        <div v-if="billTotalInWords" class="text-caption text-italic text-grey-8 q-mt-sm text-right">
+          In words: {{ billTotalInWords }}
         </div>
       </template>
 
@@ -379,6 +382,7 @@ import {
   formatSettlementCurrencyAmount,
   settlementCurrencyDisplayLabel,
 } from 'src/utils/currency';
+import { formatAmountInWords } from 'src/utils/amountInWords';
 import { parseBillPrintMeta } from '../utils/billPrintMeta';
 import { useBillDetailBundleQuery } from '../composables/useBillDetailBundleQuery';
 import { kernelBillLinesToStockRows } from '../utils/kernelBillLinesToStockRows';
@@ -636,6 +640,9 @@ const lines = computed((): GlobalInvoiceItemRow[] => {
 });
 
 const billLinesQuantityTotal = computed(() => sumBillLineQuantities(lines.value));
+const totalLineDiscounts = computed(() =>
+  lines.value.reduce((sum, l) => sum + Number(l.line_discount_amount ?? 0), 0),
+);
 
 const showArKernelSource = computed(() => {
   if (isApBill.value || !bill.value) return false;
@@ -657,6 +664,10 @@ const deliveryPaperShopOrderId = computed(() => {
 
 const billCurrencyCode = computed(() =>
   String(bill.value?.currency_code ?? 'BDT').trim().toUpperCase(),
+);
+
+const billTotalInWords = computed(() =>
+  bill.value ? formatAmountInWords(Number(bill.value.total_amount ?? 0), billCurrencyCode.value) : null,
 );
 
 function formatDeskAmount(value: number | string | null | undefined): string {
@@ -801,6 +812,7 @@ const buildBillPdfInput = (): BillInvoicePdfInput => {
     issuedToName: issuedToName.value,
     issuedToPhone: issuedToPhone.value,
     adjustmentReason: isAdjustmentBill.value ? adjustmentReason.value : null,
+    showDiscounts: totalLineDiscounts.value > 0,
     lines: pdfLines,
     totalQty:
       !isAdjustmentBill.value && billLinesQuantityTotal.value > 0
@@ -811,6 +823,7 @@ const buildBillPdfInput = (): BillInvoicePdfInput => {
     wrappingCharge: b.wrapping_charge ? formatPdfAmount(b.wrapping_charge) : null,
     printCharge: b.print_charge ? formatPdfAmount(b.print_charge) : null,
     billTotal: formatPdfAmount(b.total_amount),
+    amountInWords: billTotalInWords.value,
     paidAmount:
       isAdjustmentBill.value && b.paid_amount != null
         ? `${formatAmountBdt(b.paid_amount)}/-`

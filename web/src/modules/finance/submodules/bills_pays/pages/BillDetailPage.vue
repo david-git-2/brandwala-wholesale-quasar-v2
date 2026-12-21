@@ -115,6 +115,17 @@
             @click="openCancelBillDialog"
           />
           <q-btn
+            v-if="isStandardBill && !isApBill"
+            outline
+            no-caps
+            color="primary"
+            icon="ph ph-package"
+            label="Delivery Paper"
+            :loading="deliveryNotePdfDownloading"
+            :disable="deliveryNotePdfDownloading || !bill"
+            @click="onDownloadDeliveryNotePdf"
+          />
+          <q-btn
             unelevated
             no-caps
             color="primary"
@@ -605,6 +616,12 @@ import {
 } from '../utils/billNoteDisplay';
 import { formatBillQuantityTotal, sumBillLineQuantities } from '../utils/billLineQuantityTotal';
 import { isInvWsWholesaleBill as isInvWsWholesaleBillCheck } from '../utils/wholesaleKernelBill';
+import { fetchImageForExcel } from 'src/modules/shop_order/submodules/product_based_costing/utils/excelImageExport';
+import { parseBillPrintMeta } from '../utils/billPrintMeta';
+import {
+  downloadBillDeliveryNotePdf,
+  type BillDeliveryNotePdfInput,
+} from '../utils/buildBillDeliveryNotePdf';
 
 const route = useRoute();
 const router = useRouter();
@@ -1409,6 +1426,90 @@ watch(
   },
   { immediate: true },
 );
+
+const deliveryNotePdfDownloading = ref(false);
+
+function arrayBufferToDataUrl(buffer: ArrayBuffer, extension: string): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return `data:image/${extension};base64,${btoa(binary)}`;
+}
+
+const onDownloadDeliveryNotePdf = async () => {
+  const b = bill.value;
+  if (!b || deliveryNotePdfDownloading.value) return;
+  deliveryNotePdfDownloading.value = true;
+  try {
+    let brand: Awaited<ReturnType<typeof billsRepository.listBillBrands>>[number] | undefined;
+    if (operatingTenantId.value > 0) {
+      try {
+        const brands = await billsRepository.listBillBrands({ tenant_id: operatingTenantId.value });
+        const meta = parseBillPrintMeta(b.channel_meta as Record<string, unknown> | null);
+        brand =
+          (meta.invoice_brand_id ? brands.find((br) => br.id === meta.invoice_brand_id) : undefined)
+          ?? brands[0];
+      } catch {
+        // brand letterhead is optional
+      }
+    }
+    const footerParts: string[] = [];
+    if (brand?.phone?.trim()) footerParts.push(brand.phone.trim());
+    if (brand?.whatsapp?.trim()) footerParts.push(`WhatsApp: ${brand.whatsapp.trim()}`);
+    if (brand?.email?.trim()) footerParts.push(brand.email.trim());
+
+    const images = lines.value.length
+      ? await Promise.all(
+          lines.value.map(async (line) => {
+            const url = line.image_url?.trim();
+            if (!url) return null;
+            const img = await fetchImageForExcel(url);
+            return img ? arrayBufferToDataUrl(img.buffer, img.extension) : null;
+          }),
+        )
+      : [];
+
+    const deliverToName =
+      b.profiles?.customer_group_name?.trim()
+      || b.profiles?.name
+      || b.recipient_name
+      || '—';
+    const deliverToPhone =
+      b.profiles?.phone?.trim()
+      || b.recipient_phone?.trim()
+      || null;
+    const deliverToAddress =
+      b.from_profile?.address
+      ?? b.profiles?.address
+      ?? b.recipient_address
+      ?? null;
+
+    const input: BillDeliveryNotePdfInput = {
+      brandName: brand?.name,
+      invoiceNo: b.invoice_no,
+      invoiceDate: b.invoice_date,
+      deliverToName,
+      deliverToPhone,
+      deliverToAddress,
+      lines: lines.value.map((line, i) => ({
+        name: line.name_snapshot ?? 'Line',
+        imageDataUrl: images[i] ?? null,
+        quantity: String(line.quantity ?? ''),
+      })),
+      totalQty:
+        billLinesQuantityTotal.value > 0
+          ? formatBillQuantityTotal(billLinesQuantityTotal.value)
+          : null,
+      footerContact: footerParts.join(' · '),
+      footerAddress: brand?.address?.trim() || '',
+    };
+    await downloadBillDeliveryNotePdf(input);
+  } finally {
+    deliveryNotePdfDownloading.value = false;
+  }
+};
 
 const onPrint = () => {
   const tenantSlug = typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
