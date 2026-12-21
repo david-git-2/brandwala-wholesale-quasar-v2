@@ -11,12 +11,22 @@ function lineItemKind(item: BillPayloadItem): string {
   return 'charge';
 }
 
+function toFiniteNumber(val: unknown, fallback: number): number {
+  if (val === null || val === undefined || val === '') return fallback;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function mapLine(item: BillPayloadItem, currencyCode: string) {
-  const qty = item.quantity ?? 1;
-  const price = item.sell_price_amount ?? 0;
-  const lineDiscount = item.line_discount_amount ?? 0;
+  const qty = toFiniteNumber(item.quantity, 1);
+  const price = toFiniteNumber(item.sell_price_amount, 0);
+  const lineDiscount = toFiniteNumber(item.line_discount_amount, 0);
   const lineTotal =
-    item.line_total_amount ?? Math.max(0, qty * price - lineDiscount);
+    item.line_total_amount !== null &&
+    item.line_total_amount !== undefined &&
+    (item.line_total_amount as unknown) !== ''
+      ? toFiniteNumber(item.line_total_amount, Math.max(0, qty * price - lineDiscount))
+      : Math.max(0, qty * price - lineDiscount);
   return {
     item_kind: lineItemKind(item),
     description: item.name_snapshot ?? 'Line',
@@ -116,7 +126,7 @@ export function buildKernelCreateBillPayload(
     to_profile_id: toProfileId,
     counterparty_profile_id: counterpartyId ?? fromProfileId ?? null,
     currency_code: currencyCode,
-    discount_amount: inv.discount_amount ?? 0,
+    discount_amount: toFiniteNumber(inv.discount_amount, 0),
     note: inv.note ?? null,
     source_type: 'compose',
     source_id: null,
@@ -141,7 +151,7 @@ export function buildKernelUpdateDraftPayload(
       inv.from_profile_id != null && inv.from_profile_id > 0 ? inv.from_profile_id : undefined,
     to_profile_id:
       inv.to_profile_id != null && inv.to_profile_id > 0 ? inv.to_profile_id : undefined,
-    discount_amount: inv.discount_amount ?? 0,
+    discount_amount: toFiniteNumber(inv.discount_amount, 0),
     note: inv.note ?? null,
     currency_code: currencyCode,
     lines,

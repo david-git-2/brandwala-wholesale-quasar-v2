@@ -113,4 +113,36 @@ describe('kernelComposeBillPayload', () => {
     expect((ap.meta as Record<string, unknown>).external_to_description).toBe('Local Electrician');
     expect((ap.lines as Array<Record<string, unknown>>)[0]?.item_kind).toBe('charge');
   });
+
+  it('coerces empty-string numeric fields (e.g. cleared v-model.number inputs) to numbers', () => {
+    const built = buildKernelCreateBillPayload(1, {
+      invoice: {
+        invoice_type: 'manual_warehouse_sale',
+        profile_id: 20,
+        from_profile_id: 20,
+        to_profile_id: 73,
+        invoice_date: '2026-12-21',
+        discount_amount: '' as unknown as number,
+      },
+      items: [
+        {
+          line_kind: 'stock',
+          name_snapshot: 'Olay Beauty Day Fluid',
+          quantity: 1,
+          sell_price_amount: 100,
+          line_discount_amount: '' as unknown as number,
+          line_total_amount: 100,
+          product_id: 3580,
+          global_stock_id: 427,
+          shipment_item_id: 1057,
+          shipment_id: 46,
+        },
+      ],
+    }) as Record<string, unknown>;
+
+    expect(built.discount_amount).toBe(0);
+    const lines = built.lines as Array<Record<string, unknown>>;
+    expect(lines[0]?.line_discount_amount).toBe(0);
+    expect(lines[0]?.line_total).toBe(100);
+  });
 });

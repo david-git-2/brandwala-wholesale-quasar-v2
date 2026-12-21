@@ -2070,15 +2070,15 @@ BEGIN
   -- Compute total from lines (empty allowed on draft create)
   v_lines := COALESCE(p_payload->'lines', '[]'::jsonb);
   FOR v_line IN SELECT * FROM jsonb_array_elements(v_lines) LOOP
-    v_qty   := COALESCE((v_line->>'quantity')::numeric,   1);
-    v_price := COALESCE((v_line->>'unit_price')::numeric, 0);
+    v_qty   := COALESCE(NULLIF(btrim(v_line->>'quantity'), '')::numeric,   1);
+    v_price := COALESCE(NULLIF(btrim(v_line->>'unit_price'), '')::numeric, 0);
     v_line_discount := GREATEST(COALESCE(
-      (v_line->>'line_discount_amount')::numeric,
-      (v_line->'meta'->>'line_discount_amount')::numeric,
+      NULLIF(btrim(v_line->>'line_discount_amount'), '')::numeric,
+      NULLIF(btrim(v_line->'meta'->>'line_discount_amount'), '')::numeric,
       0
     ), 0);
     v_line_total := COALESCE(
-      (v_line->>'line_total')::numeric,
+      NULLIF(btrim(v_line->>'line_total'), '')::numeric,
       GREATEST((v_qty * v_price) - v_line_discount, 0)
     );
     v_lines_sum := v_lines_sum + v_line_total;
@@ -2089,8 +2089,8 @@ BEGIN
 
   v_bill_discount := LEAST(
     GREATEST(COALESCE(
-      (p_payload->>'discount_amount')::numeric,
-      (v_meta->>'discount_amount')::numeric,
+      NULLIF(btrim(p_payload->>'discount_amount'), '')::numeric,
+      NULLIF(btrim(v_meta->>'discount_amount'), '')::numeric,
       0
     ), 0),
     v_lines_sum
@@ -2101,6 +2101,12 @@ BEGIN
       'subtotal_amount', v_lines_sum,
       'discount_amount', v_bill_discount
     );
+  END IF;
+
+  IF NULLIF(btrim(p_payload->>'total_amount'), '') IS NOT NULL
+     AND ABS(NULLIF(btrim(p_payload->>'total_amount'), '')::numeric - v_total) > 0.01 THEN
+    RAISE EXCEPTION 'invalid_amount: header total_amount % does not match lines total %',
+      NULLIF(btrim(p_payload->>'total_amount'), '')::numeric, v_total;
   END IF;
 
   IF v_kind = 'credit_note' THEN
@@ -2219,14 +2225,14 @@ BEGIN
     v_bill.id,
     a.ord::int,
     COALESCE(a.elem->>'item_kind', 'charge'),
-    (a.elem->>'product_id')::bigint,
+    NULLIF(btrim(a.elem->>'product_id'), '')::bigint,
     a.elem->>'description',
-    COALESCE((a.elem->>'quantity')::numeric, 1),
-    COALESCE((a.elem->>'unit_price')::numeric, 0),
+    COALESCE(NULLIF(btrim(a.elem->>'quantity'), '')::numeric, 1),
+    COALESCE(NULLIF(btrim(a.elem->>'unit_price'), '')::numeric, 0),
     COALESCE(
-      (a.elem->>'line_total')::numeric,
-      COALESCE((a.elem->>'quantity')::numeric, 1)
-        * COALESCE((a.elem->>'unit_price')::numeric, 0)
+      NULLIF(btrim(a.elem->>'line_total'), '')::numeric,
+      COALESCE(NULLIF(btrim(a.elem->>'quantity'), '')::numeric, 1)
+        * COALESCE(NULLIF(btrim(a.elem->>'unit_price'), '')::numeric, 0)
     ),
     COALESCE(
       NULLIF(a.elem->>'shipment_item_id', '')::bigint,
@@ -2316,15 +2322,15 @@ BEGIN
 
   v_lines := COALESCE(p_payload->'lines', '[]'::jsonb);
   FOR v_line IN SELECT * FROM jsonb_array_elements(v_lines) LOOP
-    v_qty   := COALESCE((v_line->>'quantity')::numeric, 1);
-    v_price := COALESCE((v_line->>'unit_price')::numeric, 0);
+    v_qty   := COALESCE(NULLIF(btrim(v_line->>'quantity'), '')::numeric, 1);
+    v_price := COALESCE(NULLIF(btrim(v_line->>'unit_price'), '')::numeric, 0);
     v_line_discount := GREATEST(COALESCE(
-      (v_line->>'line_discount_amount')::numeric,
-      (v_line->'meta'->>'line_discount_amount')::numeric,
+      NULLIF(btrim(v_line->>'line_discount_amount'), '')::numeric,
+      NULLIF(btrim(v_line->'meta'->>'line_discount_amount'), '')::numeric,
       0
     ), 0);
     v_line_total := COALESCE(
-      (v_line->>'line_total')::numeric,
+      NULLIF(btrim(v_line->>'line_total'), '')::numeric,
       GREATEST((v_qty * v_price) - v_line_discount, 0)
     );
     v_lines_sum := v_lines_sum + v_line_total;
@@ -2337,8 +2343,8 @@ BEGIN
 
   v_bill_discount := LEAST(
     GREATEST(COALESCE(
-      (p_payload->>'discount_amount')::numeric,
-      (v_meta->>'discount_amount')::numeric,
+      NULLIF(btrim(p_payload->>'discount_amount'), '')::numeric,
+      NULLIF(btrim(v_meta->>'discount_amount'), '')::numeric,
       0
     ), 0),
     v_lines_sum
@@ -2402,14 +2408,14 @@ BEGIN
     p_bill_id,
     a.ord::int,
     COALESCE(a.elem->>'item_kind', 'charge'),
-    (a.elem->>'product_id')::bigint,
+    NULLIF(btrim(a.elem->>'product_id'), '')::bigint,
     a.elem->>'description',
-    COALESCE((a.elem->>'quantity')::numeric, 1),
-    COALESCE((a.elem->>'unit_price')::numeric, 0),
+    COALESCE(NULLIF(btrim(a.elem->>'quantity'), '')::numeric, 1),
+    COALESCE(NULLIF(btrim(a.elem->>'unit_price'), '')::numeric, 0),
     COALESCE(
-      (a.elem->>'line_total')::numeric,
-      COALESCE((a.elem->>'quantity')::numeric, 1)
-        * COALESCE((a.elem->>'unit_price')::numeric, 0)
+      NULLIF(btrim(a.elem->>'line_total'), '')::numeric,
+      COALESCE(NULLIF(btrim(a.elem->>'quantity'), '')::numeric, 1)
+        * COALESCE(NULLIF(btrim(a.elem->>'unit_price'), '')::numeric, 0)
     ),
     COALESCE(
       NULLIF(a.elem->>'shipment_item_id', '')::bigint,
