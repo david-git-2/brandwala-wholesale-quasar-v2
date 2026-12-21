@@ -2420,15 +2420,32 @@ const recalcShopDisplayQuantities = async (shopId: number): Promise<number> => {
   return Number(data ?? 0);
 };
 
+export interface ShopOrderVendorStatusRow {
+  vendor_code: string | null;
+  vendor_name: string;
+  confirmed: number;
+}
+
 export interface ShopOrdersDashboardSummary {
   submitted: number;
   countered: number;
   confirmed: number;
-  dropship_new: number;
   attention_total: number;
   priced: number;
   final_offered: number;
   with_customer_total: number;
+  by_vendor: ShopOrderVendorStatusRow[];
+}
+
+export interface DropshipOrdersDashboardSummary {
+  confirmed: number;
+  processing: number;
+  ready_for_pickup: number;
+  shipped: number;
+  delivered: number;
+  returned: number;
+  in_pipeline_total: number;
+  awaiting_payout_total: number;
 }
 
 export async function getShopOrdersDashboardSummary(
@@ -2442,15 +2459,43 @@ export async function getShopOrdersDashboardSummary(
     { p_tenant_id: tenantId },
   );
   if (error) throw error;
+  const rawVendors = Array.isArray(data?.by_vendor) ? (data.by_vendor as Record<string, unknown>[]) : [];
   return {
     submitted: Number(data?.submitted ?? 0),
     countered: Number(data?.countered ?? 0),
     confirmed: Number(data?.confirmed ?? 0),
-    dropship_new: Number(data?.dropship_new ?? 0),
     attention_total: Number(data?.attention_total ?? 0),
     priced: Number(data?.priced ?? 0),
     final_offered: Number(data?.final_offered ?? 0),
     with_customer_total: Number(data?.with_customer_total ?? 0),
+    by_vendor: rawVendors.map((v) => ({
+      vendor_code: v.vendor_code == null ? null : String(v.vendor_code),
+      vendor_name: String(v.vendor_name ?? 'Multi-vendor / Other'),
+      confirmed: Number(v.confirmed ?? 0),
+    })),
+  };
+}
+
+export async function getDropshipOrdersDashboardSummary(
+  tenantId: number,
+): Promise<DropshipOrdersDashboardSummary> {
+  const { data, error } = await (supabase.rpc as unknown as (
+    fn: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ data: Record<string, unknown> | null; error: Error | null }>)(
+    'rpc_dropship_orders_dashboard_summary',
+    { p_tenant_id: tenantId },
+  );
+  if (error) throw error;
+  return {
+    confirmed: Number(data?.confirmed ?? 0),
+    processing: Number(data?.processing ?? 0),
+    ready_for_pickup: Number(data?.ready_for_pickup ?? 0),
+    shipped: Number(data?.shipped ?? 0),
+    delivered: Number(data?.delivered ?? 0),
+    returned: Number(data?.returned ?? 0),
+    in_pipeline_total: Number(data?.in_pipeline_total ?? 0),
+    awaiting_payout_total: Number(data?.awaiting_payout_total ?? 0),
   };
 }
 
@@ -2485,6 +2530,7 @@ export const shopOrderRepository = {
   listCustomerShopOrders,
   listShopOrdersStaffPage,
   getShopOrdersDashboardSummary,
+  getDropshipOrdersDashboardSummary,
   listDropshipShopOrdersForStaff,
   getShopOrderById,
   getDropshipOrderDetailV2,

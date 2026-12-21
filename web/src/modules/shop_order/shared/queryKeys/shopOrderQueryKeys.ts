@@ -1,6 +1,7 @@
 export const shopOrderQueryKeys = {
   categories: (tenantId: number) => ['shopOrder', 'categories', { tenantId }] as const,
   dashboard: (tenantId: number) => ['shopOrder', 'dashboard', tenantId] as const,
+  dropshipDashboard: (tenantId: number) => ['shopOrder', 'dropshipDashboard', tenantId] as const,
   staffOrdersPage: (params: {
     tenantId: number;
     search?: string | null;

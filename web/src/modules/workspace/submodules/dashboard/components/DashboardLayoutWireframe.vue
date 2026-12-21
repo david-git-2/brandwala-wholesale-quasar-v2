@@ -444,12 +444,31 @@
               <span class="wf-chip-count">{{ chip.count }}</span>
             </span>
           </div>
+
+          <div
+            v-if="card.id === 'orders' && orderVendorRows.length"
+            class="wf-order-vendor-list"
+          >
+            <div
+              v-for="vRow in orderVendorRows"
+              :key="vRow.vendor_code ?? vRow.vendor_name"
+              class="wf-order-vendor-row row items-center justify-between no-wrap q-gutter-x-xs"
+            >
+              <span class="wf-order-vendor-name ellipsis">{{ vRow.vendor_name }}</span>
+              <span class="wf-vendor-pill wf-chip--info">
+                {{ vRow.confirmed }}
+              </span>
+            </div>
+          </div>
         </div>
 
         <div class="wf-right-col column items-end justify-between">
           <div class="wf-attention-top column items-end">
             <div class="wf-attention-num">{{
-              card.id === 'orders' && isOrdersLoading ? '…' : card.attentionTotal
+              (card.id === 'orders' && isOrdersLoading) ||
+              (card.id === 'dropship_orders' && isDropshipOrdersLoading)
+                ? '…'
+                : card.attentionTotal
             }}</div>
             <div class="wf-attention-label">{{ card.attentionLabel }}</div>
             <div v-if="card.subNote" class="wf-attention-sub">
@@ -652,6 +671,7 @@ import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authS
 import { canAccessModule } from 'src/modules/workspace/submodules/navigation/modulePermissions';
 import { useCollectionLogDashboardQuery } from 'src/modules/finance/submodules/bills_pays/composables/useCollectionLogDashboardQuery';
 import { useShopOrdersDashboardQuery } from 'src/modules/shop_order/composables/useShopOrdersDashboardQuery';
+import { useDropshipOrdersDashboardQuery } from 'src/modules/shop_order/composables/useDropshipOrdersDashboardQuery';
 import { useAppDashboardRoutes } from '../composables/useAppDashboardRoutes';
 import {
   DASHBOARD_BENTO_CARDS,
@@ -712,6 +732,11 @@ const {
   isPending: isOrdersPending,
 } = useShopOrdersDashboardQuery(activeTenantId, canViewShopOrders);
 
+const {
+  data: dropshipOrdersSummary,
+  isPending: isDropshipOrdersPending,
+} = useDropshipOrdersDashboardQuery(activeTenantId, canViewShopOrders);
+
 const isCollectionLogLoading = computed(
   () => canViewCollectionLog.value && booksTenantId.value > 0 && isCollectionLogPending.value,
 );
@@ -720,9 +745,16 @@ const isOrdersLoading = computed(
   () => canViewShopOrders.value && activeTenantId.value > 0 && isOrdersPending.value,
 );
 
+const isDropshipOrdersLoading = computed(
+  () => canViewShopOrders.value && activeTenantId.value > 0 && isDropshipOrdersPending.value,
+);
+
+const orderVendorRows = computed(() => ordersSummary.value?.by_vendor ?? []);
+
 const bentoCards = computed<readonly BentoCardMock[]>(() => {
   const clSummary = collectionLogSummary.value;
   const ordSummary = ordersSummary.value;
+  const dropSummary = dropshipOrdersSummary.value;
   return DASHBOARD_BENTO_CARDS.map((card) => {
     if (card.id === 'collection_log') {
       const countByKey: Record<string, number> = {
@@ -744,7 +776,6 @@ const bentoCards = computed<readonly BentoCardMock[]>(() => {
         submitted: ordSummary?.submitted ?? 0,
         countered: ordSummary?.countered ?? 0,
         confirmed: ordSummary?.confirmed ?? 0,
-        dropship_new: ordSummary?.dropship_new ?? 0,
         priced: ordSummary?.priced ?? 0,
         final_offered: ordSummary?.final_offered ?? 0,
       };
@@ -752,6 +783,25 @@ const bentoCards = computed<readonly BentoCardMock[]>(() => {
         ...card,
         attentionTotal: ordSummary?.attention_total ?? 0,
         subNote: `+${ordSummary?.with_customer_total ?? 0} with customer`,
+        chips: card.chips.map((chip) => ({
+          ...chip,
+          count: countByKey[chip.key] ?? 0,
+        })),
+      };
+    }
+    if (card.id === 'dropship_orders') {
+      const countByKey: Record<string, number> = {
+        confirmed: dropSummary?.confirmed ?? 0,
+        processing: dropSummary?.processing ?? 0,
+        ready_for_pickup: dropSummary?.ready_for_pickup ?? 0,
+        shipped: dropSummary?.shipped ?? 0,
+        delivered: dropSummary?.delivered ?? 0,
+        returned: dropSummary?.returned ?? 0,
+      };
+      return {
+        ...card,
+        attentionTotal: dropSummary?.in_pipeline_total ?? 0,
+        subNote: `+${dropSummary?.awaiting_payout_total ?? 0} awaiting payout`,
         chips: card.chips.map((chip) => ({
           ...chip,
           count: countByKey[chip.key] ?? 0,
@@ -775,8 +825,11 @@ function onStateCardViewAll(cardId: string) {
 }
 
 function onTotalCardViewAll(cardId: string) {
-  if (cardId === 'orders' && canViewShopOrders.value) {
+  if (!canViewShopOrders.value) return;
+  if (cardId === 'orders') {
     void router.push(appRoutes.shopOrders());
+  } else if (cardId === 'dropship_orders') {
+    void router.push(appRoutes.shopOrdersDropship());
   }
 }
 
@@ -1544,6 +1597,37 @@ function secondaryChips(card: BentoCardMock): readonly BentoChipItem[] {
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--tf-neutral-ink);
+}
+
+.wf-order-vendor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--tf-neutral-border) 70%, transparent);
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.wf-order-vendor-row {
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.wf-order-vendor-name {
+  font-weight: 600;
+  color: var(--tf-neutral-ink);
+}
+
+.wf-vendor-pill {
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-family: var(--tf-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 @media (max-width: 1024px) {
