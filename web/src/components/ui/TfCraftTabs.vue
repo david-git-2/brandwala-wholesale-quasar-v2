@@ -205,10 +205,6 @@ watch(
   transition: color 180ms ease, transform 120ms ease;
 }
 
-.tf-craft-tabs__item:hover {
-  color: var(--tf-neutral-ink);
-}
-
 .tf-craft-tabs__item:active {
   transform: scale(0.98);
 }
