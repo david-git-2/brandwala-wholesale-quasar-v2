@@ -79,6 +79,15 @@
               label="Export CSV"
               @click="exportActiveTabCsv"
             />
+            <TfBtn
+              variant="secondary"
+              size="sm"
+              icon="ph ph-file-pdf"
+              :loading="isDownloadingPdf"
+              :disable="!detail || isDetailLoading"
+              label="All Bills PDF"
+              @click="emit('downloadAllBillsPdf')"
+            />
           </div>
         </div>
       </div>
@@ -678,11 +687,13 @@ const props = defineProps<{
   isDetailLoading?: boolean;
   isRecalculating?: boolean;
   isSavingDates?: boolean;
+  isDownloadingPdf?: boolean;
 }>();
 
 const emit = defineEmits<{
   recalculate: [];
   saveDates: [input: UpdateShipmentReportDatesInput];
+  downloadAllBillsPdf: [];
 }>();
 
 const router = useRouter();

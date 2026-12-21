@@ -258,9 +258,7 @@ const buildTotalsBlock = (input: BillInvoicePdfInput): Content => {
   };
 };
 
-export function buildBillInvoicePdfDoc(input: BillInvoicePdfInput): TDocumentDefinitions {
-  const brand = input.brandName?.trim();
-  const headerMargin = brand ? 48 : 36;
+export function buildBillInvoicePdfContent(input: BillInvoicePdfInput): Content[] {
   const content: Content[] = [
     { text: 'INVOICE', fontSize: 22, bold: true, margin: [0, 0, 0, 4] },
   ];
@@ -341,6 +339,14 @@ export function buildBillInvoicePdfDoc(input: BillInvoicePdfInput): TDocumentDef
     }
   }
 
+  return content;
+}
+
+export function buildBillInvoicePdfDoc(input: BillInvoicePdfInput): TDocumentDefinitions {
+  const brand = input.brandName?.trim();
+  const headerMargin = brand ? 48 : 36;
+  const content = buildBillInvoicePdfContent(input);
+
   return {
     pageSize: 'A4',
     pageMargins: [mm(10), headerMargin, mm(10), mm(22)],
@@ -366,8 +372,12 @@ export function buildBillInvoicePdfDoc(input: BillInvoicePdfInput): TDocumentDef
   };
 }
 
+export function downloadPdfDoc(doc: TDocumentDefinitions, filename: string): Promise<void> {
+  return pdfMake.createPdf(doc).download(filename);
+}
+
 export function downloadBillInvoicePdf(input: BillInvoicePdfInput): Promise<void> {
   const doc = buildBillInvoicePdfDoc(input);
   const filename = billPdfFilename(input.invoiceNo);
-  return pdfMake.createPdf(doc).download(filename);
+  return downloadPdfDoc(doc, filename);
 }
