@@ -136,6 +136,19 @@ const billsPaysRoutes: RouteRecordRaw[] = [
     ],
   },
   {
+    path: '/app/collections',
+    component: () => import('layouts/AppLayout.vue'),
+    children: [
+      {
+        path: '',
+        name: 'app-collections-page',
+        component: () => import('../pages/CollectionLogsPage.vue'),
+        meta: { hasPageToolbar: true, title: 'Collection Log', headerTitle: 'Collection Log' },
+        beforeEnter: guard('payments'),
+      },
+    ],
+  },
+  {
     path: '/app/cashbook',
     component: () => import('layouts/AppLayout.vue'),
     children: [

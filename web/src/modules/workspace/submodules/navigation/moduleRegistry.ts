@@ -721,6 +721,14 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
         routeSegment: 'payments',
         requiredAction: 'view',
       },
+      {
+        scope: 'app',
+        title: 'Collection Log',
+        caption: 'Cheques & cash reminders',
+        icon: 'ph ph-notebook',
+        routeSegment: 'collections',
+        requiredAction: 'view',
+      },
     ],
   },
 
