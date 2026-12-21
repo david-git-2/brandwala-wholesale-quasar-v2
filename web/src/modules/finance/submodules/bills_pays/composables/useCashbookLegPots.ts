@@ -273,6 +273,13 @@ export function useCashbookLegPots(
     () => selectedPot.value?.currency_code?.trim().toUpperCase() || 'BDT',
   );
 
+  const isMainLocation = (o: CashbookLegPotChipOption): boolean => {
+    const pt = pointById.value.get(o.pointId);
+    const code = pt?.code?.trim().toLowerCase();
+    if (code === 'main') return true;
+    return o.pointName.trim().toLowerCase() === 'main';
+  };
+
   const syncDefaultPot = () => {
     const pending = pendingSelectPotId.value;
     if (pending != null) {
@@ -292,12 +299,23 @@ export function useCashbookLegPots(
     if (selectedPotId.value != null && options.some((o) => o.value === selectedPotId.value)) {
       return;
     }
+    const cur = legCurrency.value;
     const serverDefault = defaultPotId.value;
+    const mainOptions = options.filter(isMainLocation);
+    if (mainOptions.length) {
+      if (serverDefault != null && mainOptions.some((o) => o.value === serverDefault)) {
+        selectedPotId.value = serverDefault;
+        return;
+      }
+      const mainCur = mainOptions.find((o) => o.currencyCode === cur);
+      const mainBdt = mainOptions.find((o) => o.currencyCode === 'BDT');
+      selectedPotId.value = (mainCur ?? mainBdt ?? mainOptions[0]).value;
+      return;
+    }
     if (serverDefault != null && options.some((o) => o.value === serverDefault)) {
       selectedPotId.value = serverDefault;
       return;
     }
-    const cur = legCurrency.value;
     const currencyMatch = options.find((o) => o.currencyCode === cur);
     const bdt = options.find((o) => o.currencyCode === 'BDT');
     selectedPotId.value = (currencyMatch ?? bdt ?? options[0]).value;

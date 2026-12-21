@@ -15,7 +15,7 @@
             dense
             emit-value
             map-options
-            clearable
+            :clearable="kind !== 'deposit'"
             :options="locationSelectOptions"
             :display-value="locationPointDisplayValue"
             :loading="legData.loading.value"
@@ -77,7 +77,7 @@
           dense
           emit-value
           map-options
-          clearable
+          :clearable="kind !== 'deposit'"
           :options="locationSelectOptions"
           :display-value="locationPointDisplayValue"
           :loading="legData.loading.value"
@@ -164,9 +164,11 @@
           :class="{ 'profile-cash-leg-picker__bundle--selected': bundleIdModel === bundle.bundleId }"
           @click="bundleIdModel = bundle.bundleId"
         >
-          <span class="text-caption text-weight-bold text-grey-8">{{ bundle.currencyCode }}</span>
+          <span class="text-caption text-weight-bold text-grey-8">
+            {{ bundle.locationName || bundle.locationCode }} · {{ bundle.currencyCode }}
+          </span>
           <span class="text-body2 text-weight-medium text-grey-9 q-mt-xs">
-            {{ formatAmountBdt(bundle.amount) }}
+            Balance: {{ formatAmountBdt(bundle.amount) }}
           </span>
           <span
             v-if="showBooksRate(bundle)"
@@ -183,7 +185,7 @@
     </div>
 
     <ProfileCashbookBundleCreateDialog
-      v-if="kind === 'deposit'"
+      v-if="kind === 'deposit' && allowCreateBundle"
       v-model="bundleDialogOpen"
       :books-tenant-id="booksTenantId"
       :operating-tenant-id="operatingTenantId"
@@ -209,21 +211,31 @@ import ProfileCashbookBundleCreateDialog from './ProfileCashbookBundleCreateDial
 import type { MoneyPayKind } from 'src/modules/finance/submodules/bills_pays/types/moneyPayDialog';
 import type { ProfileCashbookBundleRow } from '../types/profileCashbookBundle';
 
-const props = defineProps<{
-  booksTenantId: number;
-  operatingTenantId: number;
-  profileId: number | null;
-  kind: MoneyPayKind;
-  enabled: boolean;
-  amountShowError?: boolean;
-  lockCurrency?: boolean;
-  /** Label for pre-selected location before profile points load. */
-  prefillLocationLabel?: string | null;
-  /** Multi-line profile deposit: amount lives on each line, not the leg picker. */
-  hideAmount?: boolean;
-  /** Location, currency, and trailing slot on one row (multi-line deposit). */
-  compactToolbar?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    booksTenantId: number;
+    operatingTenantId: number;
+    profileId: number | null;
+    kind: MoneyPayKind;
+    enabled: boolean;
+    amountShowError?: boolean;
+    lockCurrency?: boolean;
+    /** Label for pre-selected location before profile points load. */
+    prefillLocationLabel?: string | null;
+    /** Multi-line profile deposit: amount lives on each line, not the leg picker. */
+    hideAmount?: boolean;
+    /** Location, currency, and trailing slot on one row (multi-line deposit). */
+    compactToolbar?: boolean;
+    /** Hide the bundle picker when 0 or 1 BDT bundle exists at the location. */
+    hideSingleBundle?: boolean;
+    /** Show "+ Create bundle" and bundle creation dialog for deposits. */
+    allowCreateBundle?: boolean;
+  }>(),
+  {
+    hideSingleBundle: false,
+    allowCreateBundle: true,
+  },
+);
 
 const currencyModel = defineModel<string>('currencyCode', { default: 'BDT' });
 const amountModel = defineModel<number | null>('amount', { default: null });
@@ -244,6 +256,14 @@ const booksTenantIdRef = computed(() => props.booksTenantId);
 const legData = useProfileCashMovementLegData(booksTenantIdRef, profileIdRef, enabledRef);
 
 const isBdt = computed(() => currencyModel.value.trim().toUpperCase() === 'BDT');
+
+const mainLocationPointId = computed(() => {
+  const list = legData.points.value;
+  const byCode = list.find((p) => p.code?.trim().toLowerCase() === 'main');
+  if (byCode) return byCode.id;
+  const byName = list.find((p) => p.name?.trim().toLowerCase() === 'main');
+  return byName?.id ?? null;
+});
 
 const locationLabel = computed(() =>
   props.kind === 'deposit' ? 'Deposit to location' : 'Withdraw from location',
@@ -288,7 +308,8 @@ const showBundleSection = computed(() => {
     return filteredBundles.value.length > 1;
   }
   if (props.kind === 'deposit') {
-    return isBdt.value && filteredBundles.value.length > 0;
+    const minCount = props.hideSingleBundle ? 2 : 1;
+    return isBdt.value && filteredBundles.value.length >= minCount;
   }
   return false;
 });
@@ -301,13 +322,16 @@ const showWithdrawNoBundleHint = computed(
     && filteredBundles.value.length === 0,
 );
 
-const showBundlePickerHeader = computed(
-  () => props.kind === 'deposit' && locationPointIdModel.value != null,
-);
+const showBundlePickerHeader = computed(() => {
+  if (props.kind !== 'deposit' || locationPointIdModel.value == null) return false;
+  if (props.hideSingleBundle && isBdt.value && filteredBundles.value.length <= 1) return false;
+  return props.allowCreateBundle || filteredBundles.value.length > 1;
+});
 
 const showBdtCreateBundle = computed(
   () =>
     props.kind === 'deposit'
+    && props.allowCreateBundle
     && isBdt.value
     && locationPointIdModel.value != null
     && filteredBundles.value.length > 0,
@@ -376,7 +400,8 @@ watch(
 );
 
 watch(currencyModel, (ccy) => {
-  locationPointIdModel.value = null;
+  locationPointIdModel.value =
+    props.kind === 'deposit' ? mainLocationPointId.value : null;
   bundleIdModel.value = null;
   if (ccy.trim().toUpperCase() === 'BDT') {
     booksRateModel.value = 1;
@@ -385,9 +410,37 @@ watch(currencyModel, (ccy) => {
   }
 });
 
-watch(locationPointIdModel, () => {
-  bundleIdModel.value = null;
-});
+watch(
+  [() => props.enabled, () => props.kind, mainLocationPointId],
+  ([open, kind, mainId]) => {
+    if (open && kind === 'deposit' && locationPointIdModel.value == null && mainId != null) {
+      locationPointIdModel.value = mainId;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  [() => props.kind, isBdt, filteredBundles],
+  ([kind, bdt, list]) => {
+    if (bundleIdModel.value != null && !list.some((b) => b.bundleId === bundleIdModel.value)) {
+      bundleIdModel.value = null;
+    }
+    if (kind === 'deposit' && bdt && list.length >= 1 && bundleIdModel.value == null) {
+      bundleIdModel.value = list[0].bundleId;
+    } else if (kind === 'withdrawal') {
+      if (list.length === 1) {
+        bundleIdModel.value = list[0].bundleId;
+      } else if (
+        bundleIdModel.value != null
+        && !list.some((b) => b.bundleId === bundleIdModel.value)
+      ) {
+        bundleIdModel.value = null;
+      }
+    }
+  },
+  { immediate: true },
+);
 
 watch(
   () => props.enabled,
@@ -421,21 +474,7 @@ watch(bundleIdModel, (id) => {
   }
 });
 
-watch(filteredBundles, (list) => {
-  if (bundleIdModel.value != null && !list.some((b) => b.bundleId === bundleIdModel.value)) {
-    bundleIdModel.value = null;
-  }
-  if (props.kind === 'withdrawal' || (props.kind === 'deposit' && list.length === 1)) {
-    if (list.length === 1) {
-      bundleIdModel.value = list[0].bundleId;
-    } else if (props.kind === 'withdrawal' && list.length !== 1) {
-      bundleIdModel.value =
-        bundleIdModel.value != null && list.some((b) => b.bundleId === bundleIdModel.value)
-          ? bundleIdModel.value
-          : null;
-    }
-  }
-});
+
 
 const openBundleDialog = () => {
   if (locationPointIdModel.value == null) return;
@@ -459,8 +498,8 @@ defineExpose({ refetch: legData.refetch });
 
 .profile-cash-leg-picker__toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 7.5rem) minmax(10.5rem, 12.5rem);
-  gap: 10px;
+  grid-template-columns: minmax(12rem, 18rem) minmax(7.5rem, 9.5rem) minmax(10.5rem, 13rem);
+  gap: 12px;
   align-items: end;
   width: 100%;
 }
@@ -480,8 +519,10 @@ defineExpose({ refetch: legData.refetch });
 }
 
 .profile-cash-leg-picker__bundle {
-  min-width: 6.5rem;
-  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  min-width: 9rem;
+  padding: 8px 12px;
   text-align: left;
   border: 1px solid var(--tf-neutral-border, rgba(0, 0, 0, 0.1));
   border-radius: 8px;

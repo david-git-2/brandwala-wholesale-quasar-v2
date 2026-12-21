@@ -13,6 +13,7 @@ import {
   type ShipmentProgressTag,
   type ShipmentOutcomeVendorCredit,
   type ShipmentSummaryKPIs,
+  type UpdateShipmentDatesInput,
 } from '../repositories/globalShipmentRepository';
 import type { BatchCodeItem, BatchCodeList } from '../repositories/batchCodeRepository';
 import { globalShipmentBoxRepository } from '../repositories/globalShipmentBoxRepository';
@@ -1069,6 +1070,21 @@ export const useGlobalShipmentStore = defineStore('global_shipment', {
         throw err;
       } finally {
         this.loading = false;
+      }
+    },
+
+    async updateShipmentDates(
+      tenantId: number,
+      shipmentId: number,
+      input: UpdateShipmentDatesInput,
+    ) {
+      this.error = null;
+      try {
+        await globalShipmentRepository.updateShipmentDates(tenantId, shipmentId, input);
+        await this.fetchShipmentDetails(shipmentId);
+      } catch (err: unknown) {
+        this.error = (err as Error).message || 'Failed to update shipment dates';
+        throw err;
       }
     },
 

@@ -37,7 +37,29 @@
               icon="ph ph-plus"
               aria-label="Bill"
             >
-              <q-tooltip>Bill</q-tooltip>
+              <q-tooltip>New Bill</q-tooltip>
+              <q-menu anchor="bottom right" self="top right">
+                <q-list style="min-width: 220px">
+                  <q-item clickable v-close-popup @click="openCompose('warehouse')">
+                    <q-item-section avatar>
+                      <q-icon name="ph ph-package" color="primary" />
+                    </q-item-section>
+                    <q-item-section>
+                      <q-item-label class="text-weight-medium">Warehouse</q-item-label>
+                      <q-item-label caption>Sell items from warehouse stock</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                  <q-item clickable v-close-popup @click="openCompose('descriptive')">
+                    <q-item-section avatar>
+                      <q-icon name="ph ph-file-text" color="primary" />
+                    </q-item-section>
+                    <q-item-section>
+                      <q-item-label class="text-weight-medium">Descriptive</q-item-label>
+                      <q-item-label caption>Open bill with description items</q-item-label>
+                    </q-item-section>
+                  </q-item>
+                </q-list>
+              </q-menu>
             </q-btn>
             <q-btn flat dense no-caps label="Brands" class="text-slate-600" />
           </div>
@@ -267,6 +289,17 @@ const loadMore = () => {
 const tenantSlugParam = () =>
   typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
 
+const openCompose = (mode: 'warehouse' | 'descriptive') => {
+  const tenantSlug = tenantSlugParam();
+  void router.push({
+    name:
+      mode === 'warehouse'
+        ? 'app-bill-compose-warehouse-page'
+        : 'app-bill-compose-descriptive-page',
+    params: tenantSlug ? { tenantSlug } : {},
+  });
+};
+
 const openBill = (row: BillListRowData) => {
   const tenantSlug = tenantSlugParam();
   const detailRoute = {
@@ -365,13 +398,13 @@ const openBill = (row: BillListRowData) => {
 
 .bills-cards--grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 
-@media (min-width: 520px) {
+@media (min-width: 640px) {
   .bills-cards--grid {
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   }
 }
 

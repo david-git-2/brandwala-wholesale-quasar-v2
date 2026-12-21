@@ -38837,6 +38837,225 @@ $$;
 ALTER FUNCTION "public"."post_global_invoice"("p_invoice_id" bigint) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."reverse_committed_sales_bill_stock"("p_bill_id" bigint) RETURNS bigint
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'money_kernel'
+    AS $$
+declare
+  v_issue_mov_id bigint;
+  v_void_mov_id bigint;
+  v_mov_no text;
+  v_parent_id bigint;
+  v_invoice_no text;
+  v_line record;
+  v_stock record;
+  v_pick record;
+  v_qty integer;
+  v_to_avail public.stock_availability;
+  v_item_id bigint;
+  v_item_ids bigint[] := '{}';
+  v_sibling_id bigint;
+  v_release_qty integer;
+begin
+  select sm.id
+  into v_void_mov_id
+  from public.stock_movements sm
+  where sm.reference_type = 'sales_invoice_void'
+    and sm.reference_id = p_bill_id::text
+    and sm.is_posted = true
+  order by sm.id desc
+  limit 1;
+
+  if v_void_mov_id is not null then
+    if exists (
+      select 1 from public.stock_movement_lines sml
+      where sml.movement_id = v_void_mov_id
+    ) then
+      return v_void_mov_id;
+    end if;
+    delete from public.stock_movements where id = v_void_mov_id;
+    v_void_mov_id := null;
+  end if;
+
+  select sm.id, sm.tenant_id
+  into v_issue_mov_id, v_parent_id
+  from public.stock_movements sm
+  where sm.reference_type = 'sales_invoice'
+    and sm.reference_id = p_bill_id::text
+    and sm.movement_type = 'adjustment'::public.stock_movement_type
+    and sm.is_posted = true
+  order by sm.id desc
+  limit 1;
+
+  if v_issue_mov_id is null then
+    return null;
+  end if;
+
+  select coalesce(kb.invoice_no, p_bill_id::text)
+  into v_invoice_no
+  from money_kernel.bills kb
+  where kb.id = p_bill_id;
+
+  if v_invoice_no is null then
+    v_invoice_no := p_bill_id::text;
+  end if;
+
+  v_mov_no := public.next_stock_movement_number(v_parent_id, 'stock_movement');
+
+  insert into public.stock_movements (
+    tenant_id,
+    movement_no,
+    movement_type,
+    reference_type,
+    reference_id,
+    notes,
+    created_by_email,
+    is_posted,
+    posted_at
+  ) values (
+    v_parent_id,
+    v_mov_no,
+    'adjustment'::public.stock_movement_type,
+    'sales_invoice_void',
+    p_bill_id::text,
+    'Voided sales invoice #' || v_invoice_no,
+    public.current_user_email(),
+    true,
+    now()
+  ) returning id into v_void_mov_id;
+
+  for v_line in
+    select sml.*
+    from public.stock_movement_lines sml
+    where sml.movement_id = v_issue_mov_id
+    order by sml.id
+  loop
+    v_qty := ceil(v_line.quantity)::integer;
+
+    if v_line.stock_id is null or v_qty <= 0 then
+      continue;
+    end if;
+
+    select * into v_stock from public.global_stocks where id = v_line.stock_id for update;
+    if v_stock.id is null then
+      continue;
+    end if;
+
+    v_to_avail := v_stock.availability;
+    if v_stock.availability = 'held'::public.stock_availability
+       and not exists (
+         select 1
+         from money_kernel.bill_lines bl
+         join money_kernel.bills b on b.id = bl.bill_id
+         where bl.global_stock_id = v_line.stock_id
+           and b.id <> p_bill_id
+           and b.status in ('issued', 'partial', 'paid', 'written_off')
+       )
+    then
+      v_to_avail := 'sellable'::public.stock_availability;
+    end if;
+
+    update public.global_stocks
+    set quantity = quantity + v_qty,
+        updated_at = now()
+    where id = v_line.stock_id;
+
+    v_sibling_id := null;
+    if v_to_avail = 'sellable'::public.stock_availability
+       and v_stock.availability = 'held'::public.stock_availability
+    then
+      select gs.id
+      into v_sibling_id
+      from public.global_stocks gs
+      where gs.id <> v_line.stock_id
+        and gs.outcome_id is not distinct from v_stock.outcome_id
+        and gs.availability = 'sellable'::public.stock_availability
+        and gs.location_id is not distinct from v_stock.location_id
+        and gs.grade_tag_id is not distinct from v_stock.grade_tag_id
+      for update;
+
+      select quantity into v_release_qty
+      from public.global_stocks
+      where id = v_line.stock_id;
+
+      if v_sibling_id is not null then
+        update public.global_stocks
+        set quantity = quantity + v_release_qty,
+            updated_at = now()
+        where id = v_sibling_id;
+
+        update public.global_stocks
+        set quantity = 0,
+            updated_at = now()
+        where id = v_line.stock_id;
+      else
+        update public.global_stocks
+        set availability = 'sellable'::public.stock_availability,
+            updated_at = now()
+        where id = v_line.stock_id;
+      end if;
+    end if;
+
+    insert into public.stock_movement_lines (
+      movement_id, stock_id, quantity,
+      from_location_id, to_location_id, from_availability, to_availability
+    ) values (
+      v_void_mov_id,
+      coalesce(v_sibling_id, v_line.stock_id),
+      v_qty,
+      coalesce(v_line.from_location_id, v_stock.location_id),
+      coalesce(v_line.to_location_id, v_stock.location_id),
+      coalesce(v_line.from_availability, v_stock.availability),
+      v_to_avail
+    );
+
+    if v_to_avail = 'sellable'::public.stock_availability
+       and v_stock.availability = 'held'::public.stock_availability
+    then
+      for v_pick in
+        select sp.id, sp.order_item_id, sp.order_id
+        from public.shop_order_item_stock_picks sp
+        where sp.held_stock_id = v_line.stock_id
+           or sp.global_stock_id = v_line.stock_id
+      loop
+        if exists (
+          select 1
+          from money_kernel.bills b
+          where b.source_type = 'shop_order'
+            and b.source_id = v_pick.order_id::text
+            and b.status in ('issued', 'partial', 'paid', 'written_off')
+        ) then
+          continue;
+        end if;
+
+        delete from public.shop_order_item_stock_picks where id = v_pick.id;
+        if not v_pick.order_item_id = any(v_item_ids) then
+          v_item_ids := v_item_ids || v_pick.order_item_id;
+        end if;
+      end loop;
+    end if;
+  end loop;
+
+  foreach v_item_id in array v_item_ids loop
+    perform public._recompute_shop_order_item_fulfillment(v_item_id);
+  end loop;
+
+  if not exists (
+    select 1 from public.stock_movement_lines sml
+    where sml.movement_id = v_void_mov_id
+  ) then
+    delete from public.stock_movements where id = v_void_mov_id;
+    return null;
+  end if;
+
+  return v_void_mov_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."reverse_committed_sales_bill_stock"("p_bill_id" bigint) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."post_sales_invoice"("p_invoice_id" bigint) RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -52806,6 +53025,28 @@ begin
     raise exception 'order not found';
   end if;
 
+  if v_order.status in (
+    'procuring'::public.shop_order_status,
+    'dispatch'::public.shop_order_status,
+    'delivered'::public.shop_order_status,
+    'closed'::public.shop_order_status,
+    'ordered'::public.shop_order_status,
+    'packed'::public.shop_order_status
+  ) and p_payload ?| array['staff_offer_amount', 'final_price_amount', 'is_first_offer_manual', 'is_final_offer_manual'] then
+    raise exception 'offer prices cannot be changed after procurement has started';
+  end if;
+
+  if v_order.status in (
+    'dispatch'::public.shop_order_status,
+    'delivered'::public.shop_order_status,
+    'closed'::public.shop_order_status,
+    'ordered'::public.shop_order_status,
+    'packed'::public.shop_order_status,
+    'cancelled'::public.shop_order_status
+  ) and p_payload ?| array['quantity', 'confirmed_quantity'] then
+    raise exception 'quantity cannot be changed after dispatch';
+  end if;
+
   update public.shop_order_items soi
   set
     weight_kg = case when p_payload ? 'weight_kg' then (p_payload->>'weight_kg')::numeric else soi.weight_kg end,
@@ -52816,10 +53057,22 @@ begin
     customer_offer_currency_id = case when p_payload ? 'customer_offer_currency_id' then nullif(p_payload->>'customer_offer_currency_id', '')::bigint else soi.customer_offer_currency_id end,
     final_price_amount = case when p_payload ? 'final_price_amount' then (p_payload->>'final_price_amount')::numeric else soi.final_price_amount end,
     is_final_offer_manual = case when p_payload ? 'is_final_offer_manual' then coalesce((p_payload->>'is_final_offer_manual')::boolean, false) else soi.is_final_offer_manual end,
-    confirmed_quantity = case when p_payload ? 'confirmed_quantity' then (p_payload->>'confirmed_quantity')::integer else soi.confirmed_quantity end,
-    quantity = case when p_payload ? 'quantity' then (p_payload->>'quantity')::integer else soi.quantity end,
+    confirmed_quantity = case
+      when p_payload ? 'confirmed_quantity' then greatest(coalesce((p_payload->>'confirmed_quantity')::integer, 0), 0)
+      when p_payload ? 'quantity' and soi.confirmed_quantity is not null then greatest(coalesce((p_payload->>'quantity')::integer, 0), 0)
+      else soi.confirmed_quantity
+    end,
+    quantity = case
+      when p_payload ? 'quantity' then greatest(coalesce((p_payload->>'quantity')::integer, 0), 0)
+      else soi.quantity
+    end,
     updated_at = now()
   where soi.id = p_item_id and soi.order_id = p_order_id;
+
+  if v_order.status = 'procuring'::public.shop_order_status
+     and p_payload ?| array['quantity', 'confirmed_quantity'] then
+    perform public.ensure_preorder_demand_for_procuring_document('shop_order', p_order_id);
+  end if;
 
   select soi.product_id into v_product_id
   from public.shop_order_items soi
@@ -70286,6 +70539,12 @@ GRANT ALL ON FUNCTION "public"."reorder_shipment_progress_tags"("p_tenant_id" bi
 GRANT ALL ON FUNCTION "public"."reorder_shipment_sections"("p_shipment_id" bigint, "p_section_ids" bigint[]) TO "anon";
 GRANT ALL ON FUNCTION "public"."reorder_shipment_sections"("p_shipment_id" bigint, "p_section_ids" bigint[]) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."reorder_shipment_sections"("p_shipment_id" bigint, "p_section_ids" bigint[]) TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."reverse_committed_sales_bill_stock"("p_bill_id" bigint) TO "anon";
+GRANT ALL ON FUNCTION "public"."reverse_committed_sales_bill_stock"("p_bill_id" bigint) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."reverse_committed_sales_bill_stock"("p_bill_id" bigint) TO "service_role";
 
 
 

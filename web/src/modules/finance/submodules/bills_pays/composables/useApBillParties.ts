@@ -6,14 +6,23 @@ import type { GlobalInvoiceDetail } from 'src/modules/finance/submodules/bills_p
 export function useApBillParties(bill: Ref<GlobalInvoiceDetail | undefined>) {
   const authStore = useAuthStore();
 
+  const channelMeta = computed(
+    () => (bill.value?.channel_meta ?? {}) as Record<string, unknown>,
+  );
+
   /** Document From = payee (vendor/supplier). Kernel `to_profile_id`. */
-  const fromName = computed(
-    () =>
-      bill.value?.to_profile?.name?.trim()
+  const fromName = computed(() => {
+    const ext = typeof channelMeta.value.external_to_description === 'string'
+      ? channelMeta.value.external_to_description.trim()
+      : '';
+    return (
+      ext
+      || bill.value?.to_profile?.name?.trim()
       || bill.value?.profiles?.name
       || bill.value?.recipient_name
-      || '—',
-  );
+      || '—'
+    );
+  });
   const fromEmail = computed(
     () => bill.value?.to_profile?.email ?? bill.value?.profiles?.email ?? null,
   );
@@ -26,12 +35,17 @@ export function useApBillParties(bill: Ref<GlobalInvoiceDetail | undefined>) {
   );
 
   /** Document To = payer (tenant). Kernel `from_profile_id`. */
-  const toName = computed(
-    () =>
-      bill.value?.from_profile?.name?.trim()
+  const toName = computed(() => {
+    const ext = typeof channelMeta.value.external_from_description === 'string'
+      ? channelMeta.value.external_from_description.trim()
+      : '';
+    return (
+      ext
+      || bill.value?.from_profile?.name?.trim()
       || authStore.selectedTenant?.name
-      || '—',
-  );
+      || '—'
+    );
+  });
   const toEmail = computed(() => bill.value?.from_profile?.email ?? null);
   const toAddress = computed(() => bill.value?.from_profile?.address ?? null);
   const toPhone = computed(() => bill.value?.from_profile?.phone ?? null);

@@ -13,14 +13,16 @@
         <td class="text-right font-mono">{{ formatLineAmount(line) }}</td>
         <td class="text-right font-mono">{{ formatAmountBdt(line.books_amount) }}</td>
       </tr>
-      <tr v-if="!lines.length && headerTotalBdt != null && headerTotalBdt > 0">
+      <tr v-if="!lines.length && hasHeaderTotal">
         <td class="text-grey-7">Credit / debit total</td>
-        <td />
         <td class="text-right font-mono text-weight-medium">
-          {{ formatAmountBdt(headerTotalBdt) }}
+          {{ headerFaceLabel }}
+        </td>
+        <td class="text-right font-mono text-weight-medium">
+          {{ headerTotalBdt != null && headerTotalBdt > 0 ? formatAmountBdt(headerTotalBdt) : '—' }}
         </td>
       </tr>
-      <tr v-if="!lines.length && (!headerTotalBdt || headerTotalBdt <= 0)">
+      <tr v-if="!lines.length && !hasHeaderTotal">
         <td colspan="3" class="text-caption text-grey-6">No line detail on this note.</td>
       </tr>
     </tbody>
@@ -36,13 +38,28 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { formatAmountBdt } from 'src/utils/currency';
+import { formatAmountBdt, formatSettlementCurrencyAmount } from 'src/utils/currency';
 import type { BillLineDisplayRow } from '../repositories/billLinesRepository';
 
 const props = defineProps<{
   lines: BillLineDisplayRow[];
   headerTotalBdt?: number | null;
+  headerTotalFace?: number | null;
+  currencyCode?: string | null;
 }>();
+
+const hasHeaderTotal = computed(
+  () =>
+    (props.headerTotalFace != null && props.headerTotalFace > 0)
+    || (props.headerTotalBdt != null && props.headerTotalBdt > 0),
+);
+
+const headerFaceLabel = computed(() => {
+  const face = props.headerTotalFace ?? props.headerTotalBdt;
+  if (face == null || face <= 0) return '—';
+  const code = String(props.currencyCode ?? 'BDT').trim().toUpperCase();
+  return formatSettlementCurrencyAmount(face, code);
+});
 
 const linesBooksTotal = computed(() =>
   props.lines.reduce((sum, line) => sum + Number(line.books_amount ?? 0), 0),

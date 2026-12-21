@@ -266,7 +266,7 @@
               <th class="text-left">Item</th>
               <th class="text-right">Qty</th>
               <th class="text-right">Sell</th>
-              <th v-if="totalLineDiscounts > 0" class="text-right">Disc.</th>
+              <th v-if="totalLineDiscounts > 0" class="text-right">Discount</th>
               <th class="text-right">Total</th>
             </tr>
           </thead>
@@ -293,10 +293,15 @@
                   :shipment-id="line.shipment_id ?? null"
                 />
               </td>
-              <td class="text-right">{{ line.quantity }}</td>
-              <td class="text-right">{{ formatDeskAmount(line.sell_price_amount) }}</td>
-              <td v-if="totalLineDiscounts > 0" class="text-right">{{ formatDeskAmount(line.line_discount_amount) }}</td>
-              <td class="text-right">{{ formatDeskAmount(line.line_total_amount) }}</td>
+              <td class="text-right font-mono">{{ line.quantity }}</td>
+              <td class="text-right font-mono">{{ formatDeskAmount(line.sell_price_amount) }}</td>
+              <td v-if="totalLineDiscounts > 0" class="text-right font-mono">
+                <span v-if="Number(line.line_discount_amount ?? 0) > 0" class="text-negative">
+                  -{{ formatDeskAmount(line.line_discount_amount) }}
+                </span>
+                <span v-else class="text-grey-6">—</span>
+              </td>
+              <td class="text-right font-mono">{{ formatDeskAmount(line.line_total_amount) }}</td>
             </tr>
           </tbody>
         </q-markup-table>
@@ -307,8 +312,14 @@
               <span>Total qty</span>
               <span class="font-mono">{{ formatBillQuantityTotal(billLinesQuantityTotal) }}</span>
             </div>
+            <div v-if="totalLineDiscounts > 0" class="total-row text-negative">
+              <span>Line discounts</span><span>-{{ formatDeskAmount(totalLineDiscounts) }}</span>
+            </div>
             <div v-if="bill.discount_amount" class="total-row">
-              <span>Discount</span><span>{{ formatDeskAmount(bill.discount_amount) }}</span>
+              <span>Subtotal</span><span>{{ formatDeskAmount(linesSubtotal) }}</span>
+            </div>
+            <div v-if="bill.discount_amount" class="total-row text-negative">
+              <span>Discount</span><span>-{{ formatDeskAmount(bill.discount_amount) }}</span>
             </div>
             <div v-if="bill.shipping_charge" class="total-row">
               <span>Shipping</span><span>{{ formatDeskAmount(bill.shipping_charge) }}</span>
@@ -640,6 +651,9 @@ const lines = computed((): GlobalInvoiceItemRow[] => {
 });
 
 const billLinesQuantityTotal = computed(() => sumBillLineQuantities(lines.value));
+const linesSubtotal = computed(() =>
+  lines.value.reduce((sum, l) => sum + Number(l.line_total_amount ?? 0), 0),
+);
 const totalLineDiscounts = computed(() =>
   lines.value.reduce((sum, l) => sum + Number(l.line_discount_amount ?? 0), 0),
 );

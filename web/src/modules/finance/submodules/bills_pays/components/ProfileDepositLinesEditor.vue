@@ -5,15 +5,11 @@
     </div>
 
     <div
-      class="profile-deposit-lines__table-wrap"
-      :class="{
-        'profile-deposit-lines__table-wrap--scroll': lines.length > 8,
-        'profile-deposit-lines__table-wrap--page': isPageLayout,
-      }"
+      class="profile-deposit-lines__table-wrap profile-deposit-lines__table-wrap--page"
+      :class="{ 'profile-deposit-lines__table-wrap--scroll': lines.length > 8 }"
     >
       <table
-        class="profile-deposit-lines__table"
-        :class="{ 'profile-deposit-lines__table--page': isPageLayout }"
+        class="profile-deposit-lines__table profile-deposit-lines__table--page"
         data-test="profile-deposit-table"
       >
         <thead>
@@ -21,19 +17,11 @@
             <th scope="col" class="profile-deposit-lines__th profile-deposit-lines__th--num">#</th>
             <th scope="col" class="profile-deposit-lines__th profile-deposit-lines__th--amount">Amount</th>
             <th scope="col" class="profile-deposit-lines__th">Method</th>
-            <th
-              v-if="isPageLayout"
-              scope="col"
-              class="profile-deposit-lines__th profile-deposit-lines__th--bank"
-            >
+            <th scope="col" class="profile-deposit-lines__th profile-deposit-lines__th--bank">
               Bank
             </th>
-            <th
-              v-if="isPageLayout"
-              scope="col"
-              class="profile-deposit-lines__th profile-deposit-lines__th--inst-date"
-            >
-              Instrument date
+            <th scope="col" class="profile-deposit-lines__th profile-deposit-lines__th--inst-date">
+              Date
             </th>
             <th scope="col" class="profile-deposit-lines__th">Reference</th>
             <th scope="col" class="profile-deposit-lines__th">Note</th>
@@ -59,6 +47,7 @@
                 type="number"
                 step="0.01"
                 min="0"
+                placeholder="0.00"
                 outlined
                 dense
                 hide-bottom-space
@@ -69,76 +58,20 @@
               />
             </td>
             <td class="profile-deposit-lines__td">
-              <div class="row items-center no-wrap q-gutter-xs">
-                <q-select
-                  :model-value="line.methodCode"
-                  :options="methodOptions"
-                  emit-value
-                  map-options
-                  outlined
-                  dense
-                  hide-bottom-space
-                  class="profile-deposit-lines__field profile-deposit-lines__field--method col"
-                  :loading="loadingPaymentMeta"
-                  @update:model-value="(v) => onMethodChange(line.id, String(v ?? ''))"
-                />
-                <TfBtn
-                  v-if="!isPageLayout && lineNeedsInstrumentPanel(line)"
-                  variant="icon"
-                  size="sm"
-                  :icon="instrumentPanelComplete(line) ? 'ph ph-check-circle' : 'ph ph-list-dashes'"
-                  :aria-label="instrumentPanelComplete(line) ? 'Instrument details set' : 'Instrument details'"
-                  :class="{
-                    'text-positive': instrumentPanelComplete(line),
-                    'text-grey-7': !instrumentPanelComplete(line),
-                  }"
-                  @click="toggleInstrumentPanel(line.id)"
-                />
-              </div>
-              <div
-                v-if="!isPageLayout && openInstrumentPanelId === line.id"
-                class="profile-deposit-lines__instrument profile-deposit-lines__instrument--stacked q-mt-xs"
-              >
-                <BdBankSelect
-                  v-if="methodFlags(line).showBank"
-                  :model-value="line.bdBankId"
-                  :options="bdBankOptions"
-                  :clearable="!methodFlags(line).bankRequired"
-                  :loading="loadingPaymentMeta"
-                  label="Bank"
-                  class="profile-deposit-lines__field q-mb-xs"
-                  @update:model-value="(v) => updateLine(line.id, { bdBankId: v })"
-                />
-                <q-input
-                  v-if="methodFlags(line).showInstrumentDate"
-                  :model-value="line.instrumentDate"
-                  outlined
-                  dense
-                  hide-bottom-space
-                  readonly
-                  label="Instrument date"
-                  class="profile-deposit-lines__field"
-                  :error="showInstrumentDateError(line)"
-                >
-                  <template #append>
-                    <q-icon name="ph ph-calendar" class="cursor-pointer text-grey-7" size="16px">
-                      <q-popup-proxy transition-show="scale" transition-hide="scale">
-                        <q-date
-                          :model-value="line.instrumentDate"
-                          mask="YYYY-MM-DD"
-                          @update:model-value="(v) => updateLine(line.id, { instrumentDate: String(v ?? '') })"
-                        >
-                          <div class="row items-center justify-end">
-                            <TfBtn v-close-popup variant="link" size="sm" label="Done" />
-                          </div>
-                        </q-date>
-                      </q-popup-proxy>
-                    </q-icon>
-                  </template>
-                </q-input>
-              </div>
+              <q-select
+                :model-value="line.methodCode"
+                :options="methodOptions"
+                emit-value
+                map-options
+                outlined
+                dense
+                hide-bottom-space
+                class="profile-deposit-lines__field profile-deposit-lines__field--method"
+                :loading="loadingPaymentMeta"
+                @update:model-value="(v) => onMethodChange(line.id, String(v ?? ''))"
+              />
             </td>
-            <td v-if="isPageLayout" class="profile-deposit-lines__td profile-deposit-lines__td--bank">
+            <td class="profile-deposit-lines__td profile-deposit-lines__td--bank">
               <BdBankSelect
                 v-if="methodFlags(line).showBank"
                 :model-value="line.bdBankId"
@@ -150,25 +83,25 @@
               />
               <span v-else class="text-caption text-grey-5">—</span>
             </td>
-            <td v-if="isPageLayout" class="profile-deposit-lines__td profile-deposit-lines__td--inst-date">
+            <td class="profile-deposit-lines__td profile-deposit-lines__td--inst-date">
               <q-input
-                v-if="methodFlags(line).showInstrumentDate"
-                :model-value="line.instrumentDate"
+                :model-value="lineDateValue(line)"
                 outlined
                 dense
                 hide-bottom-space
-                readonly
-                placeholder="YYYY-MM-DD"
+                mask="####-##-##"
+                :placeholder="methodFlags(line).showInstrumentDate ? 'YYYY-MM-DD' : 'Optional'"
                 class="profile-deposit-lines__field"
                 :error="showInstrumentDateError(line)"
+                @update:model-value="(v) => setLineDate(line.id, line, String(v ?? ''))"
               >
                 <template #append>
                   <q-icon name="ph ph-calendar" class="cursor-pointer text-grey-7" size="16px">
                     <q-popup-proxy transition-show="scale" transition-hide="scale">
                       <q-date
-                        :model-value="line.instrumentDate"
+                        :model-value="lineDateValue(line)"
                         mask="YYYY-MM-DD"
-                        @update:model-value="(v) => updateLine(line.id, { instrumentDate: String(v ?? '') })"
+                        @update:model-value="(v) => setLineDate(line.id, line, String(v ?? ''))"
                       >
                         <div class="row items-center justify-end">
                           <TfBtn v-close-popup variant="link" size="sm" label="Done" />
@@ -178,7 +111,6 @@
                   </q-icon>
                 </template>
               </q-input>
-              <span v-else class="text-caption text-grey-5">—</span>
             </td>
             <td class="profile-deposit-lines__td">
               <q-input
@@ -226,40 +158,32 @@
         class="profile-deposit-lines__pill"
         :disabled="!canAddLine"
         data-test="profile-deposit-add-line"
-        @click="emit('add-line')"
+        @click="emit('add-line', 'cash')"
       >
-        + Add payment line
+        + Cash
       </button>
       <button
         type="button"
-        class="profile-deposit-lines__pill profile-deposit-lines__pill--soft"
+        class="profile-deposit-lines__pill"
         :disabled="!canAddLine"
         @click="emit('add-line', 'cheque')"
       >
-        Cheque
+        + Cheque
       </button>
       <button
         type="button"
-        class="profile-deposit-lines__pill profile-deposit-lines__pill--soft"
-        :disabled="!canAddLine"
-        @click="emit('add-line', 'cash')"
-      >
-        Cash
-      </button>
-      <button
-        type="button"
-        class="profile-deposit-lines__pill profile-deposit-lines__pill--soft"
+        class="profile-deposit-lines__pill"
         :disabled="!canAddLine"
         @click="emit('add-line', 'bank_transfer')"
       >
-        Transfer
+        + Transfer
       </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import BdBankSelect from './BdBankSelect.vue';
 import { paymentMethodFieldFlags } from '../utils/paymentInstrumentFields';
@@ -277,23 +201,17 @@ const props = withDefaults(
     showErrors?: boolean;
     totalAmount: number;
     canAddLine: boolean;
-    layout?: 'dialog' | 'page';
   }>(),
   {
     loadingPaymentMeta: false,
     showErrors: false,
-    layout: 'dialog',
   },
 );
-
-const isPageLayout = computed(() => props.layout === 'page');
 
 const emit = defineEmits<{
   'add-line': [methodCode?: string];
   'remove-line': [id: string];
 }>();
-
-const openInstrumentPanelId = ref<string | null>(null);
 
 const amountPrefix = computed(() => {
   const c = props.currencyCode.trim().toUpperCase();
@@ -308,22 +226,6 @@ const methodFlags = (line: ProfileDepositLineDraft) => {
     ? { code: opt.code, category: opt.category }
     : { code: line.methodCode, category: '' };
   return paymentMethodFieldFlags(meta);
-};
-
-const lineNeedsInstrumentPanel = (line: ProfileDepositLineDraft) => {
-  const f = methodFlags(line);
-  return f.showBank || f.showInstrumentDate;
-};
-
-const instrumentPanelComplete = (line: ProfileDepositLineDraft) => {
-  const f = methodFlags(line);
-  if (f.bankRequired && line.bdBankId == null) return false;
-  if (f.instrumentDateRequired && !line.instrumentDate.trim()) return false;
-  return true;
-};
-
-const toggleInstrumentPanel = (lineId: string) => {
-  openInstrumentPanelId.value = openInstrumentPanelId.value === lineId ? null : lineId;
 };
 
 const referencePlaceholder = (line: ProfileDepositLineDraft) => {
@@ -345,6 +247,17 @@ const setReference = (id: string, line: ProfileDepositLineDraft, value: string) 
   if (f.showChequeNumber) updateLine(id, { chequeNumber: value });
   else if (f.showInstrumentReference) updateLine(id, { instrumentReference: value });
   else updateLine(id, { reference: value });
+};
+
+const lineDateValue = (line: ProfileDepositLineDraft) =>
+  methodFlags(line).showInstrumentDate ? line.instrumentDate : line.paymentDate;
+
+const setLineDate = (id: string, line: ProfileDepositLineDraft, value: string) => {
+  if (methodFlags(line).showInstrumentDate) {
+    updateLine(id, { instrumentDate: value });
+  } else {
+    updateLine(id, { paymentDate: value });
+  }
 };
 
 const showAmountError = (line: ProfileDepositLineDraft) => {
@@ -389,9 +302,6 @@ const onMethodChange = (id: string, methodCode: string) => {
     instrumentDate: '',
     instrumentReference: '',
   });
-  if (!isPageLayout.value) {
-    openInstrumentPanelId.value = id;
-  }
 };
 </script>
 

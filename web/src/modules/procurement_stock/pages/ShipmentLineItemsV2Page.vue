@@ -753,6 +753,7 @@ const router = useRouter();
 
 const SHIPMENT_SETTINGS_DRAWER_TABS = new Set([
   'details',
+  'dates',
   'summary',
   'costs',
   'progress',
@@ -761,6 +762,7 @@ const SHIPMENT_SETTINGS_DRAWER_TABS = new Set([
 
 type ShipmentSettingsDrawerTab =
   | 'details'
+  | 'dates'
   | 'summary'
   | 'costs'
   | 'progress'
@@ -2083,8 +2085,11 @@ const onVendorDiscountSubmit = async (payload: {
     );
     await vendorDiscountDialogRef.value?.loadCredits?.();
     await loadShipmentVendorCredits();
+    const cnPart = result.credit_note_no
+      ? ` Added to ${result.credit_note_no} (${result.credit_note_status ?? 'draft'}).`
+      : '';
     showSuccessNotification(
-      `Vendor credit recorded (${currentPurchaseCurrencySymbol}${Number(result.credit_amount).toFixed(2)}). Stock unchanged.`,
+      `Vendor credit recorded (${currentPurchaseCurrencySymbol.value}${Number(result.credit_amount).toFixed(2)}).${cnPart}`,
     );
   } catch (err) {
     showErrorNotification((err as Error).message || 'Could not apply vendor discount');
@@ -2123,7 +2128,11 @@ const addExtraOutcome = async (item: Record<string, unknown>) => {
 };
 
 const updateExtraOutcome = async (id: number, patch: Partial<ShipmentItemOutcome>) => {
-  if (!canEditSplits.value) {
+  const isPriceOnlyPatch = Object.keys(patch).every(
+    (k) => k === 'purchase_price' || k === 'cost',
+  );
+  const canEdit = canEditSplits.value || (isPriceOnlyPatch && canEditShipmentOrderLineFields.value);
+  if (!canEdit) {
     showErrorNotification(
       isShipmentReceived.value
         ? 'Splits are locked after receive. Use Record vendor credit for vendor price agreements.'
@@ -2331,6 +2340,7 @@ const ORDER_LINE_FIELDS = new Set([
 ]);
 
 const onCellDirectBlur = async (item: any, field: string) => {
+  if (field === 'ordered_quantity' && !canEditLineStructure.value) return;
   if (ORDER_LINE_FIELDS.has(field) && !canEditShipmentOrderLineFields.value) return;
   if (!cellDraftValues[item.id] || cellDraftValues[item.id][field] === undefined) return;
   const draftVal = cellDraftValues[item.id][field];

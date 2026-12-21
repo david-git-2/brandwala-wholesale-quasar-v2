@@ -7,7 +7,10 @@ import SmartImage from 'src/components/SmartImage.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import PbcBillStockDialog from '../components/PbcBillStockDialog.vue';
 import { productBasedCostingRepository } from '../repositories/productBasedCostingRepository';
-import { shopOrderRepository } from 'src/modules/shop_order/repositories/shopOrderRepository';
+import {
+  shopOrderRepository,
+  type CatalogBillStockQtysResult,
+} from 'src/modules/shop_order/repositories/shopOrderRepository';
 import { qtyOnBillForPbcItem } from '../utils/pbcBillKernelLines';
 import { usePbcFileBills } from '../composables/usePbcFileBills';
 import { productBasedCostingQueryKeys } from '../shared/queryKeys/productBasedCostingQueryKeys';
@@ -143,16 +146,22 @@ const pickDialogQuantities = computed(() => {
   };
 });
 
-const refreshBillLines = async () => {
+const onPbcBillStockUpdated = (payload?: CatalogBillStockQtysResult) => {
+  if (payload && billId.value > 0) {
+    queryClient.setQueryData(productBasedCostingQueryKeys.billLines(billId.value), payload.catalogLines);
+    return;
+  }
   if (billId.value > 0) {
-    await queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: productBasedCostingQueryKeys.billLines(billId.value),
+      refetchType: 'none',
     });
-    await billLinesQuery.refetch();
+    void billLinesQuery.refetch();
   }
   if (booksTenantId.value != null && fileId.value > 0) {
-    await queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: productBasedCostingQueryKeys.billsForFile(booksTenantId.value, fileId.value),
+      refetchType: 'none',
     });
   }
 };
@@ -290,7 +299,7 @@ const columns = [
       :needed-quantity="pickDialogQuantities.neededQuantity"
       :on-this-bill-quantity="pickDialogQuantities.onThisBill"
       :read-only="!isDraftBill"
-      @updated="refreshBillLines"
+      @updated="onPbcBillStockUpdated"
     />
   </q-page>
 </template>

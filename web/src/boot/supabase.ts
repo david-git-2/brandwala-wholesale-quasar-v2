@@ -4,6 +4,7 @@ import { beginGlobalRequest, endGlobalRequest } from 'src/composables/useGlobalN
 import {
   parseUserJwtClaims,
   syncJwtSessionTenant,
+  isDeskSessionTenantSynced,
 } from 'src/modules/workspace/submodules/auth/utils/jwtSessionTenant';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
@@ -217,8 +218,12 @@ const ensureJwtMatchesSelectedTenant = async (
   const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
     ? authHeader.slice(7).trim()
     : '';
+  if (isDeskSessionTenantSynced(targetTenantId, bearerToken || undefined)) {
+    return modifiedInit;
+  }
+
   const claims = parseUserJwtClaims(bearerToken);
-  if (!claims.isUserJwt || claims.tenantId === targetTenantId) {
+  if (!claims.isUserJwt) {
     return modifiedInit;
   }
 

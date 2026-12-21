@@ -21,8 +21,25 @@ export const parseUserJwtClaims = (
 
 let pendingJwtTenantId: number | null = null;
 let pendingJwtSync: Promise<string | null> | null = null;
+/** Last desk tenant applied via set_session_tenant in this browser session. */
+let appliedSessionTenantId: number | null = null;
 const failedTenantSyncAt = new Map<string, number>();
 const FAILED_TENANT_SYNC_COOLDOWN_MS = 15_000;
+
+export const resetAppliedSessionTenant = (): void => {
+  appliedSessionTenantId = null;
+};
+
+/** True when the JWT or a recent set_session_tenant already targets this desk tenant. */
+export const isDeskSessionTenantSynced = (
+  tenantId: number,
+  accessToken: string | undefined,
+): boolean => {
+  if (!Number.isFinite(tenantId) || tenantId <= 0) return false;
+  const claims = parseUserJwtClaims(accessToken);
+  if (claims.tenantId === tenantId) return true;
+  return appliedSessionTenantId === tenantId;
+};
 
 export const syncJwtSessionTenant = (tenantId: number): Promise<string | null> => {
   if (
@@ -44,7 +61,13 @@ export const syncJwtSessionTenant = (tenantId: number): Promise<string | null> =
       const session = data?.session;
       const claims = parseUserJwtClaims(session?.access_token);
       if (!claims.isUserJwt || !session?.access_token) return null;
-      if (claims.tenantId === tenantId) return session.access_token;
+      if (claims.tenantId === tenantId) {
+        appliedSessionTenantId = tenantId;
+        return session.access_token;
+      }
+      if (appliedSessionTenantId === tenantId) {
+        return session.access_token;
+      }
 
       const failKey = `${claims.sub}:${tenantId}`;
       const lastFail = failedTenantSyncAt.get(failKey);
@@ -59,7 +82,11 @@ export const syncJwtSessionTenant = (tenantId: number): Promise<string | null> =
       }
 
       const { data: refreshed } = await supabase.auth.refreshSession();
-      return refreshed?.session?.access_token ?? null;
+      const token = refreshed?.session?.access_token ?? null;
+      if (token) {
+        appliedSessionTenantId = tenantId;
+      }
+      return token;
     } catch {
       return null;
     } finally {

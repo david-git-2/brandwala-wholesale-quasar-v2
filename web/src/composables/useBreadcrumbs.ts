@@ -326,7 +326,7 @@ export function useBreadcrumbs() {
       segments[1] &&
       FINANCE_URL_PREFIX_MODULES.has(segments[1])
     ) {
-      segments.shift();
+      skippedPrefixes.push(segments.shift() as string);
     }
 
     const prefix =

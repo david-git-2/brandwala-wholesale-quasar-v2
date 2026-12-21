@@ -11,33 +11,16 @@
 
     <template v-else>
       <div class="profile-cash-page__toolbar row items-center justify-between q-mb-sm shrink-0">
-        <div class="text-h6 text-weight-bold">Deposit</div>
-        <div class="row items-center q-gutter-sm">
-          <TfBtn variant="secondary" label="Cancel" @click="goBack" />
-          <TfBtn
-            variant="primary"
-            icon="ph ph-arrow-down-left"
-            label="Deposit"
-            :loading="movementMutation.isPending.value"
-            :disable="Boolean(submitDisabledReason)"
-            data-test="profile-cash-deposit-submit"
-            @click="onSubmit"
-          />
+        <div class="row items-baseline q-gutter-sm">
+          <div class="text-h6 text-weight-bold">Deposit</div>
+          <div class="text-subtitle2 text-grey-7">· {{ partyName }}</div>
         </div>
+        <TfBtn variant="secondary" label="Cancel" @click="goBack" />
       </div>
 
       <div class="col overflow-auto profile-cash-page__body">
         <div class="profile-cash-page__stack column q-gutter-y-md">
-            <q-card flat bordered class="q-pa-md profile-cash-page__target">
-              <div class="text-caption text-weight-bold text-uppercase text-grey-7">
-                Deposit to profile
-              </div>
-              <div class="text-subtitle1 text-weight-bold q-mt-xs">{{ partyName }}</div>
-              <div class="text-caption text-grey-7 q-mt-xs">
-                Money is credited to this party&apos;s cashbook at the location you choose below.
-              </div>
-            </q-card>
-
+          <q-card flat bordered class="q-pa-md profile-cash-page__target">
             <ProfileCashMovementLegPicker
               v-model:currency-code="profileLegCurrency"
               v-model:amount="dummyAmount"
@@ -53,9 +36,10 @@
               :lock-currency="lockProfileCurrency"
               hide-amount
               compact-toolbar
+              :allow-create-bundle="false"
             >
               <template #toolbar-trailing>
-                <BillDialogField label="Payment date">
+                <BillDialogField label="Posting date">
                   <q-input
                     v-model="paymentDate"
                     outlined
@@ -76,27 +60,23 @@
                 </BillDialogField>
               </template>
             </ProfileCashMovementLegPicker>
+          </q-card>
 
-            <ProfileDepositLinesEditor
-              v-model:lines="depositLines"
-              layout="page"
-              :currency-code="profileLegCurrency"
-              :method-options="resolvedMethodOptions"
-              :bd-bank-options="bdBankOptions"
-              :loading-payment-meta="loadingPaymentMeta"
-              :show-errors="submitAttempted"
-              :total-amount="depositLinesTotal"
-              :can-add-line="canAddDepositLine"
-              @add-line="(methodCode) => addDepositLine(methodCode)"
-              @remove-line="removeDepositLine"
-            />
+          <ProfileDepositLinesEditor
+            v-model:lines="depositLines"
+            :currency-code="profileLegCurrency"
+            :method-options="resolvedMethodOptions"
+            :bd-bank-options="bdBankOptions"
+            :loading-payment-meta="loadingPaymentMeta"
+            :show-errors="submitAttempted"
+            :total-amount="depositLinesTotal"
+            :can-add-line="canAddDepositLine"
+            @add-line="(methodCode) => addDepositLine(methodCode)"
+            @remove-line="removeDepositLine"
+          />
 
           <ProfileCashDepositSummary
-            layout="footer"
-            :party-name="partyName"
-            :location-label="locationLabel"
             :currency-code="profileLegCurrency"
-            :bundle-label="bundleLabel"
             :line-count="depositLines.length"
             :total-amount="depositLinesTotal"
             :loading="movementMutation.isPending.value"
@@ -154,8 +134,6 @@ const {
   canAddDepositLine,
   bdBankOptions,
   submitDisabledReason,
-  locationLabel,
-  bundleLabel,
   buildSubmitPayload,
   submitAttempted,
   lockProfileCurrency,

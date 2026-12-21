@@ -1,18 +1,27 @@
 <template>
-  <q-dialog v-model="isOpen" persistent @show="onShow">
-    <q-card style="width: 520px; max-width: 95vw" class="q-pa-sm">
-      <q-card-section class="row items-center justify-between q-pb-none">
-        <div class="text-h6 text-weight-bold text-grey-9 row items-center q-gutter-x-xs">
-          <q-icon name="ph ph-receipt" color="primary" size="24px" />
-          <span>Record vendor credit</span>
+  <AppResizableOverlayPanel
+    v-model="isOpen"
+    storage-key="procurement.vendor-credit-drawer-width"
+    :default-width="560"
+    :min-width="380"
+    :max-width="900"
+    aria-label="Record vendor credit"
+  >
+    <div class="column full-height no-wrap overflow-hidden vendor-credit-sheet">
+      <div class="row items-center justify-between q-px-md q-py-sm vendor-credit-sheet__head">
+        <div class="col ellipsis q-pr-sm">
+          <div class="text-subtitle1 text-weight-bold row items-center q-gutter-x-xs">
+            <q-icon name="ph ph-receipt" color="primary" size="20px" />
+            <span>Record vendor credit</span>
+          </div>
+          <div v-if="lineLabel" class="text-caption text-grey-7 ellipsis">
+            {{ lineLabel }}
+          </div>
         </div>
-        <q-btn v-close-popup flat round dense icon="ph ph-x" color="grey-7" />
-      </q-card-section>
+        <TfBtn variant="icon" icon="ph ph-x" aria-label="Close" @click="isOpen = false" />
+      </div>
 
-      <q-card-section class="q-pt-sm">
-        <div v-if="lineLabel" class="text-caption text-grey-7 q-mb-md">
-          {{ lineLabel }}
-        </div>
+      <div class="col scroll q-pa-md">
         <p class="text-caption text-grey-8 q-mb-md" style="line-height: 1.35">
           Financial record only. Land splits and warehouse stock are not changed. Sort or re-grade
           product in the warehouse separately.
@@ -27,7 +36,7 @@
           Add a sellable land split on this line first (after receive).
         </q-banner>
 
-        <q-form v-else class="q-gutter-y-md" @submit.prevent="onSubmit">
+        <q-form v-else id="vendor-discount-form" class="q-gutter-y-md" @submit.prevent="onSubmit">
           <div>
             <div class="text-caption text-weight-medium text-grey-8 q-mb-xs">Land split</div>
             <q-select
@@ -35,7 +44,7 @@
               :options="outcomeOptions"
               emit-value
               map-options
-              filled
+              outlined
               dense
               :disable="outcomeOptions.length <= 1"
             />
@@ -50,7 +59,7 @@
               type="number"
               min="1"
               :max="maxSplitQty"
-              filled
+              outlined
               dense
               :rules="[
                 (v) => (v != null && v >= 1) || 'Enter at least 1',
@@ -68,10 +77,13 @@
               type="number"
               step="0.01"
               min="0"
-              filled
+              outlined
               dense
               :prefix="currencySymbol"
-              :rules="[(v) => v != null && v >= 0 || 'Price must be 0 or more']"
+              :rules="[
+                (v) => (v != null && v >= 0) || 'Price must be 0 or more',
+                (v) => !selectedExtra || Number(v) < Number(selectedExtra.purchase_price) || 'Must be lower than current price',
+              ]"
             />
           </div>
 
@@ -80,27 +92,23 @@
             <span class="text-weight-bold text-primary">{{ currencySymbol }}{{ previewCredit.toFixed(2) }}</span>
             ({{ quantity }} × price drop)
           </div>
-
-          <div class="row justify-end q-gutter-sm q-pt-sm">
-            <q-btn v-close-popup flat no-caps label="Cancel" color="grey-7" />
-            <q-btn
-              type="submit"
-              color="primary"
-              unelevated
-              no-caps
-              label="Save record"
-              :loading="submitting"
-            />
-          </div>
         </q-form>
 
-        <div v-if="recentCredits.length > 0" class="q-mt-lg q-pt-md" style="border-top: 1px solid #e2e8f0">
+        <div v-if="recentCredits.length > 0" class="q-mt-lg q-pt-md vendor-credit-sheet__history">
           <div class="text-caption text-weight-bold text-grey-8 q-mb-sm">Credits on this shipment</div>
           <q-list dense bordered separator class="rounded-borders">
             <q-item v-for="row in recentCredits" :key="row.id" dense>
               <q-item-section>
-                <q-item-label class="text-caption text-weight-medium">
-                  {{ row.item_name }} · {{ row.quantity }} pcs
+                <q-item-label class="text-caption text-weight-medium row items-center q-gutter-x-xs">
+                  <span>{{ row.item_name }} · {{ row.quantity }} pcs</span>
+                  <q-badge
+                    v-if="row.credit_note_no"
+                    dense
+                    :color="creditNoteBadgeColor(row.credit_note_status)"
+                    :text-color="row.credit_note_status === 'draft' ? 'grey-9' : 'white'"
+                  >
+                    {{ row.credit_note_no }} ({{ row.credit_note_status || 'draft' }})
+                  </q-badge>
                 </q-item-label>
                 <q-item-label caption>
                   {{ currencySymbol }}{{ Number(row.previous_purchase_price).toFixed(2) }}
@@ -117,21 +125,41 @@
                   icon="ph ph-trash"
                   color="negative"
                   aria-label="Remove vendor credit"
-                  :disable="deletingCreditId === row.id"
+                  :disable="deletingCreditId === row.id || isCreditNoteLocked(row.credit_note_status)"
                   :loading="deletingCreditId === row.id"
                   @click="onDeleteCredit(row.id)"
-                />
+                >
+                  <q-tooltip v-if="isCreditNoteLocked(row.credit_note_status)">
+                    Credit note {{ row.credit_note_no }} is {{ row.credit_note_status }}. Void it in Bills &amp; Pays first.
+                  </q-tooltip>
+                </q-btn>
               </q-item-section>
             </q-item>
           </q-list>
         </div>
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+      </div>
+
+      <div
+        v-if="outcomeOptions.length > 0"
+        class="row items-center justify-end q-gutter-sm q-px-md q-py-sm vendor-credit-sheet__foot"
+      >
+        <TfBtn variant="secondary" label="Cancel" @click="isOpen = false" />
+        <TfBtn
+          variant="primary"
+          type="submit"
+          form="vendor-discount-form"
+          label="Save record"
+          :loading="submitting"
+        />
+      </div>
+    </div>
+  </AppResizableOverlayPanel>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel.vue';
+import TfBtn from 'src/components/ui/TfBtn.vue';
 import type { ShipmentItemOutcome } from '../repositories/globalShipmentRepository';
 import {
   globalShipmentRepository,
@@ -167,6 +195,16 @@ const recentCredits = ref<ShipmentOutcomeVendorCredit[]>([]);
 const deletingCreditId = ref<number | null>(null);
 
 const canDelete = computed(() => props.canDelete === true);
+
+const isCreditNoteLocked = (status?: string | null) =>
+  status === 'issued' || status === 'partial' || status === 'paid';
+
+const creditNoteBadgeColor = (status?: string | null) => {
+  if (status === 'paid') return 'positive';
+  if (status === 'issued' || status === 'partial') return 'primary';
+  if (status === 'voided') return 'negative';
+  return 'amber-3';
+};
 
 const discountableExtras = computed(() =>
   props.extras.filter(
@@ -216,6 +254,16 @@ const onShow = async () => {
   await loadCredits();
 };
 
+watch(
+  isOpen,
+  (open) => {
+    if (open) {
+      void onShow();
+    }
+  },
+  { immediate: true },
+);
+
 watch(sourceOutcomeId, (id) => {
   if (id == null) return;
   const row = discountableExtras.value.find((r) => r.id === id);
@@ -244,3 +292,16 @@ const clearDeleting = () => {
 
 defineExpose({ loadCredits, clearDeleting });
 </script>
+
+<style scoped>
+.vendor-credit-sheet__head {
+  border-bottom: 1px solid var(--tf-neutral-border);
+}
+.vendor-credit-sheet__history {
+  border-top: 1px solid var(--tf-neutral-border);
+}
+.vendor-credit-sheet__foot {
+  border-top: 1px solid var(--tf-neutral-border);
+  background: var(--tf-neutral-surface);
+}
+</style>

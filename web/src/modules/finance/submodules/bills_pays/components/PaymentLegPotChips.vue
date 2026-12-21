@@ -1,6 +1,6 @@
 <template>
   <div class="payment-leg-location-picker">
-    <div class="payment-leg-location-picker__heading">
+    <div v-if="!hideHeader" class="payment-leg-location-picker__heading">
       <span class="payment-leg-location-picker__leg">{{ legLabel }}</span>
       <span class="payment-leg-location-picker__party">{{ partyName }}</span>
     </div>
@@ -30,7 +30,7 @@
       </BillDialogField>
 
       <div
-        v-if="locationPointId != null"
+        v-if="locationPointId != null && (!hideSingleBundle || bundlesAtLocation.length !== 1)"
         class="payment-leg-location-picker__bundles q-mt-md"
       >
         <div class="payment-leg-location-picker__bundles-label">
@@ -96,14 +96,22 @@ import type {
   CashbookLegPotChipOption,
 } from '../composables/useCashbookLegPots';
 
-const props = defineProps<{
-  legLabel: string;
-  partyName: string;
-  options: CashbookLegPotChipOption[];
-  sections?: CashbookLegLocationSection[];
-  modelValue: number | null;
-  loading?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    legLabel: string;
+    partyName: string;
+    options: CashbookLegPotChipOption[];
+    sections?: CashbookLegLocationSection[];
+    modelValue: number | null;
+    loading?: boolean;
+    hideHeader?: boolean;
+    hideSingleBundle?: boolean;
+  }>(),
+  {
+    hideHeader: false,
+    hideSingleBundle: false,
+  },
+);
 
 const emit = defineEmits<{
   'update:modelValue': [value: number | null];

@@ -413,6 +413,18 @@ export function isCatalogOfferPriceLocked(status: string | null | undefined): bo
   return isCatalogCustomerFulfillmentPhase(status);
 }
 
+/** Staff (app scope) may edit line quantity up through procuring, except while awaiting customer offer review. */
+export function isCatalogStaffQuantityEditable(status: string | null | undefined): boolean {
+  const st = normalizeCatalogOrderStatus(status);
+  if (isCatalogStaffReadOnly(st)) return false;
+  return (
+    st === 'submitted'
+    || st === 'countered'
+    || st === 'confirmed'
+    || st === 'procuring'
+  );
+}
+
 /** FX / cargo / profit rates are editable in any order status (staff detail). */
 export function isCatalogRatesLocked(_status: string | null | undefined): boolean {
   return false;

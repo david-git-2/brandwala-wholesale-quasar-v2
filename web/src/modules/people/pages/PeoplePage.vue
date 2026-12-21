@@ -1,7 +1,5 @@
 <template>
   <q-page class="tf-page people-page page-fixed-layout q-pa-md column no-wrap overflow-hidden">
-    <app-page-header title="People" subtitle="Parties and operating accounts." eyebrow="PEOPLE" />
-
     <TfDrawerSectionTabs v-model="activeTab" :tabs="sectionTabs" aria-label="People category" />
 
     <q-card flat bordered class="col column no-wrap overflow-hidden">
@@ -223,7 +221,6 @@ import {
   showSuccessNotification,
 } from 'src/utils/appFeedback';
 import type { PeoplePartyRow } from '../components/PeoplePartyListPanel.vue';
-import AppPageHeader from 'src/components/ui/AppPageHeader.vue';
 import TfDrawerSectionTabs, {
   type TfDrawerSectionTab,
 } from 'src/components/ui/TfDrawerSectionTabs.vue';

@@ -404,7 +404,7 @@ BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
   PERFORM pg_temp.set_auth(v_ctx.email_admin_a, 'authenticated', v_ctx.tenant_a);
 
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   PERFORM public.create_and_post_stock_movement(
     v_ctx.tenant_a, v_gs_id, 7, v_ctx.loc_a_bin2, NULL, NULL,
@@ -458,7 +458,7 @@ BEGIN
 
   SELECT count(*)::int, coalesce(sum(quantity), 0)::int
   INTO v_rows, v_q1
-  FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell;
+  FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0;
 
   IF v_rows <> 1 OR v_q1 <> 7 THEN
     RAISE EXCEPTION 'T7 merge failed: rows=%, q1=%', v_rows, v_q1;
@@ -480,7 +480,7 @@ BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
   PERFORM pg_temp.set_auth(v_ctx.email_admin_a, 'authenticated', v_ctx.tenant_a);
 
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   BEGIN
     PERFORM public.create_and_post_stock_movement(v_ctx.tenant_a, v_gs_id, 8, v_ctx.loc_a_bin2, NULL, NULL, 'location_transfer'::public.stock_movement_type);
@@ -517,7 +517,7 @@ BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
   PERFORM pg_temp.set_auth(v_ctx.email_admin_a, 'authenticated', v_ctx.tenant_a);
 
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   v_mov := (public.create_stock_movement(v_ctx.tenant_a, 'adjustment'::public.stock_movement_type, 'Over deduct')->'movement'->>'id')::bigint;
   PERFORM public.add_stock_movement_line(v_mov, v_gs_id, 99, v_ctx.loc_a_bin1, v_ctx.loc_a_bin1, 'sellable'::public.stock_availability, NULL, NULL, NULL);
@@ -550,7 +550,7 @@ BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
   RESET role;
 
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   BEGIN
     UPDATE public.global_stocks SET quantity = -1 WHERE id = v_gs_id;
@@ -582,7 +582,7 @@ DECLARE
   v_e_view boolean := false;
 BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   PERFORM pg_temp.set_auth(v_ctx.email_admin_a, 'authenticated', v_ctx.tenant_a);
 
@@ -626,7 +626,7 @@ DECLARE
 BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
   PERFORM pg_temp.set_auth(v_ctx.email_admin_a, 'authenticated', v_ctx.tenant_a);
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   v_cnt_id := (public.create_stock_physical_count(v_ctx.tenant_a, v_ctx.loc_a_bin1, 'Cycle 1')->'count'->>'id')::bigint;
   PERFORM public.upsert_stock_physical_count_line(v_cnt_id, v_gs_id, 6, 5);
@@ -664,7 +664,7 @@ DECLARE
 BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
   PERFORM pg_temp.set_auth(v_ctx.email_admin_a, 'authenticated', v_ctx.tenant_a);
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   v_cnt_id := (public.create_stock_physical_count(v_ctx.tenant_a, v_ctx.loc_a_bin1, 'Cycle gain')->'count'->>'id')::bigint;
   PERFORM public.upsert_stock_physical_count_line(v_cnt_id, v_gs_id, 10, NULL);
@@ -689,7 +689,7 @@ DECLARE
 BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
   PERFORM pg_temp.set_auth(v_ctx.email_admin_a, 'authenticated', v_ctx.tenant_a);
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   v_cnt_id := (public.create_stock_physical_count(v_ctx.tenant_a, v_ctx.loc_a_bin1, 'Cycle exact')->'count'->>'id')::bigint;
   PERFORM public.upsert_stock_physical_count_line(v_cnt_id, v_gs_id, 10, NULL);
@@ -748,7 +748,7 @@ DECLARE
 BEGIN
   SELECT * INTO v_ctx FROM _wms_ctx;
   PERFORM pg_temp.set_auth(v_ctx.email_admin_a, 'authenticated', v_ctx.tenant_a);
-  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell LIMIT 1;
+  SELECT id INTO v_gs_id FROM public.global_stocks WHERE outcome_id = v_ctx.ship_a_out_sell AND quantity > 0 LIMIT 1;
 
   v_cnt_id := (public.create_stock_physical_count(v_ctx.tenant_a, v_ctx.loc_a_bin1, 'Neg test')->'count'->>'id')::bigint;
 

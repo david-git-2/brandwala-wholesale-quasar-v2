@@ -909,13 +909,13 @@ BEGIN
 
   PERFORM public.post_vendor_credit_refund(
     v_cn_id,
-    24.84,
+    4173.12,
     NULL,
     current_date,
     'Vendor credit refund',
     'BDT',
     NULL,
-    NULL,
+    168,
     NULL,
     1,
     NULL,

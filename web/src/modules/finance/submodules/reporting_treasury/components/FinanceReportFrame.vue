@@ -4,7 +4,7 @@
     :class="layout === 'document' ? 'finance-report-page--document' : 'bg-grey-1'"
     :style="pageStyle"
   >
-    <div class="finance-report-chrome border-bottom q-px-md q-py-xs shrink-0">
+    <div v-if="!hideChrome" class="finance-report-chrome border-bottom q-px-md q-py-xs shrink-0">
       <div class="row items-center justify-between q-col-gutter-xs">
         <div class="col-auto row items-center q-gutter-xs">
           <slot name="filters" />
@@ -71,6 +71,7 @@ const props = withDefaults(
     showExport?: boolean;
     exportDisabled?: boolean;
     layout?: 'table' | 'document';
+    hideChrome?: boolean;
   }>(),
   {
     layout: 'table',

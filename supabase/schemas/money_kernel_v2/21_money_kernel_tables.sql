@@ -100,7 +100,10 @@ VALUES
   ('proxy_purchase_ar_cargo', 'AR-PC', '{weight_kg,cargo_rate_per_kg,books_exchange_rate,txn_currency_code}', true, 'Proxy purchase customer AR cargo bill'),
   ('proxy_purchase_cargo', 'AP-PC', '{}', true, 'Proxy purchase cargo AP bill'),
   ('credit_note', 'CN', '{reason}', false, 'Credit note'),
-  ('debit_note', 'DN', '{reason}', true, 'Debit note')
+  ('debit_note', 'DN', '{reason}', true, 'Debit note'),
+  ('manual_warehouse_sale', 'INV-MW', '{}', true, 'Manual warehouse stock sale'),
+  ('manual_ar', 'INV-MN', '{}', true, 'Manual AR descriptive bill'),
+  ('manual_ap', 'AP-MN', '{}', true, 'Manual AP descriptive bill')
 ON CONFLICT (kind) DO NOTHING;
 
 -- 009 invoice_no_counters

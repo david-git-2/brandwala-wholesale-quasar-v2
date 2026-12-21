@@ -1,6 +1,5 @@
 import { supabase } from 'src/boot/supabase';
 import type {
-  CustomerDuesReportPayload,
   InvoiceBookReportPayload,
   MonthSnapshotReportPayload,
 } from '../types/financeReportTypes';
@@ -24,30 +23,6 @@ function downloadCsv(filename: string, headers: string[], rows: (string | number
 }
 
 export const financeReportsRepository = {
-  async fetchCustomerDuesReport(params: {
-    tenantId: number;
-    search?: string | null;
-    agingBucket?: string | null;
-    minDue?: number;
-    overLimitOnly?: boolean;
-    page?: number;
-    pageSize?: number;
-    skipCount?: boolean;
-  }): Promise<CustomerDuesReportPayload> {
-    const { data, error } = await supabase.rpc('get_customer_dues_report', {
-      p_tenant_id: params.tenantId,
-      p_search: params.search?.trim() || undefined,
-      p_aging_bucket: params.agingBucket ?? undefined,
-      p_min_due: params.minDue ?? 0,
-      p_over_limit_only: params.overLimitOnly ?? false,
-      p_page: params.page ?? 1,
-      p_page_size: params.pageSize ?? 50,
-      p_skip_count: params.skipCount ?? true,
-    });
-    if (error) throw error;
-    return (data as CustomerDuesReportPayload) ?? emptyCustomerDues();
-  },
-
   async fetchInvoiceBookReport(params: {
     tenantId: number;
     startDate?: string | null;
@@ -84,36 +59,6 @@ export const financeReportsRepository = {
     });
     if (error) throw error;
     return data as MonthSnapshotReportPayload;
-  },
-
-  exportCustomerDuesCsv(payload: CustomerDuesReportPayload) {
-    downloadCsv(
-      'customer-dues.csv',
-      [
-        'Customer',
-        'Phone',
-        'Still Due',
-        'Current',
-        '1-30',
-        '31-60',
-        '61-90',
-        '90+',
-        'Credit Limit',
-        'Open Invoices',
-      ],
-      payload.rows.map((r) => [
-        r.name,
-        r.phone ?? '',
-        r.still_due,
-        r.aging.current,
-        r.aging.d1_30,
-        r.aging.d31_60,
-        r.aging.d61_90,
-        r.aging.d90_plus,
-        r.credit_limit ?? '',
-        r.open_invoice_count,
-      ]),
-    );
   },
 
   exportInvoiceBookCsv(payload: InvoiceBookReportPayload) {
@@ -173,24 +118,6 @@ export const financeReportsRepository = {
     downloadCsv('month-snapshot.csv', ['Metric', 'Amount (BDT)'], rows);
   },
 };
-
-function emptyCustomerDues(): CustomerDuesReportPayload {
-  return {
-    totals: {
-      billed: 0,
-      returned: 0,
-      collected_cash: 0,
-      wallet_applied: 0,
-      settlement: 0,
-      still_due: 0,
-      customer_count: 0,
-    },
-    rows: [],
-    page: 1,
-    page_size: 50,
-    total_count: null,
-  };
-}
 
 function emptyInvoiceBook(): InvoiceBookReportPayload {
   return {

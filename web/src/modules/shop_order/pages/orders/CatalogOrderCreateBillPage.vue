@@ -4,9 +4,15 @@ import { useRoute, useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import SmartImage from 'src/components/SmartImage.vue';
+import TfDrawerSectionTabs, {
+  type TfDrawerSectionTab,
+} from 'src/components/ui/TfDrawerSectionTabs.vue';
 import CatalogOrderBillStockDialog from '../../components/CatalogOrderBillStockDialog.vue';
 import CatalogOrderBillChargesSheet from '../../components/CatalogOrderBillChargesSheet.vue';
-import { shopOrderRepository } from '../../repositories/shopOrderRepository';
+import {
+  shopOrderRepository,
+  type CatalogBillStockQtysResult,
+} from '../../repositories/shopOrderRepository';
 import { qtyOnBillForOrderItem } from '../../utils/catalogBillKernelLines';
 import { useShopOrderBillItemCoverage } from '../../composables/useShopOrderBillItemCoverage';
 import { useShopOrderBills } from '../../composables/useShopOrderBills';
@@ -167,6 +173,9 @@ const pickDialogQuantities = computed(() => {
   return { neededQuantity, onThisBill };
 });
 
+type BillItemFilter = 'all' | 'picked' | 'fulfilled' | 'remaining';
+const rowFilter = ref<BillItemFilter>('all');
+
 const tableRows = computed(() =>
   items.value.map((item, index) => {
     const cov = coverageQuery.coverageByItemId.value.get(item.id);
@@ -184,6 +193,55 @@ const tableRows = computed(() =>
     };
   }),
 );
+
+const filterCounts = computed(() => {
+  let picked = 0;
+  let fulfilled = 0;
+  let remaining = 0;
+  for (const r of tableRows.value) {
+    if (r.picked > 0) picked += 1;
+    if (r.remaining <= 0) fulfilled += 1;
+    else remaining += 1;
+  }
+  return {
+    all: tableRows.value.length,
+    picked,
+    fulfilled,
+    remaining,
+  };
+});
+
+const settlementTabs = computed<TfDrawerSectionTab[]>(() => [
+  {
+    name: 'take',
+    label: t('shop_admin.catalog_bill_take', 'Take'),
+    icon: 'ph ph-arrow-circle-down',
+    activeColor: '#16a34a',
+    disable: settlementSaving.value,
+  },
+  {
+    name: 'condition',
+    label: t('shop_admin.catalog_bill_condition', 'Condition'),
+    icon: 'ph ph-seal-check',
+    activeColor: '#2563eb',
+    disable: settlementSaving.value,
+  },
+]);
+
+const filterTabs = computed<TfDrawerSectionTab[]>(() => [
+  { name: 'all', label: 'All', count: filterCounts.value.all },
+  { name: 'picked', label: 'Picked', count: filterCounts.value.picked },
+  { name: 'fulfilled', label: 'Fulfilled', count: filterCounts.value.fulfilled },
+  { name: 'remaining', label: 'Remaining', count: filterCounts.value.remaining },
+]);
+
+const filteredTableRows = computed(() => {
+  const f = rowFilter.value;
+  if (f === 'picked') return tableRows.value.filter((r) => r.picked > 0);
+  if (f === 'fulfilled') return tableRows.value.filter((r) => r.remaining <= 0);
+  if (f === 'remaining') return tableRows.value.filter((r) => r.remaining > 0);
+  return tableRows.value;
+});
 
 const totalOnBill = computed(() => tableRows.value.reduce((s, r) => s + r.picked, 0));
 
@@ -263,7 +321,7 @@ const columns = computed(() => {
 });
 
 const selectableRows = computed(() =>
-  tableRows.value.filter((row) => row.remaining > 0 || row.picked > 0),
+  filteredTableRows.value.filter((row) => row.remaining > 0 || row.picked > 0),
 );
 
 const pickableRows = computed(() => tableRows.value.filter((row) => row.remaining > 0));
@@ -510,8 +568,17 @@ const onConfirmBulkClear = async () => {
   }
 };
 
-const onBillStockUpdated = async () => {
-  await refreshPickMeta();
+const onBillStockUpdated = (payload: CatalogBillStockQtysResult) => {
+  if (billId.value > 0) {
+    queryClient.setQueryData(['shopOrder', 'catalogBillLines', billId.value], payload.catalogLines);
+  }
+  const deskId = deskTenantId.value;
+  if (deskId != null && orderId.value > 0) {
+    queryClient.setQueryData(
+      shopOrderQueryKeys.billItemCoverage(deskId, orderId.value),
+      payload.coverage,
+    );
+  }
 };
 
 const canDeleteDraftBill = computed(
@@ -644,25 +711,24 @@ watch(
         <div class="row items-center q-gutter-x-sm">
           <TfBtn
             v-if="isDraftBill"
-            variant="tertiary"
+            variant="secondary"
+            size="sm"
             icon="ph ph-plus-circle"
             :label="$t('shop_admin.catalog_bill_extra_charges', 'Additional charges')"
             @click="chargesSheetOpen = true"
           />
-          <q-btn
+          <TfBtn
             v-if="billId > 0"
-            flat
-            no-caps
-            color="primary"
+            variant="primary"
+            size="sm"
             icon="ph ph-receipt"
             :label="$t('shop_admin.catalog_open_bill_detail', 'Open bill')"
             @click="router.push(billDetailRoute(billId, authStore.tenantSlug || undefined))"
           />
-          <q-btn
+          <TfBtn
             v-if="canDeleteDraftBill"
-            flat
-            no-caps
-            color="negative"
+            variant="danger-trigger"
+            size="sm"
             icon="ph ph-trash"
             :label="$t('shop_admin.catalog_delete_draft_bill', 'Delete draft bill')"
             :loading="deleteBillLoading"
@@ -686,44 +752,36 @@ watch(
         }}
       </q-banner>
 
-      <div v-if="isBillIssued" class="catalog-create-bill-chrome shrink-0 column q-gutter-y-xs">
-        <div class="text-caption text-weight-bold text-grey-8">
-          {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}
-        </div>
-        <div class="text-body1 text-weight-medium">{{ settlementKindLabel }}</div>
-      </div>
+      <div class="catalog-create-bill-chrome shrink-0 row items-center justify-between wrap q-gutter-sm q-py-xs">
+        <TfDrawerSectionTabs
+          v-model="rowFilter"
+          :tabs="filterTabs"
+          aria-label="Filter items"
+          data-test="catalog-create-bill-filter"
+        />
 
-      <div
-        v-else-if="isDraftBill"
-        class="catalog-create-bill-chrome shrink-0 compose-kind-group row items-center no-wrap q-gutter-x-sm"
-      >
-        <div class="column">
-          <div class="text-caption text-weight-bold text-grey-8 q-mb-xs">
-            {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}
-          </div>
-          <q-btn-toggle
-          :model-value="settlementKind"
-          no-caps
-          unelevated
-          toggle-color="primary"
-          @update:model-value="onSettlementKindChange"
-          :options="[
-            {
-              label: $t('shop_admin.catalog_bill_take', 'Take'),
-              value: 'take',
-              icon: 'ph ph-arrow-circle-down',
-              disable: settlementSaving,
-            },
-            {
-              label: $t('shop_admin.catalog_bill_condition', 'Condition'),
-              value: 'condition',
-              icon: 'ph ph-seal-check',
-              disable: settlementSaving,
-            },
-          ]"
-          />
+        <div v-if="isBillIssued" class="row items-center q-gutter-x-xs">
+          <span class="text-caption text-weight-bold text-grey-7">
+            {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}:
+          </span>
+          <span class="text-body2 text-weight-medium">{{ settlementKindLabel }}</span>
         </div>
-        <q-spinner v-if="settlementSaving" size="16px" color="primary" class="q-mt-lg" />
+
+        <div
+          v-else-if="isDraftBill"
+          class="compose-kind-group row items-center no-wrap q-gutter-x-sm"
+        >
+          <span class="text-caption text-weight-bold text-grey-7">
+            {{ $t('shop_admin.catalog_bill_settlement', 'Settlement') }}
+          </span>
+          <TfDrawerSectionTabs
+            :model-value="settlementKind"
+            :tabs="settlementTabs"
+            aria-label="Settlement"
+            @update:model-value="(v) => onSettlementKindChange(String(v) as 'take' | 'condition')"
+          />
+          <q-spinner v-if="settlementSaving" size="16px" color="primary" />
+        </div>
       </div>
 
       <div
@@ -772,7 +830,7 @@ watch(
           flat
           bordered
           class="catalog-create-bill-table col"
-          :rows="tableRows"
+          :rows="filteredTableRows"
           :row-key="(row) => row.item.id"
           :columns="columns"
           :loading="coverageQuery.isLoading.value || bulkBusy"

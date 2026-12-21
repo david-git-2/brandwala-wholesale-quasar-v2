@@ -1942,20 +1942,10 @@ const parseCatalogBillLineMeta = (rawMeta: unknown): Record<string, unknown> | n
   return null;
 };
 
-const loadCatalogDraftBillLineRows = async (billId: number): Promise<CatalogBillLineSourceRow[]> => {
-  const { data, error } = await supabase.rpc('list_catalog_draft_bill_lines', {
-    p_bill_id: billId,
-  });
-  if (error) throw error;
-  const payload = (data ?? {}) as {
-    success?: boolean;
-    error?: string;
-    lines?: Array<Record<string, unknown>>;
-  };
-  if (!payload.success) {
-    throw new Error(payload.error ?? 'list_catalog_draft_bill_lines failed');
-  }
-  return (payload.lines ?? []).map((row) => {
+const mapCatalogBillLineRows = (
+  lines: Array<Record<string, unknown>> | undefined,
+): CatalogBillLineSourceRow[] =>
+  (lines ?? []).map((row) => {
     const rawKind = typeof row.item_kind === 'string' ? row.item_kind.trim().toLowerCase() : '';
     const item_kind = rawKind === 'charge' ? 'charge' : 'stock';
     return {
@@ -1975,6 +1965,66 @@ const loadCatalogDraftBillLineRows = async (billId: number): Promise<CatalogBill
       line_meta: parseCatalogBillLineMeta(row.line_meta),
     } satisfies CatalogBillLineSourceRow;
   });
+
+const loadCatalogDraftBillLineRows = async (billId: number): Promise<CatalogBillLineSourceRow[]> => {
+  const { data, error } = await supabase.rpc('list_catalog_draft_bill_lines', {
+    p_bill_id: billId,
+  });
+  if (error) throw error;
+  const payload = (data ?? {}) as {
+    success?: boolean;
+    error?: string;
+    lines?: Array<Record<string, unknown>>;
+  };
+  if (!payload.success) {
+    throw new Error(payload.error ?? 'list_catalog_draft_bill_lines failed');
+  }
+  return mapCatalogBillLineRows(payload.lines);
+};
+
+export type CatalogBillStockQtyLine = {
+  global_stock_id: number;
+  quantity: number;
+};
+
+export type CatalogBillStockQtysResult = {
+  success: boolean;
+  error?: string;
+  bill_id?: number;
+  catalogLines: CatalogBillLineSourceRow[];
+  coverage: ShopOrderBillItemCoverageResult;
+  pick_list?: unknown;
+};
+
+const setCatalogDraftBillStockQtys = async (params: {
+  deskTenantId: number;
+  billId: number;
+  orderItemId: number;
+  lines: CatalogBillStockQtyLine[];
+}): Promise<CatalogBillStockQtysResult> => {
+  const { data, error } = await supabase.rpc('set_catalog_draft_bill_stock_qtys', {
+    p_tenant_id: params.deskTenantId,
+    p_bill_id: params.billId,
+    p_order_item_id: params.orderItemId,
+    p_lines: params.lines,
+  });
+  if (error) throw error;
+  const payload = (data ?? {}) as Record<string, unknown>;
+  if (!payload.success) {
+    throw new Error(
+      typeof payload.error === 'string' ? payload.error : 'set_catalog_draft_bill_stock_qtys failed',
+    );
+  }
+  const catalogPayload = (payload.catalog_bill_lines ?? {}) as {
+    lines?: Array<Record<string, unknown>>;
+  };
+  return {
+    success: true,
+    bill_id: typeof payload.bill_id === 'number' ? payload.bill_id : params.billId,
+    catalogLines: mapCatalogBillLineRows(catalogPayload.lines),
+    coverage: parseShopOrderBillItemCoverage(payload.coverage),
+    pick_list: payload.pick_list,
+  };
 };
 
 const syncCatalogDraftBillKernelLines = async (
@@ -2446,6 +2496,7 @@ export const shopOrderRepository = {
   appendCatalogDraftBillLineFromPick,
   removeCatalogDraftBillLineFromPick,
   setCatalogDraftBillLineQtyFromStock,
+  setCatalogDraftBillStockQtys,
   bulkFifoPickCatalogDraftBill,
   bulkClearCatalogDraftBillPicks,
   appendCatalogDraftBillChargeLine,

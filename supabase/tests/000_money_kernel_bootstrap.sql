@@ -28,8 +28,10 @@ DECLARE
   v_customer_profile_id bigint;
   v_tenant_profile_id bigint;
   v_account_id bigint;
+  v_kernel_cashbook_id bigint;
   v_point_id bigint;
   v_pot_id bigint;
+  v_bdt_currency_id bigint;
 BEGIN
   ALTER TABLE public.tenants DISABLE TRIGGER USER;
 
@@ -97,15 +99,36 @@ BEGIN
   DO UPDATE SET updated_at = now()
   RETURNING id INTO v_account_id;
 
-  INSERT INTO public.cashbook_points (
-    tenant_id, cashbook_account_id, code, name, is_active
+  v_kernel_cashbook_id := public.fn_provision_kernel_cashbook_for_profile_row(v_tenant_id, v_tenant_profile_id);
+
+  INSERT INTO money_kernel.cash_locations (
+    tenant_id, cashbook_id, location_code, name, is_active
   )
   VALUES (
-    v_tenant_id, v_account_id, 'TILL1', 'pgTAP Till', true
+    v_tenant_id, v_kernel_cashbook_id, 'TILL1', 'pgTAP Till', true
   )
+  ON CONFLICT (cashbook_id, location_code)
+  DO UPDATE SET name = excluded.name, is_active = true
   RETURNING id INTO v_point_id;
 
-  v_pot_id := public._kernel_ensure_cashbook_point_pot(v_tenant_id, v_point_id, 'BDT');
+  SELECT cb.id INTO v_pot_id
+  FROM money_kernel.cash_bundles cb
+  WHERE cb.cash_location_id = v_point_id
+    AND upper(btrim(cb.currency_code)) = 'BDT'
+    AND cb.closed_at IS NULL
+  ORDER BY cb.id ASC
+  LIMIT 1;
+
+  IF v_pot_id IS NULL THEN
+    SELECT id INTO v_bdt_currency_id FROM public.global_currencies WHERE code = 'BDT' LIMIT 1;
+    INSERT INTO money_kernel.cash_bundles (
+      tenant_id, cash_location_id, currency_code, currency_id, amount, books_rate
+    )
+    VALUES (
+      v_tenant_id, v_point_id, 'BDT', v_bdt_currency_id, 0, 1
+    )
+    RETURNING id INTO v_pot_id;
+  END IF;
 
   RETURN jsonb_build_object(
     'tenant_id', v_tenant_id,
@@ -222,13 +245,33 @@ SET search_path TO public
 AS $$
 DECLARE
   v_parent_id bigint := public.resolve_parent_tenant_id(p_tenant_id);
+  v_ccy text := upper(btrim(coalesce(p_currency_code, 'BDT')));
   v_pot_id bigint;
+  v_ccy_id bigint;
   v_amt numeric(12, 2) := round(coalesce(p_amount, 0), 2);
 BEGIN
   IF v_amt <= 0 THEN
     RETURN;
   END IF;
-  v_pot_id := public._kernel_ensure_cashbook_point_pot(v_parent_id, p_point_id, upper(p_currency_code));
+
+  SELECT cb.id INTO v_pot_id
+  FROM money_kernel.cash_bundles cb
+  WHERE cb.cash_location_id = p_point_id
+    AND upper(btrim(cb.currency_code)) = v_ccy
+    AND cb.closed_at IS NULL
+  ORDER BY cb.id ASC
+  LIMIT 1;
+
+  IF v_pot_id IS NULL THEN
+    SELECT id INTO v_ccy_id FROM public.global_currencies WHERE code = v_ccy LIMIT 1;
+    INSERT INTO money_kernel.cash_bundles (
+      tenant_id, cash_location_id, currency_code, currency_id, amount, books_rate
+    )
+    VALUES (
+      v_parent_id, p_point_id, v_ccy, v_ccy_id, 0, 1
+    )
+    RETURNING id INTO v_pot_id;
+  END IF;
   PERFORM public.record_ledger_transaction(
       p_tenant_id => v_parent_id,
     p_operating_tenant_id => p_tenant_id,

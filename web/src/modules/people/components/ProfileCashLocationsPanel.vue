@@ -128,7 +128,6 @@ import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import ProfileCashLocationsPanelBody from './ProfileCashLocationsPanelBody.vue';
 import ProfileCashbookBundleCreateDialog from './ProfileCashbookBundleCreateDialog.vue';
 import type { CashbookPointRow } from 'src/modules/finance/submodules/bills_pays/repositories/cashbookRepository';
-import { cashbookRepository } from 'src/modules/finance/submodules/bills_pays/repositories/cashbookRepository';
 import { moneyKernelRepository } from 'src/modules/finance/submodules/bills_pays/repositories/moneyKernelRepository';
 import { createPayIdempotencyKey } from 'src/modules/finance/submodules/bills_pays/repositories/paysRepository';
 import { cashbookQueryKeys } from 'src/modules/finance/submodules/bills_pays/services/cashbookQueryKeys';
@@ -137,8 +136,7 @@ import {
   showErrorNotification,
   showSuccessNotification,
 } from 'src/utils/appFeedback';
-import { useCashbookPointsForProfileQuery } from '../composables/useCashbookPointsForProfileQuery';
-import { useProfileCashbookBundlesQuery } from '../composables/useProfileCashbookBundlesQuery';
+import { useProfileCashMovementLegData } from '../composables/useProfileCashMovementLegData';
 import type { ProfileCashbookBundleRow } from '../types/profileCashbookBundle';
 
 const props = withDefaults(
@@ -171,56 +169,43 @@ const enabled = computed(() => panelActive.value && props.profileId != null);
 const profileIdRef = computed(() => props.profileId);
 const booksTenantIdRef = computed(() => props.booksTenantId);
 
-const { pointsQuery, cashbookAccountId } = useCashbookPointsForProfileQuery(
-  booksTenantIdRef,
-  profileIdRef,
-  enabled,
-);
+const legData = useProfileCashMovementLegData(booksTenantIdRef, profileIdRef, enabled);
 
 const points = computed(() => {
-  const list = pointsQuery.data.value ?? [];
+  const list = legData.points.value;
   return [...list].sort((a, b) => a.name.localeCompare(b.name));
 });
 
-const bundlesQuery = useProfileCashbookBundlesQuery(booksTenantIdRef, profileIdRef, enabled);
-
 const bundlesForPoint = (point: CashbookPointRow) => {
   const code = point.code?.trim().toLowerCase() ?? '';
-  return (bundlesQuery.data.value ?? []).filter((bundle) => {
-    if (bundle.deskPointId != null && bundle.deskPointId === point.id) return true;
-    return bundle.locationCode.toLowerCase() === code;
+  return legData.bundles.value.filter((bundle) => {
+    if (bundle.cashLocationId === point.id) return true;
+    return code.length > 0 && bundle.locationCode.toLowerCase() === code;
   });
 };
 
-const canDeletePoint = (point: CashbookPointRow) => bundlesForPoint(point).length === 0;
+const canDeletePoint = (point: CashbookPointRow) =>
+  point.code?.trim().toLowerCase() !== 'main' && bundlesForPoint(point).length === 0;
 
-const loading = computed(
-  () =>
-    pointsQuery.isPending.value
-    || pointsQuery.isFetching.value
-    || bundlesQuery.isPending.value
-    || bundlesQuery.isFetching.value,
-);
+const loading = computed(() => legData.loading.value);
 
-const loadError = computed(() => {
-  const err = pointsQuery.error.value ?? bundlesQuery.error.value;
-  return err instanceof Error ? err.message : null;
-});
+const loadError = computed(() => legData.loadError.value);
 
 const invalidateAll = async () => {
-  await Promise.all([pointsQuery.refetch(), bundlesQuery.refetch()]);
+  await legData.refetch();
   await queryClient.invalidateQueries({ queryKey: cashbookQueryKeys.root });
 };
 
 const addMutation = useMutation({
   mutationFn: async (name: string) => {
-    const accountId = cashbookAccountId.value;
-    if (accountId == null) throw new Error('Cashbook not ready.');
-    await cashbookRepository.createCashbookPoint({
+    const profileId = props.profileId;
+    if (profileId == null || props.booksTenantId <= 0) {
+      throw new Error('Cashbook not ready.');
+    }
+    await moneyKernelRepository.createCashLocation({
       tenantId: props.booksTenantId,
-      cashbookAccountId: accountId,
+      profileId,
       name: name.trim(),
-      currencyCodes: ['BDT'],
     });
   },
   onSuccess: async () => {
@@ -235,9 +220,12 @@ const addMutation = useMutation({
 
 const editMutation = useMutation({
   mutationFn: async ({ pointId, name }: { pointId: number; name: string }) => {
-    const accountId = cashbookAccountId.value;
-    if (accountId == null) throw new Error('Cashbook not ready.');
-    await cashbookRepository.updateCashbookPoint(pointId, accountId, { name: name.trim() });
+    if (props.booksTenantId <= 0) throw new Error('Cashbook not ready.');
+    await moneyKernelRepository.updateCashLocation({
+      tenantId: props.booksTenantId,
+      locationId: pointId,
+      name: name.trim(),
+    });
   },
   onSuccess: async () => {
     showSuccessNotification('Location updated.');
@@ -331,7 +319,10 @@ const confirmDeletePoint = async (point: CashbookPointRow) => {
   if (!ok) return;
   deletingPointId.value = point.id;
   try {
-    await cashbookRepository.deleteCashbookPoint(props.operatingTenantId, point.id);
+    await moneyKernelRepository.deleteCashLocation({
+      tenantId: props.booksTenantId,
+      locationId: point.id,
+    });
     showSuccessNotification('Location deleted.');
     await invalidateAll();
   } catch (error: unknown) {

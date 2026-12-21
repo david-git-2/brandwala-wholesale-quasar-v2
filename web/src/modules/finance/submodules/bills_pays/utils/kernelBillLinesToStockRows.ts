@@ -23,7 +23,11 @@ export function kernelBillLinesToStockRows(
       name_snapshot: line.name_snapshot ?? 'Line',
       quantity: Number(line.quantity) || 0,
       sell_price_amount: sell,
-      line_discount_amount: 0,
+      line_discount_amount: Number(
+        line.line_discount_amount ??
+          (line.meta as Record<string, unknown> | undefined)?.line_discount_amount ??
+          0,
+      ),
       line_total_amount: lineTotal,
       return_quantity: 0,
       costing: null,

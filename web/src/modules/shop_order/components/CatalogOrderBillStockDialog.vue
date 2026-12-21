@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import {
   shopOrderRepository,
   type ActiveStockPick,
+  type CatalogBillStockQtysResult,
   type OrderItemPickStockRow,
 } from '../repositories/shopOrderRepository';
 import type { ShopOrderItem } from '../types';
@@ -27,7 +28,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: boolean): void;
-  (e: 'updated'): void;
+  (e: 'updated', payload: CatalogBillStockQtysResult): void;
 }>();
 
 const loading = ref(false);
@@ -36,8 +37,6 @@ const rows = ref<OrderItemPickStockRow[]>([]);
 const qtyEditsByStockId = ref<Record<string, number>>({});
 /** Only accept input updates after focus — Quasar can emit empty on mount and wipe prefill. */
 const qtyTouchedByStockId = ref<Record<string, boolean>>({});
-/** Prefill qty per stock lot from order-scoped bill-line RPC (current bill when billId set). */
-const orderBillQtyByStockId = ref<Record<string, number>>({});
 const saving = ref(false);
 
 const stockKey = (stockId: number | string | null | undefined): string => {
@@ -111,23 +110,13 @@ const lineMatchesShownStock = (line: CatalogBillLineSourceRow, stockId: number):
   return sourceStock === stockId || lineStock === stockId;
 };
 
-const qtyOnBillForStockKey = (key: string): number | null => {
-  if (!key) return null;
-  if (!Object.prototype.hasOwnProperty.call(orderBillQtyByStockId.value, key)) return null;
-  const qty = orderBillQtyByStockId.value[key];
-  return qty > 0 ? qty : null;
-};
-
-/** Bill-line qty for shown stock id (RPC prefill, else draft billLines fallback). */
+/** Bill-line qty for shown stock id from draft billLines on the page. */
 const billQtyForItemAndStock = (
   stockId: number | string | null | undefined,
 ): number | null => {
   const item = props.orderItem;
   const sid = Number(stockId ?? 0);
   if (!item || sid <= 0) return null;
-
-  const fromApi = qtyOnBillForStockKey(stockKey(stockId));
-  if (fromApi != null) return fromApi;
 
   let found = false;
   let sum = 0;
@@ -140,50 +129,6 @@ const billQtyForItemAndStock = (
   return found ? sum : null;
 };
 
-const syncOrderBillQtyFromApi = async (stockRows: OrderItemPickStockRow[]) => {
-  const item = props.orderItem;
-  const tenantId = props.deskTenantId;
-  const orderId = props.orderId;
-  if (!item || tenantId == null || orderId <= 0) {
-    orderBillQtyByStockId.value = {};
-    return;
-  }
-
-  const stockIds = [
-    ...new Set(stockRows.map((row) => Number(row.global_stock_id)).filter((id) => id > 0)),
-  ];
-  if (!stockIds.length) {
-    orderBillQtyByStockId.value = {};
-    return;
-  }
-
-  const results = await Promise.all(
-    stockIds.map((globalStockId) =>
-      shopOrderRepository.listShopOrderBillLinesForProductStock({
-        tenantId,
-        orderId,
-        productId: item.product_id,
-        globalStockId,
-      }),
-    ),
-  );
-
-  const next: Record<string, number> = {};
-  for (let i = 0; i < stockIds.length; i++) {
-    const res = results[i];
-    if (!res?.success) continue;
-    const lines = res.lines ?? [];
-    const qty =
-      props.billId > 0
-        ? lines
-            .filter((line) => Number(line.bill_id) === props.billId)
-            .reduce((sum, line) => sum + Math.max(0, Math.trunc(Number(line.quantity ?? 0))), 0)
-        : Math.max(0, Math.trunc(Number(res.total_quantity ?? 0)));
-    next[stockKey(stockIds[i])] = qty;
-  }
-  orderBillQtyByStockId.value = next;
-};
-
 const billQtyOnThisBill = (sourceGlobalStockId: number | string) => {
   return billQtyForItemAndStock(sourceGlobalStockId) ?? 0;
 };
@@ -194,6 +139,22 @@ const billLinesForItem = computed(() => {
   return props.billLines.filter((line) => lineBelongsToOrderItem(line, item));
 });
 
+const applyPickListResult = (result: {
+  data?: OrderItemPickStockRow[];
+  meta?: { active_picks?: ActiveStockPick[] };
+}) => {
+  const list = Array.isArray(result.data) ? result.data : [];
+  const seen = new Set(list.map((row) => stockKey(row.global_stock_id)));
+  const fromPicks: OrderItemPickStockRow[] = [];
+  for (const pick of result.meta?.active_picks ?? []) {
+    const key = stockKey(pick.global_stock_id);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    fromPicks.push(activePickToStockRow(pick));
+  }
+  rows.value = [...list, ...fromPicks];
+};
+
 const loadRows = async () => {
   if (!props.orderItem) return;
   loading.value = true;
@@ -202,16 +163,7 @@ const loadRows = async () => {
       productId: props.orderItem.product_id,
       limit: 50,
     });
-    const seen = new Set(result.data.map((row) => stockKey(row.global_stock_id)));
-    const fromPicks: OrderItemPickStockRow[] = [];
-    for (const pick of result.meta.active_picks ?? []) {
-      const key = stockKey(pick.global_stock_id);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      fromPicks.push(activePickToStockRow(pick));
-    }
-    rows.value = [...result.data, ...fromPicks];
-    await syncOrderBillQtyFromApi(rows.value);
+    applyPickListResult(result);
   } catch (err) {
     showErrorNotification(parseSupabaseError(err, 'Failed to load stock'));
   } finally {
@@ -225,21 +177,10 @@ watch(
     if (open && props.orderItem) {
       qtyEditsByStockId.value = {};
       qtyTouchedByStockId.value = {};
-      orderBillQtyByStockId.value = {};
       rows.value = [];
       void loadRows();
     }
   },
-);
-
-watch(
-  () => [props.billLines, props.billId, props.modelValue] as const,
-  async ([, , open]) => {
-    if (open && rows.value.length > 0) {
-      await syncOrderBillQtyFromApi(rows.value);
-    }
-  },
-  { deep: true },
 );
 
 const close = () => emit('update:modelValue', false);
@@ -317,34 +258,45 @@ const rowsNeedingUpdate = (): OrderItemPickStockRow[] =>
     return targetQty !== current;
   });
 
-const applyStockQty = async (row: OrderItemPickStockRow, quantity: number) => {
+const commitStockQtyChanges = async (
+  entries: Array<{ row: OrderItemPickStockRow; quantity: number }>,
+) => {
   const item = props.orderItem;
-  const booksId = props.booksTenantId;
-  if (!item || booksId == null || props.billId <= 0) {
+  const deskId = props.deskTenantId;
+  if (!item || deskId == null || props.billId <= 0) {
     showErrorNotification('Open a draft bill first.');
-    return false;
+    return null;
   }
-  const res = await shopOrderRepository.setCatalogDraftBillLineQtyFromStock({
-    booksTenantId: booksId,
+  const lines = entries.map(({ row, quantity }) => ({
+    global_stock_id: Number(row.global_stock_id),
+    quantity: Math.max(0, Math.trunc(quantity)),
+  }));
+  return shopOrderRepository.setCatalogDraftBillStockQtys({
+    deskTenantId: deskId,
     billId: props.billId,
-    orderItem: item,
-    stockRow: row,
-    quantity,
+    orderItemId: item.id,
+    lines,
   });
-  if (!res.success) throw new Error('Update failed');
-  return true;
 };
 
 const onRemoveRow = async (row: OrderItemPickStockRow) => {
   saving.value = true;
   try {
-    await applyStockQty(row, 0);
+    const payload = await commitStockQtyChanges([{ row, quantity: 0 }]);
+    if (!payload) return;
     const key = stockKey(row.global_stock_id);
     if (key) {
       qtyEditsByStockId.value = { ...qtyEditsByStockId.value, [key]: 0 };
     }
-    await syncOrderBillQtyFromApi(tableRows.value);
-    emit('updated');
+    if (payload.pick_list && typeof payload.pick_list === 'object') {
+      applyPickListResult(
+        payload.pick_list as {
+          data?: OrderItemPickStockRow[];
+          meta?: { active_picks?: ActiveStockPick[] };
+        },
+      );
+    }
+    emit('updated', payload);
   } catch (err) {
     showErrorNotification(parseSupabaseError(err, 'Failed to remove stock'));
   } finally {
@@ -360,10 +312,15 @@ const onRemoveAll = async () => {
   }
   saving.value = true;
   try {
+    const payload = await commitStockQtyChanges(toClear.map((row) => ({ row, quantity: 0 })));
+    if (!payload) return;
     for (const row of toClear) {
-      await applyStockQty(row, 0);
+      const key = stockKey(row.global_stock_id);
+      if (key) {
+        qtyEditsByStockId.value = { ...qtyEditsByStockId.value, [key]: 0 };
+      }
     }
-    emit('updated');
+    emit('updated', payload);
     close();
   } catch (err) {
     showErrorNotification(parseSupabaseError(err, 'Failed to remove stock'));
@@ -374,8 +331,7 @@ const onRemoveAll = async () => {
 
 const onDone = async () => {
   const item = props.orderItem;
-  const booksId = props.booksTenantId;
-  if (!item || booksId == null || props.billId <= 0) {
+  if (!item || props.deskTenantId == null || props.billId <= 0) {
     showErrorNotification('Open a draft bill first.');
     return;
   }
@@ -388,11 +344,14 @@ const onDone = async () => {
 
   saving.value = true;
   try {
-    for (const row of toApply) {
-      await applyStockQty(row, parseQtyInput(row.global_stock_id));
-    }
-    await syncOrderBillQtyFromApi(tableRows.value);
-    emit('updated');
+    const payload = await commitStockQtyChanges(
+      toApply.map((row) => ({
+        row,
+        quantity: parseQtyInput(row.global_stock_id),
+      })),
+    );
+    if (!payload) return;
+    emit('updated', payload);
     close();
   } catch (err) {
     showErrorNotification(parseSupabaseError(err, 'Failed to update bill lines'));

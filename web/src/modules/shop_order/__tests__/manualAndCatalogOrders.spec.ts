@@ -115,6 +115,7 @@ import { useDropshipOrderActions } from '../composables/useDropshipOrderActions'
 import { buildShopOrderKernelDraftBillPayload } from '../utils/buildShopOrderKernelDraftBillPayload';
 import { qtyOnBillForOrderItem, type CatalogBillLineSourceRow } from '../utils/catalogBillKernelLines';
 import {
+  isCatalogStaffQuantityEditable,
   mapStatusToProgressKey,
   normalizeCatalogOrderStatus,
 } from '../utils/catalogOrderStatus';
@@ -481,5 +482,19 @@ describe('Status Transitions (useDropshipOrderActions & catalogOrderStatus)', ()
     expect(mapStatusToProgressKey('closed', true)).toBe('fulfillment');
     expect(mapStatusToProgressKey('countered', false)).toBe('priced');
     expect(mapStatusToProgressKey('cancelled', true)).toBe('submitted');
+  });
+
+  it('allows staff (app scope) to edit catalog line quantity through procuring', () => {
+    expect(isCatalogStaffQuantityEditable('submitted')).toBe(true);
+    expect(isCatalogStaffQuantityEditable('countered')).toBe(true);
+    expect(isCatalogStaffQuantityEditable('confirmed')).toBe(true);
+    expect(isCatalogStaffQuantityEditable('procuring')).toBe(true);
+
+    expect(isCatalogStaffQuantityEditable('priced')).toBe(false);
+    expect(isCatalogStaffQuantityEditable('final_offered')).toBe(false);
+    expect(isCatalogStaffQuantityEditable('dispatch')).toBe(false);
+    expect(isCatalogStaffQuantityEditable('delivered')).toBe(false);
+    expect(isCatalogStaffQuantityEditable('closed')).toBe(false);
+    expect(isCatalogStaffQuantityEditable('cancelled')).toBe(false);
   });
 });

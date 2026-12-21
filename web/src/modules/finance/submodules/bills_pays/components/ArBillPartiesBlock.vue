@@ -31,24 +31,38 @@ const props = defineProps<{
 
 const authStore = useAuthStore();
 
-/** Document From = issuer (creditor / tenant). Kernel `to_profile_id`. */
-const fromName = computed(
-  () =>
-    props.bill.to_profile?.name?.trim()
-    || authStore.selectedTenant?.name
-    || '—',
+const channelMeta = computed(
+  () => (props.bill.channel_meta ?? {}) as Record<string, unknown>,
 );
+
+/** Document From = issuer (creditor / tenant). Kernel `to_profile_id`. */
+const fromName = computed(() => {
+  const ext = typeof channelMeta.value.external_to_description === 'string'
+    ? channelMeta.value.external_to_description.trim()
+    : '';
+  return (
+    ext
+    || props.bill.to_profile?.name?.trim()
+    || authStore.selectedTenant?.name
+    || '—'
+  );
+});
 const fromEmail = computed(() => props.bill.to_profile?.email ?? null);
 const fromAddress = computed(() => props.bill.to_profile?.address ?? null);
 
 /** Document To = customer (debtor). Kernel `from_profile_id`. */
-const toName = computed(
-  () =>
-    props.bill.from_profile?.name?.trim()
+const toName = computed(() => {
+  const ext = typeof channelMeta.value.external_from_description === 'string'
+    ? channelMeta.value.external_from_description.trim()
+    : '';
+  return (
+    ext
+    || props.bill.from_profile?.name?.trim()
     || props.bill.profiles?.name
     || props.bill.recipient_name
-    || '—',
-);
+    || '—'
+  );
+});
 const toEmail = computed(
   () => props.bill.from_profile?.email ?? props.bill.profiles?.email ?? null,
 );

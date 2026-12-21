@@ -96,8 +96,7 @@ const resolvedSize = computed(() => {
 const padding = computed(() => (props.variant === 'link' ? 'none' : undefined));
 
 const btnClass = computed(() => {
-  const c: string[] = ['tf-btn'];
-  if (props.variant === 'icon') c.push('tf-btn--icon');
+  const c: string[] = ['tf-btn', `tf-btn--${props.variant}`, `tf-btn--${props.size}`];
   if (props.shopCta && (props.variant === 'primary' || props.variant === 'secondary')) {
     c.push('tf-btn--shop-pill');
   }

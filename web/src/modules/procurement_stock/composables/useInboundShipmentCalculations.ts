@@ -186,12 +186,16 @@ export function useInboundShipmentCalculations() {
 
   const canEditLineCostFields = computed(() => canEditCosts.value);
 
-  /** Paper line only: purchase price, ordered qty, weights — draft and in_transit only. */
+  /** Paper line only: purchase price, ordered qty, weights — editable until cancelled or costs locked. */
   const canEditShipmentOrderLineFields = computed(() => {
     const shipment = shipmentStore.currentShipment;
     if (!shipment) return false;
     if (shipment.status === 'cancelled' || isCostsLocked.value) return false;
-    return shipment.status === 'draft' || shipment.status === 'in_transit';
+    return (
+      shipment.status === 'draft'
+      || shipment.status === 'in_transit'
+      || shipment.status === 'received'
+    );
   });
 
   /** Receive land splits (outcomes): in_transit only; not blocked by costs_locked. */

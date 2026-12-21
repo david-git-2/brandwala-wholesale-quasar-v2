@@ -1,5 +1,9 @@
 import { supabase } from 'src/boot/supabase';
-import type { ShipmentReportDetailPayload } from '../types/shipmentReportDetailTypes';
+import type {
+  ShipmentReportDetailPayload,
+  ShipmentReportSummaryResponse,
+  UpdateShipmentReportDatesInput,
+} from '../types/shipmentReportDetailTypes';
 
 const emptyQtySummary: ShipmentReportDetailPayload['qty_summary'] = {
   should_arrive: 0,
@@ -59,5 +63,46 @@ export const shipmentReportDetailRepository = {
       vendor_credit_notes: payload?.vendor_credit_notes ?? [],
       ap_books_total_bdt: payload?.ap_books_total_bdt ?? 0,
     };
+  },
+
+  async fetchSummary(
+    tenantId: number,
+    shipmentId: number,
+    forceRefresh = false,
+  ): Promise<ShipmentReportSummaryResponse> {
+    const { data, error } = await supabase.rpc('get_shipment_report_summary', {
+      p_tenant_id: tenantId,
+      p_shipment_id: shipmentId,
+      p_force_refresh: forceRefresh,
+    });
+
+    if (error) {
+      console.error('[shipmentReportDetailRepository.fetchSummary error]:', error);
+      throw error;
+    }
+
+    return data as unknown as ShipmentReportSummaryResponse;
+  },
+
+  async updateDates(
+    tenantId: number,
+    shipmentId: number,
+    input: UpdateShipmentReportDatesInput,
+  ): Promise<ShipmentReportSummaryResponse> {
+    const { data, error } = await supabase.rpc('update_shipment_report_dates', {
+      p_tenant_id: tenantId,
+      p_shipment_id: shipmentId,
+      p_flight_boarded_date: input.flight_boarded_date ?? undefined,
+      p_received_date: input.received_date ?? undefined,
+      p_closed_at: input.closed_at ?? undefined,
+      p_bill_dates: input.bill_dates as unknown as undefined,
+    });
+
+    if (error) {
+      console.error('[shipmentReportDetailRepository.updateDates error]:', error);
+      throw error;
+    }
+
+    return data as unknown as ShipmentReportSummaryResponse;
   },
 };

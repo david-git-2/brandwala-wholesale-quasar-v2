@@ -5039,6 +5039,9 @@ isOneToOne: false
 "_kernel_lock_bills":
 { Args: { "p_bill_ids": (number)[] }; Returns: undefined
                            },
+"_kernel_lock_cashbook_points_for_transfer":
+{ Args: { "p_currency_code": string,"p_from_point_id": number,"p_to_point_id": number }; Returns: undefined
+                           },
 "_kernel_map_money_profile_id_to_public":
 { Args: { "p_books_tenant_id": number,"p_money_profile_id": number }; Returns: number
                            },
