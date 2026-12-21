@@ -6,6 +6,52 @@
     </div>
 
     <template v-else>
+      <div class="shrink-0 border-bottom q-px-md q-py-sm row items-center justify-between wrap q-gutter-md">
+        <div class="row items-center q-gutter-lg">
+          <div>
+            <div class="text-caption text-grey-7">Received weight</div>
+            <div class="text-subtitle1 text-weight-bold font-mono text-slate-900">
+              {{ totalReceivedKg.toFixed(2) }} kg
+            </div>
+          </div>
+          <div>
+            <div class="text-caption text-grey-7">Shipping weight</div>
+            <div class="text-subtitle1 text-weight-bold font-mono text-slate-900">
+              {{ totalShippingKg.toFixed(2) }} kg
+            </div>
+          </div>
+        </div>
+
+        <div class="row items-center q-gutter-md">
+          <div class="text-right">
+            <div class="text-caption text-grey-7">Difference (Ship − Recv)</div>
+            <div class="row items-center justify-end q-gutter-xs">
+              <span
+                class="text-h5 text-weight-bolder font-mono"
+                :class="totalsComparison.colorClass"
+              >
+                {{ totalsComparison.signedKgLabel }}
+              </span>
+              <q-badge
+                :color="totalsComparison.badgeColor"
+                class="text-subtitle2 text-weight-bold q-px-sm q-py-xs"
+              >
+                {{ totalsComparison.biggerLabel }}
+              </q-badge>
+            </div>
+          </div>
+          <q-btn
+            color="primary"
+            icon="ph ph-plus"
+            label="Add box"
+            class="rounded-sq-btn text-weight-bold"
+            unelevated
+            no-caps
+            @click="openAddDialog"
+          />
+        </div>
+      </div>
+
       <div class="col overflow-auto hide-native-scrollbar">
         <q-markup-table flat class="shipment-items-markup-table bg-white" style="min-width: 720px; width: 100%">
           <thead>
@@ -92,44 +138,24 @@
               </td>
             </tr>
           </tbody>
+          <tfoot v-if="savedRows.length > 0">
+            <tr class="bg-grey-1 text-weight-bold shipment-box-totals-row">
+              <td />
+              <td class="text-left text-slate-800 q-pl-sm">Total</td>
+              <td class="text-center tf-ops-col-tint--qty font-mono text-slate-900">
+                {{ totalReceivedKg.toFixed(2) }}
+              </td>
+              <td class="text-center tf-ops-col-tint--qty font-mono text-slate-900">
+                {{ totalShippingKg.toFixed(2) }}
+              </td>
+              <td class="text-center font-mono text-grey-9">
+                {{ formatDiff(totalsDiff) }}
+              </td>
+              <td />
+              <td />
+            </tr>
+          </tfoot>
         </q-markup-table>
-      </div>
-
-      <div class="shrink-0 bg-white border-top q-px-lg q-py-sm column q-gutter-y-xs">
-        <div class="row items-center justify-between q-col-gutter-sm">
-          <div class="text-caption text-grey-7">
-            {{ savedRows.length }} box<span v-if="savedRows.length !== 1">es</span>
-          </div>
-          <div class="text-caption text-weight-bold text-grey-9 font-mono row q-gutter-md">
-            <span>Recv: {{ totalReceivedKg.toFixed(2) }} kg</span>
-            <span>Ship: {{ totalShippingKg.toFixed(2) }} kg</span>
-          </div>
-        </div>
-        <div v-if="savedRows.length" class="text-caption text-grey-8 column q-gutter-y-2xs">
-          <div>
-            <span class="text-weight-bold font-mono text-grey-9">
-              {{ totalsNetDiff.formulaLabel }} = {{ totalsNetDiff.signedKgLabel }}
-            </span>
-            <span class="q-ml-xs">{{ totalsNetDiff.explanation }}</span>
-          </div>
-          <template v-if="invoiceCargoKg > 0">
-            <div class="text-xxs text-weight-bold text-grey-6">
-              vs invoice cargo ({{ invoiceCargoKg.toFixed(2) }} kg)
-            </div>
-            <div>
-              <span class="text-weight-bold font-mono text-grey-9">
-                {{ boxShippingVsInvoice.formulaLabel }} = {{ boxShippingVsInvoice.signedKgLabel }}
-              </span>
-              <span class="q-ml-xs">{{ boxShippingVsInvoice.explanation }}</span>
-            </div>
-            <div>
-              <span class="text-weight-bold font-mono text-grey-9">
-                {{ boxReceivedVsInvoice.formulaLabel }} = {{ boxReceivedVsInvoice.signedKgLabel }}
-              </span>
-              <span class="q-ml-xs">{{ boxReceivedVsInvoice.explanation }}</span>
-            </div>
-          </template>
-        </div>
       </div>
     </template>
 
@@ -192,7 +218,8 @@ import { computed } from 'vue';
 import { useShipmentBoxWeightGrid } from '../composables/useShipmentBoxWeightGrid';
 import {
   BOX_WEIGHT_VARIANCE_LABEL,
-  describeBoxTotalsNetDiff,
+  boxWeightDiffKg,
+  boxWeightVarianceStatus,
   type BoxWeightVarianceStatus,
 } from '../utils/boxWeightVariance';
 
@@ -210,9 +237,6 @@ const {
   savedRows,
   totalReceivedKg,
   totalShippingKg,
-  invoiceCargoKg,
-  boxShippingVsInvoice,
-  boxReceivedVsInvoice,
   getBoxNumber,
   getWeight,
   setBoxNumber,
@@ -228,9 +252,39 @@ const {
 
 defineExpose({ openAddDialog });
 
-const totalsNetDiff = computed(() =>
-  describeBoxTotalsNetDiff(totalReceivedKg.value, totalShippingKg.value),
+const totalsDiff = computed(() =>
+  boxWeightDiffKg(totalReceivedKg.value, totalShippingKg.value),
 );
+
+const totalsComparison = computed(() => {
+  const diff = totalsDiff.value;
+  const status = boxWeightVarianceStatus(totalReceivedKg.value, totalShippingKg.value);
+  const absLabel = Math.abs(diff).toFixed(2);
+  const signedKgLabel = diff > 0 ? `+${diff.toFixed(2)} kg` : `${diff.toFixed(2)} kg`;
+
+  if (status === 'match') {
+    return {
+      signedKgLabel: '0.00 kg',
+      biggerLabel: 'Shipping & Received are equal',
+      colorClass: 'text-grey-8',
+      badgeColor: 'grey-6',
+    };
+  }
+  if (status === 'weight_loss') {
+    return {
+      signedKgLabel,
+      biggerLabel: `Shipping is bigger by ${absLabel} kg`,
+      colorClass: 'text-negative',
+      badgeColor: 'negative',
+    };
+  }
+  return {
+    signedKgLabel,
+    biggerLabel: `Received is bigger by ${absLabel} kg`,
+    colorClass: 'text-warning',
+    badgeColor: 'warning',
+  };
+});
 
 const formatDiff = (diff: number): string => {
   if (diff > 0) return `+${diff.toFixed(2)}`;
@@ -270,6 +324,10 @@ const statusBadgeColor = (status: BoxWeightVarianceStatus): string => {
 
 .shipment-items-markup-table tr:hover td {
   filter: brightness(0.98);
+}
+
+.shipment-box-totals-row td {
+  border-top: 2px solid rgba(0, 0, 0, 0.12);
 }
 
 :deep(input[type='number']::-webkit-outer-spin-button),

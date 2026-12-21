@@ -1,7 +1,7 @@
 {
   "name": "brandwala-wholesale-quasar-root",
   "private": true,
-  "version": "1.7.3",
+  "version": "1.7.5",
   "description": "Root scripts for web app and Supabase backend",
   "scripts": {
     "dev": "pnpm --filter web dev",
@@ -38,6 +38,7 @@
     "python:sync:pc": "python3 python/scripts/uk/sync_pc_products_to_supabase.py --input python/data/uk/out/pc_data.json --vendor PC --market GB --tenant-id 15 --vendor-id 3",
     "python:sync:wts": "python3 python/scripts/uk/sync_wts_products_to_supabase.py --input python/data/uk/out/wts_data.json --market GB --tenant-id 15 --vendor-id 4",
     "frontend:prod": "bash scripts/deploy-frontend.sh",
+    "prod": "bash scripts/deploy-prod.sh",
     "env:local": "bash scripts/env-switch.sh local",
     "env:prod": "bash scripts/env-switch.sh prod",
     "env:status": "bash scripts/env-switch.sh status",

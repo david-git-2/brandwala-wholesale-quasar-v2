@@ -547,32 +547,66 @@
             </div>
 
             <div class="bg-white q-pa-sm rounded-borders border-grey">
-              <div class="text-xxs text-weight-bold text-grey-6 uppercase q-mb-sm" style="letter-spacing: 0.5px">
-                Weight
+              <div class="row items-center justify-between q-mb-sm">
+                <div class="text-xxs text-weight-bold text-grey-6 uppercase" style="letter-spacing: 0.5px">
+                  Weight
+                </div>
+                <div v-if="currentShipmentBoxesCount > 0" class="text-xxs text-grey-6 font-mono">
+                  {{ currentShipmentBoxesCount }}
+                  {{ currentShipmentBoxesCount === 1 ? 'box' : 'boxes' }}
+                </div>
               </div>
               <div class="row q-col-gutter-sm">
-                <div class="col-4">
+                <div class="col-6 col-sm-3">
                   <div class="text-xxs text-grey-6">Total weight</div>
                   <div class="text-caption text-weight-bold font-mono text-grey-9">
                     {{ summaryTotalWeightKg.toFixed(2) }} kg
                   </div>
                 </div>
-                <div class="col-4">
-                  <div class="text-xxs text-grey-6">Total box weight</div>
+                <div class="col-6 col-sm-3">
+                  <div class="text-xxs text-grey-6">Box received</div>
                   <div class="text-caption text-weight-bold font-mono text-grey-9">
                     {{ currentShipmentBoxesReceivedTotal.toFixed(2) }} kg
                   </div>
-                  <div v-if="currentShipmentBoxesCount > 0" class="text-xxs text-grey-5">
-                    {{ currentShipmentBoxesCount }}
-                    {{ currentShipmentBoxesCount === 1 ? 'box' : 'boxes' }}
+                </div>
+                <div class="col-6 col-sm-3">
+                  <div class="text-xxs text-grey-6">Box shipping</div>
+                  <div class="text-caption text-weight-bold font-mono text-grey-9">
+                    {{ currentShipmentBoxesShippingTotal.toFixed(2) }} kg
                   </div>
                 </div>
-                <div class="col-4">
+                <div class="col-6 col-sm-3">
                   <div class="text-xxs text-grey-6">Units</div>
                   <div class="text-caption text-weight-bold font-mono text-grey-9">
                     {{ totals.quantity.toLocaleString() }} pcs
                   </div>
                 </div>
+              </div>
+              <div
+                v-if="currentShipmentBoxesCount > 0"
+                class="q-mt-sm q-pt-xs text-caption text-grey-8 column q-gutter-y-2xs"
+                style="border-top: 1px solid #e2e8f0"
+              >
+                <div>
+                  <span class="text-weight-bold font-mono text-grey-9">
+                    {{ boxTotalsNetDiff.formulaLabel }} = {{ boxTotalsNetDiff.signedKgLabel }}
+                  </span>
+                  <span class="q-ml-xs">{{ boxTotalsNetDiff.explanation }}</span>
+                </div>
+                <template v-if="invoiceCargoKg > 0">
+                  <div>
+                    <span class="text-weight-bold font-mono text-grey-9">
+                      {{ boxShippingVsInvoice.formulaLabel }} = {{ boxShippingVsInvoice.signedKgLabel }}
+                    </span>
+                    <span class="q-ml-xs">{{ boxShippingVsInvoice.explanation }}</span>
+                  </div>
+                  <div>
+                    <span class="text-weight-bold font-mono text-grey-9">
+                      {{ boxReceivedVsInvoice.formulaLabel }} = {{ boxReceivedVsInvoice.signedKgLabel }}
+                    </span>
+                    <span class="q-ml-xs">{{ boxReceivedVsInvoice.explanation }}</span>
+                  </div>
+                </template>
               </div>
               <div
                 v-if="weightNeedsAttention"
@@ -1157,12 +1191,12 @@ const isCurrentShipmentArchived = computed(
 );
 const activeTab = ref(props.initialTab || 'details');
 const settingsTabs = [
-  { name: 'details', label: 'Details', icon: 'ph ph-identification-badge' },
-  { name: 'dates', label: 'Dates', icon: 'ph ph-calendar' },
-  { name: 'summary', label: 'Summary', icon: 'ph ph-chart-pie-slice' },
-  { name: 'costs', label: 'Costs', icon: 'ph ph-coins' },
-  { name: 'progress', label: 'Progress', icon: 'ph ph-traffic-signal' },
-  { name: 'more', label: 'More', icon: 'ph ph-dots-three-outline' },
+  { name: 'details', label: 'Details', icon: 'ph ph-identification-badge', activeColor: 'primary' },
+  { name: 'dates', label: 'Dates', icon: 'ph ph-calendar', activeColor: 'info' },
+  { name: 'summary', label: 'Summary', icon: 'ph ph-chart-pie-slice', activeColor: 'accent' },
+  { name: 'costs', label: 'Costs', icon: 'ph ph-coins', activeColor: 'warning' },
+  { name: 'progress', label: 'Progress', icon: 'ph ph-traffic-signal', activeColor: 'positive' },
+  { name: 'more', label: 'More', icon: 'ph ph-dots-three-outline', activeColor: '#64748b' },
 ] as const;
 const archivingLoading = ref(false);
 const { data: currenciesData } = useGlobalCurrenciesQuery();

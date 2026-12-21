@@ -535,13 +535,18 @@ const lockShipmentCosts = async (shipmentId: number): Promise<GlobalShipment> =>
 const listShipmentItems = async (shipmentId: number): Promise<GlobalShipmentItem[]> => {
   const { data, error } = await db
     .from('global_shipment_items')
-    .select('*')
+    .select('*, products(image_url)')
     .eq('shipment_id', shipmentId)
     .order('sort_order', { ascending: true })
     .order('id', { ascending: true });
 
   if (error) throw error;
-  return (data as GlobalShipmentItem[] | null) ?? [];
+  return ((data as Array<GlobalShipmentItem & { products?: { image_url?: string | null } | null }> | null) ?? []).map(
+    ({ products, ...item }) => ({
+      ...item,
+      image_url: item.image_url?.trim() || products?.image_url?.trim() || null,
+    }),
+  );
 };
 
 const listShipmentItemsBatch = async (

@@ -94,16 +94,33 @@ Deno.serve(async (request) => {
       })
     }
 
-    const upstream = await fetch(targetUrl.toString(), {
-      method: 'GET',
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-        'accept-language': 'en-GB,en;q=0.9',
-        'user-agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      },
-    })
+    const fetchUpstream = (url: string) =>
+      fetch(url, {
+        method: 'GET',
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
+          'accept-language': 'en-GB,en;q=0.9',
+          'user-agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        },
+      })
+
+    let upstream: Response
+    try {
+      upstream = await fetchUpstream(targetUrl.toString())
+    } catch (err) {
+      if (
+        targetUrl.protocol === 'https:' &&
+        !(err instanceof DOMException && err.name === 'AbortError')
+      ) {
+        const httpUrl = new URL(targetUrl.toString())
+        httpUrl.protocol = 'http:'
+        upstream = await fetchUpstream(httpUrl.toString())
+      } else {
+        throw err
+      }
+    }
 
     if (!upstream.ok || !upstream.body) {
       return new Response(`Upstream request failed: ${upstream.status}`, {

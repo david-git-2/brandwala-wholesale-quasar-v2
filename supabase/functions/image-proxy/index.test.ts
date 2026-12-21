@@ -144,3 +144,28 @@ Deno.test('BUG-HUNT image-proxy: passes AbortSignal timeout to upstream fetch', 
   assertEquals(res.status, 200)
   assertExists(receivedSignal, 'Expected fetch to receive an AbortSignal timeout')
 })
+
+Deno.test('image-proxy: falls back to http when https fetch throws TLS/connection error', async () => {
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+  const attemptedUrls: string[] = []
+  fetchHandler = async (input) => {
+    const url = String(input)
+    attemptedUrls.push(url)
+    if (url.startsWith('https://')) {
+      throw new TypeError('invalid peer certificate: Expired')
+    }
+    return new Response(bytes, {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' },
+    })
+  }
+
+  const res = await handler(
+    makeProxyRequest('https://wholesaletradingsupplies.com/wp-content/uploads/2020/11/Astral-Cream.jpg'),
+  )
+  assertEquals(res.status, 200)
+  assertEquals(attemptedUrls, [
+    'https://wholesaletradingsupplies.com/wp-content/uploads/2020/11/Astral-Cream.jpg',
+    'http://wholesaletradingsupplies.com/wp-content/uploads/2020/11/Astral-Cream.jpg',
+  ])
+})

@@ -139,6 +139,7 @@ const PROCUREMENT_STOCK_HUB = {
       caption: 'Inbound goods from vendors — add items and receive stock',
       icon: 'ph ph-truck',
       routeSegment: 'procurement/shipment/list',
+      activeRouteSegment: 'procurement/shipment',
     },
     {
       navWeight: 32,
@@ -307,6 +308,9 @@ export function buildShopProcurementHubNavLinks(
       caption: primary.caption,
       icon: primary.icon,
       to: buildAppPath(tenantSlug, primary.routeSegment),
+      activeMatchTo: primary.activeRouteSegment
+        ? buildAppPath(tenantSlug, primary.activeRouteSegment)
+        : undefined,
     });
   }
 
