@@ -193,9 +193,9 @@
             </span>
           </div>
 
-          <svg viewBox="0 0 520 230" class="waterfall-svg" role="img" aria-label="Waterfall chart">
-            <line v-for="tick in waterfallTicks" :key="tick.y" x1="0" :y1="tick.y" x2="520" :y2="tick.y" class="wf-gridline" />
-            <line x1="0" :y1="wfZeroY" x2="520" :y2="wfZeroY" class="wf-zeroline" />
+          <svg viewBox="0 0 560 230" class="waterfall-svg" role="img" aria-label="Waterfall chart">
+            <line v-for="tick in waterfallTicks" :key="tick.y" x1="0" :y1="tick.y" x2="560" :y2="tick.y" class="wf-gridline" />
+            <line x1="0" :y1="wfZeroY" x2="560" :y2="wfZeroY" class="wf-zeroline" />
             <line
               v-for="(conn, idx) in waterfallConnectors"
               :key="`conn-${idx}`"
@@ -220,14 +220,14 @@
                 :x="bar.x - 3"
                 :y="bar.y - 3"
                 :width="bar.w + 6"
-                :height="Math.max(bar.h, 4) + 6"
+                :height="bar.h + 6"
                 rx="6"
                 class="wf-active-ring"
               />
               <text :x="bar.x + bar.w / 2" :y="bar.y - 8" text-anchor="middle" class="wf-val-label font-mono" :class="bar.textClass">
                 {{ bar.short }}
               </text>
-              <rect :x="bar.x" :y="bar.y" :width="bar.w" :height="Math.max(bar.h, 4)" rx="4" :class="bar.fillClass" />
+              <rect :x="bar.x" :y="bar.y" :width="bar.w" :height="bar.h" rx="4" :class="bar.fillClass" />
               <text :x="bar.x + bar.w / 2" y="206" text-anchor="middle" class="wf-axis-label">{{ bar.label }}</text>
               <text :x="bar.x + bar.w / 2" y="221" text-anchor="middle" class="wf-pct-label font-mono">{{ bar.pct }}</text>
             </g>
@@ -871,10 +871,19 @@ const waterfallModel = computed(() => {
   const afterGoods = collectedSales - s.goods_cost_bdt;
   const afterFlight = afterGoods - s.freight_cost_bdt;
   const afterCredits = afterFlight + s.vendor_credit_bdt;
-  const rect = (v1: number, v2: number) => ({
-    y: Math.min(yForVal(v1), yForVal(v2)),
-    h: Math.abs(yForVal(v2) - yForVal(v1)),
-  });
+  const MIN_BAR_H = 3;
+  const rect = (v1: number, v2: number) => {
+    const y1 = yForVal(v1);
+    const y2 = yForVal(v2);
+    const rawH = Math.abs(y2 - y1);
+    if (rawH >= MIN_BAR_H) {
+      return { y: Math.min(y1, y2), h: rawH };
+    }
+    // Anchor tiny bars to their starting edge (v1) so they never overshoot the prior connector
+    return v2 >= v1
+      ? { y: y1 - MIN_BAR_H, h: MIN_BAR_H }
+      : { y: y1, h: MIN_BAR_H };
+  };
 
   const rawBars: Array<{
     id: string;
@@ -921,11 +930,11 @@ const waterfallModel = computed(() => {
     );
   }
 
-  const slot = 480 / rawBars.length;
-  const w = Math.min(58, Math.round(slot * 0.62));
+  const slot = 528 / rawBars.length;
+  const w = Math.min(58, Math.round(slot * 0.6));
   const bars = rawBars.map((b, i) => ({
     ...b,
-    x: Math.round(20 + i * slot + (slot - w) / 2),
+    x: Math.round(16 + i * slot + (slot - w) / 2),
     w,
   }));
   const connectors = bars.slice(0, -1).map((b, i) => ({
@@ -1160,7 +1169,7 @@ function exportActiveTabCsv() {
 .wf-fill-profit { fill: #16a34a; }
 .wf-fill-stock { fill: #f59e0b; }
 .wf-fill-negative { fill: #dc2626; }
-.wf-val-label { font-size: 11px; font-weight: 700; fill: currentColor; }
+.wf-val-label { font-size: 10.5px; font-weight: 700; fill: currentColor; }
 .wf-text-positive { fill: #16a34a; }
 .wf-text-warning { fill: #d97706; }
 .wf-text-negative { fill: #dc2626; }
