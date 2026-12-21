@@ -1,4 +1,3 @@
-import { getLastShopTypePath } from 'src/modules/shop_order/utils/catalogShop';
 import { useAuthStore } from '../stores/authStore';
 import type { AuthScope } from '../composables/useOAuthLogin';
 import {
@@ -98,41 +97,20 @@ export const mapShopRoleToAccessRole = (role: string): AccessRole | null => {
 
 const ACCESS_DENIED_MESSAGE = 'You do not have permission to access this page.';
 
-const resolveAuthenticatedDenyTarget = ({
-  authStore,
-  requiredModule,
-}: {
-  authStore: ReturnType<typeof useAuthStore>;
-  requiredModule?: ModuleKey | undefined;
-}): string => {
-  const tenantSlug = authStore.tenantSlug;
-  const currentScope = authStore.scope;
-
-  if (currentScope === 'shop') {
-    return tenantSlug
-      ? `/shop/${tenantSlug}/${getLastShopTypePath(authStore.tenantId)}/dashboard`
-      : '/shop/login';
+const resolveLoginTarget = (
+  loginRoute: string | ((to: GuardRoute) => RouteLocationRaw),
+  to: GuardRoute,
+): RouteLocationRaw => {
+  if (typeof loginRoute === 'function') {
+    return loginRoute(to);
   }
 
-  if (currentScope === 'proxy') {
-    return tenantSlug ? `/${tenantSlug}/proxy` : '/proxy/login';
-  }
-
-  if (
-    requiredModule === 'global_shipment' ||
-    requiredModule === 'procurement_demand' ||
-    requiredModule === 'procurement_fulfill' ||
-    requiredModule === 'global_stock' ||
-    requiredModule === 'global_stock_movement' ||
-    requiredModule === 'global_stock_location' ||
-    requiredModule === 'cargo_company' ||
-    requiredModule === 'shipment_progress_settings' ||
-    requiredModule === 'inventory'
-  ) {
-    return '/app/procurement';
-  }
-
-  return '/app/dashboard';
+  return {
+    name: loginRoute,
+    query: {
+      redirect: to.fullPath,
+    },
+  };
 };
 
 const notifyAccessDenied = () => {
@@ -195,31 +173,14 @@ export const createAccessGuard = ({
       (requireTenantContext === true && !hasTenantContext) ||
       !memberRole
     ) {
-      if (typeof loginRoute === 'function') {
-        return loginRoute(to);
-      }
-
-      return {
-        name: loginRoute,
-        query: {
-          redirect: to.fullPath,
-        },
-      };
+      return resolveLoginTarget(loginRoute, to);
     }
 
     if (requireCustomerGroup === true && authStore.customerGroupId === null) {
       if (missingCustomerGroupRoute) {
         return missingCustomerGroupRoute(to);
       }
-      if (typeof loginRoute === 'function') {
-        return loginRoute(to);
-      }
-      return {
-        name: loginRoute,
-        query: {
-          redirect: to.fullPath,
-        },
-      };
+      return resolveLoginTarget(loginRoute, to);
     }
 
     if (
@@ -227,12 +188,12 @@ export const createAccessGuard = ({
       !roleMatchesAllowed(memberRole as AccessRole, allowedRoles)
     ) {
       notifyAccessDenied();
-      return resolveAuthenticatedDenyTarget({ authStore, requiredModule });
+      return resolveLoginTarget(loginRoute, to);
     }
 
     if (!hasRequiredModuleAccess) {
       notifyAccessDenied();
-      return resolveAuthenticatedDenyTarget({ authStore, requiredModule });
+      return resolveLoginTarget(loginRoute, to);
     }
 
     if (validateAccess) {
