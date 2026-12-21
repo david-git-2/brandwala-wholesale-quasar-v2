@@ -2420,6 +2420,40 @@ const recalcShopDisplayQuantities = async (shopId: number): Promise<number> => {
   return Number(data ?? 0);
 };
 
+export interface ShopOrdersDashboardSummary {
+  submitted: number;
+  countered: number;
+  confirmed: number;
+  dropship_new: number;
+  attention_total: number;
+  priced: number;
+  final_offered: number;
+  with_customer_total: number;
+}
+
+export async function getShopOrdersDashboardSummary(
+  tenantId: number,
+): Promise<ShopOrdersDashboardSummary> {
+  const { data, error } = await (supabase.rpc as unknown as (
+    fn: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ data: Record<string, unknown> | null; error: Error | null }>)(
+    'rpc_shop_orders_dashboard_summary',
+    { p_tenant_id: tenantId },
+  );
+  if (error) throw error;
+  return {
+    submitted: Number(data?.submitted ?? 0),
+    countered: Number(data?.countered ?? 0),
+    confirmed: Number(data?.confirmed ?? 0),
+    dropship_new: Number(data?.dropship_new ?? 0),
+    attention_total: Number(data?.attention_total ?? 0),
+    priced: Number(data?.priced ?? 0),
+    final_offered: Number(data?.final_offered ?? 0),
+    with_customer_total: Number(data?.with_customer_total ?? 0),
+  };
+}
+
 export const shopOrderRepository = {
   listShops,
   listShopsAppPage,
@@ -2450,6 +2484,7 @@ export const shopOrderRepository = {
   listCustomerOrderBacklogItems,
   listCustomerShopOrders,
   listShopOrdersStaffPage,
+  getShopOrdersDashboardSummary,
   listDropshipShopOrdersForStaff,
   getShopOrderById,
   getDropshipOrderDetailV2,

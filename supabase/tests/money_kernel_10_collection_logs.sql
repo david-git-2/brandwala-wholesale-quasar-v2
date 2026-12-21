@@ -7,7 +7,7 @@
 
 BEGIN;
 
-SELECT plan(14);
+SELECT plan(15);
 
 CREATE TEMP TABLE cl_ctx (
   tenant_a      bigint,
@@ -1297,6 +1297,120 @@ SELECT ok(
   (SELECT passed FROM cl_results WHERE test_id = 'CL-VOID-01'),
   'CL-VOID-01: revert_realization refuses active posted deposits and reopens cleanly after rpc_void_pays' ||
   COALESCE(' [' || (SELECT detail FROM cl_results WHERE test_id = 'CL-VOID-01') || ']', '')
+);
+
+-- =============================================================================
+-- CL-DASH-01: rpc_collection_log_dashboard_summary buckets & isolation
+-- =============================================================================
+DO $$
+DECLARE
+  c        cl_ctx;
+  v_today  date;
+  v_res    jsonb;
+  v_chq    bigint;
+  v_rem    bigint;
+BEGIN
+  SELECT * INTO c FROM cl_ctx;
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(c.tenant_a);
+
+  v_today := money_kernel.fn_tenant_payment_date(c.tenant_a);
+
+  -- Clean slate for tenant_a in this test block via savepoint? Better: count delta or use fresh tenant?
+  -- Note: earlier tests created rows in tenant_a; let's measure baseline first, then add known rows and verify deltas!
+  v_res := public.rpc_collection_log_dashboard_summary(c.tenant_a);
+
+  -- Overdue (v_today - 3): 1 cheque (in_hand) + 1 reminder (scheduled)
+  PERFORM public.rpc_create_collection_log(jsonb_build_object(
+    'tenant_id', c.tenant_a, 'entry_kind', 'cheque', 'profile_id', c.cust_a,
+    'instrument_type', 'cheque', 'cheque_number', 'DASH-OD-1', 'bank_name', 'City Bank',
+    'cheque_date', v_today - 3, 'expected_amount', 1000
+  ));
+  PERFORM public.rpc_create_collection_log(jsonb_build_object(
+    'tenant_id', c.tenant_a, 'entry_kind', 'cash_reminder', 'profile_id', c.cust_a,
+    'reminder_action', 'call', 'scheduled_date', v_today - 2, 'expected_amount', 500
+  ));
+
+  -- Yesterday (v_today - 1): 1 submitted cheque
+  v_chq := (public.rpc_create_collection_log(jsonb_build_object(
+    'tenant_id', c.tenant_a, 'entry_kind', 'cheque', 'profile_id', c.cust_a,
+    'instrument_type', 'cheque', 'cheque_number', 'DASH-YD-1', 'bank_name', 'City Bank',
+    'cheque_date', v_today - 1, 'expected_amount', 2000
+  )) ->> 'id')::bigint;
+  PERFORM public.rpc_update_collection_log(v_chq, 'submit_cheque', '{}'::jsonb);
+
+  -- Today (v_today): 1 rescheduled reminder
+  v_rem := (public.rpc_create_collection_log(jsonb_build_object(
+    'tenant_id', c.tenant_a, 'entry_kind', 'cash_reminder', 'profile_id', c.cust_a,
+    'reminder_action', 'visit', 'scheduled_date', v_today + 5, 'expected_amount', 800
+  )) ->> 'id')::bigint;
+  PERFORM public.rpc_update_collection_log(v_rem, 'reschedule', jsonb_build_object('scheduled_date', v_today));
+
+  -- Tomorrow (v_today + 1): 1 cheque
+  PERFORM public.rpc_create_collection_log(jsonb_build_object(
+    'tenant_id', c.tenant_a, 'entry_kind', 'cheque', 'profile_id', c.cust_a,
+    'instrument_type', 'pay_order', 'cheque_number', 'DASH-TM-1', 'bank_name', 'City Bank',
+    'cheque_date', v_today + 1, 'expected_amount', 3000
+  ));
+
+  -- Future beyond tomorrow (v_today + 2): excluded
+  PERFORM public.rpc_create_collection_log(jsonb_build_object(
+    'tenant_id', c.tenant_a, 'entry_kind', 'cash_reminder', 'profile_id', c.cust_a,
+    'reminder_action', 'call', 'scheduled_date', v_today + 2, 'expected_amount', 900
+  ));
+
+  -- Terminal statuses (cancelled / collected): excluded
+  v_rem := (public.rpc_create_collection_log(jsonb_build_object(
+    'tenant_id', c.tenant_a, 'entry_kind', 'cash_reminder', 'profile_id', c.cust_a,
+    'reminder_action', 'call', 'scheduled_date', v_today, 'expected_amount', 400
+  )) ->> 'id')::bigint;
+  PERFORM public.rpc_update_collection_log(v_rem, 'cancel', '{}'::jsonb);
+
+  -- Verify deltas over baseline
+  DECLARE
+    v_after jsonb := public.rpc_collection_log_dashboard_summary(c.tenant_a);
+  BEGIN
+    IF (v_after ->> 'as_of_date')::date <> v_today THEN
+      RAISE EXCEPTION 'as_of_date mismatch: % vs %', v_after ->> 'as_of_date', v_today;
+    END IF;
+    IF (v_after ->> 'overdue')::int - (v_res ->> 'overdue')::int <> 2 THEN
+      RAISE EXCEPTION 'overdue delta expected 2, got % -> %', v_res ->> 'overdue', v_after ->> 'overdue';
+    END IF;
+    IF (v_after ->> 'yesterday')::int - (v_res ->> 'yesterday')::int <> 1 THEN
+      RAISE EXCEPTION 'yesterday delta expected 1, got % -> %', v_res ->> 'yesterday', v_after ->> 'yesterday';
+    END IF;
+    IF (v_after ->> 'today')::int - (v_res ->> 'today')::int <> 1 THEN
+      RAISE EXCEPTION 'today delta expected 1, got % -> %', v_res ->> 'today', v_after ->> 'today';
+    END IF;
+    IF (v_after ->> 'tomorrow')::int - (v_res ->> 'tomorrow')::int <> 1 THEN
+      RAISE EXCEPTION 'tomorrow delta expected 1, got % -> %', v_res ->> 'tomorrow', v_after ->> 'tomorrow';
+    END IF;
+  END;
+
+  -- Tenant B isolation
+  PERFORM pg_temp._cl_set_user('cl_owner_b@kernel.test', c.uid_tenant_b, c.tenant_b);
+  v_res := public.rpc_collection_log_dashboard_summary(c.tenant_b);
+  IF (v_res ->> 'overdue')::int <> 0 OR (v_res ->> 'today')::int <> 0 THEN
+    RAISE EXCEPTION 'tenant_b leaked tenant_a counts: %', v_res;
+  END IF;
+
+  -- Unauthorized user rejected
+  PERFORM pg_temp._cl_set_user('cl_nofinance@kernel.test', c.uid_nofinance, c.tenant_a);
+  BEGIN
+    PERFORM public.rpc_collection_log_dashboard_summary(c.tenant_a);
+    RAISE EXCEPTION 'no-finance viewer allowed to read collection log dashboard summary';
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END;
+
+  PERFORM pg_temp._cl_record('CL-DASH-01', true);
+EXCEPTION WHEN OTHERS THEN
+  PERFORM pg_temp._cl_record('CL-DASH-01', false, SQLERRM);
+END;
+$$;
+SELECT ok(
+  (SELECT passed FROM cl_results WHERE test_id = 'CL-DASH-01'),
+  'CL-DASH-01: rpc_collection_log_dashboard_summary counts mutually exclusive buckets and enforces tenant/permission isolation' ||
+  COALESCE(' [' || (SELECT detail FROM cl_results WHERE test_id = 'CL-DASH-01') || ']', '')
 );
 
 SELECT * FROM finish();

@@ -58,7 +58,7 @@
               <th class="text-center">Status</th>
               <th class="text-right">Qty</th>
               <th class="text-right">Prod (g)</th>
-              <th class="text-right">Pkg (g)</th>
+              <th class="text-right pkg-col-header">Pkg (g)</th>
               <th class="text-right">Total (g)</th>
               <th v-if="!readonly" class="text-center">Action</th>
             </tr>
@@ -78,7 +78,7 @@
               </td>
               <td class="text-right">{{ row.ordered_quantity }}</td>
               <td class="text-right">{{ Math.round(Number(row.product_weight ?? 0)) }}</td>
-              <td class="text-right text-weight-bold text-primary">
+              <td class="text-right text-weight-bold text-primary pkg-col-cell">
                 {{ Math.round(Number(row.package_weight ?? 0)) }}
               </td>
               <td class="text-right">{{ Math.round(Number(row.total_weight ?? 0)) }}</td>
@@ -260,3 +260,23 @@ function applyCustomWeight() {
   applyWeight(draftPackageWeight.value);
 }
 </script>
+
+<style scoped>
+.pkg-col-header {
+  background-color: rgba(25, 118, 210, 0.12);
+  color: #1565c0;
+}
+
+.pkg-col-cell {
+  background-color: rgba(25, 118, 210, 0.06);
+}
+
+:global(body.body--dark) .pkg-col-header {
+  background-color: rgba(66, 165, 245, 0.18);
+  color: #90caf9;
+}
+
+:global(body.body--dark) .pkg-col-cell {
+  background-color: rgba(66, 165, 245, 0.10);
+}
+</style>

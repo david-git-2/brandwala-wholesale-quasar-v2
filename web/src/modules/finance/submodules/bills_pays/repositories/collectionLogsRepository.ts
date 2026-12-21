@@ -1,6 +1,7 @@
 import { supabase } from 'src/boot/supabase';
 import type {
   CollectionLogCursor,
+  CollectionLogDashboardSummary,
   CollectionLogItem,
   CollectionLogPageResponse,
   DailyCollectionLogResponse,
@@ -82,5 +83,19 @@ export const collectionLogsRepository = {
     });
     if (error) throw error;
     return data as CollectionLogItem;
+  },
+
+  async dashboardSummary(tenantId: number): Promise<CollectionLogDashboardSummary> {
+    const { data, error } = await db.rpc('rpc_collection_log_dashboard_summary', {
+      p_tenant_id: tenantId,
+    });
+    if (error) throw error;
+    return {
+      as_of_date: String(data?.as_of_date ?? ''),
+      overdue: Number(data?.overdue ?? 0),
+      yesterday: Number(data?.yesterday ?? 0),
+      today: Number(data?.today ?? 0),
+      tomorrow: Number(data?.tomorrow ?? 0),
+    };
   },
 };

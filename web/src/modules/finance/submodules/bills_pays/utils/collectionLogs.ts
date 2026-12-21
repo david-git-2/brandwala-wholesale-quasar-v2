@@ -56,6 +56,14 @@ export interface DailyCollectionLogResponse {
   items: CollectionLogItem[];
 }
 
+export interface CollectionLogDashboardSummary {
+  as_of_date: string;
+  overdue: number;
+  yesterday: number;
+  today: number;
+  tomorrow: number;
+}
+
 export interface CreateCollectionLogInput {
   entry_kind: EntryKind;
   profile_id: number | null;

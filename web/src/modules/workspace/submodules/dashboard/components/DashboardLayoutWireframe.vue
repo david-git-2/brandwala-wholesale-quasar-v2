@@ -9,7 +9,7 @@
 
     <div v-if="activeTab === 'ops'" class="wf-bento-grid">
     <section
-      v-for="card in DASHBOARD_BENTO_CARDS"
+      v-for="card in bentoCards"
       :key="card.id"
       class="wf-bento-card"
       :class="[
@@ -33,6 +33,7 @@
             type="button"
             class="wf-collection-tile row items-center justify-between no-wrap"
             :class="`wf-tile--${chip.tone}`"
+            @click="onStateCardTileClick(card.id)"
           >
             <div class="row items-center q-gutter-x-md min-width-0 no-wrap">
               <!-- Big detailed SVG per state -->
@@ -109,12 +110,18 @@
               <span class="wf-tile-name ellipsis">{{ chip.label }}</span>
             </div>
 
-            <span class="wf-tile-num">{{ chip.count }}</span>
+            <span class="wf-tile-num">{{
+              card.id === 'collection_log' && isCollectionLogLoading ? '…' : chip.count
+            }}</span>
           </button>
         </div>
 
         <div class="row justify-end">
-          <button type="button" class="wf-card-cta row items-center q-gutter-x-xs">
+          <button
+            type="button"
+            class="wf-card-cta row items-center q-gutter-x-xs"
+            @click="onStateCardViewAll(card.id)"
+          >
             <span>View all</span>
             <q-icon name="ph ph-arrow-right" size="13px" />
           </button>
@@ -441,14 +448,20 @@
 
         <div class="wf-right-col column items-end justify-between">
           <div class="wf-attention-top column items-end">
-            <div class="wf-attention-num">{{ card.attentionTotal }}</div>
+            <div class="wf-attention-num">{{
+              card.id === 'orders' && isOrdersLoading ? '…' : card.attentionTotal
+            }}</div>
             <div class="wf-attention-label">{{ card.attentionLabel }}</div>
             <div v-if="card.subNote" class="wf-attention-sub">
               {{ card.subNote }}
             </div>
           </div>
 
-          <button type="button" class="wf-card-cta row items-center q-gutter-x-xs">
+          <button
+            type="button"
+            class="wf-card-cta row items-center q-gutter-x-xs"
+            @click="onTotalCardViewAll(card.id)"
+          >
             <span>View all</span>
             <q-icon name="ph ph-arrow-right" size="13px" />
           </button>
@@ -632,8 +645,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import TfCraftTabs, { type TfCraftTab } from 'src/components/ui/TfCraftTabs.vue';
+import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { canAccessModule } from 'src/modules/workspace/submodules/navigation/modulePermissions';
+import { useCollectionLogDashboardQuery } from 'src/modules/finance/submodules/bills_pays/composables/useCollectionLogDashboardQuery';
+import { useShopOrdersDashboardQuery } from 'src/modules/shop_order/composables/useShopOrdersDashboardQuery';
+import { useAppDashboardRoutes } from '../composables/useAppDashboardRoutes';
 import {
   DASHBOARD_BENTO_CARDS,
   DROPSHIP_COURIER_CARDS,
@@ -645,6 +664,121 @@ import {
   type BentoChipItem,
   type TenantCashAccountMock,
 } from '../data/layoutWireframeMock';
+
+const router = useRouter();
+const authStore = useAuthStore();
+const appRoutes = useAppDashboardRoutes();
+
+const activeTenantId = computed(() => authStore.selectedTenant?.id ?? 0);
+const booksTenantId = computed(
+  () => authStore.selectedTenant?.parent_id ?? authStore.selectedTenant?.id ?? 0,
+);
+
+const canViewCollectionLog = computed(() =>
+  canAccessModule({
+    scope: authStore.scope,
+    tenantId: authStore.tenantId,
+    customerGroupId: authStore.customerGroupId,
+    role: authStore.matchedRole,
+    moduleKey: 'payments',
+    activeModuleKeys: authStore.activeModuleKeys,
+    action: 'view',
+    effectiveGrants: authStore.access?.effectiveGrants,
+    isAdmin: authStore.access?.isAdmin,
+  }),
+);
+
+const canViewShopOrders = computed(() =>
+  canAccessModule({
+    scope: authStore.scope,
+    tenantId: authStore.tenantId,
+    customerGroupId: authStore.customerGroupId,
+    role: authStore.matchedRole,
+    moduleKey: 'shop_order_mgmt',
+    activeModuleKeys: authStore.activeModuleKeys,
+    action: 'view',
+    effectiveGrants: authStore.access?.effectiveGrants,
+    isAdmin: authStore.access?.isAdmin,
+  }),
+);
+
+const {
+  data: collectionLogSummary,
+  isPending: isCollectionLogPending,
+} = useCollectionLogDashboardQuery(booksTenantId, canViewCollectionLog);
+
+const {
+  data: ordersSummary,
+  isPending: isOrdersPending,
+} = useShopOrdersDashboardQuery(activeTenantId, canViewShopOrders);
+
+const isCollectionLogLoading = computed(
+  () => canViewCollectionLog.value && booksTenantId.value > 0 && isCollectionLogPending.value,
+);
+
+const isOrdersLoading = computed(
+  () => canViewShopOrders.value && activeTenantId.value > 0 && isOrdersPending.value,
+);
+
+const bentoCards = computed<readonly BentoCardMock[]>(() => {
+  const clSummary = collectionLogSummary.value;
+  const ordSummary = ordersSummary.value;
+  return DASHBOARD_BENTO_CARDS.map((card) => {
+    if (card.id === 'collection_log') {
+      const countByKey: Record<string, number> = {
+        overdue: clSummary?.overdue ?? 0,
+        yesterday: clSummary?.yesterday ?? 0,
+        today: clSummary?.today ?? 0,
+        tomorrow: clSummary?.tomorrow ?? 0,
+      };
+      return {
+        ...card,
+        chips: card.chips.map((chip) => ({
+          ...chip,
+          count: countByKey[chip.key] ?? 0,
+        })),
+      };
+    }
+    if (card.id === 'orders') {
+      const countByKey: Record<string, number> = {
+        submitted: ordSummary?.submitted ?? 0,
+        countered: ordSummary?.countered ?? 0,
+        confirmed: ordSummary?.confirmed ?? 0,
+        dropship_new: ordSummary?.dropship_new ?? 0,
+        priced: ordSummary?.priced ?? 0,
+        final_offered: ordSummary?.final_offered ?? 0,
+      };
+      return {
+        ...card,
+        attentionTotal: ordSummary?.attention_total ?? 0,
+        subNote: `+${ordSummary?.with_customer_total ?? 0} with customer`,
+        chips: card.chips.map((chip) => ({
+          ...chip,
+          count: countByKey[chip.key] ?? 0,
+        })),
+      };
+    }
+    return card;
+  });
+});
+
+function onStateCardTileClick(cardId: string) {
+  if (cardId === 'collection_log' && canViewCollectionLog.value) {
+    void router.push(appRoutes.collectionLogs());
+  }
+}
+
+function onStateCardViewAll(cardId: string) {
+  if (cardId === 'collection_log' && canViewCollectionLog.value) {
+    void router.push(appRoutes.collectionLogs());
+  }
+}
+
+function onTotalCardViewAll(cardId: string) {
+  if (cardId === 'orders' && canViewShopOrders.value) {
+    void router.push(appRoutes.shopOrders());
+  }
+}
 
 const activeTab = ref<'ops' | 'cash' | 'courier'>('ops');
 
