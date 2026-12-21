@@ -263,17 +263,18 @@
 
           <q-btn
             unelevated
-            round
             dense
+            no-caps
             color="grey-2"
             text-color="grey-9"
-            class="border-grey shipment-settings-trigger"
+            class="rounded-sq-btn border-grey text-weight-bold q-px-sm shipment-settings-trigger"
             icon="ph ph-gear-six"
+            label="Details"
             size="sm"
-            aria-label="Settings"
+            aria-label="Details"
             @click="openSettingsDrawer('details')"
           >
-            <q-tooltip>Settings</q-tooltip>
+            <q-tooltip>Details</q-tooltip>
           </q-btn>
         </div>
       </div>

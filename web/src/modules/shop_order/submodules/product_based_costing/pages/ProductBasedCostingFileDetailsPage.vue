@@ -448,7 +448,7 @@
             </th>
 
             <!-- Package Wt (g) -->
-            <th v-if="visibleColumnMap.packageWeight" class="text-center tf-ops-col-tint--weight" style="width: 56px; min-width: 56px; line-height: 1.2; padding-top: 4px; padding-bottom: 4px">
+            <th v-if="visibleColumnMap.packageWeight" class="text-center tf-ops-col-tint--weight" style="width: 86px; min-width: 86px; line-height: 1.2; padding-top: 4px; padding-bottom: 4px">
               <div class="row items-center justify-center no-wrap q-gutter-x-2xs">
                 <div>
                   <div>Package</div>
@@ -800,8 +800,8 @@
               </td>
 
               <!-- Package Wt (g) (Inline Edit) -->
-              <td v-if="visibleColumnMap.packageWeight" class="text-center tf-ops-col-tint--weight font-mono text-grey-8" style="width: 56px; min-width: 56px">
-                <div class="row justify-center">
+              <td v-if="visibleColumnMap.packageWeight" class="text-center tf-ops-col-tint--weight font-mono text-grey-8" style="width: 86px; min-width: 86px">
+                <div class="row items-center justify-center no-wrap q-gutter-x-2xs">
                   <q-input
                     :model-value="getDraftValue(row, 'package_weight')"
                     type="number"
@@ -816,6 +816,18 @@
                     @blur="saveDraftValue(row, 'package_weight')"
                     @keyup.enter="(e: any) => (e.target as HTMLElement)?.blur()"
                   />
+                  <q-btn
+                    v-if="row.raw.product_id != null"
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-clock-counter-clockwise"
+                    color="primary"
+                    @click.stop="openWeightHistory(row)"
+                  >
+                    <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
+                  </q-btn>
                 </div>
               </td>
 
@@ -1245,6 +1257,15 @@
         </div>
       </AppResizableOverlayPanel>
     </template>
+
+    <ProductShipmentWeightHistoryDialog
+      v-model="weightHistoryOpen"
+      :tenant-id="deskTenantId"
+      :product-id="weightHistoryRow?.raw?.product_id ?? null"
+      :product-name="weightHistoryRow?.name ?? null"
+      :current-package-weight="weightHistoryRow?.package_weight ?? null"
+      @apply="onApplyWeightHistory"
+    />
   </q-page>
 </template>
 
@@ -1273,6 +1294,22 @@ import { productBasedCostingService } from '../services/productBasedCostingServi
 import type { ProductBasedCostingItemUpdateInput } from '../types';
 import PbcBacklogSuggestDrawer from '../components/PbcBacklogSuggestDrawer.vue';
 import ProductBasedCostingFileDialog from '../components/ProductBasedCostingFileDialog.vue';
+import ProductShipmentWeightHistoryDialog from 'src/modules/shop_order/components/ProductShipmentWeightHistoryDialog.vue';
+
+const weightHistoryOpen = ref(false);
+const weightHistoryRow = ref<any>(null);
+
+function openWeightHistory(row: any) {
+  if (row?.raw?.product_id == null) return;
+  weightHistoryRow.value = row;
+  weightHistoryOpen.value = true;
+}
+
+function onApplyWeightHistory(packageWeight: number) {
+  if (!weightHistoryRow.value) return;
+  setDraftValue(weightHistoryRow.value, 'package_weight', packageWeight);
+  void saveDraftValue(weightHistoryRow.value, 'package_weight');
+}
 import ProductBasedCostingItemAddDialog from '../components/ProductBasedCostingItemAddDialog.vue';
 import ProductBasedCostingSettingsDrawer, {
   type PbcSettingsDrawerAction,

@@ -726,7 +726,7 @@ const onAddToCart = async (product: Product) => {
       price_gbp: product.list_price_amount || 0,
       product_weight: product.product_weight || 0,
       web_link: '',
-      package_weight: product.package_weight || 0,
+      package_weight: null,
       product_based_costing_file_id: props.fileId,
       product_id: product.id,
       input_type: 'product_list',

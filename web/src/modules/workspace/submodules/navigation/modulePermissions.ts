@@ -99,6 +99,7 @@ const isTenantModuleActive = (
   if (moduleKey === 'product_based_costing') {
     return (
       activeModuleKeys.includes('product_based_costing') ||
+      activeModuleKeys.includes('costing_file') ||
       activeModuleKeys.includes('shop_order') ||
       activeModuleKeys.includes('shop_order_mgmt') ||
       activeModuleKeys.includes('global_shipment') ||
@@ -193,6 +194,7 @@ const hasModuleRoleGrant = ({
     return effectiveGrants.some(
       (grant) =>
         (grant.module_key === 'product_based_costing' ||
+          grant.module_key === 'costing_file' ||
           grant.module_key === 'shop_order' ||
           grant.module_key === 'shop_order_mgmt' ||
           grant.module_key === 'global_shipment' ||

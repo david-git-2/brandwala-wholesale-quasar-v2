@@ -1756,6 +1756,8 @@ const updateCatalogOrderItem = async (
   },
 ): Promise<void> => {
   const itemUpdates: Record<string, any> = {};
+  if (payload.product_weight_gm !== undefined) itemUpdates.product_weight_gm = payload.product_weight_gm;
+  if (payload.package_weight_gm !== undefined) itemUpdates.package_weight_gm = payload.package_weight_gm;
   if (payload.weight_kg !== undefined) itemUpdates.weight_kg = payload.weight_kg;
   if (payload.cost_price_amount !== undefined) itemUpdates.cost_price_amount = payload.cost_price_amount;
   if (payload.staff_offer_amount !== undefined) itemUpdates.staff_offer_amount = payload.staff_offer_amount;
@@ -1773,24 +1775,6 @@ const updateCatalogOrderItem = async (
       .update(itemUpdates)
       .eq('id', itemId);
     if (itemErr) throw itemErr;
-  }
-
-  if (productId) {
-    const productUpdates: Record<string, any> = {};
-    if (payload.product_weight_gm !== undefined && payload.product_weight_gm !== null && payload.product_weight_gm > 0) {
-      productUpdates.product_weight = payload.product_weight_gm;
-    }
-    if (payload.package_weight_gm !== undefined && payload.package_weight_gm !== null && payload.package_weight_gm > 0) {
-      productUpdates.package_weight = payload.package_weight_gm;
-    }
-
-    if (Object.keys(productUpdates).length > 0) {
-      const { error: prodErr } = await supabase
-        .from('products')
-        .update(productUpdates)
-        .eq('id', productId);
-      if (prodErr) throw prodErr;
-    }
   }
 };
 

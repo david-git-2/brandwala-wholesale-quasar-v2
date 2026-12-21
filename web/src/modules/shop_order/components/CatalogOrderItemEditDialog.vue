@@ -68,6 +68,19 @@
               >
                 <template #append>
                   <span class="text-caption">g</span>
+                  <q-btn
+                    v-if="form.product_id != null"
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-clock-counter-clockwise"
+                    color="primary"
+                    class="q-ml-xs"
+                    @click.stop="weightHistoryOpen = true"
+                  >
+                    <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
+                  </q-btn>
                 </template>
               </q-input>
             </div>
@@ -86,6 +99,19 @@
               >
                 <template #append>
                   <span class="text-caption">g</span>
+                  <q-btn
+                    v-if="form.product_id != null"
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-clock-counter-clockwise"
+                    color="primary"
+                    class="q-ml-xs"
+                    @click.stop="weightHistoryOpen = true"
+                  >
+                    <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
+                  </q-btn>
                 </template>
               </q-input>
             </div>
@@ -100,6 +126,19 @@
               >
                 <template #append>
                   <span class="text-caption">g</span>
+                  <q-btn
+                    v-if="form.product_id != null"
+                    flat
+                    round
+                    dense
+                    size="xs"
+                    icon="ph ph-clock-counter-clockwise"
+                    color="primary"
+                    class="q-ml-xs"
+                    @click.stop="weightHistoryOpen = true"
+                  >
+                    <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
+                  </q-btn>
                 </template>
               </q-input>
             </div>
@@ -205,11 +244,23 @@
       </q-card-actions>
     </q-card>
   </q-dialog>
+
+  <ProductShipmentWeightHistoryDialog
+    v-if="form?.product_id != null"
+    v-model="weightHistoryOpen"
+    :tenant-id="order?.tenant_id ?? null"
+    :product-id="form.product_id"
+    :product-name="form.name"
+    :current-package-weight="form.package_weight_gm"
+    :readonly="isStaffReadOnly"
+    @apply="onApplyWeightHistory"
+  />
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import SmartImage from 'src/components/SmartImage.vue';
+import ProductShipmentWeightHistoryDialog from './ProductShipmentWeightHistoryDialog.vue';
 import type { ShopOrder, ShopOrderItem } from '../types';
 import { isCatalogFirstOfferLocked, isCatalogFinalOfferEditable, isCatalogOfferPriceLocked, isCatalogStaffReadOnly } from '../utils/catalogOrderStatus';
 import { getFinalOfferUnitAmount } from '../utils/catalogPricingUtils';
@@ -228,6 +279,13 @@ const emit = defineEmits<{
 }>();
 
 const form = ref<ShopOrderItem | null>(null);
+const weightHistoryOpen = ref(false);
+
+function onApplyWeightHistory(packageWeight: number) {
+  if (!form.value) return;
+  form.value.package_weight_gm = packageWeight;
+  recalculateOffer();
+}
 
 const FX = computed(() => props.order?.conversion_rate ?? 140);
 const cargoRate = computed(() => props.order?.cargo_rate ?? 0);

@@ -193,6 +193,9 @@ export const createAccessGuard = ({
 
     if (!hasRequiredModuleAccess) {
       notifyAccessDenied();
+      if (requiredScope === 'app') {
+        return { name: 'admin-dashboard' };
+      }
       return resolveLoginTarget(loginRoute, to);
     }
 

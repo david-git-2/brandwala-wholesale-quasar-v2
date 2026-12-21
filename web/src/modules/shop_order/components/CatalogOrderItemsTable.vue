@@ -97,7 +97,7 @@
             <th v-if="isColVisible('product_weight_gm')" class="text-center tf-ops-col-tint--weight" style="width: 56px; min-width: 56px">
               <span class="header-label-wrap">{{ formatTableHeaderLabel('product_weight_gm', 'Product Wt') }}</span>
             </th>
-            <th v-if="isColVisible('package_weight_gm')" class="text-center tf-ops-col-tint--weight" style="width: 56px; min-width: 56px">
+            <th v-if="isColVisible('package_weight_gm')" class="text-center tf-ops-col-tint--weight" style="width: 86px; min-width: 86px">
               <span class="header-label-wrap">{{ formatTableHeaderLabel('package_weight_gm', 'Pkg Wt') }}</span>
             </th>
             <th v-if="isColVisible('total_weight_gm')" class="text-center tf-ops-col-tint--weight" style="width: 56px; min-width: 56px">
@@ -371,27 +371,41 @@
             </td>
 
             <!-- 13. Package Weight (gm) -->
-            <td v-if="isColVisible('package_weight_gm')" class="text-center font-mono tf-ops-col-tint--weight" style="width: 56px; min-width: 56px">
-              <span v-if="isStaffReadOnly" class="font-mono">
-                {{ Math.round(row.package_weight_gm ?? getPackageWeightGm(row)) }}
-              </span>
-              <q-input
-                v-else
-                :model-value="row.package_weight_gm ?? getPackageWeightGm(row)"
-                type="number"
-                dense
-                outlined
-                hide-bottom-space
-                input-class="text-center font-mono"
-                class="inline-edit-input excel-cell-input"
-                style="max-width: 56px"
-                min="0"
-                step="1"
-                @update:model-value="(val) => { row.package_weight_gm = Number(val) || 0; }"
-                @focus="clearZeroOnFocus(row, 'package_weight_gm')"
-                @blur="onItemPackageWeightBlur(row)"
-                @keyup.enter="blurInput"
-              />
+            <td v-if="isColVisible('package_weight_gm')" class="text-center font-mono tf-ops-col-tint--weight" style="width: 86px; min-width: 86px">
+              <div class="row items-center justify-center no-wrap q-gutter-x-2xs">
+                <span v-if="isStaffReadOnly" class="font-mono">
+                  {{ Math.round(row.package_weight_gm ?? getPackageWeightGm(row)) }}
+                </span>
+                <q-input
+                  v-else
+                  :model-value="row.package_weight_gm ?? getPackageWeightGm(row)"
+                  type="number"
+                  dense
+                  outlined
+                  hide-bottom-space
+                  input-class="text-center font-mono"
+                  class="inline-edit-input excel-cell-input"
+                  style="max-width: 52px"
+                  min="0"
+                  step="1"
+                  @update:model-value="(val) => { row.package_weight_gm = Number(val) || 0; }"
+                  @focus="clearZeroOnFocus(row, 'package_weight_gm')"
+                  @blur="onItemPackageWeightBlur(row)"
+                  @keyup.enter="blurInput"
+                />
+                <q-btn
+                  v-if="row.product_id != null"
+                  flat
+                  round
+                  dense
+                  size="xs"
+                  icon="ph ph-clock-counter-clockwise"
+                  color="primary"
+                  @click.stop="openWeightHistory(row)"
+                >
+                  <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
+                </q-btn>
+              </div>
             </td>
 
             <!-- 14. Total Weight (gm) -->
@@ -578,6 +592,15 @@
       </table>
     </div>
 
+    <ProductShipmentWeightHistoryDialog
+      v-model="weightHistoryOpen"
+      :tenant-id="order?.tenant_id ?? authStore.tenantId ?? null"
+      :product-id="weightHistoryItem?.product_id ?? null"
+      :product-name="weightHistoryItem?.name ?? null"
+      :current-package-weight="weightHistoryItem?.package_weight_gm ?? null"
+      :readonly="isStaffReadOnly"
+      @apply="onApplyWeightHistory"
+    />
   </div>
 </template>
 
@@ -587,6 +610,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useQuasar, copyToClipboard } from 'quasar';
 import SmartImage from 'src/components/SmartImage.vue';
+import ProductShipmentWeightHistoryDialog from './ProductShipmentWeightHistoryDialog.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import type { ShopOrder, ShopOrderItem } from '../types';
 import {
@@ -1218,6 +1242,21 @@ function onItemPackageWeightBlur(item: ShopOrderItem) {
     weight_kg: item.weight_kg,
     staff_offer_amount: item.staff_offer_amount,
   });
+}
+
+const weightHistoryOpen = ref(false);
+const weightHistoryItem = ref<ShopOrderItem | null>(null);
+
+function openWeightHistory(item: ShopOrderItem) {
+  if (item.product_id == null) return;
+  weightHistoryItem.value = item;
+  weightHistoryOpen.value = true;
+}
+
+function onApplyWeightHistory(packageWeight: number) {
+  if (!weightHistoryItem.value) return;
+  weightHistoryItem.value.package_weight_gm = packageWeight;
+  onItemPackageWeightBlur(weightHistoryItem.value);
 }
 
 // Totals calculations
