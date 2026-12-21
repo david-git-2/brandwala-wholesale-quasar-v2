@@ -152,15 +152,15 @@ const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | nu
         return [
           { text: String(index + 1), style: 'tableCell', alignment: 'center' },
           { text: row.name, style: 'tableCell' },
-          { text: row.amount, style: 'tableCell', alignment: 'right' },
-          { text: row.booksBdt, style: 'tableCell', alignment: 'right' },
+          { text: row.amount, style: 'tableCell', alignment: 'right', noWrap: true },
+          { text: row.booksBdt, style: 'tableCell', alignment: 'right', noWrap: true },
         ];
       }),
     ];
     return {
       table: {
         headerRows: 1,
-        widths: [22, '*', 'auto', 'auto'],
+        widths: [22, '*', 80, 80],
         body,
       },
       layout: 'lightHorizontalLines',
@@ -188,10 +188,10 @@ const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | nu
         { text: String(index + 1), style: 'tableCell', alignment: 'center' },
         ...(showImages ? [imageCell] : []),
         pdfLineItemCell(row.name, row.refs),
-        { text: row.quantity, style: 'tableCell', alignment: 'right' },
-        { text: row.sell, style: 'tableCell', alignment: 'right' },
-        { text: row.discount, style: 'tableCell', alignment: 'right' },
-        { text: row.total, style: 'tableCell', alignment: 'right' },
+        { text: row.quantity, style: 'tableCell', alignment: 'right', noWrap: true },
+        { text: row.sell, style: 'tableCell', alignment: 'right', noWrap: true },
+        { text: row.discount, style: 'tableCell', alignment: 'right', noWrap: true },
+        { text: row.total, style: 'tableCell', alignment: 'right', noWrap: true },
       ];
     }),
   ];
@@ -200,8 +200,8 @@ const buildLinesTable = (lines: BillPdfLine[], showImages = false): Content | nu
     table: {
       headerRows: 1,
       widths: showImages
-        ? [22, 34, '*', 'auto', 'auto', 'auto', 'auto']
-        : [22, '*', 'auto', 'auto', 'auto', 'auto'],
+        ? [22, 34, '*', 34, 62, 54, 72]
+        : [22, '*', 36, 66, 56, 76],
       body,
     },
     layout: 'lightHorizontalLines',
