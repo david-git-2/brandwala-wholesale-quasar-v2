@@ -1,6 +1,6 @@
 <template>
-  <q-page class="column no-wrap theme-app dashboard-page">
-    <div class="col overflow-auto q-pa-md dashboard-scroll">
+  <q-page class="column no-wrap full-width tf-page-full-width theme-app dashboard-page">
+    <div class="col overflow-auto q-pa-sm dashboard-scroll">
       <DashboardLayoutWireframe />
     </div>
   </q-page>

@@ -1,5 +1,5 @@
 <template>
-  <div class="wf-dashboard-wrap column q-gutter-md">
+  <div class="wf-dashboard-wrap">
     <TfCraftTabs
       v-model="activeTab"
       :tabs="dashboardTabs"
@@ -12,7 +12,10 @@
       v-for="card in DASHBOARD_BENTO_CARDS"
       :key="card.id"
       class="wf-bento-card"
-      :class="{ 'wf-bento-card--tall': card.tall }"
+      :class="[
+        `wf-bento-card--span-${card.span ?? 4}`,
+        { 'wf-bento-card--tall': card.tall },
+      ]"
     >
       <header class="wf-card-header row items-center q-gutter-x-sm no-wrap">
         <span class="wf-card-icon-wrap row items-center justify-center">
@@ -677,7 +680,15 @@ function secondaryChips(card: BentoCardMock): readonly BentoChipItem[] {
 </script>
 
 <style scoped>
+.wf-dashboard-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .wf-bento-grid {
+  width: 100%;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
@@ -699,6 +710,22 @@ function secondaryChips(card: BentoCardMock): readonly BentoChipItem[] {
     0 1px 2px rgb(15 23 42 / 0.03),
     0 8px 24px -12px rgb(15 23 42 / 0.08);
   overflow: hidden;
+}
+
+.wf-bento-card--span-3 {
+  grid-column: span 3;
+}
+
+.wf-bento-card--span-4 {
+  grid-column: span 4;
+}
+
+.wf-bento-card--span-5 {
+  grid-column: span 5;
+}
+
+.wf-bento-card--span-6 {
+  grid-column: span 6;
 }
 
 .wf-bento-card--tall {

@@ -32,6 +32,7 @@ export interface BentoCardMock {
     | 'stock_ring'
     | 'task_bars';
   tall?: boolean;
+  span?: 3 | 4 | 5 | 6;
   secondaryPrefix?: string;
   chips: readonly BentoChipItem[];
   personRows?: readonly BentoPersonAmountItem[];
@@ -44,6 +45,7 @@ export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
     icon: 'ph ph-notebook',
     rightVisual: 'state_svg',
     tall: true,
+    span: 4,
     chips: [
       { key: 'overdue', label: 'Overdue', count: 2, tone: 'error', group: 'primary' },
       { key: 'yesterday', label: 'Yesterday', count: 1, tone: 'warning', group: 'primary' },
@@ -56,6 +58,7 @@ export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
     title: 'Orders',
     icon: 'ph ph-receipt',
     rightVisual: 'total',
+    span: 4,
     attentionTotal: 14,
     attentionLabel: 'Need attention',
     subNote: '+6 with customer',
@@ -74,6 +77,7 @@ export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
     title: 'Shipments',
     icon: 'ph ph-boat',
     rightVisual: 'ship_total',
+    span: 4,
     attentionTotal: 5,
     attentionLabel: 'Total',
     chips: [
@@ -86,6 +90,7 @@ export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
     title: 'Unpaid AR Bills',
     icon: 'ph ph-file-text',
     rightVisual: 'person_amounts',
+    span: 4,
     attentionTotal: 4,
     attentionLabel: 'Unpaid bills',
     subNote: '৳ 2,47,400',
@@ -126,6 +131,7 @@ export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
     title: 'Unpaid AP Bills',
     icon: 'ph ph-receipt-x',
     rightVisual: 'person_amounts',
+    span: 4,
     attentionTotal: 3,
     attentionLabel: 'Unpaid bills',
     subNote: '৳ 1,85,000',
@@ -159,6 +165,7 @@ export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
     title: 'Proxy Purchase',
     icon: 'ph ph-bag',
     rightVisual: 'split_bar',
+    span: 3,
     attentionTotal: 11,
     attentionLabel: 'Active',
     chips: [
@@ -171,6 +178,7 @@ export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
     title: 'Unsold Stock',
     icon: 'ph ph-warehouse',
     rightVisual: 'stock_ring',
+    span: 5,
     attentionTotal: '1,465',
     attentionLabel: 'Total pcs',
     subNote: '৳ 18,40,000 value',
@@ -185,6 +193,7 @@ export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
     title: 'Tasks',
     icon: 'ph ph-check-square-offset',
     rightVisual: 'task_bars',
+    span: 4,
     attentionTotal: 11,
     attentionLabel: 'Open tasks',
     chips: [
