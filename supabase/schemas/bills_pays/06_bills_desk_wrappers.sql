@@ -37,7 +37,12 @@ BEGIN
     RAISE EXCEPTION 'bill not found';
   END IF;
 
-  IF v_kernel.kind NOT IN ('sales_invoice_wholesale', 'sales_invoice_dropship') THEN
+  IF v_kernel.kind NOT IN (
+    'sales_invoice_wholesale',
+    'sales_invoice_dropship',
+    'manual_warehouse_sale',
+    'manual_ar'
+  ) THEN
     RAISE EXCEPTION 'Only wholesale sales bills can be issued via issue_wholesale_bill';
   END IF;
 
@@ -49,8 +54,10 @@ BEGIN
     RAISE EXCEPTION 'Permission denied';
   END IF;
 
-  PERFORM public._kernel_backfill_stock_bill_lines(p_bill_id);
-  PERFORM public.commit_wholesale_bill_stock(p_bill_id);
+  IF v_kernel.kind IN ('sales_invoice_wholesale', 'sales_invoice_dropship') THEN
+    PERFORM public._kernel_backfill_stock_bill_lines(p_bill_id);
+    PERFORM public.commit_wholesale_bill_stock(p_bill_id);
+  END IF;
   PERFORM public.rpc_issue_bill(v_kernel.tenant_id, p_bill_id);
 
   SELECT * INTO v_kernel FROM money_kernel.bills WHERE id = p_bill_id;
