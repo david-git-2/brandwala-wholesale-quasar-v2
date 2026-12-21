@@ -1,11 +1,22 @@
 <template>
-  <TfSideSheet
+  <AppResizableOverlayPanel
     v-model="open"
-    title="Collection Log Guide"
-    subtitle="Instruments, reminders & Bangladesh collection methods"
-    :width="560"
+    side="right"
+    :default-width="520"
+    :min-width="380"
+    :max-width="760"
+    storage-key="tf_collection_guide_panel_w"
+    aria-label="Collection Log Guide"
   >
-    <div class="q-gutter-md">
+    <div class="row items-center justify-between q-px-md q-py-sm" style="border-bottom: 1px solid var(--tf-neutral-border)">
+      <div>
+        <div class="text-subtitle1 text-weight-bold">Collection Log Guide</div>
+        <div class="text-caption text-grey-7">Instruments, reminders & Bangladesh collection methods</div>
+      </div>
+      <TfBtn variant="icon" icon="ph ph-x" aria-label="Close" @click="open = false" />
+    </div>
+
+    <div class="col scroll q-pa-md q-gutter-md">
       <div>
         <div class="text-subtitle2 text-weight-bold q-mb-xs">1. Pending Clearing Instruments</div>
         <div class="text-caption text-grey-7 q-mb-sm">
@@ -41,15 +52,15 @@
       </div>
     </div>
 
-    <template #footer>
+    <div class="row items-center justify-end q-px-md q-py-sm" style="border-top: 1px solid var(--tf-neutral-border)">
       <TfBtn variant="primary" size="md" label="Got it" @click="open = false" />
-    </template>
-  </TfSideSheet>
+    </div>
+  </AppResizableOverlayPanel>
 </template>
 
 <script setup lang="ts">
+import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
-import TfSideSheet from 'src/components/ui/TfSideSheet.vue';
 import {
   COLLECTION_METHOD_OPTIONS,
   INSTRUMENT_TYPE_OPTIONS,

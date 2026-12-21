@@ -3,6 +3,7 @@ import {
   computePartialRemainder,
   getCollectionLogInvalidationKeys,
   isDueOrOverdue,
+  resolveAllDatePreset,
   resolveDatePreset,
   validateCreateCollectionLog,
   type CollectionLogItem,
@@ -145,6 +146,16 @@ describe('Collection Log — Date Presets & Calendar Bounds', () => {
     expect(resolveDatePreset('last_7_days', '2026-12-21')).toEqual({ from: '2026-12-15', to: '2026-12-21' });
     // BUG-HUNT: inverted custom range (from > to) should normalize instead of returning empty results silently
     expect(resolveDatePreset('custom', '2026-12-21', '2026-12-25', '2026-12-10')).toEqual({
+      from: '2026-12-10',
+      to: '2026-12-25',
+    });
+  });
+
+  it('computes All tab Week, Month, and All Time presets', () => {
+    expect(resolveAllDatePreset('all_time', '2026-12-21')).toEqual({ from: null, to: null });
+    expect(resolveAllDatePreset('this_week', '2026-12-21')).toEqual({ from: '2026-12-21', to: '2026-12-27' });
+    expect(resolveAllDatePreset('this_month', '2026-12-21')).toEqual({ from: '2026-12-01', to: '2026-12-31' });
+    expect(resolveAllDatePreset('custom', '2026-12-21', '2026-12-25', '2026-12-10')).toEqual({
       from: '2026-12-10',
       to: '2026-12-25',
     });

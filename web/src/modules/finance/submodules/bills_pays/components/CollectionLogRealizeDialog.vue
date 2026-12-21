@@ -49,12 +49,24 @@
 
         <q-input
           v-model="collectedDate"
-          type="date"
           outlined
           dense
           hide-bottom-space
+          readonly
           label="Actual Collection / Encashment Date *"
-        />
+        >
+          <template #append>
+            <q-icon name="ph ph-calendar" class="cursor-pointer">
+              <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                <q-date v-model="collectedDate" mask="YYYY-MM-DD">
+                  <div class="row items-center justify-end">
+                    <q-btn v-close-popup label="Done" color="primary" flat no-caps />
+                  </div>
+                </q-date>
+              </q-popup-proxy>
+            </q-icon>
+          </template>
+        </q-input>
 
         <template v-if="item.entry_kind === 'cash_reminder' && partialRemainder !== null">
           <q-checkbox
@@ -65,12 +77,24 @@
           <q-input
             v-if="createRemainder"
             v-model="nextScheduledDate"
-            type="date"
             outlined
             dense
             hide-bottom-space
+            readonly
             label="Next Follow-Up Date *"
-          />
+          >
+            <template #append>
+              <q-icon name="ph ph-calendar" class="cursor-pointer">
+                <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                  <q-date v-model="nextScheduledDate" mask="YYYY-MM-DD">
+                    <div class="row items-center justify-end">
+                      <q-btn v-close-popup label="Done" color="primary" flat no-caps />
+                    </div>
+                  </q-date>
+                </q-popup-proxy>
+              </q-icon>
+            </template>
+          </q-input>
         </template>
 
         <q-input

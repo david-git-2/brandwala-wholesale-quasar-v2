@@ -469,6 +469,79 @@ BEGIN
     WHERE id = p_id
     RETURNING * INTO v_row;
 
+  ELSIF v_action = 'edit' THEN
+    IF (v_row.entry_kind = 'cheque' AND v_row.status NOT IN ('in_hand', 'submitted'))
+       OR (v_row.entry_kind = 'cash_reminder' AND v_row.status NOT IN ('scheduled', 'rescheduled', 'not_fulfilled')) THEN
+      RAISE EXCEPTION 'invalid_state: cannot edit log in status %', v_row.status;
+    END IF;
+
+    DECLARE
+      v_edit_profile_id  bigint := CASE WHEN v_payload ? 'profile_id' THEN NULLIF(v_payload ->> 'profile_id', '')::bigint ELSE v_row.profile_id END;
+      v_edit_ext_name    text   := CASE WHEN v_payload ? 'external_name' THEN nullif(btrim(coalesce(v_payload ->> 'external_name', '')), '') ELSE v_row.external_name END;
+      v_edit_ext_phone   text   := CASE WHEN v_payload ? 'external_phone' THEN nullif(btrim(coalesce(v_payload ->> 'external_phone', '')), '') ELSE v_row.external_phone END;
+      v_edit_expected    numeric(18, 4) := CASE WHEN v_payload ? 'expected_amount' THEN NULLIF(v_payload ->> 'expected_amount', '')::numeric ELSE v_row.expected_amount END;
+      v_edit_inst_type   text   := CASE WHEN v_payload ? 'instrument_type' THEN nullif(btrim(coalesce(v_payload ->> 'instrument_type', '')), '') ELSE v_row.instrument_type END;
+      v_edit_cheque_no   text   := CASE WHEN v_payload ? 'cheque_number' THEN nullif(btrim(coalesce(v_payload ->> 'cheque_number', '')), '') ELSE v_row.cheque_number END;
+      v_edit_bank_name   text   := CASE WHEN v_payload ? 'bank_name' THEN nullif(btrim(coalesce(v_payload ->> 'bank_name', '')), '') ELSE v_row.bank_name END;
+      v_edit_cheque_date date   := CASE WHEN v_payload ? 'cheque_date' THEN NULLIF(v_payload ->> 'cheque_date', '')::date ELSE v_row.cheque_date END;
+      v_edit_rem_action  text   := CASE WHEN v_payload ? 'reminder_action' THEN nullif(btrim(coalesce(v_payload ->> 'reminder_action', '')), '') ELSE v_row.reminder_action END;
+      v_edit_sched_date  date   := CASE WHEN v_payload ? 'scheduled_date' THEN NULLIF(v_payload ->> 'scheduled_date', '')::date ELSE v_row.scheduled_date END;
+      v_edit_notes       text   := CASE WHEN v_payload ? 'notes' THEN nullif(btrim(coalesce(v_payload ->> 'notes', '')), '') ELSE v_row.notes END;
+    BEGIN
+      IF v_edit_profile_id IS NOT NULL THEN
+        PERFORM public.money_kernel_assert_profile_in_tenant(v_row.tenant_id, v_edit_profile_id);
+        v_edit_ext_name := NULL;
+        v_edit_ext_phone := NULL;
+      ELSIF v_edit_ext_name IS NULL THEN
+        RAISE EXCEPTION 'invalid_arguments: profile_id or non-empty external_name is required';
+      END IF;
+
+      IF v_edit_expected IS NOT NULL AND v_edit_expected <= 0 THEN
+        RAISE EXCEPTION 'invalid_amount: expected_amount must be > 0';
+      END IF;
+
+      IF v_row.entry_kind = 'cheque' THEN
+        IF v_edit_inst_type IS NULL OR v_edit_inst_type NOT IN ('cheque', 'pay_order', 'beftn', 'deposit_slip') THEN
+          RAISE EXCEPTION 'invalid_arguments: valid instrument_type is required for cheque';
+        END IF;
+        IF v_edit_cheque_no IS NULL THEN
+          RAISE EXCEPTION 'invalid_arguments: cheque_number is required for cheque';
+        END IF;
+        IF v_edit_bank_name IS NULL THEN
+          RAISE EXCEPTION 'invalid_arguments: bank_name is required for cheque';
+        END IF;
+        IF v_edit_cheque_date IS NULL THEN
+          RAISE EXCEPTION 'invalid_arguments: cheque_date is required for cheque';
+        END IF;
+        IF v_edit_expected IS NULL THEN
+          RAISE EXCEPTION 'invalid_arguments: expected_amount is required for cheque';
+        END IF;
+      ELSE
+        IF v_edit_rem_action IS NULL OR v_edit_rem_action NOT IN ('call', 'visit') THEN
+          RAISE EXCEPTION 'invalid_arguments: reminder_action (call or visit) is required for cash_reminder';
+        END IF;
+        IF v_edit_sched_date IS NULL THEN
+          RAISE EXCEPTION 'invalid_arguments: scheduled_date is required for cash_reminder';
+        END IF;
+      END IF;
+
+      UPDATE money_kernel.collection_logs
+      SET profile_id = v_edit_profile_id,
+          external_name = v_edit_ext_name,
+          external_phone = v_edit_ext_phone,
+          expected_amount = v_edit_expected,
+          instrument_type = CASE WHEN entry_kind = 'cheque' THEN v_edit_inst_type ELSE NULL END,
+          cheque_number = CASE WHEN entry_kind = 'cheque' THEN v_edit_cheque_no ELSE NULL END,
+          bank_name = CASE WHEN entry_kind = 'cheque' THEN v_edit_bank_name ELSE NULL END,
+          cheque_date = CASE WHEN entry_kind = 'cheque' THEN v_edit_cheque_date ELSE NULL END,
+          reminder_action = CASE WHEN entry_kind = 'cash_reminder' THEN v_edit_rem_action ELSE NULL END,
+          scheduled_date = CASE WHEN entry_kind = 'cash_reminder' THEN v_edit_sched_date ELSE NULL END,
+          notes = v_edit_notes,
+          updated_at = now()
+      WHERE id = p_id
+      RETURNING * INTO v_row;
+    END;
+
   ELSE
     RAISE EXCEPTION 'invalid_arguments: unknown action %', p_action;
   END IF;
@@ -745,10 +818,15 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS public.rpc_list_collection_logs(bigint, text, text, date, date);
 CREATE OR REPLACE FUNCTION public.rpc_list_collection_logs(
   p_tenant_id bigint,
   p_tab       text DEFAULT 'today_overdue',
-  p_search    text DEFAULT NULL
+  p_search    text DEFAULT NULL,
+  p_from_date date DEFAULT NULL,
+  p_to_date   date DEFAULT NULL,
+  p_limit     integer DEFAULT 50,
+  p_cursor    jsonb DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
@@ -756,16 +834,29 @@ SECURITY DEFINER
 SET search_path = money_kernel, public, pg_temp
 AS $$
 DECLARE
-  v_today  date := public.fn_tenant_payment_date(p_tenant_id);
-  v_tab    text := btrim(coalesce(p_tab, 'today_overdue'));
-  v_search text := nullif(btrim(coalesce(p_search, '')), '');
-  v_items  jsonb;
+  v_today       date := money_kernel.fn_tenant_payment_date(p_tenant_id);
+  v_tab         text := btrim(coalesce(p_tab, 'today_overdue'));
+  v_search      text := nullif(btrim(coalesce(p_search, '')), '');
+  v_from        date := p_from_date;
+  v_to          date := coalesce(p_to_date, p_from_date);
+  v_tmp         date;
+  v_limit       integer := least(greatest(coalesce(p_limit, 50), 1), 200);
+  v_cursor_date date := NULLIF(p_cursor ->> 'sort_date', '')::date;
+  v_cursor_id   bigint := NULLIF(p_cursor ->> 'id', '')::bigint;
+  v_items       jsonb;
+  v_has_more    boolean := false;
+  v_next_cursor jsonb := NULL;
+  v_cnt         integer;
 BEGIN
   PERFORM money_kernel.assert_kernel_money_read(p_tenant_id);
 
-  SELECT coalesce(jsonb_agg(row_to_json(t) ORDER BY t.sort_date ASC NULLS LAST, t.id DESC), '[]'::jsonb)
-  INTO v_items
-  FROM (
+  IF v_from IS NOT NULL AND v_to IS NOT NULL AND v_from > v_to THEN
+    v_tmp := v_from;
+    v_from := v_to;
+    v_to := v_tmp;
+  END IF;
+
+  WITH base AS (
     SELECT
       cl.id,
       cl.tenant_id,
@@ -796,7 +887,7 @@ BEGIN
       cl.notes,
       cl.meta,
       cl.created_at,
-      coalesce(cl.cheque_date, cl.scheduled_date) AS sort_date
+      coalesce(cl.cheque_date, cl.scheduled_date, (cl.collected_at AT TIME ZONE 'Asia/Dhaka')::date, '9999-12-31'::date) AS sort_date
     FROM money_kernel.collection_logs cl
     LEFT JOIN public.profiles pr ON pr.id = cl.profile_id
     WHERE cl.tenant_id = p_tenant_id
@@ -809,7 +900,10 @@ BEGIN
         OR
         (v_tab = 'uncashed_cheques' AND cl.entry_kind = 'cheque' AND cl.status IN ('in_hand', 'submitted', 'bounced'))
         OR
-        (v_tab = 'all')
+        (v_tab = 'all' AND (
+          v_from IS NULL
+          OR coalesce(cl.cheque_date, cl.scheduled_date, (cl.collected_at AT TIME ZONE 'Asia/Dhaka')::date) BETWEEN v_from AND v_to
+        ))
       )
       AND (
         v_search IS NULL
@@ -818,9 +912,45 @@ BEGIN
         OR cl.cheque_number ILIKE '%' || v_search || '%'
         OR cl.bank_name ILIKE '%' || v_search || '%'
       )
-  ) t;
+  ),
+  paged AS (
+    SELECT *
+    FROM base b
+    WHERE (
+      v_cursor_date IS NULL
+      OR v_cursor_id IS NULL
+      OR b.sort_date > v_cursor_date
+      OR (b.sort_date = v_cursor_date AND b.id < v_cursor_id)
+    )
+    ORDER BY b.sort_date ASC, b.id DESC
+    LIMIT v_limit + 1
+  ),
+  trimmed AS (
+    SELECT *
+    FROM paged
+    LIMIT v_limit
+  )
+  SELECT
+    coalesce(jsonb_agg(row_to_json(t) ORDER BY t.sort_date ASC, t.id DESC), '[]'::jsonb),
+    (SELECT count(*) FROM paged) > v_limit,
+    (
+      SELECT jsonb_build_object('sort_date', t2.sort_date, 'id', t2.id)
+      FROM trimmed t2
+      ORDER BY t2.sort_date DESC, t2.id ASC
+      LIMIT 1
+    )
+  INTO v_items, v_has_more, v_next_cursor
+  FROM trimmed t;
 
-  RETURN jsonb_build_object('items', v_items);
+  IF NOT v_has_more THEN
+    v_next_cursor := NULL;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'items', v_items,
+    'has_more', v_has_more,
+    'next_cursor', v_next_cursor
+  );
 END;
 $$;
 

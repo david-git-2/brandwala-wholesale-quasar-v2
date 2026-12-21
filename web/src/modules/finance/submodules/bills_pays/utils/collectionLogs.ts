@@ -4,8 +4,9 @@ export type ReminderStatus = 'scheduled' | 'rescheduled' | 'not_fulfilled' | 'co
 export type CollectionLogStatus = ChequeStatus | ReminderStatus;
 export type InstrumentType = 'cheque' | 'pay_order' | 'beftn' | 'deposit_slip';
 export type ReminderAction = 'call' | 'visit';
-export type CollectionLogTab = 'today_overdue' | 'uncashed_cheques' | 'daily_log';
+export type CollectionLogTab = 'today_overdue' | 'uncashed_cheques' | 'all' | 'daily_log';
 export type DatePreset = 'today' | 'yesterday' | 'last_7_days' | 'custom';
+export type AllDatePreset = 'all_time' | 'this_week' | 'this_month' | 'custom';
 
 export interface CollectionLogItem {
   id: number;
@@ -35,6 +36,17 @@ export interface CollectionLogItem {
   attempt_count?: number;
   notes: string | null;
   created_at?: string;
+}
+
+export interface CollectionLogCursor {
+  sort_date: string;
+  id: number;
+}
+
+export interface CollectionLogPageResponse {
+  items: CollectionLogItem[];
+  has_more: boolean;
+  next_cursor: CollectionLogCursor | null;
 }
 
 export interface DailyCollectionLogResponse {
@@ -165,6 +177,34 @@ export function resolveDatePreset(
   }
   if (preset === 'last_7_days') {
     return { from: shiftYmd(today, -6), to: today };
+  }
+  const from = customFrom ?? today;
+  const to = customTo ?? today;
+  return from <= to ? { from, to } : { from: to, to: from };
+}
+
+export function resolveAllDatePreset(
+  preset: AllDatePreset,
+  today: string,
+  customFrom?: string,
+  customTo?: string,
+): { from: string | null; to: string | null } {
+  if (preset === 'all_time') return { from: null, to: null };
+  if (preset === 'this_week') {
+    const [y, m, d] = today.split('-').map(Number);
+    const dt = new Date(Date.UTC(y!, m! - 1, d!));
+    const day = dt.getUTCDay(); // 0=Sun..6=Sat
+    const mondayOffset = day === 0 ? -6 : 1 - day;
+    const from = shiftYmd(today, mondayOffset);
+    const to = shiftYmd(from, 6);
+    return { from, to };
+  }
+  if (preset === 'this_month') {
+    const [y, m] = today.split('-').map(Number);
+    const from = `${y}-${String(m).padStart(2, '0')}-01`;
+    const lastDay = new Date(Date.UTC(y!, m!, 0)).getUTCDate();
+    const to = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    return { from, to };
   }
   const from = customFrom ?? today;
   const to = customTo ?? today;

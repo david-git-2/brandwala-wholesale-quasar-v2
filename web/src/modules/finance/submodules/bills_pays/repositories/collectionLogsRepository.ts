@@ -1,6 +1,8 @@
 import { supabase } from 'src/boot/supabase';
 import type {
+  CollectionLogCursor,
   CollectionLogItem,
+  CollectionLogPageResponse,
   DailyCollectionLogResponse,
 } from '../utils/collectionLogs';
 
@@ -11,14 +13,26 @@ export const collectionLogsRepository = {
     tenantId: number,
     tab: 'today_overdue' | 'uncashed_cheques' | 'all',
     search?: string,
-  ): Promise<CollectionLogItem[]> {
+    fromDate?: string | null,
+    toDate?: string | null,
+    limit = 50,
+    cursor?: CollectionLogCursor | null,
+  ): Promise<CollectionLogPageResponse> {
     const { data, error } = await db.rpc('rpc_list_collection_logs', {
       p_tenant_id: tenantId,
       p_tab: tab,
       p_search: search?.trim() || null,
+      p_from_date: fromDate ?? null,
+      p_to_date: toDate ?? null,
+      p_limit: limit,
+      p_cursor: cursor ?? null,
     });
     if (error) throw error;
-    return Array.isArray(data?.items) ? (data.items as CollectionLogItem[]) : [];
+    return {
+      items: Array.isArray(data?.items) ? (data.items as CollectionLogItem[]) : [],
+      has_more: Boolean(data?.has_more),
+      next_cursor: (data?.next_cursor as CollectionLogCursor | null) ?? null,
+    };
   },
 
   async dailyLog(
@@ -50,7 +64,7 @@ export const collectionLogsRepository = {
 
   async update(
     id: number,
-    action: 'submit_cheque' | 'bounce_cheque' | 'reschedule' | 'mark_not_fulfilled' | 'cancel' | 'revert_realization',
+    action: 'submit_cheque' | 'bounce_cheque' | 'reschedule' | 'mark_not_fulfilled' | 'cancel' | 'revert_realization' | 'edit',
     payload: Record<string, unknown> = {},
   ): Promise<CollectionLogItem> {
     const { data, error } = await db.rpc('rpc_update_collection_log', {

@@ -31,10 +31,13 @@ Do not open mega live list pages for chrome. Tokens/layout below + `OpsListPage.
 | Topic | Rule |
 |-------|------|
 | Inputs | `outlined dense hide-bottom-space`. Search in toolbars may add `rounded`. No `filled` / `standout`. |
-| Buttons | Prefer `TfBtn`. Max one filled primary (header **or** empty-state, never both). `:ripple="false"`. Radius `--tf-radius-sm` (8px). No pill except shop CTAs. |
+| Dates / Calendar | Never use native `type="date"`. Use `q-input` (`readonly`) + `q-popup-proxy` + `q-date` (`mask="YYYY-MM-DD"`, `ph ph-calendar` icon). |
+| Buttons | Prefer `TfBtn`. Toolbar search/guide/add actions use icon-only `TfBtn` (`variant="icon"`, `q-tooltip`; add uses `color="primary"`). Max one filled primary (header **or** empty-state, never both). `:ripple="false"`. Radius `--tf-radius-sm` (8px). No pill except shop CTAs. |
 | Shadows | Flat tables/toolbars. No page `box-shadow` / hover lift. Raised only: dialogs, drawers, empty-state CTAs. |
 | Row tints / left accent | Allowed on **existing** high-density ops tables that already use them. **New** lists: status via `TfStatusBadge` only — do not invent new row-tint systems. |
-| Tabs/filters | `TfDrawerSectionTabs` (or Header). Side panels: `TfSideSheet`. Empty: `TfEmptyState`. Confirm/toast: `TfConfirmDialog` / `useNotify` or `appFeedback.ts`. |
+| Tabs / Filters | Use `TfCraftTabs` (`src/components/ui/TfCraftTabs.vue`, solid per-tab `color` + sliding animation) or `TfDrawerSectionTabs`. Filters: `FilterSidebar` (`src/components/FilterSidebar.vue`). |
+| Side panels | Use `AppResizableOverlayPanel` (`src/components/ui/AppResizableOverlayPanel.vue`, `side="right"`). Inside drawers, use `column q-gutter-y-md` (not `q-gutter-sm`) when nesting `row q-col-gutter-sm`. |
+| Feedback / Empty | Empty: `TfEmptyState`. Confirm/toast: `TfConfirmDialog` / `useNotify` or `appFeedback.ts`. |
 | Spacing | `q-pa-sm\|md`, `q-gutter-sm`. Avoid `q-pa-lg\|xl`. |
 
 ## UX (frictionless)

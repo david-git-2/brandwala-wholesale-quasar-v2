@@ -747,7 +747,7 @@ SECURITY DEFINER
 SET search_path = money_kernel, public, pg_temp
 AS $$
 DECLARE
-  v_today  date := public.fn_tenant_payment_date(p_tenant_id);
+  v_today  date := money_kernel.fn_tenant_payment_date(p_tenant_id);
   v_tab    text := btrim(coalesce(p_tab, 'today_overdue'));
   v_search text := nullif(btrim(coalesce(p_search, '')), '');
   v_items  jsonb;
