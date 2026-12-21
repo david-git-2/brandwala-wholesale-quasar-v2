@@ -391,7 +391,10 @@ const persistLineBatches = async () => {
       lineBatches: payload,
     });
     savedLineBatchesSnapshot.value = JSON.stringify(payload);
-    await queryClient.invalidateQueries({ queryKey: billsQueryKeys.detail(billId.value) });
+    await queryClient.invalidateQueries({
+      queryKey: billsQueryKeys.detail(billId.value),
+      refetchType: 'none',
+    });
     saveStatus.value = 'saved';
   } catch {
     saveStatus.value = 'error';

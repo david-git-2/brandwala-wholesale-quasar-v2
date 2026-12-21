@@ -542,6 +542,7 @@ function closeSearch() {
 async function invalidateAll() {
   await Promise.all(
     getCollectionLogInvalidationKeys(booksTenantId.value).map((queryKey) =>
+      // bandwidth-ok: user-triggered collection log mutation refreshes active list
       queryClient.invalidateQueries({ queryKey }),
     ),
   );

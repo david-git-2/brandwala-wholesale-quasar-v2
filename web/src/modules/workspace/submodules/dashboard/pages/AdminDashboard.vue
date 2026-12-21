@@ -1,6 +1,6 @@
 <template>
   <q-page class="column no-wrap theme-app dashboard-page">
-    <div class="col overflow-auto q-pa-sm dashboard-scroll">
+    <div class="col overflow-auto q-pa-md dashboard-scroll">
       <DashboardLayoutWireframe />
     </div>
   </q-page>
@@ -18,8 +18,6 @@ import DashboardLayoutWireframe from '../components/DashboardLayoutWireframe.vue
 }
 
 .dashboard-scroll {
-  max-width: 1200px;
   width: 100%;
-  margin: 0 auto;
 }
 </style>

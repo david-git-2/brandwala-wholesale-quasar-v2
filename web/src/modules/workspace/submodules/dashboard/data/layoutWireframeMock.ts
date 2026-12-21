@@ -1,267 +1,332 @@
-export type DashboardEntityTabKey =
-  | 'orders'
-  | 'demand_proxy'
-  | 'shipments'
-  | 'stock'
-  | 'bills'
-  | 'payments'
-  | 'collection_log'
-  | 'tasks';
-
 export type WireframeTone = 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
-export interface EntityMockRow {
+export interface BentoChipItem {
+  key: string;
+  label: string;
+  count: number;
+  tone: WireframeTone;
+  group: 'primary' | 'secondary';
+}
+
+export interface BentoPersonAmountItem {
   id: string;
-  code: string;
-  title: string;
-  subtitle: string;
-  meta: string;
-  status: string;
+  person: string;
+  statusLabel: 'Full due' | 'Partially paid';
+  dueAmount: string;
   tone: WireframeTone;
 }
 
-export interface DashboardEntityTabDef {
-  key: DashboardEntityTabKey;
-  label: string;
+export interface BentoCardMock {
+  id: string;
+  title: string;
   icon: string;
-  rows: readonly EntityMockRow[];
+  attentionTotal?: number | string;
+  attentionLabel?: string;
+  subNote?: string;
+  rightVisual?:
+    | 'total'
+    | 'state_svg'
+    | 'ship_total'
+    | 'person_amounts'
+    | 'split_bar'
+    | 'stock_ring'
+    | 'task_bars';
+  tall?: boolean;
+  secondaryPrefix?: string;
+  chips: readonly BentoChipItem[];
+  personRows?: readonly BentoPersonAmountItem[];
 }
 
-export const DASHBOARD_ENTITY_TABS: readonly DashboardEntityTabDef[] = [
+export const DASHBOARD_BENTO_CARDS: readonly BentoCardMock[] = [
   {
-    key: 'orders',
-    label: 'Orders',
-    icon: 'ph ph-receipt',
-    rows: [
-      {
-        id: 'ord-1',
-        code: 'ORD-2419',
-        title: 'Dhaka Style House — Wholesale restock',
-        subtitle: '18 pcs · Steadfast · Stock allocated',
-        meta: '৳ 84,500',
-        status: 'Needs review',
-        tone: 'warning',
-      },
-      {
-        id: 'ord-2',
-        code: 'DRP-504',
-        title: 'Urban Closet BD — Dropship batch',
-        subtitle: '7 parcels delivered · Pathao COD',
-        meta: '৳ 19,200',
-        status: 'Ready to settle',
-        tone: 'success',
-      },
-      {
-        id: 'ord-3',
-        code: 'ORD-2418',
-        title: 'Sylhet Vogue — Catalog order',
-        subtitle: '5 pcs · Packing slip printed',
-        meta: '৳ 14,900',
-        status: 'Packing',
-        tone: 'info',
-      },
-    ],
-  },
-  {
-    key: 'demand_proxy',
-    label: 'Demand & Proxy',
-    icon: 'ph ph-funnel',
-    rows: [
-      {
-        id: 'dem-1',
-        code: 'DMD-108',
-        title: 'Selvedge Denim Jacket (Indigo) — 30 pcs',
-        subtitle: 'Aggregated from 4 shop orders · Unsourced',
-        meta: '30 pcs',
-        status: 'To buy',
-        tone: 'warning',
-      },
-      {
-        id: 'prx-1',
-        code: 'PRX-312',
-        title: 'Sylhet Vogue — Proxy purchase request',
-        subtitle: '3 lines triaged · Ready for supplier placement',
-        meta: '৳ 46,800',
-        status: 'Triage done',
-        tone: 'info',
-      },
-      {
-        id: 'prx-2',
-        code: 'PRX-315',
-        title: 'Mirpur Fashion Hub — New proxy request',
-        subtitle: '2 lines submitted · Waiting staff review',
-        meta: '৳ 28,000',
-        status: 'New',
-        tone: 'warning',
-      },
-    ],
-  },
-  {
-    key: 'shipments',
-    label: 'Shipments',
-    icon: 'ph ph-truck',
-    rows: [
-      {
-        id: 'shp-1',
-        code: 'SHP-118',
-        title: 'Guangzhou Air Batch #118',
-        subtitle: 'Arrived DAC · 4 of 6 cartons received',
-        meta: '240 pcs',
-        status: 'Receiving',
-        tone: 'info',
-      },
-      {
-        id: 'shp-2',
-        code: 'SHP-119',
-        title: 'Bangkok Express Batch #119',
-        subtitle: 'SkyLine Freight · ETA tomorrow',
-        meta: '165 pcs',
-        status: 'In transit',
-        tone: 'neutral',
-      },
-    ],
-  },
-  {
-    key: 'stock',
-    label: 'Stock',
-    icon: 'ph ph-warehouse',
-    rows: [
-      {
-        id: 'stk-1',
-        code: 'SKU-BAG-017',
-        title: 'Canvas Tote — Natural',
-        subtitle: 'Shelf C-01 · 25 pcs open demand',
-        meta: '4 pcs left',
-        status: 'Low stock',
-        tone: 'error',
-      },
-      {
-        id: 'stk-2',
-        code: 'SKU-KNT-109',
-        title: 'Heavyweight Polo Knit — Olive (M)',
-        subtitle: 'Shelf B-02 · QC inspection hold',
-        meta: '15 pcs',
-        status: 'Held',
-        tone: 'warning',
-      },
-    ],
-  },
-  {
-    key: 'bills',
-    label: 'Bills',
-    icon: 'ph ph-file-text',
-    rows: [
-      {
-        id: 'bil-1',
-        code: 'BL-1004',
-        title: 'Chittagong Mart',
-        subtitle: 'Issued 14 days ago · Overdue',
-        meta: '৳ 1,20,000',
-        status: 'Overdue',
-        tone: 'error',
-      },
-      {
-        id: 'bil-2',
-        code: 'BL-1011',
-        title: 'Dhaka Style House',
-        subtitle: 'Draft bill from ORD-2419 · Ready to issue',
-        meta: '৳ 84,500',
-        status: 'Draft',
-        tone: 'neutral',
-      },
-      {
-        id: 'bil-3',
-        code: 'BL-1009',
-        title: 'Mirpur Fashion Hub',
-        subtitle: 'Partial paid · Balance due today',
-        meta: '৳ 28,000',
-        status: 'Unpaid',
-        tone: 'warning',
-      },
-    ],
-  },
-  {
-    key: 'payments',
-    label: 'Payments',
-    icon: 'ph ph-credit-card',
-    rows: [
-      {
-        id: 'pay-2',
-        code: 'COD-019',
-        title: 'Pathao COD Remittance Batch #19',
-        subtitle: '7 delivered parcels · Awaiting bank credit',
-        meta: '৳ 16,000',
-        status: 'Pending COD',
-        tone: 'warning',
-      },
-      {
-        id: 'pay-3',
-        code: 'OUT-042',
-        title: 'Urban Closet BD — Dropshipper payout',
-        subtitle: 'Margin payout via bKash',
-        meta: '৳ 4,150',
-        status: 'To pay',
-        tone: 'info',
-      },
-    ],
-  },
-  {
-    key: 'collection_log',
-    label: 'Collection Log',
+    id: 'collection_log',
+    title: 'Collection Log',
     icon: 'ph ph-notebook',
-    rows: [
+    rightVisual: 'state_svg',
+    tall: true,
+    chips: [
+      { key: 'overdue', label: 'Overdue', count: 2, tone: 'error', group: 'primary' },
+      { key: 'yesterday', label: 'Yesterday', count: 1, tone: 'warning', group: 'primary' },
+      { key: 'today', label: 'Today', count: 4, tone: 'info', group: 'primary' },
+      { key: 'tomorrow', label: 'Tomorrow', count: 3, tone: 'neutral', group: 'primary' },
+    ],
+  },
+  {
+    id: 'orders',
+    title: 'Orders',
+    icon: 'ph ph-receipt',
+    rightVisual: 'total',
+    attentionTotal: 14,
+    attentionLabel: 'Need attention',
+    subNote: '+6 with customer',
+    secondaryPrefix: 'Awaiting',
+    chips: [
+      { key: 'submitted', label: 'Submitted', count: 5, tone: 'warning', group: 'primary' },
+      { key: 'countered', label: 'Countered', count: 3, tone: 'error', group: 'primary' },
+      { key: 'confirmed', label: 'Confirmed', count: 4, tone: 'info', group: 'primary' },
+      { key: 'dropship_new', label: 'Dropship', count: 2, tone: 'success', group: 'primary' },
+      { key: 'priced', label: 'Offer sent', count: 4, tone: 'neutral', group: 'secondary' },
+      { key: 'final_offered', label: 'Final offer', count: 2, tone: 'neutral', group: 'secondary' },
+    ],
+  },
+  {
+    id: 'shipments',
+    title: 'Shipments',
+    icon: 'ph ph-boat',
+    rightVisual: 'ship_total',
+    attentionTotal: 5,
+    attentionLabel: 'Total',
+    chips: [
+      { key: 'draft', label: 'Draft', count: 2, tone: 'warning', group: 'primary' },
+      { key: 'in_transit', label: 'In transit', count: 3, tone: 'info', group: 'primary' },
+    ],
+  },
+  {
+    id: 'ar_bills_unpaid',
+    title: 'Unpaid AR Bills',
+    icon: 'ph ph-file-text',
+    rightVisual: 'person_amounts',
+    attentionTotal: 4,
+    attentionLabel: 'Unpaid bills',
+    subNote: '৳ 2,47,400',
+    chips: [],
+    personRows: [
       {
-        id: 'col-1',
-        code: 'COL-089',
-        title: 'Chittagong Mart — City Bank Cheque #448120',
-        subtitle: 'Deposit before 3:00 PM · 2 linked bills',
-        meta: '৳ 1,20,000',
-        status: 'Due today',
+        id: 'ar-1',
+        person: 'Chittagong Mart',
+        statusLabel: 'Full due',
+        dueAmount: '৳ 1,20,000',
         tone: 'error',
       },
       {
-        id: 'col-2',
-        code: 'COL-092',
-        title: 'Mirpur Fashion Hub — Cash pickup',
-        subtitle: 'Scheduled 5:00 PM · Mirpur-10',
-        meta: '৳ 28,000',
-        status: 'Scheduled',
+        id: 'ar-2',
+        person: 'Dhaka Style House',
+        statusLabel: 'Full due',
+        dueAmount: '৳ 84,500',
+        tone: 'warning',
+      },
+      {
+        id: 'ar-3',
+        person: 'Mirpur Fashion Hub',
+        statusLabel: 'Partially paid',
+        dueAmount: '৳ 28,000',
+        tone: 'info',
+      },
+      {
+        id: 'ar-4',
+        person: 'Sylhet Vogue',
+        statusLabel: 'Partially paid',
+        dueAmount: '৳ 14,900',
+        tone: 'info',
+      },
+    ],
+  },
+  {
+    id: 'ap_bills_unpaid',
+    title: 'Unpaid AP Bills',
+    icon: 'ph ph-receipt-x',
+    rightVisual: 'person_amounts',
+    attentionTotal: 3,
+    attentionLabel: 'Unpaid bills',
+    subNote: '৳ 1,85,000',
+    chips: [],
+    personRows: [
+      {
+        id: 'ap-1',
+        person: 'SkyLine Freight',
+        statusLabel: 'Full due',
+        dueAmount: '৳ 95,000',
+        tone: 'error',
+      },
+      {
+        id: 'ap-2',
+        person: 'Guangzhou Textile Co.',
+        statusLabel: 'Partially paid',
+        dueAmount: '৳ 58,000',
+        tone: 'info',
+      },
+      {
+        id: 'ap-3',
+        person: 'Apex Packaging BD',
+        statusLabel: 'Full due',
+        dueAmount: '৳ 32,000',
         tone: 'warning',
       },
     ],
   },
   {
-    key: 'tasks',
-    label: 'Tasks',
-    icon: 'ph ph-check-square-offset',
-    rows: [
-      {
-        id: 'tsk-1',
-        code: 'TSK-41',
-        title: 'Verify 2 remaining cartons on SHP-118',
-        subtitle: 'Assigned to Warehouse · Due today',
-        meta: 'Warehouse',
-        status: 'Open',
-        tone: 'info',
-      },
-      {
-        id: 'tsk-2',
-        code: 'TSK-42',
-        title: 'Confirm partial split with Dhaka Style House',
-        subtitle: 'Assigned to Sales · Due today',
-        meta: 'Orders',
-        status: 'Open',
-        tone: 'warning',
-      },
-      {
-        id: 'tsk-3',
-        code: 'TSK-43',
-        title: 'Print barcode labels for Shelf B-02 hold items',
-        subtitle: 'Assigned to Floor · Due tomorrow',
-        meta: 'Stock',
-        status: 'Open',
-        tone: 'neutral',
-      },
+    id: 'proxy_purchase',
+    title: 'Proxy Purchase',
+    icon: 'ph ph-bag',
+    rightVisual: 'split_bar',
+    attentionTotal: 11,
+    attentionLabel: 'Active',
+    chips: [
+      { key: 'requests', label: 'Requests', count: 4, tone: 'warning', group: 'primary' },
+      { key: 'in_flight', label: 'In flight', count: 7, tone: 'info', group: 'primary' },
     ],
+  },
+  {
+    id: 'unsold_stock',
+    title: 'Unsold Stock',
+    icon: 'ph ph-warehouse',
+    rightVisual: 'stock_ring',
+    attentionTotal: '1,465',
+    attentionLabel: 'Total pcs',
+    subNote: '৳ 18,40,000 value',
+    chips: [
+      { key: 'available', label: 'Available', count: 1240, tone: 'success', group: 'primary' },
+      { key: 'reserved', label: 'Reserved', count: 180, tone: 'info', group: 'primary' },
+      { key: 'qc_hold', label: 'QC hold', count: 45, tone: 'warning', group: 'primary' },
+    ],
+  },
+  {
+    id: 'tasks',
+    title: 'Tasks',
+    icon: 'ph ph-check-square-offset',
+    rightVisual: 'task_bars',
+    attentionTotal: 11,
+    attentionLabel: 'Open tasks',
+    chips: [
+      { key: 'overdue', label: 'Overdue', count: 2, tone: 'error', group: 'primary' },
+      { key: 'due_today', label: 'Due today', count: 4, tone: 'warning', group: 'primary' },
+      { key: 'in_progress', label: 'In progress', count: 5, tone: 'info', group: 'primary' },
+    ],
+  },
+];
+
+export interface TenantCashAccountMock {
+  id: string;
+  name: string;
+  accountType: 'Cash' | 'Bank' | 'MFS';
+  subtitle: string;
+  balance: string;
+  tone: WireframeTone;
+}
+
+export const TENANT_CASH_SUMMARY = {
+  totalBalance: '৳ 14,82,500',
+  accountCount: 5,
+  byType: [
+    { key: 'bank', label: 'Bank', amount: '৳ 11,40,000', tone: 'info' as WireframeTone },
+    { key: 'cash', label: 'Cash in hand', amount: '৳ 2,15,000', tone: 'success' as WireframeTone },
+    { key: 'mfs', label: 'MFS (bKash / Nagad)', amount: '৳ 1,27,500', tone: 'warning' as WireframeTone },
+  ],
+};
+
+export const TENANT_CASH_ACCOUNTS: readonly TenantCashAccountMock[] = [
+  {
+    id: 'acc-1',
+    name: 'City Bank — Main Current',
+    accountType: 'Bank',
+    subtitle: 'A/C •••• 4821 · Gulshan Branch',
+    balance: '৳ 7,90,000',
+    tone: 'info',
+  },
+  {
+    id: 'acc-2',
+    name: 'BRAC Bank — Settlement',
+    accountType: 'Bank',
+    subtitle: 'A/C •••• 1094 · Banani Branch',
+    balance: '৳ 3,50,000',
+    tone: 'info',
+  },
+  {
+    id: 'acc-3',
+    name: 'Dhaka Office Cash Drawer',
+    accountType: 'Cash',
+    subtitle: 'Main counter · Verified today',
+    balance: '৳ 2,15,000',
+    tone: 'success',
+  },
+  {
+    id: 'acc-4',
+    name: 'bKash Merchant',
+    accountType: 'MFS',
+    subtitle: '017•• •••• 882 · Auto-settle',
+    balance: '৳ 89,500',
+    tone: 'warning',
+  },
+  {
+    id: 'acc-5',
+    name: 'Nagad Merchant',
+    accountType: 'MFS',
+    subtitle: '018•• •••• 319 · Active',
+    balance: '৳ 38,000',
+    tone: 'warning',
+  },
+];
+
+export interface CourierMoneyCardMock {
+  id: string;
+  courier: string;
+  subtitle: string;
+  amount: string;
+  parcels: number;
+  statusLabel: string;
+  tone: WireframeTone;
+}
+
+export const DROPSHIP_COURIER_SUMMARY = {
+  totalCod: '৳ 1,64,500',
+  totalParcels: 38,
+  breakdown: [
+    { key: 'ready', label: 'Ready to remit', amount: '৳ 1,12,000', tone: 'success' as WireframeTone },
+    { key: 'transit', label: 'With rider / transit', amount: '৳ 52,500', tone: 'info' as WireframeTone },
+    { key: 'margin', label: 'Dropshipper margin due', amount: '৳ 24,800', tone: 'warning' as WireframeTone },
+  ],
+};
+
+export const DROPSHIP_COURIER_CARDS: readonly CourierMoneyCardMock[] = [
+  {
+    id: 'cur-1',
+    courier: 'Pathao Courier',
+    subtitle: '19 delivered · Batch #19',
+    amount: '৳ 78,400',
+    parcels: 19,
+    statusLabel: 'Ready to remit',
+    tone: 'success',
+  },
+  {
+    id: 'cur-2',
+    courier: 'Steadfast',
+    subtitle: '12 delivered · Pending bank',
+    amount: '৳ 54,600',
+    parcels: 12,
+    statusLabel: 'Pending COD',
+    tone: 'warning',
+  },
+  {
+    id: 'cur-3',
+    courier: 'RedX',
+    subtitle: '7 parcels out for delivery',
+    amount: '৳ 31,500',
+    parcels: 7,
+    statusLabel: 'In transit',
+    tone: 'info',
+  },
+];
+
+export const DROPSHIPPER_COURIER_PAYABLES: readonly BentoPersonAmountItem[] = [
+  {
+    id: 'dp-1',
+    person: 'Urban Closet BD',
+    statusLabel: 'Partially paid',
+    dueAmount: '৳ 12,400',
+    tone: 'info',
+  },
+  {
+    id: 'dp-2',
+    person: 'Trendy Mart BD',
+    statusLabel: 'Full due',
+    dueAmount: '৳ 8,250',
+    tone: 'warning',
+  },
+  {
+    id: 'dp-3',
+    person: 'Dhaka Drops',
+    statusLabel: 'Full due',
+    dueAmount: '৳ 4,150',
+    tone: 'error',
   },
 ];
