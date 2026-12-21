@@ -393,6 +393,8 @@ import CollectionLogRealizeDialog from '../components/CollectionLogRealizeDialog
 import { collectionLogsRepository } from '../repositories/collectionLogsRepository';
 import { collectionLogsQueryKeys } from '../services/collectionLogsQueryKeys';
 import {
+  formatCollectionStatusLabel,
+  getCollectionDueTimingBadge,
   getCollectionLogInvalidationKeys,
   resolveAllDatePreset,
   resolveDatePreset,
@@ -522,50 +524,14 @@ const columns: QTableColumn[] = [
 
 const currentTodayYmd = todayYmd();
 
-const STATUS_LABELS: Record<string, string> = {
-  in_hand: 'In Hand',
-  submitted: 'Submitted',
-  cashed: 'Cashed',
-  bounced: 'Bounced',
-  scheduled: 'Scheduled',
-  rescheduled: 'Rescheduled',
-  not_fulfilled: 'Not Fulfilled',
-  collected: 'Collected',
-  cancelled: 'Cancelled',
-};
-
-function formatStatusLabel(status: string): string {
-  return STATUS_LABELS[status] ?? status;
-}
+const formatStatusLabel = formatCollectionStatusLabel;
+const getDueTimingBadge = (row: CollectionLogItem) => getCollectionDueTimingBadge(row, currentTodayYmd);
 
 function isRowActive(row: CollectionLogItem): boolean {
   if (row.entry_kind === 'cheque') {
     return row.status === 'in_hand' || row.status === 'submitted';
   }
   return row.status !== 'collected' && row.status !== 'cancelled';
-}
-
-function diffYmdDays(fromYmd: string, toYmd: string): number {
-  const [fy, fm, fd] = fromYmd.split('-').map(Number);
-  const [ty, tm, td] = toYmd.split('-').map(Number);
-  const msPerDay = 86_400_000;
-  return Math.round((Date.UTC(ty!, tm! - 1, td!) - Date.UTC(fy!, fm! - 1, fd!)) / msPerDay);
-}
-
-function getDueTimingBadge(row: CollectionLogItem): { status: string; label: string } | null {
-  if (row.status === 'cashed' || row.status === 'collected' || row.status === 'bounced' || row.status === 'cancelled') {
-    return null;
-  }
-  const targetDate = row.entry_kind === 'cheque' ? row.cheque_date : row.scheduled_date;
-  if (!targetDate) return null;
-  const days = diffYmdDays(currentTodayYmd, targetDate);
-  if (days < 0) {
-    return { status: 'overdue', label: `${Math.abs(days)}d late` };
-  }
-  if (days === 0) {
-    return { status: 'pending', label: 'Today' };
-  }
-  return { status: 'scheduled', label: `${days}d left` };
 }
 
 function closeSearch() {

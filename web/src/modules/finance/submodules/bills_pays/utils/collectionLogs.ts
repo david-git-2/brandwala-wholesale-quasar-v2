@@ -210,3 +210,45 @@ export function resolveAllDatePreset(
   const to = customTo ?? today;
   return from <= to ? { from, to } : { from: to, to: from };
 }
+
+export const COLLECTION_STATUS_LABELS: Record<string, string> = {
+  in_hand: 'In Hand',
+  submitted: 'Submitted',
+  cashed: 'Cashed',
+  bounced: 'Bounced',
+  scheduled: 'Scheduled',
+  rescheduled: 'Rescheduled',
+  not_fulfilled: 'Not Fulfilled',
+  collected: 'Collected',
+  cancelled: 'Cancelled',
+};
+
+export function formatCollectionStatusLabel(status: string): string {
+  return COLLECTION_STATUS_LABELS[status] ?? status;
+}
+
+export function diffYmdDays(fromYmd: string, toYmd: string): number {
+  const [fy, fm, fd] = fromYmd.split('-').map(Number);
+  const [ty, tm, td] = toYmd.split('-').map(Number);
+  const msPerDay = 86_400_000;
+  return Math.round((Date.UTC(ty!, tm! - 1, td!) - Date.UTC(fy!, fm! - 1, fd!)) / msPerDay);
+}
+
+export function getCollectionDueTimingBadge(
+  row: CollectionLogItem,
+  today: string = todayYmd(),
+): { status: string; label: string } | null {
+  if (row.status === 'cashed' || row.status === 'collected' || row.status === 'bounced' || row.status === 'cancelled') {
+    return null;
+  }
+  const targetDate = row.entry_kind === 'cheque' ? row.cheque_date : row.scheduled_date;
+  if (!targetDate) return null;
+  const days = diffYmdDays(today, targetDate);
+  if (days < 0) {
+    return { status: 'overdue', label: `${Math.abs(days)}d late` };
+  }
+  if (days === 0) {
+    return { status: 'pending', label: 'Today' };
+  }
+  return { status: 'scheduled', label: `${days}d left` };
+}
