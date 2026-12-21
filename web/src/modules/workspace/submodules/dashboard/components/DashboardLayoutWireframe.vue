@@ -226,17 +226,25 @@
               <span class="wf-tile-name ellipsis">{{ chip.label }}</span>
             </div>
 
-            <span class="wf-tile-num wf-tile-num--sm">{{ chip.count }}</span>
+            <span class="wf-tile-num wf-tile-num--sm">{{
+              isShipmentsLoading ? '…' : chip.count
+            }}</span>
           </button>
         </div>
 
         <div class="wf-right-col column items-end justify-between">
           <div class="wf-attention-top column items-end">
-            <div class="wf-attention-num">{{ card.attentionTotal }}</div>
+            <div class="wf-attention-num">{{
+              isShipmentsLoading ? '…' : card.attentionTotal
+            }}</div>
             <div class="wf-attention-label">{{ card.attentionLabel }}</div>
           </div>
 
-          <button type="button" class="wf-card-cta row items-center q-gutter-x-xs">
+          <button
+            type="button"
+            class="wf-card-cta row items-center q-gutter-x-xs"
+            @click="onShipmentsViewAll"
+          >
             <span>View all</span>
             <q-icon name="ph ph-arrow-right" size="13px" />
           </button>
@@ -672,6 +680,7 @@ import { canAccessModule } from 'src/modules/workspace/submodules/navigation/mod
 import { useCollectionLogDashboardQuery } from 'src/modules/finance/submodules/bills_pays/composables/useCollectionLogDashboardQuery';
 import { useShopOrdersDashboardQuery } from 'src/modules/shop_order/composables/useShopOrdersDashboardQuery';
 import { useDropshipOrdersDashboardQuery } from 'src/modules/shop_order/composables/useDropshipOrdersDashboardQuery';
+import { useShipmentsDashboardQuery } from 'src/modules/procurement_stock/composables/useShipmentsDashboardQuery';
 import { useAppDashboardRoutes } from '../composables/useAppDashboardRoutes';
 import {
   DASHBOARD_BENTO_CARDS,
@@ -722,6 +731,20 @@ const canViewShopOrders = computed(() =>
   }),
 );
 
+const canViewShipments = computed(() =>
+  canAccessModule({
+    scope: authStore.scope,
+    tenantId: authStore.tenantId,
+    customerGroupId: authStore.customerGroupId,
+    role: authStore.matchedRole,
+    moduleKey: 'global_shipment',
+    activeModuleKeys: authStore.activeModuleKeys,
+    action: 'view',
+    effectiveGrants: authStore.access?.effectiveGrants,
+    isAdmin: authStore.access?.isAdmin,
+  }),
+);
+
 const {
   data: collectionLogSummary,
   isPending: isCollectionLogPending,
@@ -737,6 +760,11 @@ const {
   isPending: isDropshipOrdersPending,
 } = useDropshipOrdersDashboardQuery(activeTenantId, canViewShopOrders);
 
+const {
+  data: shipmentsSummary,
+  isPending: isShipmentsPending,
+} = useShipmentsDashboardQuery(booksTenantId, canViewShipments);
+
 const isCollectionLogLoading = computed(
   () => canViewCollectionLog.value && booksTenantId.value > 0 && isCollectionLogPending.value,
 );
@@ -749,12 +777,17 @@ const isDropshipOrdersLoading = computed(
   () => canViewShopOrders.value && activeTenantId.value > 0 && isDropshipOrdersPending.value,
 );
 
+const isShipmentsLoading = computed(
+  () => canViewShipments.value && booksTenantId.value > 0 && isShipmentsPending.value,
+);
+
 const orderVendorRows = computed(() => ordersSummary.value?.by_vendor ?? []);
 
 const bentoCards = computed<readonly BentoCardMock[]>(() => {
   const clSummary = collectionLogSummary.value;
   const ordSummary = ordersSummary.value;
   const dropSummary = dropshipOrdersSummary.value;
+  const shipSummary = shipmentsSummary.value;
   return DASHBOARD_BENTO_CARDS.map((card) => {
     if (card.id === 'collection_log') {
       const countByKey: Record<string, number> = {
@@ -808,6 +841,20 @@ const bentoCards = computed<readonly BentoCardMock[]>(() => {
         })),
       };
     }
+    if (card.id === 'shipments') {
+      const countByKey: Record<string, number> = {
+        draft: shipSummary?.draft ?? 0,
+        in_transit: shipSummary?.in_transit ?? 0,
+      };
+      return {
+        ...card,
+        attentionTotal: shipSummary?.total ?? 0,
+        chips: card.chips.map((chip) => ({
+          ...chip,
+          count: countByKey[chip.key] ?? 0,
+        })),
+      };
+    }
     return card;
   });
 });
@@ -831,6 +878,11 @@ function onTotalCardViewAll(cardId: string) {
   } else if (cardId === 'dropship_orders') {
     void router.push(appRoutes.shopOrdersDropship());
   }
+}
+
+function onShipmentsViewAll() {
+  if (!canViewShipments.value) return;
+  void router.push(appRoutes.procurementShipmentList());
 }
 
 const activeTab = ref<'ops' | 'cash' | 'courier'>('ops');

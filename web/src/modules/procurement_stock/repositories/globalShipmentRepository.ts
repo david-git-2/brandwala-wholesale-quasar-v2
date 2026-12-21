@@ -1538,9 +1538,31 @@ const reorderShipmentProgressTags = async (
   if (error) throw error;
 };
 
+export interface ShipmentsDashboardSummary {
+  draft: number;
+  in_transit: number;
+  total: number;
+}
+
+const getShipmentsDashboardSummary = async (
+  tenantId: number,
+): Promise<ShipmentsDashboardSummary> => {
+  const { data, error } = await db.rpc('rpc_shipments_dashboard_summary', {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw error;
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    draft: Number(row.draft ?? 0),
+    in_transit: Number(row.in_transit ?? 0),
+    total: Number(row.total ?? 0),
+  };
+};
+
 export const globalShipmentRepository = {
   getById,
   getShipmentOverviewDetails,
+  getShipmentsDashboardSummary,
   listInboundShipmentsWorkspace,
   listPaginated,
   createShipment,
