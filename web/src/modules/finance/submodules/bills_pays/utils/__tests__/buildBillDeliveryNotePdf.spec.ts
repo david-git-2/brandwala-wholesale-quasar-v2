@@ -18,6 +18,7 @@ describe('buildBillDeliveryNotePdfDoc', () => {
           name: 'Sample Wholesale Item With Long Name',
           imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=',
           quantity: '15',
+          batchCodes: ['B-2401', 'B-2402'],
         },
       ],
       totalQty: '15',
@@ -41,8 +42,17 @@ describe('buildBillDeliveryNotePdfDoc', () => {
     expect(headerRow?.map((c) => c.text)).toEqual(['SL', 'Image', 'Item', 'Qty', 'Check']);
 
     const dataRow = tableNode?.table?.body?.[1] as
-      | Array<{ text?: string; fontSize?: number; bold?: boolean; noWrap?: boolean; columns?: Array<{ canvas?: unknown[] }> }>
+      | Array<{
+          text?: string;
+          stack?: Array<{ text?: string }>;
+          fontSize?: number;
+          bold?: boolean;
+          noWrap?: boolean;
+          columns?: Array<{ canvas?: unknown[] }>;
+        }>
       | undefined;
+    expect(dataRow?.[2]?.stack?.[0]?.text).toBe('Sample Wholesale Item With Long Name');
+    expect(dataRow?.[2]?.stack?.[1]?.text).toBe('Batch: B-2401, B-2402');
     expect(dataRow?.[3]).toMatchObject({ text: '15', fontSize: 13, bold: true, noWrap: true });
     expect(dataRow?.[4]?.columns?.[1]?.canvas?.[0]).toMatchObject({ type: 'rect', w: 16, h: 16 });
 

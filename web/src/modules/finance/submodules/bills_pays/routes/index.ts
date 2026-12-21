@@ -62,6 +62,13 @@ const billsPaysRoutes: RouteRecordRaw[] = [
         beforeEnter: guard('global_invoice'),
       },
       {
+        path: ':billId/delivery-paper',
+        name: 'app-bill-delivery-paper-page',
+        component: () => import('../pages/BillDeliveryPaperPreviewPage.vue'),
+        meta: { hasPageToolbar: true, title: 'Delivery Paper', headerTitle: 'Delivery Paper' },
+        beforeEnter: guard('global_invoice'),
+      },
+      {
         path: ':billId',
         name: 'app-bill-detail-page',
         component: () => import('../pages/BillDetailPage.vue'),

@@ -15,6 +15,7 @@ export type BillDeliveryNotePdfLine = {
   name: string;
   imageDataUrl?: string | null;
   quantity: string;
+  batchCodes?: string[];
 };
 
 export type BillDeliveryNotePdfInput = {
@@ -87,6 +88,24 @@ const checkboxCell = (): Content => ({
   margin: [0, 2, 0, 2],
 });
 
+const deliveryLineItemCell = (name: string, batchCodes?: string[]): Content => {
+  const cleaned = (batchCodes ?? []).map((b) => b.trim()).filter(Boolean);
+  if (!cleaned.length) {
+    return { text: name, style: 'tableCell' };
+  }
+  return {
+    stack: [
+      { text: name, style: 'tableCell' },
+      {
+        text: `Batch: ${cleaned.join(', ')}`,
+        fontSize: 8,
+        color: '#555555',
+        margin: [0, 2, 0, 2],
+      },
+    ],
+  };
+};
+
 const buildDeliveryLinesTable = (lines: BillDeliveryNotePdfLine[]): Content => {
   const body: Content[][] = [
     [
@@ -103,7 +122,7 @@ const buildDeliveryLinesTable = (lines: BillDeliveryNotePdfLine[]): Content => {
       return [
         { text: String(index + 1), style: 'tableCell', alignment: 'center' },
         imageCell,
-        { text: row.name, style: 'tableCell' },
+        deliveryLineItemCell(row.name, row.batchCodes),
         {
           text: row.quantity,
           style: 'tableCell',
