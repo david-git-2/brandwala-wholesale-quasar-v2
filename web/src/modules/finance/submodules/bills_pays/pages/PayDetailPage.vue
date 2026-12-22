@@ -98,8 +98,14 @@
                 <tr v-for="inst in pay.instruments" :key="inst.id">
                   <td>
                     <span class="text-weight-medium">{{ inst.payment_method_code }}</span>
+                    <span v-if="inst.bd_bank_name" class="pay-detail-table__sub">
+                      · {{ inst.bd_bank_name }}
+                    </span>
                     <span v-if="inst.cheque_number" class="pay-detail-table__sub">
                       · {{ inst.cheque_number }}
+                    </span>
+                    <span v-if="inst.cheque_date" class="pay-detail-table__sub">
+                      · {{ inst.cheque_date }}
                     </span>
                     <TfStatusBadge
                       v-if="inst.bounced_at"
@@ -434,7 +440,7 @@ type PayInstrumentRow = PayDetail['instruments'][number];
 
 const canBounceInstrument = (inst: PayInstrumentRow) => {
   if (!pay.value || pay.value.voided_at) return false;
-  if (inst.bounced_at) return false;
+  if (!inst.id || inst.id <= 0 || inst.bounced_at) return false;
   return String(inst.payment_method_code ?? '').toUpperCase() === 'CHEQUE';
 };
 

@@ -350,7 +350,12 @@ BEGIN
     -- Payment mix JSONB (from customer's actual deposits; fallback to bill settlements)
     WITH mix_rows AS (
       SELECT
-        coalesce(nullif(py.meta->>'method_code', ''), 'other') AS key,
+        coalesce(
+          nullif(py.meta->>'method_code', ''),
+          nullif(py.meta->>'collection_method', ''),
+          nullif(py.meta->>'instrument_type', ''),
+          'other'
+        ) AS key,
         round(sum(py.books_amount), 2) AS amount
         FROM money_kernel.pays py
        WHERE py.tenant_id = v_books_id
@@ -363,7 +368,12 @@ BEGIN
     ),
     mix_fallback AS (
       SELECT
-        coalesce(nullif(py.meta->>'method_code', ''), 'other') AS key,
+        coalesce(
+          nullif(py.meta->>'method_code', ''),
+          nullif(py.meta->>'collection_method', ''),
+          nullif(py.meta->>'instrument_type', ''),
+          'other'
+        ) AS key,
         round(sum(bs.allocated_books_amount), 2) AS amount
         FROM money_kernel.bill_settlements bs
         JOIN money_kernel.bills kb ON kb.id = bs.bill_id
@@ -898,7 +908,12 @@ BEGIN
           jsonb_build_object(
             'payment_id', py.id,
             'payment_date', py.payment_date,
-            'method', coalesce(nullif(py.meta->>'method_code', ''), py.kind),
+            'method', coalesce(
+              nullif(py.meta->>'method_code', ''),
+              nullif(py.meta->>'collection_method', ''),
+              nullif(py.meta->>'instrument_type', ''),
+              py.kind
+            ),
             'amount', py.books_amount,
             'unallocated_amount', greatest(py.books_amount - coalesce(alloc.used_amt, 0), 0),
             'purpose_code', py.meta->>'source',
@@ -907,6 +922,7 @@ BEGIN
             'voided_at', py.voided_at,
             'note', coalesce(
               nullif(py.meta->>'note', ''),
+              nullif(py.meta->>'notes', ''),
               CASE
                 WHEN nullif(py.meta->>'cheque_number', '') IS NOT NULL
                 THEN 'Cheque #' || (py.meta->>'cheque_number')
@@ -965,20 +981,28 @@ BEGIN
             'paid_date', coalesce(
               nullif(py.meta->>'cheque_date', ''),
               nullif(py.meta->>'instrument_date', ''),
-              nullif(py.meta->>'paid_on', '')
+              nullif(py.meta->>'paid_on', ''),
+              cl_log.cheque_date::text,
+              (cl_log.collected_at AT TIME ZONE 'Asia/Dhaka')::date::text
             ),
-            'method', coalesce(nullif(py.meta->>'method_code', ''), py.kind),
+            'method', coalesce(
+              nullif(py.meta->>'method_code', ''),
+              nullif(py.meta->>'collection_method', ''),
+              nullif(py.meta->>'instrument_type', ''),
+              py.kind
+            ),
             'amount', py.books_amount,
             'deposit_to', cl.name,
-            'bank_name', bk.name,
-            'cheque_number', nullif(py.meta->>'cheque_number', ''),
-            'cheque_date', nullif(py.meta->>'cheque_date', ''),
-            'note', nullif(py.meta->>'note', '')
+            'bank_name', coalesce(bk.name, nullif(py.meta->>'bank_name', ''), cl_log.bank_name),
+            'cheque_number', coalesce(nullif(py.meta->>'cheque_number', ''), cl_log.cheque_number),
+            'cheque_date', coalesce(nullif(py.meta->>'cheque_date', ''), cl_log.cheque_date::text),
+            'note', coalesce(nullif(py.meta->>'note', ''), nullif(py.meta->>'notes', ''), cl_log.notes)
           ) AS row_json
         FROM money_kernel.pays py
         LEFT JOIN money_kernel.cash_bundles cb ON cb.id = py.to_cash_bundle_id
         LEFT JOIN money_kernel.cash_locations cl ON cl.id = cb.cash_location_id
         LEFT JOIN public.bd_banks bk ON bk.id = nullif(py.meta->>'bd_bank_id', '')::bigint
+        LEFT JOIN money_kernel.collection_logs cl_log ON cl_log.id = nullif(py.meta->>'collection_log_id', '')::bigint
         WHERE py.to_profile_id = ANY(v_profile_ids)
           AND py.tenant_id = v_books_id
           AND py.kind = 'deposit'

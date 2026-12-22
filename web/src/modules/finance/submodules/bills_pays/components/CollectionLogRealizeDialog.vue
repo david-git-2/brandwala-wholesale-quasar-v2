@@ -203,7 +203,10 @@ async function onSubmit() {
       tenant_id: props.booksTenantId,
       id: props.item.id,
       collected_amount: amt,
-      collection_method: props.item.entry_kind === 'cash_reminder' ? collectionMethod.value : null,
+      collection_method:
+        props.item.entry_kind === 'cash_reminder'
+          ? collectionMethod.value
+          : (props.item.instrument_type || 'cheque'),
       collected_at: `${collectedDate.value}T12:00:00+06:00`,
       create_remainder_reminder: partialRemainder.value !== null && createRemainder.value,
       next_scheduled_date: createRemainder.value ? nextScheduledDate.value : null,

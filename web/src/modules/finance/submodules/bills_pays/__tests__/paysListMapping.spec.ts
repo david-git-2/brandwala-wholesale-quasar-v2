@@ -68,4 +68,41 @@ describe('mapKernelPayDetailToPayDetail', () => {
     expect(detail.allocations[0]?.amount).toBe(80);
     expect(detail.unallocated_amount).toBe(0);
   });
+
+  it('maps collection_log meta (method, bank, cheque_number, cheque_date, note) onto instruments and pay fields', () => {
+    const detail = mapKernelPayDetailToPayDetail(
+      {
+        success: true,
+        id: 29,
+        kind: 'deposit',
+        payment_date: '2026-12-22',
+        books_amount: 235000,
+        currency_code: 'BDT',
+        to_profile_name: 'Customer',
+        meta: {
+          entry_kind: 'cheque',
+          collection_log_id: 2,
+          collection_method: 'cheque',
+          instrument_type: 'cheque',
+          cheque_number: '123',
+          cheque_date: '2026-12-22',
+          bank_name: 'BRAC Bank PLC',
+          notes: 'Cleared at counter',
+        },
+        allocations: [],
+      },
+      7,
+    );
+    expect(detail.method).toBe('cheque');
+    expect(detail.note).toBe('Cleared at counter');
+    expect(detail.instruments).toHaveLength(1);
+    expect(detail.instruments[0]).toMatchObject({
+      id: 0,
+      payment_method_code: 'CHEQUE',
+      amount: 235000,
+      cheque_number: '123',
+      cheque_date: '2026-12-22',
+      bd_bank_name: 'BRAC Bank PLC',
+    });
+  });
 });

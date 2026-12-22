@@ -46,6 +46,17 @@ export function mapKernelPayDetailToPayDetail(
   raw: Record<string, unknown>,
   tenantId: number,
 ): PayDetail {
+  const meta =
+    raw.meta && typeof raw.meta === 'object' ? (raw.meta as Record<string, unknown>) : {};
+  const metaMethod =
+    (meta.method_code as string | null) ??
+    (meta.collection_method as string | null) ??
+    (meta.instrument_type as string | null) ??
+    null;
+  const metaNote = (meta.note as string | null) ?? (meta.notes as string | null) ?? null;
+  const metaRef =
+    (meta.reference as string | null) ?? (meta.instrument_reference as string | null) ?? null;
+
   const list = mapKernelDeskPayToListRow({
     ...raw,
     source: `kernel_${String(raw.kind ?? raw.kernel_kind ?? 'deposit')}`,
@@ -53,6 +64,9 @@ export function mapKernelPayDetailToPayDetail(
     settlement_currency_code: raw.currency_code ?? raw.settlement_currency_code,
     voided_at: raw.status === 'voided' ? (raw.voided_at ?? raw.created_at) : raw.voided_at,
     amount: raw.books_amount ?? raw.amount,
+    method: raw.method ?? metaMethod,
+    note: raw.note ?? metaNote,
+    reference: raw.reference ?? metaRef,
   });
   const allocations = Array.isArray(raw.allocations)
     ? (raw.allocations as Array<Record<string, unknown>>).map(
@@ -70,6 +84,28 @@ export function mapKernelPayDetailToPayDetail(
     raw.unallocated_amount != null
       ? Number(raw.unallocated_amount)
       : Math.max(0, Math.round((payAmount - allocTotal) * 100) / 100);
+
+  const bankName =
+    (raw.bank_name as string | null) ?? (meta.bank_name as string | null) ?? null;
+  const chequeNumber = (meta.cheque_number as string | null) ?? null;
+  const chequeDate =
+    (meta.cheque_date as string | null) ?? (meta.instrument_date as string | null) ?? null;
+  const instruments: PayDetail['instruments'] = metaMethod
+    ? [
+        {
+          id: 0,
+          payment_method_code: String(metaMethod).toUpperCase(),
+          amount: payAmount,
+          reference: metaRef,
+          cheque_number: chequeNumber,
+          cheque_date: chequeDate,
+          bounced_at: null,
+          bd_bank_id: asNum(meta.bd_bank_id),
+          bd_bank_name: bankName,
+        },
+      ]
+    : [];
+
   return {
     ...list,
     unallocated_amount: unallocated,
@@ -79,7 +115,7 @@ export function mapKernelPayDetailToPayDetail(
     cashbook_point_pot_id: asNum((raw.to_bundle as Record<string, unknown> | null)?.bundle_id),
     transaction_rate: asNum(raw.exchange_rate),
     source_currency_code: (raw.currency_code as string | null) ?? null,
-    instruments: [],
+    instruments,
     allocations,
   };
 }

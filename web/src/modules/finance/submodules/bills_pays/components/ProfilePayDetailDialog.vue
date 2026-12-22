@@ -209,11 +209,14 @@ const booksAmountLine = computed(() => {
 
 const howTheyPaidRows = computed((): DetailRow[] => {
   const rows: DetailRow[] = [];
-  const method = String(props.row?.method ?? meta.value.method_code ?? '').trim();
+  const method = String(
+    props.row?.method ?? meta.value.method_code ?? meta.value.collection_method ?? '',
+  ).trim();
   if (method) rows.push({ label: 'Method', value: titleCase(method) });
 
-  if (kernelPay.value?.bank_name) {
-    rows.push({ label: 'Bank', value: kernelPay.value.bank_name });
+  const bankName = String(kernelPay.value?.bank_name ?? meta.value.bank_name ?? '').trim();
+  if (bankName) {
+    rows.push({ label: 'Bank', value: bankName });
   }
 
   const chequeNumber = String(meta.value.cheque_number ?? '').trim();
@@ -233,7 +236,7 @@ const noteRows = computed((): DetailRow[] => {
   const paymentRef = String(props.row?.reference ?? meta.value.reference ?? '').trim();
   if (paymentRef) rows.push({ label: 'Payment reference', value: paymentRef });
 
-  const note = String(props.row?.note ?? meta.value.note ?? '').trim();
+  const note = String(props.row?.note ?? meta.value.note ?? meta.value.notes ?? '').trim();
   if (note) rows.push({ label: 'Staff note', value: note });
 
   if (props.row?.related_invoice_no) {

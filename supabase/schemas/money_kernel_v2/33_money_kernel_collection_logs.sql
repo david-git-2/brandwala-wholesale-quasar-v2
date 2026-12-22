@@ -579,6 +579,8 @@ DECLARE
   v_idem_key          text   := nullif(btrim(coalesce(p_payload ->> 'idempotency_key', '')), '');
   v_row               money_kernel.collection_logs;
   v_target_profile_id bigint;
+  v_bd_bank_id        bigint;
+  v_method_code       text;
   v_meta              jsonb;
   v_dep_res           jsonb;
   v_deposit_pays_id   bigint;
@@ -633,15 +635,34 @@ BEGIN
     v_target_profile_id := money_kernel.fn_ensure_external_collections_profile(v_tenant_id);
   END IF;
 
+  v_method_code := coalesce(
+    v_collection_method,
+    v_row.instrument_type,
+    CASE WHEN v_row.entry_kind = 'cheque' THEN 'cheque' ELSE 'cash' END
+  );
+
+  IF v_row.bank_name IS NOT NULL THEN
+    SELECT bb.id INTO v_bd_bank_id
+    FROM public.bd_banks bb
+    WHERE lower(btrim(bb.name)) = lower(btrim(v_row.bank_name))
+    LIMIT 1;
+  END IF;
+
   v_meta := jsonb_strip_nulls(jsonb_build_object(
     'collection_log_id', v_row.id,
     'entry_kind', v_row.entry_kind,
-    'collection_method', coalesce(v_collection_method, v_row.instrument_type),
+    'method_code', v_method_code,
+    'collection_method', v_method_code,
     'instrument_type', v_row.instrument_type,
     'cheque_number', v_row.cheque_number,
+    'cheque_date', v_row.cheque_date,
+    'instrument_date', v_row.cheque_date,
     'bank_name', v_row.bank_name,
+    'bd_bank_id', v_bd_bank_id,
+    'paid_on', (v_collected_at AT TIME ZONE 'Asia/Dhaka')::date,
     'external_name', v_row.external_name,
     'external_phone', v_row.external_phone,
+    'note', coalesce(v_note, v_row.notes),
     'notes', coalesce(v_note, v_row.notes)
   ));
 
