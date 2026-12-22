@@ -1041,6 +1041,67 @@ const listOpenOnProfile = async (params: { tenantId: number; profileId: number }
   };
 };
 
+export type UnpaidBillDashboardRow = {
+  id: number;
+  invoice_no: string | null;
+  profile_id: number | null;
+  person: string;
+  status: 'issued' | 'partial';
+  due_amount: number;
+};
+
+export type UnpaidBillDashboardSide = {
+  total_count: number;
+  total_due: number;
+  rows: UnpaidBillDashboardRow[];
+};
+
+export type UnpaidBillsDashboardSummary = {
+  ar: UnpaidBillDashboardSide;
+  ap: UnpaidBillDashboardSide;
+};
+
+const emptyUnpaidSide = (): UnpaidBillDashboardSide => ({
+  total_count: 0,
+  total_due: 0,
+  rows: [],
+});
+
+const parseUnpaidSide = (raw: unknown): UnpaidBillDashboardSide => {
+  if (!raw || typeof raw !== 'object') return emptyUnpaidSide();
+  const obj = raw as Record<string, unknown>;
+  const rawRows = Array.isArray(obj.rows) ? obj.rows : [];
+  const rows: UnpaidBillDashboardRow[] = rawRows
+    .filter((r): r is Record<string, unknown> => Boolean(r) && typeof r === 'object')
+    .map((r) => ({
+      id: Number(r.id ?? 0),
+      invoice_no: typeof r.invoice_no === 'string' ? r.invoice_no : null,
+      profile_id: r.profile_id == null ? null : Number(r.profile_id),
+      person: typeof r.person === 'string' && r.person.trim() ? r.person : 'Unknown',
+      status: r.status === 'partial' ? 'partial' : 'issued',
+      due_amount: Number(r.due_amount ?? 0),
+    }));
+  return {
+    total_count: Number(obj.total_count ?? 0),
+    total_due: Number(obj.total_due ?? 0),
+    rows,
+  };
+};
+
+const getUnpaidBillsDashboardSummary = async (
+  tenantId: number,
+): Promise<UnpaidBillsDashboardSummary> => {
+  const { data, error } = await supabase.rpc('rpc_unpaid_bills_dashboard_summary', {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw error;
+  const obj = (data ?? {}) as Record<string, unknown>;
+  return {
+    ar: parseUnpaidSide(obj.ar),
+    ap: parseUnpaidSide(obj.ap),
+  };
+};
+
 export type { BillListRow, BillsListPageCursor, BillsListPageResult, ListBillsDeskPageParams };
 
 export const billsRepository = {
@@ -1049,6 +1110,7 @@ export const billsRepository = {
   getBillById,
   getBillDetailBundle,
   getBillDetailBundles,
+  getUnpaidBillsDashboardSummary,
   listBillItems,
   searchBillStock,
   upsertDraftBill,

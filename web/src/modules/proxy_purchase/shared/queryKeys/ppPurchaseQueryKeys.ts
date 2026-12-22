@@ -105,4 +105,6 @@ export const ppPurchaseQueryKeys = {
     ['pp-purchase-customer-billing-summary', tenantId] as const,
   supplierBillingSummary: (tenantId: number | null | undefined) =>
     ['pp-purchase-supplier-billing-summary', tenantId] as const,
+  dashboardSummary: (tenantId: number | null | undefined) =>
+    ['pp-purchase-dashboard-summary', tenantId ?? 0] as const,
 };

@@ -183,28 +183,55 @@
 
         <template #body-cell-details="props">
           <q-td :props="props">
-            <template v-if="props.row.entry_kind === 'cheque'">
-              <div>{{ props.row.bank_name }} · {{ props.row.cheque_number }}</div>
-              <div class="row items-center q-gutter-xs text-caption text-grey-7">
-                <span>{{ props.row.instrument_type }} · Due {{ props.row.cheque_date }}</span>
-                <TfStatusBadge
-                  v-if="getDueTimingBadge(props.row)"
-                  :status="getDueTimingBadge(props.row)!.status"
-                  :label="getDueTimingBadge(props.row)!.label"
-                />
-              </div>
-            </template>
-            <template v-else>
-              <div>{{ props.row.reminder_action === 'visit' ? 'Visit' : 'Call' }} Reminder</div>
-              <div class="row items-center q-gutter-xs text-caption text-grey-7">
-                <span>Scheduled {{ props.row.scheduled_date }}</span>
-                <TfStatusBadge
-                  v-if="getDueTimingBadge(props.row)"
-                  :status="getDueTimingBadge(props.row)!.status"
-                  :label="getDueTimingBadge(props.row)!.label"
-                />
-              </div>
-            </template>
+            <div v-if="props.row.entry_kind === 'cheque'">
+              {{ props.row.bank_name }} · {{ props.row.cheque_number }}
+            </div>
+            <div v-else>
+              {{ props.row.reminder_action === 'visit' ? 'Visit' : 'Call' }} Reminder
+            </div>
+            <div class="row items-center q-gutter-xs text-caption text-grey-7">
+              <span v-if="props.row.entry_kind === 'cheque'">{{ props.row.instrument_type }} ·</span>
+              <button
+                v-if="activeTab !== 'daily_log' && isRowActive(props.row)"
+                type="button"
+                class="tf-inline-date-btn"
+                @click.stop
+              >
+                <span>{{ formatRowDateLabel(props.row) }}</span>
+                <q-icon name="ph ph-pencil-simple" size="12px" class="q-ml-xs" />
+                <q-popup-proxy
+                  :ref="(el) => setInlineDatePopupRef(props.row.id, el)"
+                  cover
+                  transition-show="scale"
+                  transition-hide="scale"
+                  @before-show="openInlineDate(props.row)"
+                >
+                  <q-card flat bordered>
+                    <q-date v-model="inlineDateDraft" mask="YYYY-MM-DD" minimal />
+                    <q-separator />
+                    <q-card-actions align="right" class="q-px-sm q-py-xs q-gutter-xs">
+                      <q-btn v-close-popup flat dense no-caps label="Cancel" />
+                      <q-btn
+                        unelevated
+                        dense
+                        no-caps
+                        color="primary"
+                        label="Save"
+                        :loading="inlineDateSaving"
+                        :disable="!inlineDateDraft || inlineDateSaving"
+                        @click="saveInlineDate(props.row)"
+                      />
+                    </q-card-actions>
+                  </q-card>
+                </q-popup-proxy>
+              </button>
+              <span v-else>{{ formatRowDateLabel(props.row) }}</span>
+              <TfStatusBadge
+                v-if="getDueTimingBadge(props.row)"
+                :status="getDueTimingBadge(props.row)!.status"
+                :label="getDueTimingBadge(props.row)!.label"
+              />
+            </div>
           </q-td>
         </template>
 
@@ -379,7 +406,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { type QTableColumn } from 'quasar';
+import { type QPopupProxy, type QTableColumn } from 'quasar';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -428,6 +455,9 @@ const showRealize = ref(false);
 const realizeTarget = ref<CollectionLogItem | null>(null);
 const editTarget = ref<CollectionLogItem | null>(null);
 const editFocusField = ref<'scheduled_date' | null>(null);
+const inlineDateDraft = ref('');
+const inlineDateSaving = ref(false);
+const inlineDatePopups = new Map<number, QPopupProxy>();
 const promptDialog = ref<{
   open: boolean;
   item: CollectionLogItem | null;
@@ -606,4 +636,71 @@ function onReschedule(item: CollectionLogItem) {
   editFocusField.value = 'scheduled_date';
   showCreate.value = true;
 }
+
+function formatRowDateLabel(row: CollectionLogItem): string {
+  return row.entry_kind === 'cheque'
+    ? `Due ${row.cheque_date ?? ''}`
+    : `Scheduled ${row.scheduled_date ?? ''}`;
+}
+
+function setInlineDatePopupRef(id: number, el: unknown) {
+  if (el) {
+    inlineDatePopups.set(id, el as QPopupProxy);
+  } else {
+    inlineDatePopups.delete(id);
+  }
+}
+
+function openInlineDate(row: CollectionLogItem) {
+  inlineDateDraft.value = (row.entry_kind === 'cheque' ? row.cheque_date : row.scheduled_date) ?? todayYmd();
+}
+
+async function saveInlineDate(row: CollectionLogItem) {
+  const newDate = inlineDateDraft.value;
+  if (!newDate || inlineDateSaving.value) return;
+
+  const currentDate = row.entry_kind === 'cheque' ? row.cheque_date : row.scheduled_date;
+  if (newDate === currentDate) {
+    inlineDatePopups.get(row.id)?.hide();
+    return;
+  }
+
+  inlineDateSaving.value = true;
+  try {
+    const payload = row.entry_kind === 'cheque'
+      ? { cheque_date: newDate }
+      : { scheduled_date: newDate };
+    await collectionLogsRepository.update(row.id, 'edit', payload);
+    showSuccessNotification('Date updated.');
+    inlineDatePopups.get(row.id)?.hide();
+    await invalidateAll();
+  } catch (e: unknown) {
+    showErrorNotification(e instanceof Error ? e.message : 'Failed to update date.');
+  } finally {
+    inlineDateSaving.value = false;
+  }
+}
 </script>
+
+<style scoped>
+.tf-inline-date-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  margin: 0 -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dashed;
+  text-underline-offset: 2px;
+}
+
+.tf-inline-date-btn:hover {
+  color: var(--q-primary);
+  background: color-mix(in srgb, var(--q-primary) 8%, transparent);
+}
+</style>

@@ -113,6 +113,9 @@ export const procurementStockQueryKeys = {
   shipmentsDashboard: (tenantId: number) =>
     ['procurementStock', 'shipmentsDashboard', tenantId] as const,
 
+  unsoldStockDashboard: (tenantId: number) =>
+    ['procurementStock', 'unsoldStockDashboard', tenantId] as const,
+
   batchCodeLists: (tenantId: number) =>
     ['procurementStock', 'batchCodeLists', { tenantId }] as const,
 

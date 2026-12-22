@@ -22,4 +22,5 @@ export const tasksQueryKeys = {
     ] as const,
   projects: (tenantId: number | null) => [...root, 'projects', tenantId] as const,
   appMembers: (tenantId: number | null) => [...root, 'appMembers', tenantId] as const,
+  dashboardSummary: (tenantId: number | null) => [...root, 'dashboardSummary', tenantId ?? 0] as const,
 };

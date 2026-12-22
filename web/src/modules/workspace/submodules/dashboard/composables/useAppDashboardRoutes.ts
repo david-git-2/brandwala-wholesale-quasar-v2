@@ -48,5 +48,11 @@ export const useAppDashboardRoutes = (tenantSlugOverride?: string) => {
     thriftCodReport: () => withSlug('thrift-cod-report'),
     thriftSales: () => withSlug('thrift-sales-page'),
     collectionLogs: () => withSlug('app-collections-page'),
+    bills: (query?: RouteQuery) =>
+      withSlug('app-bills-page', query ? { query } : undefined),
+    billDetail: (billId: string | number) =>
+      withSlug('app-bill-detail-page', { params: { billId: String(billId) } }),
+    proxyPurchaseHome: () => withSlug('proxy-purchase-home-page'),
+    tasks: () => withSlug('app-tasks'),
   };
 };

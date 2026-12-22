@@ -1456,4 +1456,21 @@ export const ppPurchaseRequestRepository = {
     if (error) throw error;
     return data;
   },
+
+  async getProxyPurchaseDashboardSummary(tenantId: number): Promise<{
+    requests: number;
+    in_flight: number;
+    total: number;
+  }> {
+    const { data, error } = await supabase.rpc('rpc_proxy_purchase_dashboard_summary', {
+      p_tenant_id: tenantId,
+    });
+    if (error) throw error;
+    const obj = (data ?? {}) as Record<string, unknown>;
+    return {
+      requests: Number(obj.requests ?? 0),
+      in_flight: Number(obj.in_flight ?? 0),
+      total: Number(obj.total ?? 0),
+    };
+  },
 };

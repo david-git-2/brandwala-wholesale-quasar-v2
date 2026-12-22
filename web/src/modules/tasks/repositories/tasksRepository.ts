@@ -231,6 +231,27 @@ const listAppTenantMembers = async (tenantId: number): Promise<AppTenantMember[]
   return data.map(parseAppTenantMember).filter((m): m is AppTenantMember => m !== null);
 };
 
+export type TasksDashboardSummary = {
+  open_total: number;
+  overdue: number;
+  due_today: number;
+  in_progress: number;
+};
+
+const getTasksDashboardSummary = async (tenantId: number): Promise<TasksDashboardSummary> => {
+  const { data, error } = await supabase.rpc('rpc_tasks_dashboard_summary', {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw error;
+  const obj = isRecord(data) ? data : {};
+  return {
+    open_total: Number(obj.open_total ?? 0),
+    overdue: Number(obj.overdue ?? 0),
+    due_today: Number(obj.due_today ?? 0),
+    in_progress: Number(obj.in_progress ?? 0),
+  };
+};
+
 export const tasksRepository = {
   listTasksCursor,
   createTask,
@@ -242,4 +263,5 @@ export const tasksRepository = {
   updateTaskProject,
   deleteTaskProject,
   listAppTenantMembers,
+  getTasksDashboardSummary,
 };

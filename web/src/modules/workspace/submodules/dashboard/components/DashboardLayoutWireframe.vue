@@ -251,13 +251,20 @@
         </div>
       </div>
 
-      <!-- Unpaid AR Bills: Person name + status + due amount below on left, total count + total amount + View all on right -->
+      <!-- Unpaid AR/AP Bills: Person name + status + due amount below on left, total count + total amount + View all on right -->
       <div v-else-if="card.rightVisual === 'person_amounts'" class="wf-card-body">
         <div class="wf-person-list">
+          <div
+            v-if="!isUnpaidBillsLoading && (!card.personRows || card.personRows.length === 0)"
+            class="text-caption text-grey-6 q-py-xs"
+          >
+            No unpaid bills
+          </div>
           <div
             v-for="row in card.personRows"
             :key="row.id"
             class="wf-person-row"
+            @click="onUnpaidBillRowClick(card.id, row.id)"
           >
             <div class="row items-center justify-between no-wrap q-gutter-x-xs">
               <div class="row items-center q-gutter-x-xs min-width-0 no-wrap">
@@ -274,14 +281,20 @@
 
         <div class="wf-right-col column items-end justify-between">
           <div class="wf-attention-top column items-end">
-            <div class="wf-attention-num">{{ card.attentionTotal }}</div>
+            <div class="wf-attention-num">{{
+              isUnpaidBillsLoading ? '…' : card.attentionTotal
+            }}</div>
             <div class="wf-attention-label">{{ card.attentionLabel }}</div>
             <div v-if="card.subNote" class="wf-attention-amount">
-              {{ card.subNote }}
+              {{ isUnpaidBillsLoading ? '…' : card.subNote }}
             </div>
           </div>
 
-          <button type="button" class="wf-card-cta row items-center q-gutter-x-xs">
+          <button
+            type="button"
+            class="wf-card-cta row items-center q-gutter-x-xs"
+            @click="onUnpaidBillsViewAll(card.id)"
+          >
             <span>View all</span>
             <q-icon name="ph ph-arrow-right" size="13px" />
           </button>
@@ -292,10 +305,16 @@
       <div v-else-if="card.rightVisual === 'split_bar'" class="wf-alt-body">
         <div class="row items-baseline justify-between no-wrap">
           <div class="row items-baseline q-gutter-x-sm">
-            <span class="wf-alt-hero-num">{{ card.attentionTotal }}</span>
+            <span class="wf-alt-hero-num">{{
+              isProxyPurchaseLoading ? '…' : card.attentionTotal
+            }}</span>
             <span class="wf-attention-label">{{ card.attentionLabel }}</span>
           </div>
-          <button type="button" class="wf-card-cta row items-center q-gutter-x-xs">
+          <button
+            type="button"
+            class="wf-card-cta row items-center q-gutter-x-xs"
+            @click="onProxyPurchaseViewAll"
+          >
             <span>View all</span>
             <q-icon name="ph ph-arrow-right" size="13px" />
           </button>
@@ -321,7 +340,9 @@
               <span class="wf-chip-dot" :class="`wf-dot--${chip.tone}`" />
               <span class="wf-split-stat-label">{{ chip.label }}</span>
             </div>
-            <div class="wf-split-stat-num">{{ chip.count }}</div>
+            <div class="wf-split-stat-num">{{
+              isProxyPurchaseLoading ? '…' : chip.count
+            }}</div>
           </div>
         </div>
       </div>
@@ -332,42 +353,34 @@
           <div class="row items-center q-gutter-x-md no-wrap">
             <svg viewBox="0 0 64 64" class="wf-stock-ring-svg" aria-hidden="true">
               <circle cx="32" cy="32" r="24" class="wf-ring-track" />
-              <!-- Available (~84.6% of 150.8 circumference) -->
               <circle
+                v-for="seg in stockRingSegments(card)"
+                :key="seg.key"
                 cx="32"
                 cy="32"
                 r="24"
-                class="wf-ring-seg wf-ring--success"
-                stroke-dasharray="127 151"
-                stroke-dashoffset="0"
-              />
-              <!-- Reserved (~12.3%) -->
-              <circle
-                cx="32"
-                cy="32"
-                r="24"
-                class="wf-ring-seg wf-ring--info"
-                stroke-dasharray="18 151"
-                stroke-dashoffset="-127"
-              />
-              <!-- QC hold (~3.1%) -->
-              <circle
-                cx="32"
-                cy="32"
-                r="24"
-                class="wf-ring-seg wf-ring--warning"
-                stroke-dasharray="5 151"
-                stroke-dashoffset="-145"
+                class="wf-ring-seg"
+                :class="`wf-ring--${seg.tone}`"
+                :stroke-dasharray="seg.dashArray"
+                :stroke-dashoffset="seg.dashOffset"
               />
             </svg>
             <div>
-              <div class="wf-alt-hero-num">{{ card.attentionTotal }}</div>
+              <div class="wf-alt-hero-num">{{
+                isUnsoldStockLoading ? '…' : card.attentionTotal
+              }}</div>
               <div class="wf-attention-label">{{ card.attentionLabel }}</div>
-              <div v-if="card.subNote" class="wf-stock-val">{{ card.subNote }}</div>
+              <div v-if="card.subNote" class="wf-stock-val">{{
+                isUnsoldStockLoading ? '…' : card.subNote
+              }}</div>
             </div>
           </div>
 
-          <button type="button" class="wf-card-cta row items-center q-gutter-x-xs">
+          <button
+            type="button"
+            class="wf-card-cta row items-center q-gutter-x-xs"
+            @click="onUnsoldStockViewAll"
+          >
             <span>View all</span>
             <q-icon name="ph ph-arrow-right" size="13px" />
           </button>
@@ -383,7 +396,9 @@
               <span class="wf-chip-dot" :class="`wf-dot--${chip.tone}`" />
               <span class="wf-split-stat-label ellipsis">{{ chip.label }}</span>
             </div>
-            <div class="wf-stock-col-num">{{ chip.count.toLocaleString() }}</div>
+            <div class="wf-stock-col-num">{{
+              isUnsoldStockLoading ? '…' : chip.count.toLocaleString()
+            }}</div>
           </div>
         </div>
       </div>
@@ -392,10 +407,16 @@
       <div v-else-if="card.rightVisual === 'task_bars'" class="wf-alt-body">
         <div class="row items-baseline justify-between no-wrap">
           <div class="row items-baseline q-gutter-x-sm">
-            <span class="wf-alt-hero-num">{{ card.attentionTotal }}</span>
+            <span class="wf-alt-hero-num">{{
+              isTasksLoading ? '…' : card.attentionTotal
+            }}</span>
             <span class="wf-attention-label">{{ card.attentionLabel }}</span>
           </div>
-          <button type="button" class="wf-card-cta row items-center q-gutter-x-xs">
+          <button
+            type="button"
+            class="wf-card-cta row items-center q-gutter-x-xs"
+            @click="onTasksViewAll"
+          >
             <span>View all</span>
             <q-icon name="ph ph-arrow-right" size="13px" />
           </button>
@@ -415,7 +436,9 @@
                 :style="{ width: `${Math.round((chip.count / Number(card.attentionTotal || 1)) * 100)}%` }"
               />
             </div>
-            <span class="wf-task-bar-num">{{ chip.count }}</span>
+            <span class="wf-task-bar-num">{{
+              isTasksLoading ? '…' : chip.count
+            }}</span>
           </div>
         </div>
       </div>
@@ -678,9 +701,17 @@ import TfCraftTabs, { type TfCraftTab } from 'src/components/ui/TfCraftTabs.vue'
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { canAccessModule } from 'src/modules/workspace/submodules/navigation/modulePermissions';
 import { useCollectionLogDashboardQuery } from 'src/modules/finance/submodules/bills_pays/composables/useCollectionLogDashboardQuery';
+import { useUnpaidBillsDashboardQuery } from 'src/modules/finance/submodules/bills_pays/composables/useUnpaidBillsDashboardQuery';
 import { useShopOrdersDashboardQuery } from 'src/modules/shop_order/composables/useShopOrdersDashboardQuery';
 import { useDropshipOrdersDashboardQuery } from 'src/modules/shop_order/composables/useDropshipOrdersDashboardQuery';
 import { useShipmentsDashboardQuery } from 'src/modules/procurement_stock/composables/useShipmentsDashboardQuery';
+import { useUnsoldStockDashboardQuery } from 'src/modules/procurement_stock/composables/useUnsoldStockDashboardQuery';
+import { useProxyPurchaseDashboardQuery } from 'src/modules/proxy_purchase/composables/useProxyPurchaseDashboardQuery';
+import { useTasksDashboardQuery } from 'src/modules/tasks/composables/useTasksDashboardQuery';
+import {
+  formatDashboardCount,
+  formatDashboardMoneyFull,
+} from '../utils/formatDashboardMetric';
 import { useAppDashboardRoutes } from '../composables/useAppDashboardRoutes';
 import {
   DASHBOARD_BENTO_CARDS,
@@ -745,6 +776,52 @@ const canViewShipments = computed(() =>
   }),
 );
 
+const canViewBills = computed(() =>
+  canAccessModule({
+    scope: authStore.scope,
+    tenantId: authStore.tenantId,
+    customerGroupId: authStore.customerGroupId,
+    role: authStore.matchedRole,
+    moduleKey: 'global_invoice',
+    activeModuleKeys: authStore.activeModuleKeys,
+    action: 'view',
+    effectiveGrants: authStore.access?.effectiveGrants,
+    isAdmin: authStore.access?.isAdmin,
+  }),
+);
+
+const canViewProxyPurchase = computed(() =>
+  canAccessModule({
+    scope: authStore.scope,
+    tenantId: authStore.tenantId,
+    customerGroupId: authStore.customerGroupId,
+    role: authStore.matchedRole,
+    moduleKey: 'proxy_purchase',
+    activeModuleKeys: authStore.activeModuleKeys,
+    action: 'view',
+    effectiveGrants: authStore.access?.effectiveGrants,
+    isAdmin: authStore.access?.isAdmin,
+  }),
+);
+
+const canViewGlobalStock = computed(() =>
+  canAccessModule({
+    scope: authStore.scope,
+    tenantId: authStore.tenantId,
+    customerGroupId: authStore.customerGroupId,
+    role: authStore.matchedRole,
+    moduleKey: 'global_stock',
+    activeModuleKeys: authStore.activeModuleKeys,
+    action: 'view',
+    effectiveGrants: authStore.access?.effectiveGrants,
+    isAdmin: authStore.access?.isAdmin,
+  }),
+);
+
+const canViewTasks = computed(
+  () => authStore.scope === 'app' && activeTenantId.value > 0,
+);
+
 const {
   data: collectionLogSummary,
   isPending: isCollectionLogPending,
@@ -765,6 +842,26 @@ const {
   isPending: isShipmentsPending,
 } = useShipmentsDashboardQuery(booksTenantId, canViewShipments);
 
+const {
+  data: unpaidBillsSummary,
+  isPending: isUnpaidBillsPending,
+} = useUnpaidBillsDashboardQuery(booksTenantId, canViewBills);
+
+const {
+  data: proxyPurchaseSummary,
+  isPending: isProxyPurchasePending,
+} = useProxyPurchaseDashboardQuery(activeTenantId, canViewProxyPurchase);
+
+const {
+  data: unsoldStockSummary,
+  isPending: isUnsoldStockPending,
+} = useUnsoldStockDashboardQuery(booksTenantId, canViewGlobalStock);
+
+const {
+  data: tasksSummary,
+  isPending: isTasksPending,
+} = useTasksDashboardQuery(activeTenantId, canViewTasks);
+
 const isCollectionLogLoading = computed(
   () => canViewCollectionLog.value && booksTenantId.value > 0 && isCollectionLogPending.value,
 );
@@ -781,6 +878,22 @@ const isShipmentsLoading = computed(
   () => canViewShipments.value && booksTenantId.value > 0 && isShipmentsPending.value,
 );
 
+const isUnpaidBillsLoading = computed(
+  () => canViewBills.value && booksTenantId.value > 0 && isUnpaidBillsPending.value,
+);
+
+const isProxyPurchaseLoading = computed(
+  () => canViewProxyPurchase.value && activeTenantId.value > 0 && isProxyPurchasePending.value,
+);
+
+const isUnsoldStockLoading = computed(
+  () => canViewGlobalStock.value && booksTenantId.value > 0 && isUnsoldStockPending.value,
+);
+
+const isTasksLoading = computed(
+  () => canViewTasks.value && isTasksPending.value,
+);
+
 const orderVendorRows = computed(() => ordersSummary.value?.by_vendor ?? []);
 
 const bentoCards = computed<readonly BentoCardMock[]>(() => {
@@ -788,6 +901,10 @@ const bentoCards = computed<readonly BentoCardMock[]>(() => {
   const ordSummary = ordersSummary.value;
   const dropSummary = dropshipOrdersSummary.value;
   const shipSummary = shipmentsSummary.value;
+  const unpaidSummary = unpaidBillsSummary.value;
+  const ppSummary = proxyPurchaseSummary.value;
+  const stockSummary = unsoldStockSummary.value;
+  const tSummary = tasksSummary.value;
   return DASHBOARD_BENTO_CARDS.map((card) => {
     if (card.id === 'collection_log') {
       const countByKey: Record<string, number> = {
@@ -855,6 +972,80 @@ const bentoCards = computed<readonly BentoCardMock[]>(() => {
         })),
       };
     }
+    if (card.id === 'ar_bills_unpaid' || card.id === 'ap_bills_unpaid') {
+      const side = card.id === 'ar_bills_unpaid' ? unpaidSummary?.ar : unpaidSummary?.ap;
+      return {
+        ...card,
+        attentionTotal: side?.total_count ?? 0,
+        subNote: formatDashboardMoneyFull(side?.total_due ?? 0),
+        personRows: (side?.rows ?? []).map((row) => ({
+          id: String(row.id),
+          person: row.person,
+          statusLabel: row.status === 'partial' ? 'Partially paid' : 'Full due',
+          dueAmount: formatDashboardMoneyFull(row.due_amount),
+          tone: row.status === 'partial' ? 'info' : 'error',
+        })),
+      };
+    }
+    if (card.id === 'proxy_purchase') {
+      const countByKey: Record<string, number> = {
+        requests: ppSummary?.requests ?? 0,
+        in_flight: ppSummary?.in_flight ?? 0,
+      };
+      return {
+        ...card,
+        attentionTotal: ppSummary?.total ?? 0,
+        chips: card.chips.map((chip) => ({
+          ...chip,
+          count: countByKey[chip.key] ?? 0,
+        })),
+      };
+    }
+    if (card.id === 'unsold_stock') {
+      return {
+        ...card,
+        attentionTotal: formatDashboardCount(stockSummary?.total_qty ?? 0),
+        subNote: `${formatDashboardMoneyFull(stockSummary?.total_value_bdt ?? 0)} value`,
+        chips: [
+          {
+            key: 'available',
+            label: 'Available',
+            count: stockSummary?.available_qty ?? 0,
+            tone: 'success',
+            group: 'primary',
+          },
+          {
+            key: 'held',
+            label: 'Held',
+            count: stockSummary?.held_qty ?? 0,
+            tone: 'warning',
+            group: 'primary',
+          },
+          {
+            key: 'unsellable',
+            label: 'Unsellable',
+            count: stockSummary?.unsellable_qty ?? 0,
+            tone: 'info',
+            group: 'primary',
+          },
+        ],
+      };
+    }
+    if (card.id === 'tasks') {
+      const countByKey: Record<string, number> = {
+        overdue: tSummary?.overdue ?? 0,
+        due_today: tSummary?.due_today ?? 0,
+        in_progress: tSummary?.in_progress ?? 0,
+      };
+      return {
+        ...card,
+        attentionTotal: tSummary?.open_total ?? 0,
+        chips: card.chips.map((chip) => ({
+          ...chip,
+          count: countByKey[chip.key] ?? 0,
+        })),
+      };
+    }
     return card;
   });
 });
@@ -883,6 +1074,56 @@ function onTotalCardViewAll(cardId: string) {
 function onShipmentsViewAll() {
   if (!canViewShipments.value) return;
   void router.push(appRoutes.procurementShipmentList());
+}
+
+function onUnpaidBillsViewAll(cardId: string) {
+  if (!canViewBills.value) return;
+  if (cardId === 'ar_bills_unpaid' || cardId === 'ap_bills_unpaid') {
+    void router.push(appRoutes.bills());
+  }
+}
+
+function onUnpaidBillRowClick(cardId: string, billId: string) {
+  if (!canViewBills.value) return;
+  if ((cardId === 'ar_bills_unpaid' || cardId === 'ap_bills_unpaid') && Number(billId) > 0) {
+    void router.push(appRoutes.billDetail(billId));
+  }
+}
+
+function onProxyPurchaseViewAll() {
+  if (!canViewProxyPurchase.value) return;
+  void router.push(appRoutes.proxyPurchaseHome());
+}
+
+function onUnsoldStockViewAll() {
+  if (!canViewGlobalStock.value) return;
+  void router.push(appRoutes.procurementStockList());
+}
+
+function onTasksViewAll() {
+  if (!canViewTasks.value) return;
+  void router.push(appRoutes.tasks());
+}
+
+function stockRingSegments(card: BentoCardMock) {
+  const circumference = 2 * Math.PI * 24;
+  const chips = primaryChips(card);
+  const total = chips.reduce((sum, c) => sum + Math.max(0, c.count), 0);
+  if (total <= 0) return [];
+  let offset = 0;
+  return chips
+    .filter((c) => c.count > 0)
+    .map((c) => {
+      const len = (c.count / total) * circumference;
+      const seg = {
+        key: c.key,
+        tone: c.tone,
+        dashArray: `${len.toFixed(1)} ${Math.ceil(circumference)}`,
+        dashOffset: (-offset).toFixed(1),
+      };
+      offset += len;
+      return seg;
+    });
 }
 
 const activeTab = ref<'ops' | 'cash' | 'courier'>('ops');

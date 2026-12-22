@@ -308,6 +308,31 @@ const createAndPostMovement = async (payload: {
   return data;
 };
 
+export type UnsoldStockDashboardSummary = {
+  available_qty: number;
+  held_qty: number;
+  unsellable_qty: number;
+  total_qty: number;
+  total_value_bdt: number;
+};
+
+const getUnsoldStockDashboardSummary = async (
+  tenantId: number,
+): Promise<UnsoldStockDashboardSummary> => {
+  const { data, error } = await db.rpc('rpc_unsold_stock_dashboard_summary', {
+    p_tenant_id: tenantId,
+  });
+  if (error) throw error;
+  const obj = (data ?? {}) as Record<string, unknown>;
+  return {
+    available_qty: Number(obj.available_qty ?? 0),
+    held_qty: Number(obj.held_qty ?? 0),
+    unsellable_qty: Number(obj.unsellable_qty ?? 0),
+    total_qty: Number(obj.total_qty ?? 0),
+    total_value_bdt: Number(obj.total_value_bdt ?? 0),
+  };
+};
+
 export const globalStockRepository = {
   listPaginated,
   listCursor,
@@ -315,4 +340,5 @@ export const globalStockRepository = {
   fetchStocksByShipmentItem,
   saveStockSplits,
   createAndPostMovement,
+  getUnsoldStockDashboardSummary,
 };
