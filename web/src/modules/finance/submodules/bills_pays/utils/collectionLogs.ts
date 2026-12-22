@@ -113,6 +113,14 @@ export function todayYmd(): string {
   return `${y}-${m}-${d}`;
 }
 
+export function isValidYmd(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  if (!y || !m || !d) return false;
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
 export function validateCreateCollectionLog(input: CreateCollectionLogInput): string | null {
   const hasProfile = input.profile_id !== null && input.profile_id > 0;
   const hasExternal = typeof input.external_name === 'string' && input.external_name.trim().length > 0;
@@ -126,12 +134,12 @@ export function validateCreateCollectionLog(input: CreateCollectionLogInput): st
     if (!input.instrument_type) return 'Instrument type is required.';
     if (!input.cheque_number?.trim()) return 'Cheque / reference number is required.';
     if (!input.bank_name?.trim()) return 'Bank name is required.';
-    if (!input.cheque_date) return 'Cheque date is required.';
+    if (!input.cheque_date || !isValidYmd(input.cheque_date)) return 'Valid cheque date (YYYY-MM-DD) is required.';
     if (input.expected_amount === null) return 'Expected amount is required for pending instruments.';
   }
   if (input.entry_kind === 'cash_reminder') {
     if (!input.reminder_action) return 'Reminder action (call or visit) is required.';
-    if (!input.scheduled_date) return 'Scheduled date is required.';
+    if (!input.scheduled_date || !isValidYmd(input.scheduled_date)) return 'Valid scheduled date (YYYY-MM-DD) is required.';
   }
   return null;
 }

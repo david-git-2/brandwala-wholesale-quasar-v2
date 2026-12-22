@@ -207,6 +207,17 @@
                   @before-show="openInlineDate(props.row)"
                 >
                   <q-card flat bordered>
+                    <div class="q-pa-xs">
+                      <q-input
+                        v-model="inlineDateDraft"
+                        outlined
+                        dense
+                        hide-bottom-space
+                        mask="####-##-##"
+                        placeholder="YYYY-MM-DD"
+                        @keyup.enter="saveInlineDate(props.row)"
+                      />
+                    </div>
                     <q-date v-model="inlineDateDraft" mask="YYYY-MM-DD" minimal />
                     <q-separator />
                     <q-card-actions align="right" class="q-px-sm q-py-xs q-gutter-xs">
@@ -218,7 +229,7 @@
                         color="primary"
                         label="Save"
                         :loading="inlineDateSaving"
-                        :disable="!inlineDateDraft || inlineDateSaving"
+                        :disable="!isValidYmd(inlineDateDraft) || inlineDateSaving"
                         @click="saveInlineDate(props.row)"
                       />
                     </q-card-actions>
@@ -264,6 +275,14 @@
                   label="View Pay"
                   :to="{ name: 'app-pay-detail-page', params: { payId: String(props.row.deposit_pays_id) } }"
                 />
+                <TfBtn
+                  variant="icon"
+                  icon="ph ph-copy"
+                  aria-label="Copy entry"
+                  @click="openCopy(props.row)"
+                >
+                  <q-tooltip>Copy</q-tooltip>
+                </TfBtn>
               </template>
               <template v-else>
                 <TfBtn
@@ -282,58 +301,66 @@
                 />
 
                 <TfBtn
-                  v-if="isRowActive(props.row)"
                   variant="icon"
                   icon="ph ph-dots-three-vertical"
                   aria-label="More actions"
                 >
                   <q-menu auto-close>
                     <q-list dense style="min-width: 160px">
-                      <q-item clickable @click="openEdit(props.row)">
+                      <q-item clickable @click="openCopy(props.row)">
                         <q-item-section avatar style="min-width: 28px">
-                          <q-icon name="ph ph-pencil-simple" size="16px" />
+                          <q-icon name="ph ph-copy" size="16px" />
                         </q-item-section>
-                        <q-item-section>Edit</q-item-section>
+                        <q-item-section>Copy</q-item-section>
                       </q-item>
 
-                      <template v-if="props.row.entry_kind === 'cheque'">
-                        <q-item
-                          v-if="props.row.status === 'in_hand'"
-                          clickable
-                          @click="onAction(props.row, 'submit_cheque')"
-                        >
+                      <template v-if="isRowActive(props.row)">
+                        <q-item clickable @click="openEdit(props.row)">
                           <q-item-section avatar style="min-width: 28px">
-                            <q-icon name="ph ph-bank" size="16px" />
+                            <q-icon name="ph ph-pencil-simple" size="16px" />
                           </q-item-section>
-                          <q-item-section>Submit to Bank</q-item-section>
+                          <q-item-section>Edit</q-item-section>
                         </q-item>
-                        <q-item
-                          clickable
-                          @click="onPromptAction(props.row, 'bounce_cheque', 'Bounce reason (optional)')"
-                        >
-                          <q-item-section avatar style="min-width: 28px">
-                            <q-icon name="ph ph-warning-circle" size="16px" color="negative" />
-                          </q-item-section>
-                          <q-item-section class="text-negative">Mark Bounced</q-item-section>
-                        </q-item>
-                      </template>
 
-                      <template v-else>
-                        <q-item clickable @click="onReschedule(props.row)">
-                          <q-item-section avatar style="min-width: 28px">
-                            <q-icon name="ph ph-calendar" size="16px" />
-                          </q-item-section>
-                          <q-item-section>Reschedule</q-item-section>
-                        </q-item>
-                        <q-item
-                          clickable
-                          @click="onPromptAction(props.row, 'mark_not_fulfilled', 'Attempt note (optional)')"
-                        >
-                          <q-item-section avatar style="min-width: 28px">
-                            <q-icon name="ph ph-x-circle" size="16px" color="negative" />
-                          </q-item-section>
-                          <q-item-section class="text-negative">Not Fulfilled</q-item-section>
-                        </q-item>
+                        <template v-if="props.row.entry_kind === 'cheque'">
+                          <q-item
+                            v-if="props.row.status === 'in_hand'"
+                            clickable
+                            @click="onAction(props.row, 'submit_cheque')"
+                          >
+                            <q-item-section avatar style="min-width: 28px">
+                              <q-icon name="ph ph-bank" size="16px" />
+                            </q-item-section>
+                            <q-item-section>Submit to Bank</q-item-section>
+                          </q-item>
+                          <q-item
+                            clickable
+                            @click="onPromptAction(props.row, 'bounce_cheque', 'Bounce reason (optional)')"
+                          >
+                            <q-item-section avatar style="min-width: 28px">
+                              <q-icon name="ph ph-warning-circle" size="16px" color="negative" />
+                            </q-item-section>
+                            <q-item-section class="text-negative">Mark Bounced</q-item-section>
+                          </q-item>
+                        </template>
+
+                        <template v-else>
+                          <q-item clickable @click="onReschedule(props.row)">
+                            <q-item-section avatar style="min-width: 28px">
+                              <q-icon name="ph ph-calendar" size="16px" />
+                            </q-item-section>
+                            <q-item-section>Reschedule</q-item-section>
+                          </q-item>
+                          <q-item
+                            clickable
+                            @click="onPromptAction(props.row, 'mark_not_fulfilled', 'Attempt note (optional)')"
+                          >
+                            <q-item-section avatar style="min-width: 28px">
+                              <q-icon name="ph ph-x-circle" size="16px" color="negative" />
+                            </q-item-section>
+                            <q-item-section class="text-negative">Not Fulfilled</q-item-section>
+                          </q-item>
+                        </template>
                       </template>
                     </q-list>
                   </q-menu>
@@ -365,6 +392,7 @@
       :tenant-id="operatingTenantId"
       :books-tenant-id="booksTenantId"
       :edit-item="editTarget"
+      :copy-item="copyTarget"
       :focus-field="editFocusField"
       @created="invalidateAll"
     />
@@ -423,6 +451,7 @@ import {
   formatCollectionStatusLabel,
   getCollectionDueTimingBadge,
   getCollectionLogInvalidationKeys,
+  isValidYmd,
   resolveAllDatePreset,
   resolveDatePreset,
   todayYmd,
@@ -454,6 +483,7 @@ const showCreate = ref(false);
 const showRealize = ref(false);
 const realizeTarget = ref<CollectionLogItem | null>(null);
 const editTarget = ref<CollectionLogItem | null>(null);
+const copyTarget = ref<CollectionLogItem | null>(null);
 const editFocusField = ref<'scheduled_date' | null>(null);
 const inlineDateDraft = ref('');
 const inlineDateSaving = ref(false);
@@ -580,12 +610,21 @@ async function invalidateAll() {
 
 function openCreate() {
   editTarget.value = null;
+  copyTarget.value = null;
   editFocusField.value = null;
   showCreate.value = true;
 }
 
 function openEdit(item: CollectionLogItem) {
   editTarget.value = item;
+  copyTarget.value = null;
+  editFocusField.value = null;
+  showCreate.value = true;
+}
+
+function openCopy(item: CollectionLogItem) {
+  editTarget.value = null;
+  copyTarget.value = item;
   editFocusField.value = null;
   showCreate.value = true;
 }
@@ -633,6 +672,7 @@ function submitPromptAction() {
 
 function onReschedule(item: CollectionLogItem) {
   editTarget.value = item;
+  copyTarget.value = null;
   editFocusField.value = 'scheduled_date';
   showCreate.value = true;
 }
@@ -657,7 +697,7 @@ function openInlineDate(row: CollectionLogItem) {
 
 async function saveInlineDate(row: CollectionLogItem) {
   const newDate = inlineDateDraft.value;
-  if (!newDate || inlineDateSaving.value) return;
+  if (!isValidYmd(newDate) || inlineDateSaving.value) return;
 
   const currentDate = row.entry_kind === 'cheque' ? row.cheque_date : row.scheduled_date;
   if (newDate === currentDate) {

@@ -135,7 +135,8 @@
                 outlined
                 dense
                 hide-bottom-space
-                readonly
+                mask="####-##-##"
+                placeholder="YYYY-MM-DD"
                 label="Cheque / Maturity Date *"
               >
                 <template #append>
@@ -189,7 +190,8 @@
                 outlined
                 dense
                 hide-bottom-space
-                readonly
+                mask="####-##-##"
+                placeholder="YYYY-MM-DD"
                 label="Scheduled Date *"
                 :class="{ 'tf-highlight-date': focusField === 'scheduled_date' }"
               >
@@ -281,6 +283,7 @@ const props = defineProps<{
   tenantId: number;
   booksTenantId: number;
   editItem?: CollectionLogItem | null;
+  copyItem?: CollectionLogItem | null;
   focusField?: 'scheduled_date' | null;
 }>();
 
@@ -379,26 +382,27 @@ function resetForm() {
 }
 
 watch(
-  [open, () => props.editItem] as const,
-  ([isOpen, item]) => {
+  [open, () => props.editItem, () => props.copyItem] as const,
+  ([isOpen, item, copy]) => {
     if (!isOpen) return;
     formError.value = null;
     idempotencyKey.value = crypto.randomUUID();
-    if (item) {
-      entryKind.value = item.entry_kind;
-      partyMode.value = item.profile_id ? 'customer' : 'external';
-      profileId.value = item.profile_id;
-      externalName.value = item.external_name ?? '';
-      externalPhone.value = item.external_phone ?? '';
-      instrumentType.value = item.instrument_type ?? 'cheque';
-      chequeNumber.value = item.cheque_number ?? '';
-      bankName.value = item.bank_name ?? '';
-      chequeDate.value = item.cheque_date ?? todayYmd();
-      reminderAction.value = item.reminder_action ?? 'call';
-      scheduledDate.value = item.scheduled_date ?? todayYmd();
-      expectedAmount.value = item.expected_amount;
-      notes.value = item.notes ?? '';
-      schedPopupOpen.value = props.focusField === 'scheduled_date';
+    const source = item ?? copy;
+    if (source) {
+      entryKind.value = source.entry_kind;
+      partyMode.value = source.profile_id ? 'customer' : 'external';
+      profileId.value = source.profile_id;
+      externalName.value = source.external_name ?? '';
+      externalPhone.value = source.external_phone ?? '';
+      instrumentType.value = source.instrument_type ?? 'cheque';
+      chequeNumber.value = source.cheque_number ?? '';
+      bankName.value = source.bank_name ?? '';
+      chequeDate.value = source.cheque_date ?? todayYmd();
+      reminderAction.value = source.reminder_action ?? 'call';
+      scheduledDate.value = source.scheduled_date ?? todayYmd();
+      expectedAmount.value = item ? item.expected_amount : (source.expected_amount ?? source.collected_amount);
+      notes.value = source.notes ?? '';
+      schedPopupOpen.value = Boolean(item) && props.focusField === 'scheduled_date';
     } else {
       schedPopupOpen.value = false;
       resetForm();
