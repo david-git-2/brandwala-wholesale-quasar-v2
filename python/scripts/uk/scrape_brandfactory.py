@@ -19,6 +19,10 @@ from pathlib import Path
 from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
+
+from catalog_refresh_lib import add_tenant_argument, log_scrape, tenant_id_from_args
+
 ROOT_DIR = SCRIPT_DIR.parents[2]
 DEFAULT_OUT = ROOT_DIR / "python" / "data" / "uk" / "out" / "bf_data.json"
 WEB_ENV_FILE = ROOT_DIR / "web" / ".env"
@@ -61,6 +65,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--limit", type=int, default=0, help="Stop after N products (0 = all).")
     p.add_argument("--skip-sync", action="store_true", help="Write JSON only; do not upsert products.")
     p.add_argument("--dry-run", action="store_true", help="After scrape, run product sync as dry-run.")
+    add_tenant_argument(p, 15)
     return p.parse_args()
 
 
@@ -122,6 +127,9 @@ def main() -> None:
     if not args.password:
         raise SystemExit("Set BF_PASSWORD in .env or pass --password")
 
+    started = time.perf_counter()
+    tenant_id = tenant_id_from_args(args, 15)
+
     parsed = urllib.parse.urlparse(args.url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
     client = OcClient(origin, token_from_url(args.url))
@@ -180,13 +188,22 @@ def main() -> None:
         return
 
     sync = SCRIPT_DIR / "sync_bf_products_to_supabase.py"
-    cmd = [sys.executable, str(sync), "--input", str(outfile)]
+    cmd = [sys.executable, str(sync), "--input", str(outfile), "--tenant-id", str(tenant_id)]
     if args.dry_run:
         cmd.append("--dry-run")
     if args.limit:
         cmd.append("--no-scope-reset")
     print("syncing products vendor_id=22 vendor_code=BF ...", file=sys.stderr)
-    raise SystemExit(subprocess.call(cmd))
+    rc = subprocess.call(cmd)
+    if rc == 0 and not args.dry_run and not args.limit:
+        log_scrape(
+            source="bf",
+            tenant_id=tenant_id,
+            products_updated=len(rows),
+            duration_seconds=max(1, round(time.perf_counter() - started)),
+            source_url=origin,
+        )
+    raise SystemExit(rc)
 
 
 if __name__ == "__main__":

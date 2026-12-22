@@ -17,6 +17,7 @@ const VENDOR_CATALOG_SOURCES: Record<string, string[]> = {
   PC: ['pc', 'pc_pricecheck'],
   WTS: ['wts', 'wts_excel'],
   ELF: ['elf'],
+  BF: ['bf'],
   KOBA_RETAIL: ['koba_retail'],
   KOBA_WHOLESALE: ['koba_wholesale'],
 };

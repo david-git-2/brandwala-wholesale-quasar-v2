@@ -18,6 +18,7 @@ SCRAPE_URLS: dict[str, str] = {
     "elf": "https://elfinternationalltd.com",
     "koba_retail": "https://www.kobareseller.com",
     "koba_wholesale": "https://www.kobainternational.com",
+    "bf": "https://orderlink.brandfactory.co.uk",
 }
 
 
