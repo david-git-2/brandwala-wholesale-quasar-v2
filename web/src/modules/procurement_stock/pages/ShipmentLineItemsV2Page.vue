@@ -262,20 +262,16 @@
           </q-btn>
 
           <q-btn
-            unelevated
+            outline
             dense
             no-caps
-            color="grey-2"
-            text-color="grey-9"
-            class="rounded-sq-btn border-grey text-weight-bold q-px-sm shipment-settings-trigger"
+            color="primary"
+            class="rounded-sq-btn text-weight-bold q-px-sm"
             icon="ph ph-gear-six"
             label="Details"
             size="sm"
-            aria-label="Details"
             @click="openSettingsDrawer('details')"
-          >
-            <q-tooltip>Details</q-tooltip>
-          </q-btn>
+          />
         </div>
       </div>
     </div>
@@ -2874,17 +2870,6 @@ const removeSheet = async (id: string) => {
 
 .shipment-items-top-section {
   background: #fff;
-}
-
-.shipment-settings-trigger {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-}
-
-.shipment-settings-trigger :deep(.q-icon) {
-  font-size: 17px;
 }
 
 .shipment-items-middle-section,

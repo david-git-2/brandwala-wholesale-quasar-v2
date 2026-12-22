@@ -771,6 +771,20 @@ BEGIN
     RAISE EXCEPTION 'expected +750 in main cashbook, got %', v_bal_post - v_bal_pre;
   END IF;
 
+  IF (
+    SELECT count(*)
+    FROM money_kernel.cash_bundles cb
+    JOIN money_kernel.cash_locations cl ON cl.id = cb.cash_location_id
+    JOIN money_kernel.cashbooks cbk ON cbk.id = cl.cashbook_id
+    WHERE cb.tenant_id = c.tenant_a
+      AND cbk.profile_id = c.cust_a
+      AND cl.location_code = 'main'
+      AND cb.currency_code = 'BDT'
+      AND cb.closed_at IS NULL
+  ) <> 1 THEN
+    RAISE EXCEPTION 'expected exactly 1 open main BDT bundle after collection log realization';
+  END IF;
+
   -- BUG-HUNT: double realization without idempotency key must fail
   BEGIN
     PERFORM public.rpc_realize_collection_log(jsonb_build_object(

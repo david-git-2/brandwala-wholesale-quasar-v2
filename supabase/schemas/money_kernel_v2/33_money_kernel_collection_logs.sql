@@ -589,6 +589,7 @@ DECLARE
   v_remainder         numeric(18, 4);
   v_child_id          bigint;
   v_deposit_idem      text;
+  v_main_bdt_bundle_id bigint;
 BEGIN
   IF v_tenant_id IS NULL OR v_id IS NULL THEN
     RAISE EXCEPTION 'invalid_arguments: tenant_id and id are required';
@@ -672,6 +673,12 @@ BEGIN
     v_deposit_idem := 'cl-realize-' || v_row.id || '-' || extract(epoch FROM clock_timestamp())::text;
   END IF;
 
+  IF upper(btrim(coalesce(v_row.currency_code, 'BDT'))) = 'BDT' THEN
+    v_main_bdt_bundle_id := public.fn_provision_kernel_cashbook_currency(
+      v_tenant_id, v_target_profile_id, 'BDT', 'main', 1
+    );
+  END IF;
+
   IF v_has_allocations THEN
     v_dep_res := public.rpc_collect_and_pay_bills(
       v_tenant_id,
@@ -679,7 +686,7 @@ BEGIN
       v_collected_amt,
       v_allocations,
       v_row.currency_code,
-      NULL,
+      v_main_bdt_bundle_id,
       NULL,
       NULL,
       v_meta,
@@ -694,7 +701,7 @@ BEGIN
       v_target_profile_id,
       v_collected_amt,
       v_row.currency_code,
-      NULL,
+      v_main_bdt_bundle_id,
       v_meta,
       v_deposit_idem,
       NULL,

@@ -745,9 +745,29 @@ BEGIN
     RETURNING id INTO v_point_id;
   END IF;
 
-  v_lot_id := money_kernel.fn_open_cash_bundle(
-    p_books_tenant_id, v_point_id, v_ccy, v_rate, NULL
-  );
+  IF v_ccy = 'BDT' THEN
+    SELECT pp.id INTO v_lot_id
+    FROM money_kernel.cash_bundles pp
+    WHERE pp.cash_location_id = v_point_id
+      AND pp.currency_code = 'BDT'
+      AND pp.books_rate = 1
+      AND pp.closed_at IS NULL
+    ORDER BY (
+      EXISTS (
+        SELECT 1
+        FROM money_kernel.cashbooks a
+        WHERE a.id = v_account_id
+          AND a.default_cash_bundle_id = pp.id
+      )
+    ) DESC, pp.id ASC
+    LIMIT 1;
+  END IF;
+
+  IF v_lot_id IS NULL THEN
+    v_lot_id := money_kernel.fn_open_cash_bundle(
+      p_books_tenant_id, v_point_id, v_ccy, v_rate, NULL
+    );
+  END IF;
 
   RETURN v_lot_id;
 END;
