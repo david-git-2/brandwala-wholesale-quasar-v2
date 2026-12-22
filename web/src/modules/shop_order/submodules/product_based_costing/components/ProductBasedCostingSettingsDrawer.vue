@@ -2,9 +2,9 @@
   <AppResizableOverlayPanel
     :model-value="modelValue"
     storage-key="product_based_costing.settings-drawer-width"
-    :default-width="520"
+    :default-width="defaultDrawerWidth"
     :min-width="360"
-    :max-width="960"
+    :max-width="maxDrawerWidth"
     aria-label="Costing file settings"
     @update:model-value="(val) => emit('update:modelValue', val)"
   >
@@ -464,6 +464,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const activeTab = ref('details');
+const defaultDrawerWidth = typeof window !== 'undefined' ? Math.round(window.innerWidth / 2) : 680;
+const maxDrawerWidth = Math.max(960, defaultDrawerWidth);
 
 const settingsTabs = [
   { name: 'details', label: 'Details', icon: 'ph ph-identification-badge' },

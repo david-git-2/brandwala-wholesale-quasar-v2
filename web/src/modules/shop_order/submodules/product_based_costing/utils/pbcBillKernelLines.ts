@@ -90,6 +90,13 @@ export function removePbcKernelLineForItemStock(
   });
 }
 
+export function removePbcKernelLinesForItem(
+  lines: Record<string, unknown>[],
+  costingItemId: number,
+): Record<string, unknown>[] {
+  return lines.filter((line) => kernelLinePbcItemId(line) !== costingItemId);
+}
+
 export function mergePbcStockIntoKernelLines(
   existing: Record<string, unknown>[],
   costingItemId: number,

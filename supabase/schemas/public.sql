@@ -33530,11 +33530,11 @@ begin
           (v_search_field = 'name' and (
             cardinality(v_tokens) = 0
             or (
-              (p.name ilike ('%' || v_tokens[1] || '%') or p.brand ilike ('%' || v_tokens[1] || '%'))
-              and (cardinality(v_tokens) < 2 or p.name ilike ('%' || v_tokens[2] || '%') or p.brand ilike ('%' || v_tokens[2] || '%'))
-              and (cardinality(v_tokens) < 3 or p.name ilike ('%' || v_tokens[3] || '%') or p.brand ilike ('%' || v_tokens[3] || '%'))
-              and (cardinality(v_tokens) < 4 or p.name ilike ('%' || v_tokens[4] || '%') or p.brand ilike ('%' || v_tokens[4] || '%'))
-              and (cardinality(v_tokens) < 5 or p.name ilike ('%' || v_tokens[5] || '%') or p.brand ilike ('%' || v_tokens[5] || '%'))
+              (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[1] || '%')
+              and (cardinality(v_tokens) < 2 or (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[2] || '%'))
+              and (cardinality(v_tokens) < 3 or (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[3] || '%'))
+              and (cardinality(v_tokens) < 4 or (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[4] || '%'))
+              and (cardinality(v_tokens) < 5 or (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[5] || '%'))
             )
           ))
           or (v_search_field = 'barcode' and p.barcode ilike ('%' || trim(p_search) || '%'))
@@ -33567,11 +33567,11 @@ begin
           (v_search_field = 'name' and (
             cardinality(v_tokens) = 0
             or (
-              (p.name ilike ('%' || v_tokens[1] || '%') or p.brand ilike ('%' || v_tokens[1] || '%'))
-              and (cardinality(v_tokens) < 2 or p.name ilike ('%' || v_tokens[2] || '%') or p.brand ilike ('%' || v_tokens[2] || '%'))
-              and (cardinality(v_tokens) < 3 or p.name ilike ('%' || v_tokens[3] || '%') or p.brand ilike ('%' || v_tokens[3] || '%'))
-              and (cardinality(v_tokens) < 4 or p.name ilike ('%' || v_tokens[4] || '%') or p.brand ilike ('%' || v_tokens[4] || '%'))
-              and (cardinality(v_tokens) < 5 or p.name ilike ('%' || v_tokens[5] || '%') or p.brand ilike ('%' || v_tokens[5] || '%'))
+              (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[1] || '%')
+              and (cardinality(v_tokens) < 2 or (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[2] || '%'))
+              and (cardinality(v_tokens) < 3 or (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[3] || '%'))
+              and (cardinality(v_tokens) < 4 or (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[4] || '%'))
+              and (cardinality(v_tokens) < 5 or (coalesce(p.name, '') || ' ' || coalesce(p.brand, '')) ilike ('%' || v_tokens[5] || '%'))
             )
           ))
           or (v_search_field = 'barcode' and p.barcode ilike ('%' || trim(p_search) || '%'))
@@ -63273,39 +63273,7 @@ CREATE INDEX "products_barcode_idx" ON "public"."products" USING "btree" ("barco
 
 
 
-CREATE INDEX "products_brand_idx" ON "public"."products" USING "btree" ("brand");
-
-
-
-CREATE INDEX "products_brand_trgm_idx" ON "public"."products" USING "gin" ("brand" "public"."gin_trgm_ops");
-
-
-
-CREATE INDEX "products_category_idx" ON "public"."products" USING "btree" ("category");
-
-
-
-CREATE INDEX "products_inserted_by_tenant_id_idx" ON "public"."products" USING "btree" ("inserted_by_tenant_id");
-
-
-
-CREATE INDEX "products_list_price_currency_id_idx" ON "public"."products" USING "btree" ("list_price_currency_id");
-
-
-
-CREATE INDEX "products_market_code_idx" ON "public"."products" USING "btree" ("market_code");
-
-
-
-CREATE INDEX "products_name_idx" ON "public"."products" USING "btree" ("name");
-
-
-
-CREATE INDEX "products_name_trgm_idx" ON "public"."products" USING "gin" ("name" "public"."gin_trgm_ops");
-
-
-
-CREATE INDEX "products_tenant_id_idx" ON "public"."products" USING "btree" ("tenant_id");
+CREATE INDEX "products_search_trgm_idx" ON "public"."products" USING "gin" ((coalesce("name", ''::"text") || ' '::"text" || coalesce("brand", ''::"text")) "public"."gin_trgm_ops");
 
 
 
@@ -63314,10 +63282,6 @@ CREATE INDEX "products_tenant_name_id_idx" ON "public"."products" USING "btree" 
 
 
 CREATE INDEX "products_product_code_idx" ON "public"."products" USING "btree" ("product_code");
-
-
-
-CREATE INDEX "products_reference_cost_currency_id_idx" ON "public"."products" USING "btree" ("reference_cost_currency_id");
 
 
 
