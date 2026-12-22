@@ -497,10 +497,12 @@ DECLARE
   v_u1    jsonb;
   v_u2    jsonb;
   v_due   numeric;
+  v_bal_0 numeric;
   v_bal   numeric;
 BEGIN
   SELECT * INTO c FROM mk_s5_ctx;
   v_lot := public.fn_provision_kernel_cashbook_currency(c.tenant_id, c.cust_prof_id, 'BDT', 'main', 1);
+  SELECT amount INTO v_bal_0 FROM money_kernel.cash_bundles WHERE id = v_lot;
   PERFORM public.rpc_deposit(c.tenant_id, c.cust_prof_id, 300, 'BDT', v_lot);
 
   v_b1 := pg_temp._s5_issue_bill(c.tenant_id, c.cust_prof_id, c.tenant_prof_id, c.bdt_id, 'BDT', 500, 'S5-P7-B1');
@@ -517,8 +519,8 @@ BEGIN
   );
   SELECT due_amount INTO v_due FROM money_kernel.bills WHERE id = v_b1;
   SELECT amount INTO v_bal FROM money_kernel.cash_bundles WHERE id = v_lot;
-  IF v_due <> 100 OR v_bal <> 0 THEN
-    RAISE EXCEPTION 'expected bill due=100, lot bal=0; got due=%, bal=%', v_due, v_bal;
+  IF v_due <> 100 OR v_bal <> v_bal_0 THEN
+    RAISE EXCEPTION 'expected bill due=100, lot bal=%; got due=%, bal=%', v_bal_0, v_due, v_bal;
   END IF;
 
   -- (b) timeout retry with same key & same params -> idempotent; mutated -> idempotency_conflict

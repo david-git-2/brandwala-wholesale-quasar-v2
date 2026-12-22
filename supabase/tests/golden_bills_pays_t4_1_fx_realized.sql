@@ -60,7 +60,7 @@ BEGIN
       'kind', 'dropship_courier_ap',
       'currency_code', 'BDT',
       'from_profile_id', v_payer,
-      'to_profile_id', v_self,
+      'to_profile_id', v_vendor_profile,
       'counterparty_profile_id', v_vendor_profile,
       'note', 'AP-BDT-PGTAP',
       'auto_issue', true,

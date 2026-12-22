@@ -1321,6 +1321,7 @@ DECLARE
   c        cl_ctx;
   v_today  date;
   v_res    jsonb;
+  v_base_b jsonb;
   v_chq    bigint;
   v_rem    bigint;
 BEGIN
@@ -1331,7 +1332,12 @@ BEGIN
   v_today := money_kernel.fn_tenant_payment_date(c.tenant_a);
 
   -- Clean slate for tenant_a in this test block via savepoint? Better: count delta or use fresh tenant?
-  -- Note: earlier tests created rows in tenant_a; let's measure baseline first, then add known rows and verify deltas!
+  -- Note: earlier tests created rows in tenant_a and tenant_b; measure baselines first, then add known rows to tenant_a and verify deltas + tenant_b unchanged!
+  PERFORM pg_temp._cl_set_user('cl_owner_b@kernel.test', c.uid_tenant_b, c.tenant_b);
+  v_base_b := public.rpc_collection_log_dashboard_summary(c.tenant_b);
+
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(c.tenant_a);
   v_res := public.rpc_collection_log_dashboard_summary(c.tenant_a);
 
   -- Overdue (v_today - 3): 1 cheque (in_hand) + 1 reminder (scheduled)
@@ -1401,11 +1407,14 @@ BEGIN
     END IF;
   END;
 
-  -- Tenant B isolation
+  -- Tenant B isolation (counts must be unchanged by tenant_a inserts)
   PERFORM pg_temp._cl_set_user('cl_owner_b@kernel.test', c.uid_tenant_b, c.tenant_b);
   v_res := public.rpc_collection_log_dashboard_summary(c.tenant_b);
-  IF (v_res ->> 'overdue')::int <> 0 OR (v_res ->> 'today')::int <> 0 THEN
-    RAISE EXCEPTION 'tenant_b leaked tenant_a counts: %', v_res;
+  IF (v_res ->> 'overdue')::int IS DISTINCT FROM (v_base_b ->> 'overdue')::int
+     OR (v_res ->> 'yesterday')::int IS DISTINCT FROM (v_base_b ->> 'yesterday')::int
+     OR (v_res ->> 'today')::int IS DISTINCT FROM (v_base_b ->> 'today')::int
+     OR (v_res ->> 'tomorrow')::int IS DISTINCT FROM (v_base_b ->> 'tomorrow')::int THEN
+    RAISE EXCEPTION 'tenant_b leaked tenant_a counts: before=%, after=%', v_base_b, v_res;
   END IF;
 
   -- Unauthorized user rejected
