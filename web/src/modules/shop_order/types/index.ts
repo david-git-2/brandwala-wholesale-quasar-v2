@@ -73,6 +73,10 @@ export interface ShopCatalogStorefrontProduct {
   expire_date: string | null;
   available_units: number | null;
   languages: string | null;
+  units_per_case?: number | null;
+  pallet_qty?: number | null;
+  case_size?: string | null;
+  case_price_amount?: number | string | null;
   unit_price_amount: number | string | null;
   unit_price_currency_id: number | null;
   unit_price_currency_code?: string | null;

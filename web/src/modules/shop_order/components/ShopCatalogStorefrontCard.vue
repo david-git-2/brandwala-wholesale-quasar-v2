@@ -1,9 +1,9 @@
 <template>
   <q-card flat bordered class="catalog-storefront-card">
     <div class="catalog-storefront-card__image">
-      <div v-if="item.product_image_url && !imageBroken" class="catalog-storefront-card__image-frame">
+      <div v-if="resolvedImageUrl && !imageBroken" class="catalog-storefront-card__image-frame">
         <img
-          :src="item.product_image_url"
+          :src="resolvedImageUrl"
           :alt="item.product_name"
           class="catalog-storefront-card__image-el"
           loading="lazy"
@@ -53,6 +53,22 @@
           <dt>{{ $t('shop_admin.storefront_product_available_qty') }}</dt>
           <dd :class="qtyClass">{{ availableQtyLabel }}</dd>
         </div>
+        <div v-if="item.case_size" class="catalog-storefront-card__row">
+          <dt>{{ $t('shop_admin.storefront_product_case_size') }}</dt>
+          <dd>{{ item.case_size }}</dd>
+        </div>
+        <div v-if="item.units_per_case != null" class="catalog-storefront-card__row">
+          <dt>{{ $t('shop_admin.storefront_product_units_per_case') }}</dt>
+          <dd class="tf-tabular">{{ item.units_per_case }}</dd>
+        </div>
+        <div v-if="item.pallet_qty != null" class="catalog-storefront-card__row">
+          <dt>{{ $t('shop_admin.storefront_product_pallet_qty') }}</dt>
+          <dd class="tf-tabular">{{ item.pallet_qty }}</dd>
+        </div>
+        <div v-if="casePriceText" class="catalog-storefront-card__row">
+          <dt>{{ $t('shop_admin.storefront_product_case_price') }}</dt>
+          <dd class="tf-tabular">{{ casePriceText }}</dd>
+        </div>
       </dl>
 
       <div v-if="priceText" class="catalog-storefront-card__price tf-tabular">
@@ -68,6 +84,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { resolveProductImageUrl } from 'src/utils/productImageUrl';
 import type { ShopCatalogStorefrontProduct } from '../types';
 import { formatStorefrontCardPrice } from '../utils/catalogPriceUtils';
 
@@ -78,6 +95,7 @@ const props = defineProps<{
 
 const { t } = useI18n();
 const imageBroken = ref(false);
+const resolvedImageUrl = computed(() => resolveProductImageUrl(props.item.product_image_url));
 
 const displayValue = (value: string | null | undefined) => {
   const trimmed = value?.trim();
@@ -102,6 +120,19 @@ const priceText = computed(() => {
   const catalogItem = {
     unit_price: null,
     unit_price_amount: props.item.unit_price_amount,
+    unit_price_currency_id: props.item.unit_price_currency_id,
+    unit_price_currency_code: props.item.unit_price_currency_code ?? null,
+    unit_price_currency_symbol: props.item.unit_price_currency_symbol ?? null,
+    sell_price: null,
+  };
+  return formatStorefrontCardPrice(catalogItem, props.formatMoney);
+});
+
+const casePriceText = computed(() => {
+  if (props.item.case_price_amount == null) return '';
+  const catalogItem = {
+    unit_price: null,
+    unit_price_amount: props.item.case_price_amount,
     unit_price_currency_id: props.item.unit_price_currency_id,
     unit_price_currency_code: props.item.unit_price_currency_code ?? null,
     unit_price_currency_symbol: props.item.unit_price_currency_symbol ?? null,

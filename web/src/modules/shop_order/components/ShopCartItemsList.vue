@@ -16,7 +16,7 @@
       <q-item v-for="item in items" :key="item.id" class="q-py-md items-row">
         <q-item-section avatar class="item-img-section">
           <q-avatar size="64px" rounded color="grey-3" text-color="grey-9" class="shop-product-thumb">
-            <q-img v-if="item.image_url" :src="item.image_url" fit="contain" />
+            <q-img v-if="item.image_url" :src="resolveProductImageUrl(item.image_url)" fit="contain" />
             <q-icon v-else name="ph ph-image" class="tf-text-muted" size="32px" />
           </q-avatar>
         </q-item-section>
@@ -143,6 +143,7 @@
 </template>
 
 <script setup lang="ts">
+import { resolveProductImageUrl } from 'src/utils/productImageUrl';
 import type { ActiveCartItem, ShopCartItem } from '../repositories/shopCartRepository';
 import { resolveCartItemMaxQuantity, resolveShopCartItemMoq } from '../utils/cartQuantityUtils';
 import {

@@ -71,7 +71,7 @@
             <q-avatar rounded size="36px" color="grey-2" class="search-result-avatar">
               <img
                 v-if="item.product_image_url"
-                :src="item.product_image_url"
+                :src="resolveProductImageUrl(item.product_image_url)"
                 :alt="item.product_name"
                 class="search-result-img"
                 loading="lazy"
@@ -104,6 +104,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { resolveProductImageUrl } from 'src/utils/productImageUrl';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useShopCatalogSearchQuery } from '../composables/useShopCatalogSearchQuery';
 import { shopCatalogProductPath } from '../utils/catalogShop';

@@ -8,7 +8,7 @@
     <div class="product-image-wrapper">
       <img
         v-if="group.product_image_url"
-        :src="group.product_image_url"
+        :src="resolveProductImageUrl(group.product_image_url)"
         :alt="group.product_name || 'Product'"
         class="product-image"
         loading="lazy"
@@ -152,6 +152,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { resolveProductImageUrl } from 'src/utils/productImageUrl';
 import StorefrontGradeToggleRow from './StorefrontGradeToggleRow.vue';
 import type { CustomerShopPermissions } from '../composables/useCustomerShopPermissionsQuery';
 import type { ShopStorefrontAdminListing, ShopType } from '../types';

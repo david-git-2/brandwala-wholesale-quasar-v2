@@ -17,6 +17,10 @@ type AdminCatalogRow = {
   expire_date: string | null;
   languages: string | null;
   available_units: number | null;
+  units_per_case?: number | null;
+  pallet_qty?: number | null;
+  case_size?: string | null;
+  case_price_amount?: number | string | null;
   unit_price_amount: number | string | null;
   unit_price_currency_id: number | null;
   unit_price_currency_code?: string | null;
@@ -36,6 +40,10 @@ function rowToCatalogStorefrontProduct(row: AdminCatalogRow): ShopCatalogStorefr
     expire_date: row.expire_date,
     available_units: row.available_units,
     languages: row.languages,
+    units_per_case: row.units_per_case ?? null,
+    pallet_qty: row.pallet_qty ?? null,
+    case_size: row.case_size ?? null,
+    case_price_amount: row.case_price_amount ?? null,
     unit_price_amount: row.unit_price_amount,
     unit_price_currency_id: row.unit_price_currency_id,
     unit_price_currency_code: row.unit_price_currency_code ?? null,

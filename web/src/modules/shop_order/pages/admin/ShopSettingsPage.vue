@@ -10,22 +10,12 @@
       <template v-else-if="shop">
         <div class="shop-settings-header row items-center no-wrap q-col-gutter-md">
           <div class="col min-width-0">
-            <div class="shop-settings-tabs">
-              <div class="shop-settings-tabs__track">
-                <button
-                  v-for="tab in shopTabs"
-                  :key="tab.name"
-                  type="button"
-                  class="shop-settings-tabs__item"
-                  :class="{ 'shop-settings-tabs__item--active': activeTab === tab.name }"
-                  :data-test="`shop-tab-${tab.name}`"
-                  @click="void switchShopTab(tab.name)"
-                >
-                  <q-icon :name="tab.icon" size="14px" />
-                  <span>{{ tab.label }}</span>
-                </button>
-              </div>
-            </div>
+            <TfCraftTabs
+              :model-value="activeTab"
+              :tabs="shopTabs"
+              aria-label="Shop settings sections"
+              @update:model-value="onSelectShopTab"
+            />
           </div>
           <div class="col-auto row items-center q-gutter-sm no-wrap">
             <template v-if="activeTab === 'setup'">
@@ -341,6 +331,7 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { copyToClipboard } from 'quasar';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useModulePermissions } from 'src/modules/workspace/submodules/navigation/modulePermissions';
+import TfCraftTabs from 'src/components/ui/TfCraftTabs.vue';
 import ShopSettingsForm from 'src/modules/shop_order/components/ShopSettingsForm.vue';
 import ShopSettingsSkeleton from 'src/modules/shop_order/components/ShopSettingsSkeleton.vue';
 import DropshipShopReadinessCard from 'src/modules/shop_order/components/DropshipShopReadinessCard.vue';
@@ -434,6 +425,10 @@ async function switchShopTab(tab: ShopDetailTab): Promise<void> {
     if (!ok) return;
   }
   activeTab.value = tab;
+}
+
+function onSelectShopTab(tab: string | number): void {
+  void switchShopTab(tab as ShopDetailTab);
 }
 
 async function onSetupSave(): Promise<void> {
@@ -825,58 +820,11 @@ const deleteShop = () => {
   min-height: 38px;
 }
 
-.shop-settings-tabs__track {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 8px;
-  background: #f1f5f9;
-}
-
-.shop-settings-tabs__item {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.2;
-  padding: 8px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-  white-space: nowrap;
-}
-
-.shop-settings-tabs__item--active {
-  background: #ffffff;
-  color: #0f172a;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
-
 .shop-danger-zone {
   background: #fff5f5;
   border-radius: 8px;
   border: 1px solid rgba(239, 68, 68, 0.25);
   box-shadow: none;
-}
-
-body.body--dark .shop-settings-tabs__track {
-  background: #262626;
-}
-
-body.body--dark .shop-settings-tabs__item {
-  color: #94a3b8;
-}
-
-body.body--dark .shop-settings-tabs__item--active {
-  background: #1c1c1c;
-  color: #f8fafc;
 }
 
 body.body--dark .shop-danger-zone {

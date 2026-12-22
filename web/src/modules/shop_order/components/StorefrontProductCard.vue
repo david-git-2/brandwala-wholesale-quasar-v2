@@ -21,7 +21,7 @@
       </q-chip>
       <img
         v-if="item.product_image_url && !isImageBroken"
-        :src="item.product_image_url"
+        :src="resolveProductImageUrl(item.product_image_url)"
         :alt="item.product_name || 'Product'"
         class="product-image"
         loading="lazy"
@@ -273,6 +273,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { resolveProductImageUrl } from 'src/utils/productImageUrl';
 import type { CustomerShopPermissions } from '../composables/useCustomerShopPermissionsQuery';
 import type {
   ShopCatalogItem,

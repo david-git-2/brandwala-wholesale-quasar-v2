@@ -285,6 +285,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { useQuasar } from 'quasar';
+import { resolveProductImageUrl } from 'src/utils/productImageUrl';
 import { resolveShopCartItemMoq } from '../utils/cartQuantityUtils';
 import type { ShopType } from '../types';
 
@@ -315,11 +316,12 @@ const images = computed(() => {
   if (!props.product) return [];
   const list: string[] = [];
   if (props.product.product_image_url) {
-    list.push(props.product.product_image_url);
+    list.push(resolveProductImageUrl(props.product.product_image_url));
   }
   if (Array.isArray(props.product.gallery_images)) {
     props.product.gallery_images.forEach((img: string) => {
-      if (img && !list.includes(img)) list.push(img);
+      const resolved = resolveProductImageUrl(img);
+      if (resolved && !list.includes(resolved)) list.push(resolved);
     });
   }
   return list;

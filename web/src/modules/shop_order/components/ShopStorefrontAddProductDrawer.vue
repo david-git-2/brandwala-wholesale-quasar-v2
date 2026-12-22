@@ -125,7 +125,7 @@
                   <q-avatar square size="48px" class="bg-grey-2 rounded-borders">
                     <img
                       v-if="product.image_url"
-                      :src="product.image_url"
+                      :src="resolveProductImageUrl(product.image_url)"
                       :alt="product.name ?? ''"
                     />
                     <q-icon v-else name="ph ph-package" color="grey-6" />
@@ -245,6 +245,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { resolveProductImageUrl } from 'src/utils/productImageUrl';
 import type { Product } from 'src/modules/shop_order/submodules/products/types';
 import type { ShopType } from '../types';
 import type { CandidateAllocation } from '../types/pricing';

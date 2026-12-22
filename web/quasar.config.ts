@@ -189,6 +189,18 @@ export default defineConfig((ctx) => {
       headers: {
         'Cache-Control': 'no-store',
       },
+      proxy: {
+        '/api/bf-img': {
+          target: 'https://orderlink.brandfactory.co.uk',
+          changeOrigin: true,
+          rewrite: (path: string) => path.replace(/^\/api\/bf-img/, '/img/p'),
+          configure: (proxy) => {
+            proxy.on('proxyRes', (proxyRes) => {
+              delete proxyRes.headers['cross-origin-resource-policy'];
+            });
+          },
+        },
+      },
     },
 
     // https://v2.quasar.dev/quasar-cli-vite/quasar-config-file#framework

@@ -5744,6 +5744,14 @@ begin
             'expire_date', p.expire_date,
             'languages', p.languages,
             'available_units', p.available_units,
+            'units_per_case', p.units_per_case,
+            'pallet_qty', p.pallet_qty,
+            'case_size', nullif(btrim(p.meta->'packaging'->>'case_size'), ''),
+            'case_price_amount', case
+              when (p.meta->'packaging'->>'case_price') ~ '^-?[0-9]+(\.[0-9]+)?$'
+                then (p.meta->'packaging'->>'case_price')::numeric
+              else null
+            end,
             'unit_price_amount', p.list_price_amount,
             'unit_price_currency_id', p.list_price_currency_id,
             'unit_price_currency_code', (
