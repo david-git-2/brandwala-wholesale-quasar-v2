@@ -1517,18 +1517,22 @@ const createPbcBillMutation = useMutation({
     const invalidations: Promise<unknown>[] = [
       queryClient.invalidateQueries({
         queryKey: productBasedCostingQueryKeys.fileBillCoverage(fileId.value),
+        refetchType: 'none',
       }),
       queryClient.invalidateQueries({
         queryKey: ['productBasedCosting', 'createBillBundle', fileId.value],
+        refetchType: 'none',
       }),
       queryClient.invalidateQueries({
         queryKey: productBasedCostingQueryKeys.fileDetailsPageRoot(fileId.value),
+        refetchType: 'none',
       }),
     ];
     if (booksTenantId.value != null && fileId.value > 0) {
       invalidations.push(
         queryClient.invalidateQueries({
           queryKey: productBasedCostingQueryKeys.billsForFile(booksTenantId.value, fileId.value),
+          refetchType: 'none',
         }),
       );
     }

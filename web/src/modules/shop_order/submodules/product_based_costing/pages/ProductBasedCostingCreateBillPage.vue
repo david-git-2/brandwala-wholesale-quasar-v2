@@ -422,16 +422,19 @@ const invalidateAll = async () => {
   if (booksTenantId.value != null && fileId.value > 0) {
     await queryClient.invalidateQueries({
       queryKey: productBasedCostingQueryKeys.billsForFile(booksTenantId.value, fileId.value),
+      refetchType: 'none',
     });
   }
   if (fileId.value > 0) {
     await queryClient.invalidateQueries({
       queryKey: productBasedCostingQueryKeys.fileBillCoverage(fileId.value),
+      refetchType: 'none',
     });
   }
   if (billId.value > 0) {
     await queryClient.invalidateQueries({
       queryKey: productBasedCostingQueryKeys.billLines(billId.value),
+      refetchType: 'none',
     });
   }
 };
