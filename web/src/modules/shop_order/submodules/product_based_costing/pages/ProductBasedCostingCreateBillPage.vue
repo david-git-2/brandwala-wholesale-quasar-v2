@@ -55,6 +55,8 @@ const bundleQuery = useQuery({
       limit: 500,
     }),
   enabled: computed(() => fileId.value > 0),
+  staleTime: 0,
+  refetchOnMount: 'always',
 });
 
 const file = computed(() => bundleQuery.data.value?.file ?? null);
@@ -68,6 +70,8 @@ const billLinesQuery = useQuery({
   queryKey: computed(() => productBasedCostingQueryKeys.billLines(billId.value)),
   queryFn: () => shopOrderRepository.loadCatalogDraftBillLineRows(billId.value),
   enabled: computed(() => billId.value > 0),
+  staleTime: 0,
+  refetchOnMount: 'always',
 });
 
 const billLines = computed(() => billLinesQuery.data.value ?? []);
@@ -128,6 +132,8 @@ const coverageQuery = useQuery({
   ]),
   queryFn: () => pbcBillRepository.getPbcFileBillItemCoverage(fileBillsQuery.bills.value),
   enabled: computed(() => fileId.value > 0 && !fileBillsQuery.isLoading.value),
+  staleTime: 0,
+  refetchOnMount: 'always',
 });
 
 const billInvoiceNo = computed(() => {
@@ -201,13 +207,15 @@ const rowFilter = ref<BillItemFilter>('all');
 const tableRows = computed((): TableRow[] => {
   const coverage = coverageQuery.data.value ?? {};
   return items.value.map((item, index) => {
-    const confirmedQty = Math.max(0, Math.trunc(Number(item.confirmed_quantity ?? 0)));
+    const confirmedQty = Math.max(
+      0,
+      Math.trunc(Number(item.confirmed_quantity ?? item.quantity ?? 0)),
+    );
     const picked = qtyOnBillForPbcItem(billLines.value, item.id);
     const onBills = Math.max(picked, Math.trunc(Number(coverage[item.id] ?? 0)));
     const remaining = Math.max(confirmedQty - onBills, 0);
     const offer = Number(item.offer_price ?? 0);
-    const productId = Number(item.product_id ?? 0);
-    const canPick = productId > 0 && Number.isFinite(offer) && offer >= 0;
+    const canPick = Number.isFinite(offer) && offer >= 0;
     return {
       item,
       sl: index + 1,
@@ -711,6 +719,20 @@ watch(
     >
       <q-spinner color="primary" size="32px" />
     </div>
+
+    <q-banner
+      v-else-if="billSettlementQuery.isError.value"
+      dense
+      rounded
+      class="bg-negative-1 text-negative q-ma-md"
+    >
+      {{
+        parseSupabaseError(
+          billSettlementQuery.error.value,
+          'Failed to load bill details.',
+        )
+      }}
+    </q-banner>
 
     <div v-else class="pbc-create-bill-body column col no-wrap q-gutter-y-xs">
       <div class="shrink-0 row items-center justify-between wrap q-gutter-sm">

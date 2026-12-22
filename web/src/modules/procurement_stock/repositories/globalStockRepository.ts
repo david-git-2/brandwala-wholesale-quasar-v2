@@ -30,6 +30,15 @@ export interface GlobalStockGroupsListResult {
   };
 }
 
+export interface GlobalStockHoldRef {
+  ref_type: 'bill' | 'order';
+  ref_id: number;
+  label: string;
+  qty: number;
+  source_type?: string | null;
+  source_id?: string | null;
+}
+
 export interface GlobalStock {
   id: number;
   tenant_id: number;
@@ -67,6 +76,8 @@ export interface GlobalStock {
   outcome_reason?: string | null;
   stock_type_description: string;
   is_sellable: boolean;
+  available_atp?: number | null;
+  hold_refs?: GlobalStockHoldRef[] | null;
 }
 
 const listPaginated = async (

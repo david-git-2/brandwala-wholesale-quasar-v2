@@ -1500,7 +1500,7 @@ const createPbcBillMutation = useMutation({
     }
     return pbcBillRepository.createPbcKernelDraftBill(deskId, currentFile);
   },
-  onSuccess: (res) => {
+  onSuccess: async (res) => {
     if (!res.success || res.bill_id == null) {
       const msg =
         res.error === 'billing profile is required'
@@ -1514,6 +1514,25 @@ const createPbcBillMutation = useMutation({
         no: res.invoice_no ?? res.bill_id,
       }),
     );
+    const invalidations: Promise<unknown>[] = [
+      queryClient.invalidateQueries({
+        queryKey: productBasedCostingQueryKeys.fileBillCoverage(fileId.value),
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['productBasedCosting', 'createBillBundle', fileId.value],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: productBasedCostingQueryKeys.fileDetailsPageRoot(fileId.value),
+      }),
+    ];
+    if (booksTenantId.value != null && fileId.value > 0) {
+      invalidations.push(
+        queryClient.invalidateQueries({
+          queryKey: productBasedCostingQueryKeys.billsForFile(booksTenantId.value, fileId.value),
+        }),
+      );
+    }
+    await Promise.all(invalidations);
     navigateToPbcCreateBillPage(res.bill_id);
   },
   onError: (err) => {
@@ -2829,7 +2848,7 @@ function onSettingsDrawerAction(action: PbcSettingsDrawerAction) {
       showFileDialog.value = true;
       break;
     case 'download-excel':
-      handleDownloadExcel();
+      void handleDownloadExcel();
       break;
     case 'offer-pdf':
       openPreviewAndPrint();

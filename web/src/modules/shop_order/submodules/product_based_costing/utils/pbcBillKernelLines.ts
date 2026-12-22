@@ -44,9 +44,20 @@ const kernelLineSourceStockId = (line: Record<string, unknown>): number => {
   return source > 0 ? source : Number(line.global_stock_id ?? 0);
 };
 
+export type PbcStockPickRowLike = {
+  global_stock_id: number | string;
+  shipment_item_id?: number | null;
+  shipment_id?: number | null;
+  shipment_name?: string | null;
+  name?: string | null;
+  item_name?: string | null;
+  barcode?: string | null;
+  product_code?: string | null;
+};
+
 export function buildPbcBillKernelLineFromStock(input: {
   costingItem: ProductBasedCostingItem;
-  stockRow: StockNetworkRow;
+  stockRow: PbcStockPickRowLike | StockNetworkRow;
   quantity: number;
   currencyCode: string;
 }): Record<string, unknown> {
@@ -54,9 +65,10 @@ export function buildPbcBillKernelLineFromStock(input: {
   const unit = Number.isFinite(offer) && offer >= 0 ? offer : 0;
   const qty = input.quantity;
   const stockId = Number(input.stockRow.global_stock_id);
+  const rowAny = input.stockRow as PbcStockPickRowLike;
   const name =
     (input.costingItem.name ?? '').trim() ||
-    (input.stockRow.name ?? '').trim() ||
+    (rowAny.name ?? rowAny.item_name ?? '').trim() ||
     'Line';
 
   return {

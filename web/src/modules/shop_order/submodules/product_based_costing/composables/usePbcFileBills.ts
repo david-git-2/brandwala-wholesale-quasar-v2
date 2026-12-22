@@ -32,6 +32,8 @@ export function usePbcFileBills(options: {
       return parseShopOrderBills(raw);
     },
     enabled,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const bills = computed(() => listQuery.data.value ?? []);

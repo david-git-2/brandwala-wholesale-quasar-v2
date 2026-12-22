@@ -558,6 +558,7 @@ BEGIN
 
   IF NOT (
     v_bill.kind = 'manual_warehouse_sale'
+    OR v_bill.source_type = 'product_based_costing_file'
     OR (
       v_bill.source_type = 'compose'
       AND EXISTS (
@@ -672,7 +673,11 @@ BEGIN
     RETURN;
   END IF;
 
-  IF NOT (v_bill.kind = 'manual_warehouse_sale' OR v_bill.source_type = 'compose') THEN
+  IF NOT (
+    v_bill.kind = 'manual_warehouse_sale'
+    OR v_bill.source_type = 'compose'
+    OR v_bill.source_type = 'product_based_costing_file'
+  ) THEN
     RETURN;
   END IF;
 

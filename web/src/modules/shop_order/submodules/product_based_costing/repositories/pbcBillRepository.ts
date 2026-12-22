@@ -1,8 +1,10 @@
 import { supabase } from 'src/boot/supabase';
 import { moneyKernelRepository } from 'src/modules/finance/submodules/bills_pays/repositories/moneyKernelRepository';
-import { globalRepository } from 'src/modules/procurement_stock/submodules/global_stock/repositories/globalRepository';
-import { shopOrderRepository } from 'src/modules/shop_order/repositories/shopOrderRepository';
-import type { StockNetworkRow } from 'src/modules/procurement_stock/submodules/global_stock/types';
+import {
+  shopOrderRepository,
+  type ListStockForOrderItemPickMeta,
+  type OrderItemPickStockRow,
+} from 'src/modules/shop_order/repositories/shopOrderRepository';
 import { isCatalogBillChargeLine } from 'src/modules/shop_order/utils/catalogBillKernelLines';
 
 import type { ProductBasedCostingFile, ProductBasedCostingItem } from '../types';
@@ -15,6 +17,7 @@ import {
   pbcBillLineCostingItemId,
   removePbcKernelLineForItemStock,
   removePbcKernelLinesForItem,
+  type PbcStockPickRowLike,
 } from '../utils/pbcBillKernelLines';
 
 export type CreatePbcKernelDraftBillResult = {
@@ -100,11 +103,30 @@ const createPbcKernelDraftBill = async (
   };
 };
 
+const listStockForPbcItemPick = async (
+  pbcItemId: number,
+  opts: { productId?: number | null; search?: string | null; limit?: number; offset?: number } = {},
+): Promise<{ data: OrderItemPickStockRow[]; meta: ListStockForOrderItemPickMeta }> => {
+  const { data, error } = await supabase.rpc('list_stock_for_pbc_item_pick', {
+    p_pbc_item_id: pbcItemId,
+    p_search: opts.search?.trim() || null,
+    p_limit: opts.limit ?? 50,
+    p_offset: opts.offset ?? 0,
+    p_product_id: opts.productId ?? undefined,
+  });
+  if (error) throw error;
+  const payload = (data ?? {}) as {
+    data?: OrderItemPickStockRow[];
+    meta?: ListStockForOrderItemPickMeta;
+  };
+  return { data: payload.data ?? [], meta: payload.meta ?? {} };
+};
+
 const setPbcDraftBillLineQtyFromStock = async (params: {
   booksTenantId: number;
   billId: number;
   costingItem: ProductBasedCostingItem;
-  stockRow: StockNetworkRow;
+  stockRow: PbcStockPickRowLike;
   quantity: number | null | undefined;
   currencyCode: string;
 }): Promise<{ success: true; noop?: true }> => {
@@ -199,12 +221,9 @@ const bulkFifoPickPbcDraftBill = async (params: {
       continue;
     }
 
-    const stockRes = await globalRepository.searchStockNetwork({
-      context_tenant_id: params.deskTenantId,
-      mode: 'search',
-      product_id: productId,
-      page_size: 50,
-      skip_count: true,
+    const stockRes = await listStockForPbcItemPick(costingItem.id, {
+      productId,
+      limit: 50,
     });
 
     const lots = [...(stockRes.data ?? [])]
@@ -275,6 +294,7 @@ const bulkClearPbcDraftBillPicks = async (params: {
 };
 
 export const pbcBillRepository = {
+  listStockForPbcItemPick,
   createPbcKernelDraftBill,
   setPbcDraftBillLineQtyFromStock,
   getPbcFileBillItemCoverage,

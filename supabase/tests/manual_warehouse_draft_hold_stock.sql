@@ -4,10 +4,12 @@
 -- 3. Updating a draft bill (reducing qty) releases excess held stock back to sellable
 -- 4. Voiding a draft bill releases all held stock back to sellable
 -- 5. Issuing a draft bill deducts from held stock; voiding the issued bill returns it to sellable
+-- 6. Deleting a draft bill via delete_draft_bill_from_desk releases held stock back to sellable
+-- 7. PBC draft bill (sales_invoice_wholesale + source_type = product_based_costing_file) holds & releases stock
 
 BEGIN;
 
-SELECT plan(5);
+SELECT plan(7);
 
 CREATE TEMP TABLE mw_hold_ctx (
   tenant_id        bigint,
@@ -264,6 +266,123 @@ SELECT lives_ok($$
     END IF;
   END $body$;
 $$, 'T5: issue deducts from held stock and voiding issued bill returns stock to sellable');
+
+-- T6: Create draft (holds 5) -> delete_draft_bill_from_desk -> releases all 5 back to sellable
+SELECT lives_ok($$
+  DO $body$
+  DECLARE
+    c mw_hold_ctx%ROWTYPE;
+    v_res jsonb;
+    v_bill_id bigint;
+    v_sellable_qty integer;
+    v_held_qty integer;
+  BEGIN
+    SELECT * INTO c FROM mw_hold_ctx;
+
+    v_res := public.rpc_create_bill(jsonb_build_object(
+      'tenant_id', c.tenant_id,
+      'kind', 'manual_warehouse_sale',
+      'from_profile_id', c.cust_profile_id,
+      'to_profile_id', c.tprof_id,
+      'currency_code', 'BDT',
+      'auto_issue', false,
+      'lines', jsonb_build_array(
+        jsonb_build_object(
+          'item_kind', 'stock',
+          'description', 'Test Serum 50ML',
+          'quantity', 5,
+          'unit_price', 1000,
+          'shipment_item_id', c.shipment_item_id,
+          'global_stock_id', c.sellable_stock_id,
+          'shipment_id', c.shipment_id
+        )
+      )
+    ));
+    v_bill_id := (v_res ->> 'bill_id')::bigint;
+
+    SELECT quantity INTO v_sellable_qty FROM public.global_stocks WHERE id = c.sellable_stock_id;
+    SELECT coalesce(sum(quantity), 0) INTO v_held_qty
+      FROM public.global_stocks
+     WHERE shipment_item_id = c.shipment_item_id AND availability = 'held';
+
+    IF v_sellable_qty <> 5 OR v_held_qty <> 5 THEN
+      RAISE EXCEPTION 'After draft create expected sellable=5, held=5; got %, %', v_sellable_qty, v_held_qty;
+    END IF;
+
+    PERFORM public.delete_draft_bill_from_desk(v_bill_id);
+
+    SELECT quantity INTO v_sellable_qty FROM public.global_stocks WHERE id = c.sellable_stock_id;
+    SELECT coalesce(sum(quantity), 0) INTO v_held_qty
+      FROM public.global_stocks
+     WHERE shipment_item_id = c.shipment_item_id AND availability = 'held';
+
+    IF v_sellable_qty <> 10 OR v_held_qty <> 0 THEN
+      RAISE EXCEPTION 'After delete_draft_bill_from_desk expected sellable=10, held=0; got %, %', v_sellable_qty, v_held_qty;
+    END IF;
+  END $body$;
+$$, 'T6: deleting draft bill via delete_draft_bill_from_desk releases held stock to sellable');
+
+-- T7: PBC draft bill (sales_invoice_wholesale + product_based_costing_file) holds stock on update and releases on delete
+SELECT lives_ok($$
+  DO $body$
+  DECLARE
+    c mw_hold_ctx%ROWTYPE;
+    v_res jsonb;
+    v_bill_id bigint;
+    v_sellable_qty integer;
+    v_held_qty integer;
+  BEGIN
+    SELECT * INTO c FROM mw_hold_ctx;
+
+    v_res := public.rpc_create_bill(jsonb_build_object(
+      'tenant_id', c.tenant_id,
+      'kind', 'sales_invoice_wholesale',
+      'source_entity', 'public.product_based_costing_files',
+      'source_type', 'product_based_costing_file',
+      'source_id', '999',
+      'from_profile_id', c.cust_profile_id,
+      'to_profile_id', c.tprof_id,
+      'currency_code', 'BDT',
+      'auto_issue', false,
+      'lines', '[]'::jsonb
+    ));
+    v_bill_id := (v_res ->> 'bill_id')::bigint;
+
+    PERFORM public.rpc_update_draft_bill_v2(c.tenant_id, v_bill_id, jsonb_build_object(
+      'lines', jsonb_build_array(
+        jsonb_build_object(
+          'item_kind', 'stock',
+          'description', 'Test Serum 50ML',
+          'quantity', 6,
+          'unit_price', 1000,
+          'shipment_item_id', c.shipment_item_id,
+          'global_stock_id', c.sellable_stock_id,
+          'shipment_id', c.shipment_id
+        )
+      )
+    ));
+
+    SELECT quantity INTO v_sellable_qty FROM public.global_stocks WHERE id = c.sellable_stock_id;
+    SELECT coalesce(sum(quantity), 0) INTO v_held_qty
+      FROM public.global_stocks
+     WHERE shipment_item_id = c.shipment_item_id AND availability = 'held';
+
+    IF v_sellable_qty <> 4 OR v_held_qty <> 6 THEN
+      RAISE EXCEPTION 'After PBC draft update expected sellable=4, held=6; got %, %', v_sellable_qty, v_held_qty;
+    END IF;
+
+    PERFORM public.delete_draft_bill_from_desk(v_bill_id);
+
+    SELECT quantity INTO v_sellable_qty FROM public.global_stocks WHERE id = c.sellable_stock_id;
+    SELECT coalesce(sum(quantity), 0) INTO v_held_qty
+      FROM public.global_stocks
+     WHERE shipment_item_id = c.shipment_item_id AND availability = 'held';
+
+    IF v_sellable_qty <> 10 OR v_held_qty <> 0 THEN
+      RAISE EXCEPTION 'After PBC draft delete expected sellable=10, held=0; got %, %', v_sellable_qty, v_held_qty;
+    END IF;
+  END $body$;
+$$, 'T7: PBC draft bill holds stock (sellable -> held) and releases on delete');
 
 SELECT * FROM finish();
 

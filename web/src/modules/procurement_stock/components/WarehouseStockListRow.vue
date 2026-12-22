@@ -47,6 +47,13 @@
         <span class="meta-item">
           {{ row.location_name || (row.location_id ? `#${row.location_id}` : '—') }}
         </span>
+        <template v-if="row.availability === 'held'">
+          <span class="meta-dot">·</span>
+          <span class="meta-item text-warning text-weight-medium">
+            <template v-if="holdRefLabel">Held by: {{ holdRefLabel }}</template>
+            <template v-else>Held: No active bill/order</template>
+          </span>
+        </template>
       </div>
     </div>
     <div class="warehouse-list-aside">
@@ -138,6 +145,12 @@ const stockSku = computed(() =>
     grade_tag_id: props.row.grade_tag_id ?? null,
   }),
 );
+
+const holdRefLabel = computed(() => {
+  const refs = props.row.hold_refs ?? [];
+  if (!refs.length) return '';
+  return refs.map((r) => `${r.label} (${r.qty})`).join(', ');
+});
 
 const emit = defineEmits<{
   location: [row: GlobalStock];
