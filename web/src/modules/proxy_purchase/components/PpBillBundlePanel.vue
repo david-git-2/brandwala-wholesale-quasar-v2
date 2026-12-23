@@ -349,6 +349,8 @@ import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import {
   billBundleRepository,
   type BillBundleStatus,
+  type KernelBillBundleDetail,
+  type KernelBillBundleListItem,
 } from 'src/modules/finance/submodules/bills_pays/repositories/billBundleRepository';
 import { ppBillsRepository, type PpArCreditNoteSummary } from '../repositories/ppBillsRepository';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
@@ -478,25 +480,50 @@ const isBillInSelectedBundle = computed(() => {
   return bundleDetail.value.bills.some((b) => b.bill_id === props.billId);
 });
 
-const invalidateBundleQueries = async () => {
-  await Promise.all([
-    queryClient.invalidateQueries({
-      queryKey: ['pp-purchase-bill-bundles', props.tenantId],
-    }),
-    queryClient.invalidateQueries({
-      queryKey: ['pp-purchase-bill-bundle-detail', props.tenantId],
-    }),
-    queryClient.invalidateQueries({
-      queryKey: ['pp-purchase-ar-bills-list', props.tenantId],
-    }),
-  ]);
+const toBundleListItem = (detail: KernelBillBundleDetail): KernelBillBundleListItem => ({
+  ...detail.bundle,
+  bill_count: detail.bills.length,
+  total_amount: detail.summary.total_amount,
+  paid_amount: detail.summary.paid_amount,
+  due_amount: detail.summary.due_amount,
+  written_off_amount: detail.summary.written_off_amount,
+});
+
+const patchBundleCaches = (tId: number, detail: KernelBillBundleDetail) => {
+  queryClient.setQueryData(
+    ppPurchaseQueryKeys.billBundleDetail(tId, detail.bundle.id),
+    detail,
+  );
+  const item = toBundleListItem(detail);
+  queryClient.setQueryData<KernelBillBundleListItem[] | undefined>(
+    ppPurchaseQueryKeys.billBundles(tId, props.counterpartyProfileId),
+    (prev) => {
+      if (!prev) return [item];
+      const idx = prev.findIndex((b) => b.id === item.id);
+      if (idx === -1) return [item, ...prev];
+      const next = [...prev];
+      next[idx] = item;
+      return next;
+    },
+  );
+};
+
+const markOffscreenBundleListsStale = async (tId: number) => {
+  await queryClient.invalidateQueries({
+    queryKey: ['pp-purchase-ar-bills-list', tId],
+    refetchType: 'none',
+  });
   emit('changed');
 };
 
+let latestBundleSeq = 0;
+
 const createBundleMutation = useMutation({
   mutationFn: async () => {
-    return billBundleRepository.createBundle({
-      tenantId: props.tenantId,
+    const tId = props.tenantId;
+    const seq = ++latestBundleSeq;
+    const res = await billBundleRepository.createBundle({
+      tenantId: tId,
       bundleKind: props.bundleKind,
       title: newTitle.value,
       counterpartyProfileId: props.counterpartyProfileId,
@@ -504,14 +531,24 @@ const createBundleMutation = useMutation({
       billIds: props.billId != null ? [props.billId] : undefined,
       note: newNote.value,
     });
+    return { res, tId, seq };
   },
-  onSuccess: async (res) => {
+  onSuccess: async ({ res, tId, seq }) => {
+    if (seq !== latestBundleSeq) return;
+    if (!res?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.billBundles(tId, props.counterpartyProfileId),
+      });
+      return;
+    }
     selectedBundleId.value = res.bundle.id;
     showCreateDialog.value = false;
     newTitle.value = '';
     newNote.value = '';
     showSuccessNotification(`Created bundle ${res.bundle.bundle_no ?? `#${res.bundle.id}`}.`);
-    await invalidateBundleQueries();
+    patchBundleCaches(tId, res);
+    await markOffscreenBundleListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Failed to create bundle.');
@@ -523,15 +560,24 @@ const addBillMutation = useMutation({
     if (selectedBundleId.value == null || props.billId == null) {
       throw new Error('Select a bundle and bill');
     }
-    return billBundleRepository.addBillsToBundle(
-      props.tenantId,
-      selectedBundleId.value,
-      [props.billId],
-    );
+    const tId = props.tenantId;
+    const bndId = selectedBundleId.value;
+    const seq = ++latestBundleSeq;
+    const res = await billBundleRepository.addBillsToBundle(tId, bndId, [props.billId]);
+    return { res, tId, bndId, seq };
   },
-  onSuccess: async () => {
+  onSuccess: async ({ res, tId, bndId, seq }) => {
+    if (seq !== latestBundleSeq) return;
+    if (!res?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.billBundleDetail(tId, bndId),
+      });
+      return;
+    }
     showSuccessNotification('Bill stapled to bundle.');
-    await invalidateBundleQueries();
+    patchBundleCaches(tId, res);
+    await markOffscreenBundleListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Failed to staple bill.');
@@ -541,15 +587,24 @@ const addBillMutation = useMutation({
 const removeBillMutation = useMutation({
   mutationFn: async (targetBillId: number) => {
     if (selectedBundleId.value == null) throw new Error('No bundle selected');
-    return billBundleRepository.removeBillFromBundle(
-      props.tenantId,
-      selectedBundleId.value,
-      targetBillId,
-    );
+    const tId = props.tenantId;
+    const bndId = selectedBundleId.value;
+    const seq = ++latestBundleSeq;
+    const res = await billBundleRepository.removeBillFromBundle(tId, bndId, targetBillId);
+    return { res, tId, bndId, seq };
   },
-  onSuccess: async () => {
+  onSuccess: async ({ res, tId, bndId, seq }) => {
+    if (seq !== latestBundleSeq) return;
+    if (!res?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.billBundleDetail(tId, bndId),
+      });
+      return;
+    }
     showSuccessNotification('Bill removed from bundle.');
-    await invalidateBundleQueries();
+    patchBundleCaches(tId, res);
+    await markOffscreenBundleListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Failed to unstaple bill.');
@@ -559,15 +614,28 @@ const removeBillMutation = useMutation({
 const updateBundleStatusMutation = useMutation({
   mutationFn: async (status: BillBundleStatus) => {
     if (selectedBundleId.value == null) throw new Error('No bundle selected');
-    return billBundleRepository.updateBundle({
-      tenantId: props.tenantId,
-      bundleId: selectedBundleId.value,
+    const tId = props.tenantId;
+    const bndId = selectedBundleId.value;
+    const seq = ++latestBundleSeq;
+    const res = await billBundleRepository.updateBundle({
+      tenantId: tId,
+      bundleId: bndId,
       status,
     });
+    return { res, tId, bndId, seq };
   },
-  onSuccess: async () => {
+  onSuccess: async ({ res, tId, bndId, seq }) => {
+    if (seq !== latestBundleSeq) return;
+    if (!res?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.billBundleDetail(tId, bndId),
+      });
+      return;
+    }
     showSuccessNotification('Bundle status updated.');
-    await invalidateBundleQueries();
+    patchBundleCaches(tId, res);
+    await markOffscreenBundleListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Failed to update bundle.');
@@ -581,19 +649,23 @@ const openCreateDialog = () => {
 };
 
 const onCreateBundle = () => {
-  void createBundleMutation.mutateAsync();
+  if (createBundleMutation.isPending.value) return;
+  createBundleMutation.mutate();
 };
 
 const onStapleCurrentBill = () => {
-  void addBillMutation.mutateAsync();
+  if (addBillMutation.isPending.value) return;
+  addBillMutation.mutate();
 };
 
 const onRemoveBill = (targetBillId: number) => {
-  void removeBillMutation.mutateAsync(targetBillId);
+  if (removeBillMutation.isPending.value) return;
+  removeBillMutation.mutate(targetBillId);
 };
 
 const onToggleBundleStatus = (status: BillBundleStatus) => {
-  void updateBundleStatusMutation.mutateAsync(status);
+  if (updateBundleStatusMutation.isPending.value) return;
+  updateBundleStatusMutation.mutate(status);
 };
 
 const openBillDetail = (targetBillId: number) => {
@@ -651,27 +723,52 @@ const openRolloverDialog = () => {
 const rolloverMutation = useMutation({
   mutationFn: async () => {
     if (selectedBundleId.value == null) throw new Error('Select a bundle first.');
-    return billBundleRepository.rolloverBundle({
-      tenantId: props.tenantId,
-      bundleId: selectedBundleId.value,
+    const tId = props.tenantId;
+    const bndId = selectedBundleId.value;
+    const seq = ++latestBundleSeq;
+    const res = await billBundleRepository.rolloverBundle({
+      tenantId: tId,
+      bundleId: bndId,
       targetBundleId: rolloverTargetBundleId.value,
       title: rolloverTargetBundleId.value == null ? rolloverNewTitle.value : undefined,
     });
+    return { res, tId, bndId, seq };
   },
-  onSuccess: async (res) => {
+  onSuccess: async ({ res, tId, bndId, seq }) => {
+    if (seq !== latestBundleSeq) return;
+    if (!res?.target_bundle?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.billBundleDetail(tId, bndId),
+      });
+      return;
+    }
     showRolloverDialog.value = false;
     showSuccessNotification(
       `Rolled over ${res.rolled_over_bill_ids.length} unpaid bill(s) to ${res.target_bundle.bundle.bundle_no ?? `#${res.target_bundle.bundle.id}`}.`,
     );
+    const rolledSet = new Set(res.rolled_over_bill_ids);
+    queryClient.setQueryData<KernelBillBundleDetail | undefined>(
+      ppPurchaseQueryKeys.billBundleDetail(tId, res.source_bundle_id ?? bndId),
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              bundle: { ...prev.bundle, status: res.source_status },
+              bills: prev.bills.filter((b) => !rolledSet.has(b.bill_id)),
+            }
+          : prev,
+    );
+    patchBundleCaches(tId, res.target_bundle);
     await Promise.all([
       queryClient.invalidateQueries({
-        queryKey: ppPurchaseQueryKeys.billBundles(props.tenantId, props.counterpartyProfileId),
+        queryKey: ['pp-customer-bundles', tId],
+        refetchType: 'none',
       }),
       queryClient.invalidateQueries({
-        queryKey: ppPurchaseQueryKeys.billBundleDetail(props.tenantId, selectedBundleId.value),
+        queryKey: ['pp-bundle-detail', tId],
+        refetchType: 'none',
       }),
-      queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', props.tenantId] }),
-      queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', props.tenantId] }),
     ]);
     selectedBundleId.value = res.target_bundle.bundle.id;
     emit('changed');
@@ -682,7 +779,8 @@ const rolloverMutation = useMutation({
 });
 
 const onConfirmRollover = () => {
-  void rolloverMutation.mutateAsync();
+  if (rolloverMutation.isPending.value) return;
+  rolloverMutation.mutate();
 };
 </script>
 

@@ -244,7 +244,7 @@ import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
-import { ppBillsRepository } from '../repositories/ppBillsRepository';
+import { ppBillsRepository, type PpApBillBundle } from '../repositories/ppBillsRepository';
 import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { gatePpApBillSelection } from '../utils/ppApBillSelection';
 import { ppApBillableQty } from '../utils/ppApBillMath';
@@ -422,34 +422,105 @@ watch(showAddDialog, (open) => {
   if (!open) addPickIds.value = [];
 });
 
+let latestSaveSeq = 0;
+
 const saveMutation = useMutation({
   mutationFn: async () => {
     const tId = tenantId.value;
     const bId = billId.value;
     if (tId == null || bId == null) throw new Error('No tenant or bill');
     if (!selectionGate.value.ok) throw new Error(selectionGate.value.reason);
-    return ppBillsRepository.updateApBillDraft(
+    const seq = ++latestSaveSeq;
+    const submittedLines = workingLines.value.map((l) => ({ ...l }));
+    const currency = currencyCode.value;
+    const noteText = note.value;
+    const invoiceDateStr = invoiceDate.value || null;
+    const shipping = normalizeFee(shippingFee.value);
+    const tax = normalizeFee(taxFee.value);
+    const other = normalizeFee(otherFee.value);
+    const result = await ppBillsRepository.updateApBillDraft(
       tId,
       bId,
-      workingLines.value.map((l) => l.id),
-      currencyCode.value,
-      note.value,
-      invoiceDate.value || null,
-      Object.fromEntries(workingLines.value.map((l) => [String(l.id), l.ap_bill_qty])),
+      submittedLines.map((l) => l.id),
+      currency,
+      noteText,
+      invoiceDateStr,
+      Object.fromEntries(submittedLines.map((l) => [String(l.id), l.ap_bill_qty])),
       null,
-      normalizeFee(shippingFee.value),
-      normalizeFee(taxFee.value),
-      normalizeFee(otherFee.value),
+      shipping,
+      tax,
+      other,
     );
+    return {
+      result,
+      tId,
+      bId,
+      seq,
+      currency,
+      noteText,
+      invoiceDateStr,
+      shipping,
+      tax,
+      other,
+      submittedLines,
+    };
   },
-  onSuccess: async (result) => {
+  onSuccess: async ({
+    result,
+    tId,
+    bId,
+    seq,
+    currency,
+    noteText,
+    invoiceDateStr,
+    shipping,
+    tax,
+    other,
+    submittedLines,
+  }) => {
+    if (seq !== latestSaveSeq) return;
+    if (!result || typeof result !== 'object' || result.bill_id == null) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.editApBill(tId, bId),
+      });
+      return;
+    }
     showSuccessNotification(`Draft bill ${result.invoice_no ?? result.bill_id} saved.`);
-    bundleHydrated.value = false;
-    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-config-ap-bills'] });
-    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] });
-    await queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.editApBill(tenantId.value, billId.value),
-    });
+    queryClient.setQueryData<PpApBillBundle | undefined>(
+      ppPurchaseQueryKeys.editApBill(tId, bId),
+      (prev) => ({
+        bill: {
+          bill_id: result.bill_id,
+          invoice_no: result.invoice_no ?? prev?.bill.invoice_no ?? null,
+          status: result.status ?? prev?.bill.status ?? 'draft',
+          currency_code: currency,
+          note: noteText.trim() || null,
+          invoice_date: invoiceDateStr,
+          due_date: prev?.bill.due_date ?? null,
+          total_amount: result.total_amount ?? prev?.bill.total_amount ?? 0,
+          due_amount: result.due_amount ?? prev?.bill.due_amount ?? 0,
+          store_host: result.store_host ?? prev?.bill.store_host ?? null,
+          pp_supplier_group_id:
+            result.pp_supplier_group_id ?? prev?.bill.pp_supplier_group_id ?? null,
+          shipping_fee: result.shipping_fee ?? shipping,
+          tax_fee: result.tax_fee ?? tax,
+          other_fee: result.other_fee ?? other,
+        },
+        lines: submittedLines.map((l) => ({ ...l, bill_id: result.bill_id })),
+        candidates: prev?.candidates ?? candidatePool.value,
+      }),
+    );
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ['pp-purchase-config-ap-bills'],
+        refetchType: 'none',
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-purchase-staff-order-lines'],
+        refetchType: 'none',
+      }),
+    ]);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not save bill.');
@@ -457,11 +528,12 @@ const saveMutation = useMutation({
 });
 
 const onSubmit = () => {
+  if (saveMutation.isPending.value) return;
   if (!canSubmit.value) {
     if (!selectionGate.value.ok) showErrorNotification(selectionGate.value.reason);
     return;
   }
-  void saveMutation.mutateAsync();
+  saveMutation.mutate();
 };
 </script>
 

@@ -15,16 +15,19 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
+import TfDrawerSectionTabs, { type TfDrawerSectionTab } from 'src/components/ui/TfDrawerSectionTabs.vue';
+import { isCommonsTaskNotDone, loadCommonsTasks } from '../commons/loadCommonsTasks';
 import CommonsTasksPanel from '../components/CommonsTasksPanel.vue';
 import WorkspaceTasksPanel from '../components/WorkspaceTasksPanel.vue';
 
 type TasksPageTab = 'workspace' | 'commons';
 
-const pageTabs = [
+const commonsNotDoneCount = loadCommonsTasks().filter(isCommonsTaskNotDone).length;
+
+const pageTabs: readonly TfDrawerSectionTab[] = [
   { name: 'workspace', label: 'Workspace', icon: 'ph ph-clipboard-text' },
-  { name: 'commons', label: 'Commons', icon: 'ph ph-map-trifold' },
-] as const;
+  { name: 'commons', label: 'Commons', icon: 'ph ph-map-trifold', count: commonsNotDoneCount },
+];
 
 const route = useRoute();
 const router = useRouter();

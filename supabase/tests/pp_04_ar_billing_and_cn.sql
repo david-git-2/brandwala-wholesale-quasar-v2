@@ -232,6 +232,32 @@ BEGIN
   IF ((SELECT b.meta->>'profit_pct' FROM money_kernel.bills b WHERE b.id = (v_ar_res ->> 'bill_id')::bigint))::numeric <> 8 THEN
     RAISE EXCEPTION 'expected default profit_pct 8 from customer group';
   END IF;
+  PERFORM public.delete_pp_ar_bill_draft(v_tenant_id, (v_ar_res ->> 'bill_id')::bigint);
+
+  -- =========================================================================
+  -- 6. AR bill requires positive books_exchange_rate for non-BDT lines, allows NULL for BDT
+  -- =========================================================================
+  BEGIN
+    PERFORM public.create_pp_ar_bill_from_lines(
+      v_tenant_id, ARRAY[v_line2_id], 10, NULL, 'Missing FX on GBP',
+      jsonb_build_object(v_line2_id::text, 1), 0, 0, 0, false, NULL, gen_random_uuid()
+    );
+    RAISE EXCEPTION 'expected create_pp_ar_bill_from_lines with NULL FX on GBP line to fail';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM NOT ILIKE '%books_exchange_rate is required%' THEN RAISE; END IF;
+  END;
+
+  UPDATE public.pp_order_lines SET currency_code = 'BDT', unit_price = 100 WHERE id = v_line2_id;
+  v_ar_res := public.create_pp_ar_bill_from_lines(
+    v_tenant_id, ARRAY[v_line2_id], 0, NULL, 'BDT line with NULL FX',
+    jsonb_build_object(v_line2_id::text, 1), 0, 0, 0, false, NULL, gen_random_uuid()
+  );
+  IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = (v_ar_res ->> 'bill_id')::bigint) <> 100 THEN
+    RAISE EXCEPTION 'expected BDT line with NULL FX to bill 100, got %',
+      (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = (v_ar_res ->> 'bill_id')::bigint);
+  END IF;
+  PERFORM public.delete_pp_ar_bill_draft(v_tenant_id, (v_ar_res ->> 'bill_id')::bigint);
 END $$;
 
 SELECT ok(true, 'AR billing, draft self-exclusion, delivery, voiding, CN & AR cargo bill invariants passed');

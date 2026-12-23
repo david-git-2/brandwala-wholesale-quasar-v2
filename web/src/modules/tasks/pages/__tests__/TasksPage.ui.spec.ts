@@ -82,6 +82,7 @@ vi.mock('vue-router', () => ({
 
 import TasksPage from '../TasksPage.vue';
 import WorkspaceTasksPanel from '../../components/WorkspaceTasksPanel.vue';
+import { isCommonsTaskNotDone, loadCommonsTasks } from '../../commons/loadCommonsTasks';
 
 function workspaceVm(wrapper: ReturnType<typeof mountPage>) {
   return wrapper.findComponent(WorkspaceTasksPanel).vm as unknown as {
@@ -362,5 +363,19 @@ describe('TasksPage', () => {
         group: 'priority',
       },
     });
+  });
+
+  it('shows not-done task count on the Commons tab', async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const tabs = wrapper.findComponent({ name: 'TfDrawerSectionTabs' }).props('tabs') as Array<{
+      name: string;
+      count?: number;
+    }>;
+    const expectedNotDone = loadCommonsTasks().filter(isCommonsTaskNotDone).length;
+
+    expect(tabs.find((t) => t.name === 'workspace')?.count).toBeUndefined();
+    expect(tabs.find((t) => t.name === 'commons')?.count).toBe(expectedNotDone);
   });
 });

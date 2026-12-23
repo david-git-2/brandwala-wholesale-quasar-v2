@@ -3,7 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { Notify, Quasar, copyToClipboard } from 'quasar';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CommonsTasksPanel from '../CommonsTasksPanel.vue';
-import { formatCommonsAgentPrompt } from '../../commons/loadCommonsTasks';
+import {
+  formatCommonsAgentPrompt,
+  isCommonsTaskNotDone,
+  loadCommonsTasks,
+} from '../../commons/loadCommonsTasks';
 
 const { routerReplaceMock, routeState } = vi.hoisted(() => ({
   routerReplaceMock: vi.fn(),
@@ -88,7 +92,8 @@ describe('CommonsTasksPanel', () => {
     expect(chips.length).toBeGreaterThan(4);
     expect(wrapper.find('[data-test="commons-summary-feature"]').exists()).toBe(true);
     expect(wrapper.find('[data-test="commons-summary-bug"]').exists()).toBe(true);
-    expect(total).toBeGreaterThan(0);
+    expect(total).toBe(loadCommonsTasks().filter(isCommonsTaskNotDone).length);
+    expect(total).toBeLessThan(loadCommonsTasks().length);
     expect(tagSum).toBe(total);
   });
 

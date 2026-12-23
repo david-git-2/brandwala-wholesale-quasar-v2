@@ -102,6 +102,10 @@ export function loadCommonsTasks(): CommonsTaskListItem[] {
   return rows;
 }
 
+export function isCommonsTaskNotDone(item: Pick<CommonsTaskListItem, 'status'>): boolean {
+  return item.status !== 'done';
+}
+
 export function matchesCommonsFilters(item: CommonsTaskListItem, filters: CommonsTaskFilters): boolean {
   const q = filters.search.trim().toLowerCase();
   if (q) {

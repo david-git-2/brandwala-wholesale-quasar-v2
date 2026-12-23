@@ -5323,16 +5323,20 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_ap_bill_from_lines"(
     SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
     AS $$
 DECLARE
-  v_line          public.pp_order_lines%ROWTYPE;
-  v_batch         public.pp_purchase_batches%ROWTYPE;
-  v_supplier_id   bigint;
-  v_url_host      text;
-  v_origin_order  text;
-  v_from_profile  bigint;
-  v_to_profile    bigint;
-  v_currency      text;
-  v_lines_json    jsonb := '[]'::jsonb;
-  v_qty           numeric;
+  v_line               public.pp_order_lines%ROWTYPE;
+  v_batch              public.pp_purchase_batches%ROWTYPE;
+  v_supplier_id        bigint;
+  v_url_host           text;
+  v_origin_order       text;
+  v_from_profile       bigint;
+  v_to_profile         bigint;
+  v_requested_currency text;
+  v_line_currency      text;
+  v_curr               text;
+  v_currency           text;
+  v_lines_json         jsonb := '[]'::jsonb;
+  v_avail              numeric;
+  v_qty                numeric;
   v_web_price     numeric;
   v_price         numeric;
   v_shipping_fee  numeric;
@@ -5372,10 +5376,8 @@ BEGIN
     RAISE EXCEPTION 'invalid_arguments: other fee cannot be negative';
   END IF;
 
-  v_currency := upper(btrim(COALESCE(p_currency_code, 'BDT')));
-  IF NOT EXISTS (SELECT 1 FROM public.global_currencies c WHERE c.code = v_currency) THEN
-    RAISE EXCEPTION 'invalid_arguments: currency % not in global_currencies', v_currency;
-  END IF;
+  v_requested_currency := NULLIF(upper(btrim(COALESCE(p_currency_code, ''))), '');
+  v_line_currency := NULL;
 
   v_supplier_id := NULL;
   v_url_host := NULL;
@@ -5421,12 +5423,34 @@ BEGIN
       NULLIF(btrim(COALESCE(v_batch.origin_order_number, '')), '')
     );
 
+    v_curr := NULLIF(
+      upper(btrim(COALESCE(NULLIF(btrim(COALESCE(v_batch.currency_code, '')), ''), NULLIF(btrim(COALESCE(v_line.currency_code, '')), ''), ''))),
+      ''
+    );
+    IF v_curr IS NULL THEN
+      RAISE EXCEPTION 'invalid_state: line % has no currency_code', v_line.id;
+    END IF;
+    IF v_line_currency IS NULL THEN
+      v_line_currency := v_curr;
+    ELSIF v_line_currency IS DISTINCT FROM v_curr THEN
+      RAISE EXCEPTION 'invalid_arguments: all lines must share the same currency_code';
+    END IF;
+
+    v_avail := public._pp_order_line_ap_billable_qty(p_tenant_id, v_line.id);
+    IF v_avail IS NULL OR v_avail <= 0 THEN
+      RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
+    END IF;
+
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      public._pp_order_line_ap_billable_qty_for_update(p_tenant_id, v_line.id, p_bill_id)
+      v_avail
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
+    END IF;
+    IF v_qty > v_avail THEN
+      RAISE EXCEPTION 'invalid_state: requested qty (%) exceeds ap_billable_qty (%) for line %',
+        v_qty, v_avail, v_line.id;
     END IF;
 
     v_web_price := NULLIF((p_web_purchase_prices->>v_line.id::text)::numeric, NULL);
@@ -5468,6 +5492,16 @@ BEGIN
 
   IF v_seen <> cardinality(p_line_ids) THEN
     RAISE EXCEPTION 'invalid_arguments: one or more line ids not found';
+  END IF;
+
+  IF v_requested_currency IS NOT NULL AND v_requested_currency IS DISTINCT FROM v_line_currency THEN
+    RAISE EXCEPTION 'invalid_arguments: bill currency % does not match order line currency %',
+      v_requested_currency, v_line_currency;
+  END IF;
+
+  v_currency := v_line_currency;
+  IF NOT EXISTS (SELECT 1 FROM public.global_currencies c WHERE c.code = v_currency) THEN
+    RAISE EXCEPTION 'invalid_arguments: currency % not in global_currencies', v_currency;
   END IF;
 
   v_lines_json := v_lines_json || public._pp_ap_store_extra_lines_json(
@@ -5771,8 +5805,8 @@ BEGIN
     RAISE EXCEPTION 'invalid_arguments: profit_pct out of range';
   END IF;
 
-  v_rate := coalesce(p_books_exchange_rate, 1);
-  IF v_rate <= 0 THEN
+  v_rate := p_books_exchange_rate;
+  IF v_rate IS NOT NULL AND v_rate <= 0 THEN
     RAISE EXCEPTION 'invalid_arguments: books_exchange_rate must be positive';
   END IF;
 
@@ -5851,8 +5885,10 @@ BEGIN
       RAISE EXCEPTION 'invalid_state: line % has no unit price', v_line.id;
     END IF;
 
-    IF upper(v_txn_ccy) = 'BDT' AND v_rate <> 1 THEN
+    IF upper(v_txn_ccy) = 'BDT' THEN
       v_rate := 1;
+    ELSIF v_rate IS NULL OR v_rate <= 0 THEN
+      RAISE EXCEPTION 'invalid_arguments: books_exchange_rate is required and must be positive for % lines', v_txn_ccy;
     END IF;
 
     v_billed_src := round(v_source_price * (1 + v_profit / 100), 4);
@@ -6678,15 +6714,19 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_ap_bill_draft"(
     SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
     AS $$
 DECLARE
-  v_bill          money_kernel.bills;
-  v_line          public.pp_order_lines%ROWTYPE;
-  v_batch         public.pp_purchase_batches%ROWTYPE;
-  v_supplier_id   bigint;
-  v_url_host      text;
-  v_origin_order  text;
-  v_currency      text;
-  v_lines_json    jsonb := '[]'::jsonb;
-  v_qty           numeric;
+  v_bill               money_kernel.bills;
+  v_line               public.pp_order_lines%ROWTYPE;
+  v_batch              public.pp_purchase_batches%ROWTYPE;
+  v_supplier_id        bigint;
+  v_url_host           text;
+  v_origin_order       text;
+  v_requested_currency text;
+  v_line_currency      text;
+  v_curr               text;
+  v_currency           text;
+  v_lines_json         jsonb := '[]'::jsonb;
+  v_avail              numeric;
+  v_qty                numeric;
   v_web_price     numeric;
   v_price         numeric;
   v_shipping_fee  numeric;
@@ -6739,10 +6779,8 @@ BEGIN
     RAISE EXCEPTION 'invalid_state: only draft bills can be updated (got %)', v_bill.status;
   END IF;
 
-  v_currency := upper(btrim(COALESCE(p_currency_code, v_bill.currency_code, 'BDT')));
-  IF NOT EXISTS (SELECT 1 FROM public.global_currencies c WHERE c.code = v_currency) THEN
-    RAISE EXCEPTION 'invalid_arguments: currency % not in global_currencies', v_currency;
-  END IF;
+  v_requested_currency := NULLIF(upper(btrim(COALESCE(p_currency_code, ''))), '');
+  v_line_currency := NULL;
 
   v_supplier_id := NULL;
   v_url_host := NULL;
@@ -6792,12 +6830,34 @@ BEGIN
       NULLIF(btrim(COALESCE(v_batch.origin_order_number, '')), '')
     );
 
+    v_curr := NULLIF(
+      upper(btrim(COALESCE(NULLIF(btrim(COALESCE(v_batch.currency_code, '')), ''), NULLIF(btrim(COALESCE(v_line.currency_code, '')), ''), ''))),
+      ''
+    );
+    IF v_curr IS NULL THEN
+      RAISE EXCEPTION 'invalid_state: line % has no currency_code', v_line.id;
+    END IF;
+    IF v_line_currency IS NULL THEN
+      v_line_currency := v_curr;
+    ELSIF v_line_currency IS DISTINCT FROM v_curr THEN
+      RAISE EXCEPTION 'invalid_arguments: all lines must share the same currency_code';
+    END IF;
+
+    v_avail := public._pp_order_line_ap_billable_qty_for_update(p_tenant_id, v_line.id, p_bill_id);
+    IF v_avail IS NULL OR v_avail <= 0 THEN
+      RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
+    END IF;
+
     v_qty := COALESCE(
       NULLIF((p_quantities->>v_line.id::text)::numeric, NULL),
-      public._pp_order_line_ap_billable_qty_for_update(p_tenant_id, v_line.id, p_bill_id)
+      v_avail
     );
     IF v_qty IS NULL OR v_qty <= 0 THEN
       RAISE EXCEPTION 'invalid_state: line % has no remaining billable quantity', v_line.id;
+    END IF;
+    IF v_qty > v_avail THEN
+      RAISE EXCEPTION 'invalid_state: requested qty (%) exceeds ap_billable_qty (%) for line %',
+        v_qty, v_avail, v_line.id;
     END IF;
 
     v_web_price := NULLIF((p_web_purchase_prices->>v_line.id::text)::numeric, NULL);
@@ -6839,6 +6899,16 @@ BEGIN
 
   IF v_seen <> cardinality(p_line_ids) THEN
     RAISE EXCEPTION 'invalid_arguments: one or more line ids not found';
+  END IF;
+
+  IF v_requested_currency IS NOT NULL AND v_requested_currency IS DISTINCT FROM v_line_currency THEN
+    RAISE EXCEPTION 'invalid_arguments: bill currency % does not match order line currency %',
+      v_requested_currency, v_line_currency;
+  END IF;
+
+  v_currency := v_line_currency;
+  IF NOT EXISTS (SELECT 1 FROM public.global_currencies c WHERE c.code = v_currency) THEN
+    RAISE EXCEPTION 'invalid_arguments: currency % not in global_currencies', v_currency;
   END IF;
 
   v_lines_json := v_lines_json || public._pp_ap_store_extra_lines_json(

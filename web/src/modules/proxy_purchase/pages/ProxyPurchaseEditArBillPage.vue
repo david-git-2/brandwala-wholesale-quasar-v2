@@ -362,6 +362,7 @@ import { showErrorNotification, showSuccessNotification } from 'src/utils/appFee
 import {
   ppBillsRepository,
   type PpArApFeeAllocation,
+  type PpArBillBundle,
 } from '../repositories/ppBillsRepository';
 import { gatePpArBillSelection } from '../utils/ppArBillSelection';
 import {
@@ -451,26 +452,68 @@ const openVoidDialog = () => {
   showVoidDialog.value = true;
 };
 
+const invalidateOffscreenArLists = async (tId: number | null) => {
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: ['pp-purchase-ar-bills-list', tId],
+      refetchType: 'none',
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-purchase-ar-billable-lines', tId],
+      refetchType: 'none',
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-customer-bundles', tId],
+      refetchType: 'none',
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-bundle-detail', tId],
+      refetchType: 'none',
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-purchase-staff-order-lines'],
+      refetchType: 'none',
+    }),
+  ]);
+};
+
+let latestArSeq = 0;
+
 const voidMutation = useMutation({
   mutationFn: async () => {
     const tId = tenantId.value;
     const bId = billId.value;
     if (tId == null || bId == null) throw new Error('No tenant or bill');
-    return ppBillsRepository.voidArBill(tId, bId, voidReason.value);
+    const seq = ++latestArSeq;
+    const res = await ppBillsRepository.voidArBill(tId, bId, voidReason.value);
+    return { res, tId, bId, seq };
   },
-  onSuccess: async () => {
+  onSuccess: async ({ res, tId, bId, seq }) => {
+    if (seq !== latestArSeq) return;
+    if (res == null) {
+      // bandwidth-ok: fallback refetch when void returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.editArBill(tId, bId),
+      });
+      return;
+    }
     showVoidDialog.value = false;
     showSuccessNotification('Store AR Bill voided.');
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
-      queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId.value] }),
-      queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId.value] }),
-      queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tenantId.value] }),
-      queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
-      queryClient.invalidateQueries({
-        queryKey: ppPurchaseQueryKeys.editArBill(tenantId.value, billId.value),
-      }),
-    ]);
+    queryClient.setQueryData<PpArBillBundle | undefined>(
+      ppPurchaseQueryKeys.editArBill(tId, bId),
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              bill: {
+                ...prev.bill,
+                status: 'voided',
+                due_amount: 0,
+              },
+            }
+          : prev,
+    );
+    await invalidateOffscreenArLists(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Failed to void AR bill.');
@@ -478,16 +521,14 @@ const voidMutation = useMutation({
 });
 
 const onConfirmVoid = () => {
-  void voidMutation.mutateAsync();
+  if (voidMutation.isPending.value) return;
+  voidMutation.mutate();
 };
 
 const onCreditNoteCreated = async () => {
   await Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
-    queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId.value] }),
-    queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId.value] }),
-    queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tenantId.value] }),
-    queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+    invalidateOffscreenArLists(tenantId.value),
+    // bandwidth-ok: credit note dialog emits no payload and updates bill credit_notes and totals
     queryClient.invalidateQueries({
       queryKey: ppPurchaseQueryKeys.editArBill(tenantId.value, billId.value),
     }),
@@ -634,32 +675,109 @@ const saveMutation = useMutation({
     if (tId == null || bId == null) throw new Error('No tenant or bill');
     if (!selectionGate.value.ok) throw new Error(selectionGate.value.reason);
     if (effectiveRate.value <= 0) throw new Error('Conversion rate must be positive.');
-    return ppBillsRepository.updateArBillDraft(
+    const seq = ++latestArSeq;
+    const submittedLines = workingLines.value.map((l) => ({ ...l }));
+    const pct = profitPct.value;
+    const rate = effectiveRate.value;
+    const noteText = note.value;
+    const invoiceDateStr = invoiceDate.value || null;
+    const shipping = shippingFee.value;
+    const tax = taxFee.value;
+    const other = otherFee.value;
+    const applyOnFees = applyProfitOnFees.value;
+    const result = await ppBillsRepository.updateArBillDraft(
       tId,
       bId,
-      workingLines.value.map((l) => l.id),
-      profitPct.value,
-      effectiveRate.value,
-      note.value,
-      invoiceDate.value || null,
-      buildPpArBillQuantities(workingLines.value),
+      submittedLines.map((l) => l.id),
+      pct,
+      rate,
+      noteText,
+      invoiceDateStr,
+      buildPpArBillQuantities(submittedLines),
       {
-        shippingFee: shippingFee.value,
-        taxFee: taxFee.value,
-        otherFee: otherFee.value,
-        applyProfitOnFees: applyProfitOnFees.value,
+        shippingFee: shipping,
+        taxFee: tax,
+        otherFee: other,
+        applyProfitOnFees: applyOnFees,
         apFeeAllocations: apFeeAllocations.value,
       },
     );
+    return {
+      result,
+      tId,
+      bId,
+      seq,
+      pct,
+      rate,
+      noteText,
+      invoiceDateStr,
+      shipping,
+      tax,
+      other,
+      applyOnFees,
+      submittedLines,
+    };
   },
-  onSuccess: async (result) => {
+  onSuccess: async ({
+    result,
+    tId,
+    bId,
+    seq,
+    pct,
+    rate,
+    noteText,
+    invoiceDateStr,
+    shipping,
+    tax,
+    other,
+    applyOnFees,
+    submittedLines,
+  }) => {
+    if (seq !== latestArSeq) return;
+    if (!result || typeof result !== 'object' || result.bill_id == null) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.editArBill(tId, bId),
+      });
+      return;
+    }
     showSuccessNotification(`Draft AR bill ${result.invoice_no ?? result.bill_id} saved.`);
-    bundleHydrated.value = false;
-    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-config-ap-bills'] });
-    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] });
-    await queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.editArBill(tenantId.value, billId.value),
-    });
+    queryClient.setQueryData<PpArBillBundle | undefined>(
+      ppPurchaseQueryKeys.editArBill(tId, bId),
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              bill: {
+                ...prev.bill,
+                bill_id: result.bill_id,
+                invoice_no: result.invoice_no ?? prev.bill.invoice_no,
+                status: result.status ?? prev.bill.status,
+                profit_pct: pct,
+                books_exchange_rate: rate,
+                note: noteText.trim() || null,
+                invoice_date: invoiceDateStr,
+                total_amount: result.total_amount ?? prev.bill.total_amount,
+                due_amount: result.due_amount ?? prev.bill.due_amount,
+                shipping_fee: result.shipping_fee ?? shipping,
+                tax_fee: result.tax_fee ?? tax,
+                other_fee: result.other_fee ?? other,
+                apply_profit_on_fees: applyOnFees,
+              },
+              lines: submittedLines,
+            }
+          : prev,
+    );
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ['pp-purchase-config-ap-bills'],
+        refetchType: 'none',
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-purchase-staff-order-lines'],
+        refetchType: 'none',
+      }),
+    ]);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not save bill.');
@@ -667,11 +785,12 @@ const saveMutation = useMutation({
 });
 
 const onSubmit = () => {
+  if (saveMutation.isPending.value) return;
   if (!canSubmit.value) {
     if (!selectionGate.value.ok) showErrorNotification(selectionGate.value.reason);
     return;
   }
-  void saveMutation.mutateAsync();
+  saveMutation.mutate();
 };
 </script>
 

@@ -193,22 +193,23 @@ describe('ProxyPurchaseEditApBillPage.vue', () => {
     listCargoClaimsForBillMock.mockResolvedValue([]);
   });
 
-  it('hydrates draft bill, calculates total with fees, saves draft, and re-hydrates after partial billing', async () => {
+  it('hydrates draft bill, calculates total with fees, saves draft, and patches cache without re-fetching', async () => {
     const authStore = useAuthStore();
     authStore.saveAccess(buildSnapshot());
 
-    getApBillMock
-      .mockResolvedValueOnce(makeBundle())
-      .mockResolvedValueOnce(
-        makeBundle({
-          lines: [makeLine({ placed_qty: 10, ap_billed_qty: 4 })],
-          candidates: [makeLine({ id: 1002, bill_id: null, product_name: 'Cream', placed_qty: 2 })],
-        }),
-      );
+    getApBillMock.mockResolvedValueOnce(makeBundle());
 
-    updateApBillDraftMock.mockResolvedValueOnce({ bill_id: 77, invoice_no: 'AP-077' });
+    updateApBillDraftMock.mockResolvedValueOnce({
+      bill_id: 77,
+      invoice_no: 'AP-077',
+      status: 'draft',
+      kind: 'proxy_purchase_ap',
+      total_amount: 265,
+      due_amount: 265,
+      shipping_fee: 10,
+    });
 
-    const { wrapper } = mountPage();
+    const { wrapper, queryClient } = mountPage();
     await flushPromises();
 
     // 10 * 25 + 10 + 5 = 265.00
@@ -220,9 +221,57 @@ describe('ProxyPurchaseEditApBillPage.vue', () => {
     await flushPromises();
 
     expect(updateApBillDraftMock).toHaveBeenCalledTimes(1);
+    expect(getApBillMock).toHaveBeenCalledTimes(1);
     expect(showSuccessMock).toHaveBeenCalledWith('Draft bill AP-077 saved.');
-    // Re-hydrated after save with updated ap_billed_qty=4 -> billable=6 -> 6*25 + 15 = 165.00
-    expect(wrapper.text()).toContain('165.00');
+    const cached = queryClient.getQueryData<{ bill: { total_amount: number; invoice_no: string } }>([
+      'pp-purchase-edit-ap-bill',
+      10,
+      77,
+    ]);
+    expect(cached?.bill.total_amount).toBe(265);
+    expect(cached?.bill.invoice_no).toBe('AP-077');
+  });
+
+  it('leaves cache intact on failed save, handles empty body, and ignores double-click while pending', async () => {
+    const authStore = useAuthStore();
+    authStore.saveAccess(buildSnapshot());
+
+    getApBillMock.mockResolvedValue(makeBundle());
+    updateApBillDraftMock.mockRejectedValueOnce(new Error('Network error'));
+
+    const { wrapper, queryClient } = mountPage();
+    await flushPromises();
+
+    const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Save draft'));
+    await saveBtn!.trigger('click');
+    await flushPromises();
+
+    expect(showErrorMock).toHaveBeenCalledWith('Network error');
+    expect(
+      queryClient.getQueryData<{ bill: { invoice_no: string } }>(['pp-purchase-edit-ap-bill', 10, 77])
+        ?.bill.invoice_no,
+    ).toBe('AP-077');
+
+    // Empty body falls back to refetching editApBill without blanking cache
+    updateApBillDraftMock.mockResolvedValueOnce(null);
+    await saveBtn!.trigger('click');
+    await flushPromises();
+    expect(getApBillMock).toHaveBeenCalledTimes(2);
+    expect(
+      queryClient.getQueryData<{ bill: { invoice_no: string } }>(['pp-purchase-edit-ap-bill', 10, 77])
+        ?.bill.invoice_no,
+    ).toBe('AP-077');
+
+    // Double-click while pending only fires once
+    let resolvePending!: (v: unknown) => void;
+    updateApBillDraftMock.mockImplementationOnce(
+      () => new Promise((resolve) => { resolvePending = resolve; }),
+    );
+    await saveBtn!.trigger('click');
+    await saveBtn!.trigger('click');
+    expect(updateApBillDraftMock).toHaveBeenCalledTimes(3);
+    resolvePending({ bill_id: 77, invoice_no: 'AP-077', status: 'draft', total_amount: 265, due_amount: 265 });
+    await flushPromises();
   });
 
   it('redirects non-draft AP bill to billDetailRoute', async () => {

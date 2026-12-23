@@ -234,7 +234,7 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
-import { ppBillsRepository } from '../repositories/ppBillsRepository';
+import { ppBillsRepository, type PpApBillBundle } from '../repositories/ppBillsRepository';
 import { ppPeopleRepository } from '../repositories/ppPeopleRepository';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
@@ -508,10 +508,13 @@ const goBack = () => {
   });
 };
 
+let latestSaveSeq = 0;
+
 const saveMutation = useMutation({
   mutationFn: async () => {
     const id = tenantId.value;
     if (id == null) throw new Error('No active tenant');
+    const seq = ++latestSaveSeq;
     const working = selectedLines.value.map((line) => ({
       ...line,
       placed_qty: getLineQty(line),
@@ -527,42 +530,108 @@ const saveMutation = useMutation({
     for (const line of working) {
       webPurchasePrices[String(line.id)] = getLineWebPrice(line);
     }
+    const currency = currencyCode.value;
+    const noteText = note.value;
+    const shipping = normalizedShippingFee.value;
+    const tax = normalizedTaxFee.value;
+    const other = normalizedOtherFee.value;
+    const supplierId = selectedSupplierId.value;
 
-    if (editBillId.value != null) {
-      return ppBillsRepository.updateApBillDraft(
-        id,
-        editBillId.value,
-        lineIds,
-        currencyCode.value,
-        note.value,
-        null,
-        quantities,
-        webPurchasePrices,
-        normalizedShippingFee.value,
-        normalizedTaxFee.value,
-        normalizedOtherFee.value,
-      );
-    }
-
-    return ppBillsRepository.createApBillFromLines(
-      id,
-      lineIds,
-      currencyCode.value,
-      note.value,
-      quantities,
-      webPurchasePrices,
-      normalizedShippingFee.value,
-      normalizedTaxFee.value,
-      normalizedOtherFee.value,
-    );
+    const res =
+      editBillId.value != null
+        ? await ppBillsRepository.updateApBillDraft(
+            id,
+            editBillId.value,
+            lineIds,
+            currency,
+            noteText,
+            null,
+            quantities,
+            webPurchasePrices,
+            shipping,
+            tax,
+            other,
+          )
+        : await ppBillsRepository.createApBillFromLines(
+            id,
+            lineIds,
+            currency,
+            noteText,
+            quantities,
+            webPurchasePrices,
+            shipping,
+            tax,
+            other,
+          );
+    return { res, tId: id, seq, currency, noteText, shipping, tax, other, supplierId, working };
   },
-  onSuccess: async (res) => {
+  onSuccess: async ({
+    res,
+    tId,
+    seq,
+    currency,
+    noteText,
+    shipping,
+    tax,
+    other,
+    supplierId,
+    working,
+  }) => {
+    if (seq !== latestSaveSeq) return;
+    if (!res || typeof res !== 'object' || res.bill_id == null) {
+      if (editBillId.value != null) {
+        // bandwidth-ok: fallback refetch when save returns empty response
+        await queryClient.invalidateQueries({
+          queryKey: ppPurchaseQueryKeys.editApBill(tId, editBillId.value),
+        });
+      }
+      return;
+    }
     const actionLabel = isEditMode.value ? 'updated' : 'created';
     showSuccessNotification(`Draft bill ${res.invoice_no || `#${res.bill_id}`} ${actionLabel}.`);
-    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-config-ap-bills'] });
-    await queryClient.invalidateQueries({ queryKey: ['pp-purchase-edit-ap-bill'] });
-    await queryClient.invalidateQueries({ queryKey: ['pp-store-ap-bill-store-lines'] });
-    await queryClient.invalidateQueries({ queryKey: ['pp-store-ap-bill-processing-lines'] });
+    queryClient.setQueryData<PpApBillBundle | undefined>(
+      ppPurchaseQueryKeys.editApBill(tId, res.bill_id),
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              bill: {
+                ...prev.bill,
+                bill_id: res.bill_id,
+                invoice_no: res.invoice_no ?? prev.bill.invoice_no,
+                status: res.status ?? prev.bill.status,
+                currency_code: currency,
+                note: noteText.trim() || null,
+                total_amount: res.total_amount ?? prev.bill.total_amount,
+                due_amount: res.due_amount ?? prev.bill.due_amount,
+                pp_supplier_group_id:
+                  res.pp_supplier_group_id ?? supplierId ?? prev.bill.pp_supplier_group_id ?? null,
+                shipping_fee: res.shipping_fee ?? shipping,
+                tax_fee: res.tax_fee ?? tax,
+                other_fee: res.other_fee ?? other,
+              },
+              lines: working,
+            }
+          : prev,
+    );
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: ['pp-purchase-config-ap-bills'],
+        refetchType: 'none',
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-purchase-edit-ap-bill'],
+        refetchType: 'none',
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-store-ap-bill-store-lines'],
+        refetchType: 'none',
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-store-ap-bill-processing-lines'],
+        refetchType: 'none',
+      }),
+    ]);
     goBack();
   },
   onError: (err) => {
@@ -571,7 +640,7 @@ const saveMutation = useMutation({
 });
 
 const onSubmitBill = () => {
-  if (!canSubmit.value) return;
+  if (!canSubmit.value || saveMutation.isPending.value) return;
   saveMutation.mutate();
 };
 </script>

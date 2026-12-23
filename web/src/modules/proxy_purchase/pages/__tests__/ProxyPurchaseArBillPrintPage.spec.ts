@@ -191,6 +191,9 @@ describe('ProxyPurchaseArBillPrintPage', () => {
     expect(wrapper.text()).toContain('Wool Coat');
     expect(wrapper.text()).toContain('zara.com');
     expect(wrapper.text()).toContain('ORD-900');
+    // Customer print must not expose internal supplier/cost fields
+    expect(wrapper.text()).not.toContain('Supplier');
+    expect(wrapper.text()).not.toContain('web_purchase_price');
 
     const printBtn = wrapper.findAll('button').find((b) => b.text().includes('Print'));
     expect(printBtn).toBeDefined();

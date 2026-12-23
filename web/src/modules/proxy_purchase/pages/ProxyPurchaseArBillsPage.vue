@@ -1428,7 +1428,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
@@ -1437,7 +1437,11 @@ import PpArCreditNoteDialog from '../components/PpArCreditNoteDialog.vue';
 import PpArStoreExtrasCard from '../components/PpArStoreExtrasCard.vue';
 import PpBundlePackingCard from '../components/PpBundlePackingCard.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
-import { billBundleRepository } from 'src/modules/finance/submodules/bills_pays/repositories/billBundleRepository';
+import {
+  billBundleRepository,
+  type KernelBillBundleDetail,
+  type KernelBillBundleListItem,
+} from 'src/modules/finance/submodules/bills_pays/repositories/billBundleRepository';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { ppPeopleRepository } from '../repositories/ppPeopleRepository';
@@ -1451,9 +1455,11 @@ import {
   ppBillsRepository,
   type PpApExtrasSummaryRow,
   type PpArApFeeAllocation,
+  type PpArBillBundle,
   type PpArBillListRow,
   type PpArBillableLine,
   type PpArCreditNoteSummary,
+  type PpArStoreOrderGroupRow,
 } from '../repositories/ppBillsRepository';
 import { sumBundleBoxWeightKg } from '../utils/bundleWeight';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
@@ -2014,31 +2020,108 @@ const syncBundleBoxesIfSelected = async (bundleId?: number | null) => {
   await ppBillsRepository.syncBundleBoxesToBilled(id, bndId);
 };
 
-const invalidateCustomerQueries = async () => {
+type ArBundlesPageData = InfiniteData<{
+  data: KernelBillBundleListItem[];
+  meta: unknown;
+}>;
+
+type ArStoreOrderGroupsPageData = InfiniteData<{
+  data: PpArStoreOrderGroupRow[];
+  meta: unknown;
+}>;
+
+const toBundleListItem = (detail: KernelBillBundleDetail): KernelBillBundleListItem => ({
+  ...detail.bundle,
+  bill_count: detail.bills.length,
+  total_amount: detail.summary.total_amount,
+  paid_amount: detail.summary.paid_amount,
+  due_amount: detail.summary.due_amount,
+  written_off_amount: detail.summary.written_off_amount,
+});
+
+const patchArBundlesCache = (
+  tId: number,
+  profId: number | null,
+  detail: KernelBillBundleDetail,
+) => {
+  queryClient.setQueryData(['pp-bundle-detail', tId, detail.bundle.id], detail);
+  const item = toBundleListItem(detail);
+  queryClient.setQueriesData<ArBundlesPageData | undefined>(
+    { queryKey: ppPurchaseQueryKeys.arBundlesPage(tId, profId) },
+    (prev) => {
+      if (!prev) return prev;
+      let found = false;
+      const pages = prev.pages.map((page) => ({
+        ...page,
+        data: page.data.map((b) => {
+          if (b.id !== item.id) return b;
+          found = true;
+          return item;
+        }),
+      }));
+      if (!found && pages.length > 0) {
+        pages[0] = { ...pages[0]!, data: [item, ...pages[0]!.data] };
+      }
+      return { ...prev, pages };
+    },
+  );
+};
+
+const patchArStoreOrderGroupsCache = (
+  tId: number,
+  custId: number | null,
+  mapRow: (row: PpArStoreOrderGroupRow) => PpArStoreOrderGroupRow,
+) => {
+  queryClient.setQueriesData<ArStoreOrderGroupsPageData | undefined>(
+    { queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tId, custId) },
+    (prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pages: prev.pages.map((page) => ({
+          ...page,
+          data: page.data.map(mapRow),
+        })),
+      };
+    },
+  );
+};
+
+const markOffscreenArListsStale = async (tId: number | null) => {
   try {
     await syncBundleBoxesIfSelected();
   } catch {
     // ignore when bundle context is stale
   }
   await Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-bills-list', tenantId.value] }),
-    queryClient.invalidateQueries({ queryKey: ['pp-purchase-ar-billable-lines', tenantId.value] }),
-    queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tenantId.value] }),
     queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.arBundlesPage(tenantId.value, customerProfileId.value),
+      queryKey: ['pp-purchase-ar-bills-list', tId],
+      refetchType: 'none',
     }),
     queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tenantId.value, selectedCustomerId.value),
+      queryKey: ['pp-purchase-ar-billable-lines', tId],
+      refetchType: 'none',
     }),
-    queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tenantId.value] }),
-    queryClient.invalidateQueries({ queryKey: ['pp-bundle-boxes', tenantId.value] }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-customer-bundles', tId],
+      refetchType: 'none',
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-bundle-boxes', tId],
+      refetchType: 'none',
+    }),
   ]);
 };
+
+let latestArPageSeq = 0;
 
 const createMutation = useMutation({
   mutationFn: async () => {
     const id = tenantId.value;
     if (id == null) throw new Error('No tenant');
+    const seq = ++latestArPageSeq;
+    const custId = selectedCustomerId.value;
+    const profId = customerProfileId.value;
     const quantities: Record<number, number> = {};
     for (const l of createSelectedLines.value) {
       quantities[l.id] = createBillQty[l.id] ?? ppArBillableQty(l);
@@ -2060,18 +2143,33 @@ const createMutation = useMutation({
       },
       submitNonce,
     );
+    let bundleDetailRes: KernelBillBundleDetail | null = null;
     if (createTargetBundleId.value != null) {
-      await billBundleRepository.addBillsToBundle(id, createTargetBundleId.value, [res.bill_id]);
+      bundleDetailRes = await billBundleRepository.addBillsToBundle(
+        id,
+        createTargetBundleId.value,
+        [res.bill_id],
+      );
       await syncBundleBoxesIfSelected(createTargetBundleId.value);
     }
-    return res;
+    return { res, bundleDetailRes, tId: id, custId, profId, seq };
   },
-  onSuccess: async (res) => {
+  onSuccess: async ({ res, bundleDetailRes, tId, custId, profId, seq }) => {
+    if (seq !== latestArPageSeq) return;
     showSuccessNotification(`Created draft AR bill ${res.invoice_no ?? `#${res.bill_id}`}.`);
     createNote.value = '';
     createSelectedIds.value = [];
     for (const k of Object.keys(createBillQty)) delete createBillQty[Number(k)];
-    await invalidateCustomerQueries();
+    if (bundleDetailRes?.bundle?.id) {
+      patchArBundlesCache(tId, profId, bundleDetailRes);
+    }
+    await Promise.all([
+      markOffscreenArListsStale(tId),
+      // bandwidth-ok: creating AR bill updates order group bill list and line billable quantities
+      queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tId, custId),
+      }),
+    ]);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not create AR bill.');
@@ -2079,7 +2177,7 @@ const createMutation = useMutation({
 });
 
 const onCreateSubmit = () => {
-  if (!canCreateSubmit.value) return;
+  if (!canCreateSubmit.value || createMutation.isPending.value) return;
   createMutation.mutate();
 };
 
@@ -2127,14 +2225,49 @@ const voidArBillMutation = useMutation({
     const id = tenantId.value;
     const target = voidArTarget.value;
     if (id == null || !target) throw new Error('No bill selected');
-    return ppBillsRepository.voidArBill(id, target.bill_id, voidArReason.value);
+    const seq = ++latestArPageSeq;
+    const custId = selectedCustomerId.value;
+    const bndId = selectedBundleId.value;
+    const res = await ppBillsRepository.voidArBill(id, target.bill_id, voidArReason.value);
+    return { res, tId: id, custId, bndId, targetBillId: target.bill_id, seq };
   },
-  onSuccess: async () => {
+  onSuccess: async ({ res, tId, custId, bndId, targetBillId, seq }) => {
+    if (seq !== latestArPageSeq) return;
+    if (res == null) {
+      // bandwidth-ok: fallback refetch when void returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tId, custId),
+      });
+      return;
+    }
     voidArDialogOpen.value = false;
     showSuccessNotification('Store AR Bill voided.');
+    patchArStoreOrderGroupsCache(tId, custId, (row) => ({
+      ...row,
+      bills: row.bills.map((b) =>
+        b.bill_id === targetBillId ? { ...b, status: 'voided', due_amount: 0 } : b,
+      ),
+    }));
+    if (bndId != null) {
+      queryClient.setQueryData<KernelBillBundleDetail | null | undefined>(
+        ['pp-bundle-detail', tId, bndId],
+        (prev) =>
+          prev
+            ? {
+                ...prev,
+                bills: prev.bills.map((b) =>
+                  b.bill_id === targetBillId ? { ...b, status: 'voided', due_amount: 0 } : b,
+                ),
+              }
+            : prev,
+      );
+    }
     await Promise.all([
-      invalidateCustomerQueries(),
-      queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+      markOffscreenArListsStale(tId),
+      queryClient.invalidateQueries({
+        queryKey: ['pp-purchase-staff-order-lines'],
+        refetchType: 'none',
+      }),
     ]);
   },
   onError: (err: unknown) => {
@@ -2143,7 +2276,8 @@ const voidArBillMutation = useMutation({
 });
 
 const onConfirmVoidArBill = () => {
-  void voidArBillMutation.mutateAsync();
+  if (voidArBillMutation.isPending.value) return;
+  voidArBillMutation.mutate();
 };
 
 const creditNoteDialogOpen = ref(false);
@@ -2169,9 +2303,13 @@ const openCreditNoteDialog = (bill: PpArBillListRow) => {
 
 const onArCreditNoteCreated = async () => {
   await Promise.all([
-    invalidateCustomerQueries(),
+    markOffscreenArListsStale(tenantId.value),
+    // bandwidth-ok: credit note creation updates group credit notes list and totals
     queryClient.invalidateQueries({ queryKey: ['pp-ar-group-credit-notes', tenantId.value] }),
-    queryClient.invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-purchase-staff-order-lines'],
+      refetchType: 'none',
+    }),
   ]);
 };
 
@@ -2180,6 +2318,8 @@ const assignOrderNoMutation = useMutation({
     const id = tenantId.value;
     const orderNo = bulkOrderNoInput.value.trim();
     if (id == null || !orderNo) throw new Error('Order number is required');
+    const seq = ++latestArPageSeq;
+    const custId = selectedCustomerId.value;
     for (const line of createSelectedLines.value) {
       await ppPurchaseRequestRepository.updateLineForStaff(id, {
         lineId: line.id,
@@ -2191,12 +2331,19 @@ const assignOrderNoMutation = useMutation({
         origin_order_number: orderNo,
       });
     }
-    return orderNo;
+    return { orderNo, tId: id, custId, seq };
   },
-  onSuccess: async (orderNo) => {
+  onSuccess: async ({ orderNo, tId, custId, seq }) => {
+    if (seq !== latestArPageSeq) return;
     showSuccessNotification(`Assigned Order #${orderNo}.`);
     bulkOrderNoInput.value = '';
-    await invalidateCustomerQueries();
+    await Promise.all([
+      markOffscreenArListsStale(tId),
+      // bandwidth-ok: assigning order number regroups lines into store order groups
+      queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tId, custId),
+      }),
+    ]);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not update Order #.');
@@ -2204,6 +2351,7 @@ const assignOrderNoMutation = useMutation({
 });
 
 const onBulkAssignOrderNo = () => {
+  if (assignOrderNoMutation.isPending.value) return;
   assignOrderNoMutation.mutate();
 };
 
@@ -2211,11 +2359,41 @@ const stapleBillMutation = useMutation({
   mutationFn: async ({ bundleId, billId }: { bundleId: number; billId: number }) => {
     const id = tenantId.value;
     if (id == null) throw new Error('No tenant');
-    return billBundleRepository.addBillsToBundle(id, bundleId, [billId]);
+    const seq = ++latestArPageSeq;
+    const custId = selectedCustomerId.value;
+    const profId = customerProfileId.value;
+    const detail = await billBundleRepository.addBillsToBundle(id, bundleId, [billId]);
+    return { detail, tId: id, custId, profId, billId, seq };
   },
-  onSuccess: async () => {
+  onSuccess: async ({ detail, tId, custId, profId, billId, seq }) => {
+    if (seq !== latestArPageSeq) return;
+    if (!detail?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when staple returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tId, custId),
+      });
+      return;
+    }
     showSuccessNotification('Bill assigned to bundle.');
-    await invalidateCustomerQueries();
+    patchArBundlesCache(tId, profId, detail);
+    const summary = {
+      bundle_id: detail.bundle.id,
+      bundle_no: detail.bundle.bundle_no,
+      title: detail.bundle.title,
+      status: detail.bundle.status,
+    };
+    patchArStoreOrderGroupsCache(tId, custId, (row) => ({
+      ...row,
+      bills: row.bills.map((b) =>
+        b.bill_id === billId
+          ? {
+              ...b,
+              bundles: [...b.bundles.filter((bnd) => bnd.bundle_id !== detail.bundle.id), summary],
+            }
+          : b,
+      ),
+    }));
+    await markOffscreenArListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not assign bill to bundle.');
@@ -2223,6 +2401,7 @@ const stapleBillMutation = useMutation({
 });
 
 const onStapleExistingBill = (billId: number) => {
+  if (stapleBillMutation.isPending.value) return;
   const bundleId = inlineBundleTargetByBillId[billId];
   if (bundleId == null) return;
   stapleBillMutation.mutate({ bundleId, billId });
@@ -2249,11 +2428,21 @@ const updateBundleStatusMutation = useMutation({
     const id = tenantId.value;
     const bndId = selectedBundleId.value;
     if (id == null || bndId == null) throw new Error('No bundle');
-    return billBundleRepository.updateBundle({ tenantId: id, bundleId: bndId, status });
+    const seq = ++latestArPageSeq;
+    const profId = customerProfileId.value;
+    const detail = await billBundleRepository.updateBundle({ tenantId: id, bundleId: bndId, status });
+    return { detail, tId: id, bndId, profId, seq };
   },
-  onSuccess: async () => {
+  onSuccess: async ({ detail, tId, bndId, profId, seq }) => {
+    if (seq !== latestArPageSeq) return;
+    if (!detail?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when bundle update returns empty response
+      await queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tId, bndId] });
+      return;
+    }
     showSuccessNotification('Bundle updated.');
-    await invalidateCustomerQueries();
+    patchArBundlesCache(tId, profId, detail);
+    await markOffscreenArListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not update bundle.');
@@ -2265,11 +2454,30 @@ const removeBillMutation = useMutation({
     const id = tenantId.value;
     const bndId = selectedBundleId.value;
     if (id == null || bndId == null) throw new Error('No bundle');
-    return billBundleRepository.removeBillFromBundle(id, bndId, billId);
+    const seq = ++latestArPageSeq;
+    const custId = selectedCustomerId.value;
+    const profId = customerProfileId.value;
+    const detail = await billBundleRepository.removeBillFromBundle(id, bndId, billId);
+    return { detail, tId: id, bndId, custId, profId, billId, seq };
   },
-  onSuccess: async () => {
+  onSuccess: async ({ detail, tId, bndId, custId, profId, billId, seq }) => {
+    if (seq !== latestArPageSeq) return;
+    if (!detail?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when remove bill returns empty response
+      await queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tId, bndId] });
+      return;
+    }
     showSuccessNotification('Bill removed from bundle.');
-    await invalidateCustomerQueries();
+    patchArBundlesCache(tId, profId, detail);
+    patchArStoreOrderGroupsCache(tId, custId, (row) => ({
+      ...row,
+      bills: row.bills.map((b) =>
+        b.bill_id === billId
+          ? { ...b, bundles: b.bundles.filter((bnd) => bnd.bundle_id !== bndId) }
+          : b,
+      ),
+    }));
+    await markOffscreenArListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not remove bill.');
@@ -2303,7 +2511,8 @@ const createBundleMutation = useMutation({
     const cust = (customersQuery.data.value ?? []).find((c) => c.id === custId) ?? null;
     if (id == null || cust == null) throw new Error('Select a customer for this bundle');
     if (cust.profile_id == null) throw new Error('Customer has no profile');
-    return billBundleRepository.createBundle({
+    const seq = ++latestArPageSeq;
+    const detail = await billBundleRepository.createBundle({
       tenantId: id,
       bundleKind: 'proxy_purchase_ar',
       title: newBundleTitle.value.trim() || null,
@@ -2317,15 +2526,25 @@ const createBundleMutation = useMutation({
         profile_name: cust.name,
       },
     });
+    return { detail, tId: id, profId: cust.profile_id, seq };
   },
-  onSuccess: async (detail) => {
+  onSuccess: async ({ detail, tId, profId, seq }) => {
+    if (seq !== latestArPageSeq) return;
+    if (!detail?.bundle?.id) {
+      // bandwidth-ok: fallback refetch when create bundle returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.arBundlesPage(tId, profId),
+      });
+      return;
+    }
     showCreateBundleDialog.value = false;
     showSuccessNotification(`Created bundle ${detail.bundle.bundle_no}.`);
     if (newBundleCustomerId.value != null && newBundleCustomerId.value !== selectedCustomerId.value) {
       selectedCustomerId.value = newBundleCustomerId.value;
     }
     selectBundle(detail.bundle.id);
-    await invalidateCustomerQueries();
+    patchArBundlesCache(tId, profId, detail);
+    await markOffscreenArListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not create bundle.');
@@ -2564,30 +2783,113 @@ const updateBillMutation = useMutation({
     const tId = tenantId.value;
     const bId = selectedBillId.value;
     if (tId == null || bId == null) throw new Error('Missing bill');
-    return ppBillsRepository.updateArBillDraft(
+    const seq = ++latestArPageSeq;
+    const custId = selectedCustomerId.value;
+    const submittedLines = editWorkingLines.value.map((l) => ({ ...l }));
+    const pct = Number(editProfitPct.value || 0);
+    const rate = editEffectiveRate.value;
+    const noteText = editNote.value.trim() || null;
+    const shipping = Number(editShippingFee.value || 0);
+    const tax = Number(editTaxFee.value || 0);
+    const other = Number(editOtherFee.value || 0);
+    const applyOnFees = editApplyProfitOnFees.value;
+    const result = await ppBillsRepository.updateArBillDraft(
       tId,
       bId,
-      editWorkingLines.value.map((l) => l.id),
-      Number(editProfitPct.value || 0),
-      editEffectiveRate.value,
-      editNote.value.trim() || null,
+      submittedLines.map((l) => l.id),
+      pct,
+      rate,
+      noteText,
       null,
-      buildPpArBillQuantities(editWorkingLines.value),
+      buildPpArBillQuantities(submittedLines),
       {
-        shippingFee: Number(editShippingFee.value || 0),
-        taxFee: Number(editTaxFee.value || 0),
-        otherFee: Number(editOtherFee.value || 0),
-        applyProfitOnFees: editApplyProfitOnFees.value,
+        shippingFee: shipping,
+        taxFee: tax,
+        otherFee: other,
+        applyProfitOnFees: applyOnFees,
         apFeeAllocations: editApFeeAllocations.value,
       },
     );
+    return {
+      result,
+      tId,
+      bId,
+      custId,
+      seq,
+      pct,
+      rate,
+      noteText,
+      shipping,
+      tax,
+      other,
+      applyOnFees,
+      submittedLines,
+    };
   },
-  onSuccess: async () => {
+  onSuccess: async ({
+    result,
+    tId,
+    bId,
+    custId,
+    seq,
+    pct,
+    rate,
+    noteText,
+    shipping,
+    tax,
+    other,
+    applyOnFees,
+    submittedLines,
+  }) => {
+    if (seq !== latestArPageSeq) return;
+    if (!result || typeof result !== 'object' || result.bill_id == null) {
+      // bandwidth-ok: fallback refetch when update returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.editArBill(tId, bId),
+      });
+      return;
+    }
     showSuccessNotification('Updated draft AR bill.');
-    await queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.editArBill(tenantId.value, selectedBillId.value),
-    });
-    await invalidateCustomerQueries();
+    queryClient.setQueryData<PpArBillBundle | undefined>(
+      ppPurchaseQueryKeys.editArBill(tId, bId),
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              bill: {
+                ...prev.bill,
+                bill_id: result.bill_id,
+                invoice_no: result.invoice_no ?? prev.bill.invoice_no,
+                status: result.status ?? prev.bill.status,
+                profit_pct: pct,
+                books_exchange_rate: rate,
+                note: noteText,
+                total_amount: result.total_amount ?? prev.bill.total_amount,
+                due_amount: result.due_amount ?? prev.bill.due_amount,
+                shipping_fee: result.shipping_fee ?? shipping,
+                tax_fee: result.tax_fee ?? tax,
+                other_fee: result.other_fee ?? other,
+                apply_profit_on_fees: applyOnFees,
+              },
+              lines: submittedLines,
+            }
+          : prev,
+    );
+    patchArStoreOrderGroupsCache(tId, custId, (row) => ({
+      ...row,
+      bills: row.bills.map((b) =>
+        b.bill_id === bId
+          ? {
+              ...b,
+              invoice_no: result.invoice_no ?? b.invoice_no,
+              status: result.status ?? b.status,
+              total_amount: result.total_amount ?? b.total_amount,
+              due_amount: result.due_amount ?? b.due_amount,
+            }
+          : b,
+      ),
+    }));
+    await markOffscreenArListsStale(tId);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not update draft AR bill.');

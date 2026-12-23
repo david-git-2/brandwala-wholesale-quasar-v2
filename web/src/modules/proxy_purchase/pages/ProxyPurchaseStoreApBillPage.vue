@@ -409,7 +409,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Notify } from 'quasar';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfConfirmDialog from 'src/components/ui/TfConfirmDialog.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
@@ -417,7 +417,12 @@ import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { usePpStoreApOrderGroupsInfiniteQuery } from '../composables/usePpStoreApBillsQuery';
-import { ppBillsRepository, type PpKernelBillListRow } from '../repositories/ppBillsRepository';
+import {
+  ppBillsRepository,
+  type PpApBillBundle,
+  type PpKernelBillListRow,
+  type PpStoreApOrderGroupRow,
+} from '../repositories/ppBillsRepository';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
@@ -639,25 +644,66 @@ watch(
   { immediate: true },
 );
 
+type StoreOrderGroupsPageData = InfiniteData<{
+  data: PpStoreApOrderGroupRow[];
+  meta: unknown;
+}>;
+
+const patchStoreOrderGroupsCache = (
+  tId: number,
+  store: string | null,
+  mapRow: (row: PpStoreApOrderGroupRow) => PpStoreApOrderGroupRow,
+) => {
+  queryClient.setQueriesData<StoreOrderGroupsPageData | undefined>(
+    { queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tId, store) },
+    (prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        pages: prev.pages.map((page) => ({
+          ...page,
+          data: page.data.map(mapRow),
+        })),
+      };
+    },
+  );
+};
+
+let latestOrderUrlSeq = 0;
+
 const saveOrderUrlMutation = useMutation({
   mutationFn: async (args: { group: OrderGroup; orderUrl: string | null }) => {
     const id = tenantId.value;
     if (id == null) throw new Error('Missing tenant');
     const target = findBillUrlUpsertTarget(args.group);
     if (!target) throw new Error('No purchase batch for this order');
-    await ppPurchaseRequestRepository.upsertOrderLinePurchaseBatch(id, {
+    const seq = ++latestOrderUrlSeq;
+    const store = selectedStore.value;
+    const batches = await ppPurchaseRequestRepository.upsertOrderLinePurchaseBatch(id, {
       orderLineId: target.line.id,
       originOrderNumber: target.originOrderNumber,
       placedQty: target.placedQty,
       batchId: target.batchId,
       orderUrl: args.orderUrl,
     });
+    return { batches, tId: id, store, targetLineId: target.line.id, seq };
   },
-  onSuccess: async (_data, variables) => {
+  onSuccess: async ({ batches, tId, store, targetLineId, seq }, variables) => {
+    if (seq !== latestOrderUrlSeq) return;
+    if (!Array.isArray(batches) || batches.length === 0) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tId, store),
+      });
+      return;
+    }
     billUrlDraft.value = variables.orderUrl?.trim() ?? '';
-    await queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tenantId.value, selectedStore.value),
-    });
+    patchStoreOrderGroupsCache(tId, store, (row) => ({
+      ...row,
+      lines: row.lines.map((line) =>
+        line.id === targetLineId ? { ...line, purchase_batches: batches } : line,
+      ),
+    }));
     Notify.create({ type: 'positive', message: 'Bill URL saved' });
   },
   onError: (err: unknown) => {
@@ -704,17 +750,39 @@ const setLineQtyDraft = (lineId: number, field: QtyFieldKey, val: string | numbe
   qtyDrafts[lineId] = entry;
 };
 
+let latestLineUpdateSeq = 0;
+
 const updateLineMutation = useMutation({
   mutationFn: async (args: { line: PpOrderLine; field: QtyFieldKey; value: number }) => {
     const id = tenantId.value;
     if (id == null) throw new Error('Missing tenant');
+    const seq = ++latestLineUpdateSeq;
+    const store = selectedStore.value;
     const payload = buildPpStaffOrderLineUpdate(args.line, { [args.field]: args.value });
-    return ppPurchaseRequestRepository.updateLineForStaff(id, payload);
+    const updatedLine = await ppPurchaseRequestRepository.updateLineForStaff(id, payload);
+    return { updatedLine, tId: id, store, seq };
   },
-  onSuccess: async () => {
-    await queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tenantId.value, selectedStore.value),
-    });
+  onSuccess: async ({ updatedLine, tId, store, seq }) => {
+    if (seq !== latestLineUpdateSeq) return;
+    if (!updatedLine || typeof updatedLine !== 'object' || updatedLine.id == null) {
+      // bandwidth-ok: fallback refetch when save returns empty response
+      await queryClient.invalidateQueries({
+        queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tId, store),
+      });
+      return;
+    }
+    patchStoreOrderGroupsCache(tId, store, (row) => ({
+      ...row,
+      lines: row.lines.map((line) =>
+        line.id === updatedLine.id
+          ? {
+              ...line,
+              ...updatedLine,
+              purchase_batches: updatedLine.purchase_batches ?? line.purchase_batches,
+            }
+          : line,
+      ),
+    }));
   },
   onError: (err: unknown) => {
     Notify.create({
@@ -725,6 +793,7 @@ const updateLineMutation = useMutation({
 });
 
 const saveLineQty = (line: PpOrderLine, field: QtyFieldKey) => {
+  if (updateLineMutation.isPending.value) return;
   const draft = qtyDrafts[line.id]?.[field];
   if (draft === undefined) return;
   const prev = Number(line[field] ?? 0);
@@ -737,15 +806,16 @@ const normalizeFee = (val: number | null | undefined): number => {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 };
 
-const invalidateStoreQueries = async () => {
+const invalidateStoreQueries = async (tId: number | null = tenantId.value) => {
   await Promise.all([
     queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.configApBills(tenantId.value, 'all', 'ap'),
+      queryKey: ppPurchaseQueryKeys.configApBills(tId, 'all', 'ap'),
+      refetchType: 'none',
     }),
     queryClient.invalidateQueries({
-      queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tenantId.value, selectedStore.value),
+      queryKey: ['pp-store-ap-bill-processing-lines'],
+      refetchType: 'none',
     }),
-    queryClient.invalidateQueries({ queryKey: ['pp-store-ap-bill-processing-lines'] }),
   ]);
 };
 
@@ -824,6 +894,8 @@ watch(
   { immediate: true },
 );
 
+let latestDraftBillSeq = 0;
+
 const saveDraftBillMutation = useMutation({
   mutationFn: async () => {
     const id = tenantId.value;
@@ -832,8 +904,12 @@ const saveDraftBillMutation = useMutation({
     if (id == null || !group?.bill || group.bill.status !== 'draft') {
       throw new Error('Missing draft bill');
     }
+    const seq = ++latestDraftBillSeq;
+    const store = selectedStore.value;
+    const bId = group.bill.bill_id;
 
     // 1. Flush any dirty inline quantity edits to order lines first.
+    const updatedLinesById = new Map<number, PpOrderLine>();
     const qtyFields: QtyFieldKey[] = ['placed_qty'];
     for (const line of group.lines) {
       const draft = qtyDrafts[line.id];
@@ -846,7 +922,10 @@ const saveDraftBillMutation = useMutation({
       }
       if (Object.keys(patch).length > 0) {
         const payload = buildPpStaffOrderLineUpdate(line, patch);
-        await ppPurchaseRequestRepository.updateLineForStaff(id, payload);
+        const updated = await ppPurchaseRequestRepository.updateLineForStaff(id, payload);
+        if (updated?.id != null) {
+          updatedLinesById.set(updated.id, updated);
+        }
       }
     }
 
@@ -859,27 +938,83 @@ const saveDraftBillMutation = useMutation({
 
     const lineIds = group.lines.map((l) => l.id);
     const currency = detail?.bill.currency_code || group.bill.currency_code;
-    return ppBillsRepository.updateApBillDraft(
+    const shipping = normalizeFee(draftShippingFee.value);
+    const tax = normalizeFee(draftTaxFee.value);
+    const other = normalizeFee(draftOtherFee.value);
+    const result = await ppBillsRepository.updateApBillDraft(
       id,
-      group.bill.bill_id,
+      bId,
       lineIds,
       currency,
       detail?.bill.note ?? null,
       detail?.bill.invoice_date ?? null,
       quantities,
       null,
-      normalizeFee(draftShippingFee.value),
-      normalizeFee(draftTaxFee.value),
-      normalizeFee(draftOtherFee.value),
+      shipping,
+      tax,
+      other,
     );
+    return { result, tId: id, store, bId, seq, shipping, tax, other, updatedLinesById };
   },
-  onSuccess: async () => {
-    await Promise.all([
-      invalidateStoreQueries(),
-      queryClient.invalidateQueries({
-        queryKey: ppPurchaseQueryKeys.editApBill(tenantId.value, selectedDraftBillId.value),
-      }),
-    ]);
+  onSuccess: async ({ result, tId, store, bId, seq, shipping, tax, other, updatedLinesById }) => {
+    if (seq !== latestDraftBillSeq) return;
+    if (!result || typeof result !== 'object' || result.bill_id == null) {
+      await Promise.all([
+        // bandwidth-ok: fallback refetch when save returns empty response
+        queryClient.invalidateQueries({
+          queryKey: ppPurchaseQueryKeys.storeApOrderGroupsPage(tId, store),
+        }),
+        // bandwidth-ok: fallback refetch when save returns empty response
+        queryClient.invalidateQueries({
+          queryKey: ppPurchaseQueryKeys.editApBill(tId, bId),
+        }),
+      ]);
+      return;
+    }
+    patchStoreOrderGroupsCache(tId, store, (row) => {
+      const nextLines =
+        updatedLinesById.size > 0
+          ? row.lines.map((l) => {
+              const u = updatedLinesById.get(l.id);
+              return u ? { ...l, ...u, purchase_batches: u.purchase_batches ?? l.purchase_batches } : l;
+            })
+          : row.lines;
+      const nextBill =
+        row.bill?.bill_id === bId
+          ? {
+              ...row.bill,
+              invoice_no: result.invoice_no ?? row.bill.invoice_no,
+              status: result.status ?? row.bill.status,
+              total_amount: result.total_amount ?? row.bill.total_amount,
+              due_amount: result.due_amount ?? row.bill.due_amount,
+            }
+          : row.bill;
+      return { ...row, lines: nextLines, bill: nextBill };
+    });
+    queryClient.setQueryData<PpApBillBundle | undefined>(
+      ppPurchaseQueryKeys.editApBill(tId, bId),
+      (prev) =>
+        prev
+          ? {
+              ...prev,
+              bill: {
+                ...prev.bill,
+                invoice_no: result.invoice_no ?? prev.bill.invoice_no,
+                status: result.status ?? prev.bill.status,
+                total_amount: result.total_amount ?? prev.bill.total_amount,
+                due_amount: result.due_amount ?? prev.bill.due_amount,
+                shipping_fee: result.shipping_fee ?? shipping,
+                tax_fee: result.tax_fee ?? tax,
+                other_fee: result.other_fee ?? other,
+              },
+              lines:
+                updatedLinesById.size > 0
+                  ? prev.lines.map((l) => updatedLinesById.get(l.id) ?? l)
+                  : prev.lines,
+            }
+          : prev,
+    );
+    await invalidateStoreQueries(tId);
     Notify.create({ type: 'positive', message: 'Draft bill saved' });
   },
   onError: (err: unknown) => {
@@ -891,6 +1026,7 @@ const saveDraftBillMutation = useMutation({
 });
 
 const saveDraftBill = () => {
+  if (saveDraftBillMutation.isPending.value) return;
   saveDraftBillMutation.mutate();
 };
 

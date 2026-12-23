@@ -336,6 +336,97 @@ BEGIN
     IF v_zara_draft_id IS NULL OR v_asos_draft_id IS NULL OR v_zara_draft_id = v_asos_draft_id THEN
       RAISE EXCEPTION 'expected two distinct draft AP bills for SHARED-999 across zara.com and asos.com';
     END IF;
+
+    -- =========================================================================
+    -- 5. AP bill currency enforcement (matches order line currency, NULL uses line currency, mixed refused)
+    -- =========================================================================
+    BEGIN
+      PERFORM public.create_pp_ap_bill_from_lines(
+        v_tenant_id, ARRAY[v_line1_id], 'BDT', 'Wrong ccy', NULL, NULL, 0, 0, 0, gen_random_uuid()
+      );
+      RAISE EXCEPTION 'expected create_pp_ap_bill_from_lines with mismatched currency BDT to fail';
+    EXCEPTION
+      WHEN OTHERS THEN
+        IF SQLERRM NOT ILIKE '%does not match order line currency%' THEN RAISE; END IF;
+    END;
+
+    v_ap_res2 := public.create_pp_ap_bill_from_lines(
+      v_tenant_id, ARRAY[v_line1_id], NULL, 'Default to line ccy', NULL, NULL, 0, 0, 0, gen_random_uuid()
+    );
+    IF v_ap_res2->>'currency_code' IS DISTINCT FROM 'GBP' THEN
+      RAISE EXCEPTION 'expected omitted currency to default to GBP, got %', v_ap_res2->>'currency_code';
+    END IF;
+
+    BEGIN
+      PERFORM public.update_pp_ap_bill_draft(
+        v_tenant_id, (v_ap_res2->>'bill_id')::bigint, ARRAY[v_line1_id], 'BDT',
+        'Wrong update ccy', NULL, NULL, NULL, 0, 0, 0, gen_random_uuid()
+      );
+      RAISE EXCEPTION 'expected update_pp_ap_bill_draft with mismatched currency BDT to fail';
+    EXCEPTION
+      WHEN OTHERS THEN
+        IF SQLERRM NOT ILIKE '%does not match order line currency%' THEN RAISE; END IF;
+    END;
+
+    PERFORM public.update_pp_ap_bill_draft(
+      v_tenant_id, (v_ap_res2->>'bill_id')::bigint, ARRAY[v_line1_id], NULL,
+      'Omitted update ccy', NULL, NULL, NULL, 0, 0, 0, gen_random_uuid()
+    );
+    IF (SELECT b.currency_code FROM money_kernel.bills b WHERE b.id = (v_ap_res2->>'bill_id')::bigint) IS DISTINCT FROM 'GBP' THEN
+      RAISE EXCEPTION 'expected update_pp_ap_bill_draft with NULL currency to keep GBP';
+    END IF;
+
+    PERFORM public.delete_pp_ap_bill_draft(v_tenant_id, (v_ap_res2->>'bill_id')::bigint);
+
+    -- Mixed line currencies must be refused
+    UPDATE public.pp_order_lines SET currency_code = 'USD' WHERE id = v_line2_id;
+    UPDATE public.pp_purchase_batches SET currency_code = 'USD' WHERE order_line_id = v_line2_id AND deleted_at IS NULL;
+    BEGIN
+      PERFORM public.create_pp_ap_bill_from_lines(
+        v_tenant_id, ARRAY[v_line1_id, v_line2_id], NULL, 'Mixed ccy', NULL, NULL, 0, 0, 0, gen_random_uuid()
+      );
+      RAISE EXCEPTION 'expected mixed currency lines in AP bill to fail';
+    EXCEPTION
+      WHEN OTHERS THEN
+        IF SQLERRM NOT ILIKE '%same currency_code%' THEN RAISE; END IF;
+    END;
+    UPDATE public.pp_order_lines SET currency_code = 'GBP' WHERE id = v_line2_id;
+    UPDATE public.pp_purchase_batches SET currency_code = 'GBP' WHERE order_line_id = v_line2_id AND deleted_at IS NULL;
+
+    -- =========================================================================
+    -- 6. AP bill quantity cap (cannot exceed remaining ap_billable_qty)
+    -- =========================================================================
+    BEGIN
+      PERFORM public.create_pp_ap_bill_from_lines(
+        v_tenant_id, ARRAY[v_line1_id], 'GBP', 'Over-bill create',
+        jsonb_build_object(v_line1_id::text, 99), NULL, 0, 0, 0, gen_random_uuid()
+      );
+      RAISE EXCEPTION 'expected create_pp_ap_bill_from_lines above ap_billable_qty to fail';
+    EXCEPTION
+      WHEN OTHERS THEN
+        IF SQLERRM NOT ILIKE '%exceeds ap_billable_qty%' THEN RAISE; END IF;
+    END;
+
+    v_ap_res2 := public.create_pp_ap_bill_from_lines(
+      v_tenant_id, ARRAY[v_line1_id], 'GBP', 'Within cap',
+      jsonb_build_object(v_line1_id::text, 2), NULL, 0, 0, 0, gen_random_uuid()
+    );
+    BEGIN
+      PERFORM public.update_pp_ap_bill_draft(
+        v_tenant_id, (v_ap_res2->>'bill_id')::bigint, ARRAY[v_line1_id], 'GBP',
+        'Over-bill update', NULL, jsonb_build_object(v_line1_id::text, 99), NULL, 0, 0, 0, gen_random_uuid()
+      );
+      RAISE EXCEPTION 'expected update_pp_ap_bill_draft above ap_billable_qty to fail';
+    EXCEPTION
+      WHEN OTHERS THEN
+        IF SQLERRM NOT ILIKE '%exceeds ap_billable_qty%' THEN RAISE; END IF;
+    END;
+
+    PERFORM public.update_pp_ap_bill_draft(
+      v_tenant_id, (v_ap_res2->>'bill_id')::bigint, ARRAY[v_line1_id], 'GBP',
+      'Within cap update', NULL, jsonb_build_object(v_line1_id::text, 3), NULL, 0, 0, 0, gen_random_uuid()
+    );
+    PERFORM public.delete_pp_ap_bill_draft(v_tenant_id, (v_ap_res2->>'bill_id')::bigint);
   END;
 END $$;
 

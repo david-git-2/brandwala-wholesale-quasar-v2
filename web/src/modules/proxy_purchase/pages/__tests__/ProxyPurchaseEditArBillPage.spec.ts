@@ -219,23 +219,26 @@ describe('ProxyPurchaseEditArBillPage.vue', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.clearAllMocks();
+    getArBillMock.mockReset();
+    updateArBillDraftMock.mockReset();
+    voidArBillMock.mockReset();
     mockRoute.params = reactive({ tenantSlug: 'acme', billId: '91' });
   });
 
-  it('hydrates draft AR bill, computes BDT total, saves partial qty, and re-hydrates UI', async () => {
+  it('hydrates draft AR bill, computes BDT total, saves partial qty, and patches cache without re-fetching', async () => {
     const authStore = useAuthStore();
     authStore.saveAccess(buildSnapshot());
 
-    getArBillMock
-      .mockResolvedValueOnce(makeArBundle())
-      .mockResolvedValueOnce(
-        makeArBundle({
-          lines: [makeArLine({ billed_qty: 3 })],
-        }),
-      );
-    updateArBillDraftMock.mockResolvedValueOnce({ bill_id: 91, invoice_no: 'AR-091' });
+    getArBillMock.mockResolvedValueOnce(makeArBundle());
+    updateArBillDraftMock.mockResolvedValueOnce({
+      bill_id: 91,
+      invoice_no: 'AR-091',
+      status: 'draft',
+      total_amount: 9900,
+      due_amount: 9900,
+    });
 
-    const { wrapper } = mountPage();
+    const { wrapper, queryClient } = mountPage();
     await flushPromises();
 
     // 5 * 20 * 1.10 * 150 = 16500.00
@@ -262,8 +265,75 @@ describe('ProxyPurchaseEditArBillPage.vue', () => {
       { '501': 3 },
       expect.any(Object),
     );
+    expect(getArBillMock).toHaveBeenCalledTimes(1);
     expect(showSuccessMock).toHaveBeenCalledWith('Draft AR bill AR-091 saved.');
     expect(wrapper.text()).toContain('9900.00');
+    const cached = queryClient.getQueryData<{ bill: { total_amount: number } }>([
+      'pp-purchase-edit-ar-bill',
+      10,
+      91,
+    ]);
+    expect(cached?.bill.total_amount).toBe(9900);
+  });
+
+  it('handles failed save, empty body, voidArBill cache patch, and double-click guard', async () => {
+    const authStore = useAuthStore();
+    authStore.saveAccess(buildSnapshot());
+
+    getArBillMock.mockResolvedValue(makeArBundle());
+    updateArBillDraftMock.mockRejectedValueOnce(new Error('Save failed'));
+
+    const { wrapper, queryClient } = mountPage();
+    await flushPromises();
+
+    const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Save draft'));
+    await saveBtn!.trigger('click');
+    await flushPromises();
+
+    expect(showErrorMock).toHaveBeenCalledWith('Save failed');
+    expect(
+      queryClient.getQueryData<{ bill: { invoice_no: string } }>(['pp-purchase-edit-ar-bill', 10, 91])
+        ?.bill.invoice_no,
+    ).toBe('AR-091');
+
+    // Empty body falls back to refetching editArBill
+    updateArBillDraftMock.mockResolvedValueOnce(null);
+    await saveBtn!.trigger('click');
+    await flushPromises();
+    expect(getArBillMock).toHaveBeenCalledTimes(2);
+
+    // Double-click while pending
+    let resolvePending!: (v: unknown) => void;
+    updateArBillDraftMock.mockImplementationOnce(
+      () => new Promise((resolve) => { resolvePending = resolve; }),
+    );
+    await saveBtn!.trigger('click');
+    await saveBtn!.trigger('click');
+    expect(updateArBillDraftMock).toHaveBeenCalledTimes(3);
+    resolvePending({ bill_id: 91, invoice_no: 'AR-091', status: 'draft', total_amount: 16500, due_amount: 16500 });
+    await flushPromises();
+
+    // Void AR bill patches cache status to voided without refetching
+    voidArBillMock.mockResolvedValueOnce({ bill_id: 91, status: 'voided' });
+    const voidBtn = wrapper.findAll('button').find((b) => b.text().includes('Void AR Bill'));
+    await voidBtn!.trigger('click');
+    await flushPromises();
+    const confirmVoidBtn = Array.from(document.body.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Confirm Void'),
+    );
+    expect(confirmVoidBtn).toBeDefined();
+    confirmVoidBtn!.click();
+    await flushPromises();
+
+    expect(voidArBillMock).toHaveBeenCalledTimes(1);
+    expect(getArBillMock).toHaveBeenCalledTimes(2);
+    expect(
+      queryClient.getQueryData<{ bill: { status: string; due_amount: number } }>([
+        'pp-purchase-edit-ar-bill',
+        10,
+        91,
+      ])?.bill,
+    ).toMatchObject({ status: 'voided', due_amount: 0 });
   });
 
   // BUG-HUNT: Changing route.params.billId while mounted does not reset bundleHydrated, leaving stale AR bill data

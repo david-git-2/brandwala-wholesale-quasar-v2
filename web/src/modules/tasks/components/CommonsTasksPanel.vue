@@ -168,6 +168,7 @@ import CommonsTaskRowSquares from './CommonsTaskRowSquares.vue';
 import { useCommonsUrlFilters } from '../composables/useTasksUrlFilters';
 import {
   formatCommonsAgentPrompt,
+  isCommonsTaskNotDone,
   loadCommonsTasks,
   matchesCommonsFilters,
   type CommonsTaskFilters,
@@ -260,9 +261,11 @@ function summaryLabel(tag: string): string {
   return tag.charAt(0).toUpperCase() + tag.slice(1);
 }
 
+const notDoneItems = computed(() => allItems.filter(isCommonsTaskNotDone));
+
 const summaryChips = computed(() => {
   const counts = new Map<string, number>();
-  for (const item of allItems) {
+  for (const item of notDoneItems.value) {
     const tag = item.tag.trim().toLowerCase() || 'other';
     counts.set(tag, (counts.get(tag) ?? 0) + 1);
   }
@@ -272,7 +275,7 @@ const summaryChips = computed(() => {
     .sort((a, b) => a.localeCompare(b));
   const tags = [...known, ...extra];
   return [
-    { key: 'total', label: 'Tasks', count: allItems.length, tone: 'total' },
+    { key: 'total', label: 'Tasks', count: notDoneItems.value.length, tone: 'total' },
     ...tags.map((tag) => ({
       key: tag,
       label: summaryLabel(tag),
