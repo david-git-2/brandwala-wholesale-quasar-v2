@@ -1,9 +1,19 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils';
 import { Notify, Quasar, copyToClipboard } from 'quasar';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CommonsTasksPanel from '../CommonsTasksPanel.vue';
 import { formatCommonsAgentPrompt } from '../../commons/loadCommonsTasks';
+
+const { routerReplaceMock, routeState } = vi.hoisted(() => ({
+  routerReplaceMock: vi.fn(),
+  routeState: { query: {} as Record<string, string> },
+}));
+
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({ replace: routerReplaceMock }),
+}));
 
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal();
@@ -32,6 +42,10 @@ const mountPanel = () =>
   });
 
 describe('CommonsTasksPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    routeState.query = {};
+  });
   it('hides done tasks under the default open filter', async () => {
     const wrapper = mountPanel();
     await flushPromises();
@@ -125,5 +139,50 @@ describe('CommonsTasksPanel', () => {
     expect(prompt).toContain('Source: .commons/modules/12.json (task id 99)');
     expect(prompt).not.toContain('Description:');
     expect(prompt).not.toContain('Acceptance:');
+  });
+
+  it('hydrates filters from URL query and persists changes', async () => {
+    routeState.query = {
+      tab: 'commons',
+      cq: 'deposit',
+      cstatus: 'done',
+      cpriority: 'high',
+      ctag: 'bug',
+    };
+    const wrapper = mountPanel();
+    await flushPromises();
+
+    const vm = wrapper.vm as unknown as {
+      filters: {
+        search: string;
+        status: string;
+        priority: string;
+        tag: string;
+        moduleTitle: string;
+        milestoneTitle: string;
+      };
+    };
+
+    expect(vm.filters).toEqual({
+      search: 'deposit',
+      status: 'done',
+      priority: 'high',
+      tag: 'bug',
+      moduleTitle: 'all',
+      milestoneTitle: 'all',
+    });
+
+    vm.filters.tag = 'feature';
+    vm.filters.status = 'open';
+    await flushPromises();
+
+    expect(routerReplaceMock).toHaveBeenCalledWith({
+      query: {
+        tab: 'commons',
+        cq: 'deposit',
+        cpriority: 'high',
+        ctag: 'feature',
+      },
+    });
   });
 });

@@ -165,6 +165,7 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import CommonsTaskDetailDrawer from './CommonsTaskDetailDrawer.vue';
 import CommonsTaskRowSquares from './CommonsTaskRowSquares.vue';
+import { useCommonsUrlFilters } from '../composables/useTasksUrlFilters';
 import {
   formatCommonsAgentPrompt,
   loadCommonsTasks,
@@ -190,6 +191,8 @@ const filters = ref<CommonsTaskFilters>({
   moduleTitle: 'all',
   milestoneTitle: 'all',
 });
+
+useCommonsUrlFilters(filters);
 
 const statusOptions = [
   { label: 'Open (to do + in progress)', value: 'open' },

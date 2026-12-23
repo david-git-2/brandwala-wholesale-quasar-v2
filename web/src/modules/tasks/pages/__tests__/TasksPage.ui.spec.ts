@@ -71,9 +71,12 @@ vi.mock('../../composables/useAppTenantMembers', () => ({
 }));
 
 const routerReplaceMock = vi.fn();
+const routeState = vi.hoisted(() => ({
+  query: {} as Record<string, string>,
+}));
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
+  useRoute: () => routeState,
   useRouter: () => ({ replace: routerReplaceMock }),
 }));
 
@@ -129,6 +132,7 @@ describe('TasksPage', () => {
     vi.clearAllMocks();
     itemsRef.value = [];
     isLoadingRef.value = false;
+    routeState.query = {};
     authState.user = { id: 'u-me', email: 'me@acme.com', fullName: 'Me', avatarUrl: null, provider: null };
   });
 
@@ -303,5 +307,60 @@ describe('TasksPage', () => {
 
     expect(wrapper.text()).toContain('todo');
     expect(wrapper.text()).toContain('done');
+  });
+
+  it('hydrates workspace filters and groupBy from URL query and persists changes', async () => {
+    routeState.query = {
+      q: 'invoice',
+      type: 'task',
+      status: 'in_progress',
+      priority: 'high',
+      assignee: 'u-me',
+      project: 'logistics',
+      overdue: '1',
+      group: 'priority',
+    };
+    const wrapper = mountPage();
+    await flushPromises();
+
+    const panel = workspaceVm(wrapper) as unknown as {
+      filters: {
+        search: string;
+        entryType: string;
+        status: string;
+        priority: string;
+        assignedUserId: string | null;
+        projectSlug: string | null;
+        overdue: boolean;
+      };
+      groupBy: string;
+    };
+
+    expect(panel.filters).toEqual({
+      search: 'invoice',
+      entryType: 'task',
+      status: 'in_progress',
+      priority: 'high',
+      assignedUserId: 'u-me',
+      projectSlug: 'logistics',
+      overdue: true,
+    });
+    expect(panel.groupBy).toBe('priority');
+
+    panel.filters.status = 'done';
+    panel.filters.overdue = false;
+    await flushPromises();
+
+    expect(routerReplaceMock).toHaveBeenCalledWith({
+      query: {
+        q: 'invoice',
+        type: 'task',
+        status: 'done',
+        priority: 'high',
+        assignee: 'u-me',
+        project: 'logistics',
+        group: 'priority',
+      },
+    });
   });
 });

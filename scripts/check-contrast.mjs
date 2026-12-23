@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * WCAG contrast gate for TradeFlow BD color tokens (see web/src/css/app.scss).
- * Text pairs: >= 4.5:1. Large / UI pairs: >= 3:1 (reported only).
+ * Text pairs: >= 4.5:1. Large / UI pairs: >= 3:1.
  */
 
 const SCOPES = ['platform', 'app', 'shop', 'investor'];
@@ -14,7 +14,7 @@ const NEUTRALS = {
     muted: '#475569',
     chromeText: '#5b6b80',
     disabledBg: '#eef1f5',
-    disabledInk: '#94a3b8',
+    disabledInk: '#748399',
     success: '#15803d',
     warning: '#b45309',
     error: '#b91c1c',
@@ -88,11 +88,10 @@ function softBg(semantic, surface, mode) {
   return mixHex(semantic, surface, pct);
 }
 
-/** @returns {{ failures: string[], warnings: string[], rows: string[] }} */
+/** @returns {{ failures: string[], rows: string[] }} */
 function runMode(mode) {
   const n = NEUTRALS[mode];
   const failures = [];
-  const warnings = [];
   const rows = [];
 
   const textPairs = [
@@ -122,8 +121,8 @@ function runMode(mode) {
   for (const [label, fg, bg, min] of uiPairs) {
     const ratio = contrastRatio(fg, bg);
     const ok = ratio >= min;
-    rows.push(`${mode.padEnd(5)} | ${label.padEnd(28)} | ${ratio.toFixed(2)}:1 | ${ok ? 'PASS (UI)' : 'WARN (UI)'}`);
-    if (!ok) warnings.push(`${mode}/${label}: ${ratio.toFixed(2)}:1 (UI min ${min}:1)`);
+    rows.push(`${mode.padEnd(5)} | ${label.padEnd(28)} | ${ratio.toFixed(2)}:1 | ${ok ? 'PASS (UI)' : 'FAIL (UI)'}`);
+    if (!ok) failures.push(`${mode}/${label}: ${ratio.toFixed(2)}:1 (UI min ${min}:1)`);
   }
 
   for (const scope of SCOPES) {
@@ -135,39 +134,29 @@ function runMode(mode) {
     if (!ok) failures.push(`${mode}/${label}: ${ratio.toFixed(2)}:1`);
   }
 
-  return { failures, warnings, rows };
+  return { failures, rows };
 }
-
-// warnings collected per mode but only text failures exit non-zero
 
 const allRows = [];
 const allFailures = [];
-const allWarnings = [];
 
 for (const mode of ['light', 'dark']) {
-  const { failures, warnings, rows } = runMode(mode);
+  const { failures, rows } = runMode(mode);
   allRows.push(...rows);
   allFailures.push(...failures);
-  allWarnings.push(...warnings);
 }
 
-console.log('TradeFlow BD — WCAG contrast (text pairs)\n');
+console.log('TradeFlow BD — WCAG contrast (text & UI pairs)\n');
 console.log('mode  | pair                         | ratio    | result');
 console.log('------+------------------------------+----------+-------');
 for (const row of allRows) {
   console.log(row);
 }
 
-if (allWarnings.length) {
-  console.log(`UI contrast notes (${allWarnings.length}):`);
-  for (const w of allWarnings) console.log(`  - ${w}`);
-  console.log('');
-}
-
 if (allFailures.length) {
-  console.error(`Contrast check FAILED (${allFailures.length} text pair(s)):`);
+  console.error(`Contrast check FAILED (${allFailures.length} pair(s)):`);
   for (const f of allFailures) console.error(`  - ${f}`);
   process.exit(1);
 }
 
-console.log('Contrast check PASSED — all text pairs >= 4.5:1');
+console.log('Contrast check PASSED — all text pairs >= 4.5:1 and UI pairs >= 3:1');

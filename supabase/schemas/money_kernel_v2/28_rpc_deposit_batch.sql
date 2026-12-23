@@ -30,6 +30,7 @@ DECLARE
   v_found int;
   v_pay money_kernel.pays;
   v_balance numeric(18, 4);
+  v_all_idempotent boolean := true;
 BEGIN
   IF p_tenant_id IS NULL OR p_profile_id IS NULL THEN
     RAISE EXCEPTION 'invalid_arguments: tenant_id and profile_id required';
@@ -107,10 +108,6 @@ BEGIN
       'last_deposit', v_last,
       'idempotent', true
     );
-  ELSIF v_found > 0 THEN
-    RAISE EXCEPTION
-      'deposit_batch_partial: % of % lines posted; cannot continue batch %',
-      v_found, v_line_count, p_batch_idempotency_key;
   END IF;
 
   FOR v_i IN 0 .. (v_line_count - 1)
@@ -134,6 +131,9 @@ BEGIN
       p_books_rate,
       v_loc
     );
+    IF coalesce((v_res ->> 'idempotent')::boolean, false) IS NOT TRUE THEN
+      v_all_idempotent := false;
+    END IF;
     v_results := v_results || jsonb_build_array(v_res);
     v_last := v_res;
   END LOOP;
@@ -144,7 +144,7 @@ BEGIN
     'batch_idempotency_key', p_batch_idempotency_key,
     'request_hash', v_req_hash,
     'last_deposit', v_last,
-    'idempotent', false
+    'idempotent', v_all_idempotent
   );
 END;
 $$;

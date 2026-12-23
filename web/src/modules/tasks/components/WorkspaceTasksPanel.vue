@@ -323,6 +323,7 @@ import { useAppTenantMembers } from '../composables/useAppTenantMembers';
 import { useTaskMutations } from '../composables/useTaskMutations';
 import { useTaskProjects } from '../composables/useTaskProjects';
 import { useTasksQuery } from '../composables/useTasksQuery';
+import { useWorkspaceUrlFilters } from '../composables/useTasksUrlFilters';
 import type {
   TaskFilters,
   TaskGroupBy,
@@ -358,6 +359,7 @@ function toggleMeFilter() {
 }
 
 const groupBy = ref<TaskGroupBy>('none');
+useWorkspaceUrlFilters(filters, groupBy);
 const drawerOpen = ref(false);
 const selectedTask = ref<TaskItem | null>(null);
 const configDialogOpen = ref(false);
