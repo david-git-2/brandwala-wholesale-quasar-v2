@@ -254,11 +254,15 @@ export function useOAuthLogin(
     const isLoginOrAuthRoute = (path: string) =>
       path.includes('/login') || path.includes('/auth/callback');
 
+    const isSafeInternalRedirect = (path: string) =>
+      path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\');
+
     if (
       redirectPath &&
+      isSafeInternalRedirect(redirectPath) &&
       !isLoginOrAuthRoute(redirectPath) &&
       !(
-        payload.scope === 'shop' &&
+        (payload.scope === 'shop' || payload.scope === 'proxy') &&
         payload.tenant?.slug &&
         redirectTenantSlug &&
         redirectTenantSlug !== payload.tenant.slug
@@ -762,10 +766,22 @@ export function useOAuthLogin(
 
       const redirectPath =
         typeof route.query.redirect === 'string' ? route.query.redirect.trim() : '';
+      const resolvedRedirectRoute = redirectPath ? router.resolve(redirectPath) : null;
+      const redirectTenantSlug = resolvedRedirectRoute
+        ? getTenantSlugFromRoute(resolvedRedirectRoute)
+        : null;
+      const safeRedirectPath =
+        redirectPath &&
+        redirectPath.startsWith('/') &&
+        !redirectPath.startsWith('//') &&
+        !redirectPath.startsWith('/\\') &&
+        (!redirectTenantSlug || redirectTenantSlug === entryTenant.slug)
+          ? redirectPath
+          : '';
       await router.replace(
         getProxySelectGroupRouteLocation(
           route,
-          redirectPath ? { redirect: redirectPath } : undefined,
+          safeRedirectPath ? { redirect: safeRedirectPath } : undefined,
           entryTenant.slug,
         ),
       );

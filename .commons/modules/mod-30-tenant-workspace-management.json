@@ -40,12 +40,12 @@
       "priority": "high",
       "estimated_minutes": 40,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-23T07:42:44.945+00:00",
       "sort_order": 1,
       "created_at": "2026-12-14T06:47:55.272327+00:00",
-      "updated_at": "2026-12-14T07:42:30.679522+00:00"
+      "updated_at": "2026-12-23T07:42:45.005769+00:00"
     },
     {
       "id": 245,
@@ -60,12 +60,12 @@
       "priority": "high",
       "estimated_minutes": 30,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-23T07:38:25.935+00:00",
       "sort_order": 2,
       "created_at": "2026-12-14T06:47:55.855846+00:00",
-      "updated_at": "2026-12-14T07:42:31.287285+00:00"
+      "updated_at": "2026-12-23T07:38:26.000552+00:00"
     },
     {
       "id": 285,

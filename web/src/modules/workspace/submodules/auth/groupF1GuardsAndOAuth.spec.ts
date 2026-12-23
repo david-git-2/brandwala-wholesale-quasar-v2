@@ -631,6 +631,16 @@ describe('Group F1 — useOAuthLogin Session Hydration, Missing/Expired Token & 
       ],
       error: null,
     });
+    rpcMock.mockResolvedValueOnce({
+      data: {
+        has_match: true,
+        matched_role: 'admin',
+        active_module_keys: ['orders'],
+        tenant: { id: 10, name: 'Acme', slug: 'acme', is_active: true },
+        user: { id: 1, name: 'Proxy User', email: 'proxy@acme.test', is_active: true },
+      },
+      error: null,
+    });
 
     mockRoute.query = { redirect: '/shop/acme/catalog/orders' };
     const { processLoginResult } = useOAuthLogin('shop', {
@@ -652,6 +662,7 @@ describe('Group F1 — useOAuthLogin Session Hydration, Missing/Expired Token & 
   });
 
   it('hydrates partial session and redirects to proxy select-group when proxy user has multiple groups', async () => {
+    mockRoute.query = {};
     getSessionMock.mockResolvedValueOnce({
       data: {
         session: {
@@ -717,5 +728,164 @@ describe('Group F1 — useOAuthLogin Session Hydration, Missing/Expired Token & 
       params: { tenantSlug: 'acme' },
       query: {},
     });
+  });
+
+  it('does not follow external or protocol-relative redirects (https://evil.example, //evil.example) after sign-in', async () => {
+    for (const evilRedirect of ['https://evil.example', '//evil.example']) {
+      vi.clearAllMocks();
+      getSessionMock.mockResolvedValueOnce({
+        data: {
+          session: {
+            user: {
+              id: 'u-app',
+              email: 'admin@acme.test',
+              user_metadata: { full_name: 'Admin User' },
+              app_metadata: { provider: 'google' },
+            },
+          },
+        },
+        error: null,
+      });
+      fetchAppLoginBundleMock.mockResolvedValueOnce({
+        has_match: true,
+        login: {
+          member_id: 1,
+          member_name: 'Admin User',
+          member_email: 'admin@acme.test',
+          matched_role: 'admin',
+          member_tenant_id: 10,
+          member_is_active: true,
+        },
+        tenants: [{ id: 10, name: 'Acme', slug: 'acme', is_active: true }],
+        bootstrap: {
+          member_id: 1,
+          tenant_id: 10,
+          tenant_name: 'Acme',
+          tenant_slug: 'acme',
+          tenant_is_active: true,
+          member_role: 'admin',
+          active_module_keys: ['orders'],
+        },
+      });
+
+      mockRoute.query = { redirect: evilRedirect };
+      const { processLoginResult } = useOAuthLogin('app', { tenantSlug: 'acme' });
+      const ok = await processLoginResult();
+
+      expect(ok).toBe(true);
+      expect(routerReplaceMock).not.toHaveBeenCalledWith(evilRedirect);
+      expect(routerReplaceMock).toHaveBeenCalledWith({ name: 'admin-dashboard' });
+    }
+  });
+
+  it('does not follow a proxy redirect for another company slug after sign-in', async () => {
+    getSessionMock.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: {
+            id: 'u-proxy-single',
+            email: 'proxy@acme.test',
+            user_metadata: { full_name: 'Proxy User' },
+            app_metadata: { provider: 'google' },
+          },
+        },
+      },
+      error: null,
+    });
+    resolveTenantForEntryMock.mockResolvedValueOnce({
+      success: true,
+      data: { id: 10, name: 'Acme', slug: 'acme', is_active: true },
+    });
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          has_match: true,
+          matched_role: 'admin',
+          member_id: 201,
+          member_name: 'Proxy User',
+          member_email: 'proxy@acme.test',
+          member_tenant_id: 10,
+          people_group_id: 11,
+          people_group_name: 'Cust Group',
+          people_group_type: 'customer',
+          member_is_active: true,
+          people_group_is_active: true,
+          member_created_at: null,
+          member_updated_at: null,
+        },
+      ],
+      error: null,
+    });
+    rpcMock.mockResolvedValueOnce({
+      data: {
+        has_match: true,
+        matched_role: 'admin',
+        active_module_keys: ['orders'],
+        tenant: { id: 10, name: 'Acme', slug: 'acme', is_active: true },
+        user: { id: 1, name: 'Proxy User', email: 'proxy@acme.test', is_active: true },
+      },
+      error: null,
+    });
+    routerResolveMock.mockImplementationOnce((path: string) => ({
+      fullPath: path,
+      params: { tenantSlug: 'other-co' },
+      query: {},
+    }));
+
+    mockRoute.query = { redirect: '/proxy/other-co/dashboard' };
+    const { processLoginResult } = useOAuthLogin('proxy', { tenantSlug: 'acme' });
+    const ok = await processLoginResult();
+
+    expect(ok).toBe(true);
+    expect(routerReplaceMock).not.toHaveBeenCalledWith('/proxy/other-co/dashboard');
+  });
+
+  it('follows a safe same-app redirect path after sign-in', async () => {
+    getSessionMock.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: {
+            id: 'u-app-2',
+            email: 'admin@acme.test',
+            user_metadata: { full_name: 'Admin User' },
+            app_metadata: { provider: 'google' },
+          },
+        },
+      },
+      error: null,
+    });
+    fetchAppLoginBundleMock.mockResolvedValueOnce({
+      has_match: true,
+      login: {
+        member_id: 1,
+        member_name: 'Admin User',
+        member_email: 'admin@acme.test',
+        matched_role: 'admin',
+        member_tenant_id: 10,
+        member_is_active: true,
+      },
+      tenants: [{ id: 10, name: 'Acme', slug: 'acme', is_active: true }],
+      bootstrap: {
+        member_id: 1,
+        tenant_id: 10,
+        tenant_name: 'Acme',
+        tenant_slug: 'acme',
+        tenant_is_active: true,
+        member_role: 'admin',
+        active_module_keys: ['orders'],
+      },
+    });
+    routerResolveMock.mockImplementationOnce((path: string) => ({
+      fullPath: path,
+      params: { tenantSlug: 'acme' },
+      query: {},
+    }));
+
+    mockRoute.query = { redirect: '/app/acme/orders' };
+    const { processLoginResult } = useOAuthLogin('app', { tenantSlug: 'acme' });
+    const ok = await processLoginResult();
+
+    expect(ok).toBe(true);
+    expect(routerReplaceMock).toHaveBeenCalledWith('/app/acme/orders');
   });
 });

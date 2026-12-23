@@ -55106,7 +55106,7 @@ CREATE OR REPLACE FUNCTION "public"."update_tenant_for_superadmin"("p_tenant_id"
         ''
       ),
       is_active = coalesce(p_is_active, true),
-      parent_id = p_parent_id
+      parent_id = coalesce(p_parent_id, t.parent_id)
     from permission
     where allowed
       and t.id = p_tenant_id
@@ -55194,7 +55194,7 @@ begin
 
   return query
   update public.tenants as t
-  set preference = p_preference
+  set preference = jsonb_strip_nulls(coalesce(t.preference, '{}'::jsonb) || p_preference)
   where t.id = p_tenant_id
   returning
     t.id,
