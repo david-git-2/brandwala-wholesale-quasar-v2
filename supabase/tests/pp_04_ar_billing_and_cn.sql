@@ -232,7 +232,7 @@ BEGIN
   IF ((SELECT b.meta->>'profit_pct' FROM money_kernel.bills b WHERE b.id = (v_ar_res ->> 'bill_id')::bigint))::numeric <> 8 THEN
     RAISE EXCEPTION 'expected default profit_pct 8 from customer group';
   END IF;
-  PERFORM public.delete_pp_ar_bill_draft(v_tenant_id, (v_ar_res ->> 'bill_id')::bigint);
+  PERFORM public.delete_draft_bill_from_desk((v_ar_res ->> 'bill_id')::bigint);
 
   -- =========================================================================
   -- 6. AR bill requires positive books_exchange_rate for non-BDT lines, allows NULL for BDT
@@ -257,7 +257,7 @@ BEGIN
     RAISE EXCEPTION 'expected BDT line with NULL FX to bill 100, got %',
       (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = (v_ar_res ->> 'bill_id')::bigint);
   END IF;
-  PERFORM public.delete_pp_ar_bill_draft(v_tenant_id, (v_ar_res ->> 'bill_id')::bigint);
+  PERFORM public.delete_draft_bill_from_desk((v_ar_res ->> 'bill_id')::bigint);
 END $$;
 
 SELECT ok(true, 'AR billing, draft self-exclusion, delivery, voiding, CN & AR cargo bill invariants passed');

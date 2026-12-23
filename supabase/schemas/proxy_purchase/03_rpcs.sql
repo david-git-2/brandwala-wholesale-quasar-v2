@@ -5562,8 +5562,9 @@ BEGIN
 
   UPDATE public.pp_order_lines l
   SET placed_qty = COALESCE(
+        l.placed_qty,
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
-        COALESCE(l.placed_qty, l.needed_qty)
+        l.needed_qty
       ),
       bill_id = v_bill_id,
       updated_at = now()
@@ -5572,6 +5573,7 @@ BEGIN
     AND l.id = ANY(p_line_ids);
 
   RETURN v_result || jsonb_build_object(
+    'currency_code', v_currency,
     'line_ids', to_jsonb(p_line_ids),
     'pp_supplier_group_id', v_supplier_id,
     'store_host', v_url_host,
@@ -6920,8 +6922,9 @@ BEGIN
 
   UPDATE public.pp_order_lines l
   SET placed_qty = COALESCE(
+        l.placed_qty,
         NULLIF((p_quantities->>l.id::text)::numeric, NULL),
-        COALESCE(l.placed_qty, l.needed_qty)
+        l.needed_qty
       ),
       bill_id = p_bill_id,
       updated_at = now()
@@ -6950,6 +6953,7 @@ BEGIN
   v_result := public.rpc_update_draft_bill_v2(p_tenant_id, p_bill_id, v_payload);
 
   RETURN v_result || jsonb_build_object(
+    'currency_code', v_currency,
     'line_ids', to_jsonb(p_line_ids),
     'pp_supplier_group_id', v_supplier_id,
     'store_host', v_url_host,
@@ -8711,6 +8715,8 @@ BEGIN
     WHERE l.id = NEW.order_line_id
       AND l.tenant_id = NEW.tenant_id
       AND l.deleted_at IS NULL;
+
+    PERFORM public._pp_sync_order_line_from_batches(NEW.tenant_id, NEW.order_line_id);
 
     PERFORM public._pp_auto_upsert_draft_ap_bill_for_order_host(
       NEW.tenant_id,

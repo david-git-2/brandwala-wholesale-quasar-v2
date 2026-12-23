@@ -5649,6 +5649,42 @@ isOneToOne: false
 "_sync_dropship_courier_ar_bill_details":
 { Args: { "p_allow_line_sync"?: boolean,"p_bill_id": number,"p_order_id": number }; Returns: undefined
                            },
+"_test_fund_cashbook_pot":
+{ Args: { "p_amount": number,"p_currency_code"?: string,"p_point_id": number,"p_tenant_id": number }; Returns: undefined
+                           },
+"_test_issue_ar_bill":
+{ Args: { "p_amount": number,"p_customer_profile_id": number,"p_invoice_no"?: string,"p_tenant_id": number }; Returns: number
+                           },
+"_test_kernel_service_role":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_money_kernel_bootstrap":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"_test_pgtap_auth":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_pp_auth":
+{ Args: { "p_email": string,"p_sub"?: string }; Returns: undefined
+                           },
+"_test_pp_auth_customer":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_pp_auth_staff":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_pp_auth_supplier":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"_test_pp_bootstrap":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"_test_pp_parcel_id_for_batch":
+{ Args: { "p_batch_id": number,"p_tenant_id": number }; Returns: number
+                           },
+"_test_set_workspace_tenant":
+{ Args: { "p_tenant_id": number }; Returns: undefined
+                           },
 "_undo_wallet_ledger_row_before_delete":
 { Args: { "p_row": Omit<Database["public"]['Tables']["cashbook_entries"]['Row'], Database["public"]['Tables']["cashbook_entries"]['ComputedFields']> }; Returns: undefined
                            },

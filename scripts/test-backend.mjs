@@ -28,8 +28,8 @@ for (let i = 0; i < args.length; i += 1) {
 }
 
 const MODULE_MATCHERS = {
-  proxy_purchase: (f) => f.startsWith('pp_'),
-  pp: (f) => f.startsWith('pp_'),
+  proxy_purchase: (f) => f === '000_money_kernel_bootstrap.sql' || f.startsWith('pp_'),
+  pp: (f) => f === '000_money_kernel_bootstrap.sql' || f.startsWith('pp_'),
   shipment: (f) =>
     f === '000_money_kernel_bootstrap.sql' ||
     f === '001_cross_module_golden_helpers.sql' ||
