@@ -20,12 +20,12 @@
       "priority": "high",
       "estimated_minutes": 40,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-23T07:55:53.1+00:00",
       "sort_order": 0,
       "created_at": "2026-12-14T06:58:44.486599+00:00",
-      "updated_at": "2026-12-14T06:58:44.486599+00:00"
+      "updated_at": "2026-12-23T07:55:53.160931+00:00"
     },
     {
       "id": 280,
@@ -40,12 +40,12 @@
       "priority": "high",
       "estimated_minutes": 30,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-23T07:51:17.669+00:00",
       "sort_order": 1,
       "created_at": "2026-12-14T06:58:45.073932+00:00",
-      "updated_at": "2026-12-14T06:58:45.073932+00:00"
+      "updated_at": "2026-12-23T07:51:17.728992+00:00"
     },
     {
       "id": 281,
@@ -60,12 +60,12 @@
       "priority": "medium",
       "estimated_minutes": 30,
       "actual_minutes": 0,
-      "status": "todo",
+      "status": "done",
       "due_date": null,
-      "completed_at": null,
+      "completed_at": "2026-12-23T07:55:11.906+00:00",
       "sort_order": 2,
       "created_at": "2026-12-14T06:58:45.627118+00:00",
-      "updated_at": "2026-12-14T06:58:45.627118+00:00"
+      "updated_at": "2026-12-23T07:55:11.978343+00:00"
     }
   ]
 }

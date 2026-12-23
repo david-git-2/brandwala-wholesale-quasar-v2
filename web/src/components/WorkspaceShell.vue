@@ -1157,8 +1157,6 @@ const confirmLogout = async () => {
 
 .workspace-shell__header {
   background: color-mix(in srgb, var(--shell-surface) 88%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--shell-border);
 }
 

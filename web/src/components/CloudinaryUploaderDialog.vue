@@ -1,7 +1,6 @@
 <template>
   <q-dialog
     v-model="isOpen"
-    backdrop-filter="blur(4px)"
     transition-show="scale"
     transition-hide="scale"
     persistent
@@ -377,7 +376,6 @@ async function uploadToCloudinary() {
 .cloudinary-uploader-card {
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(8px);
 }
 
 .dropzone {

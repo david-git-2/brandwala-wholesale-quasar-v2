@@ -190,7 +190,6 @@ const promptNegotiation = (product: any) => {
 
 .brand-badge {
   background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(4px);
 }
 
 .product-image-container {

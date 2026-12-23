@@ -15,6 +15,7 @@
     "perf-budget": "pnpm --filter web run perf-budget",
     "check:contrast": "node scripts/check-contrast.mjs",
     "check:ui-colors": "node scripts/check-ui-colors.mjs",
+    "ui:test": "node scripts/ui-test.mjs",
     "commons": "node scripts/commons-sync.mjs",
     "commons:pull": "node scripts/commons-sync.mjs pull",
     "commons:push": "node scripts/commons-sync.mjs push",

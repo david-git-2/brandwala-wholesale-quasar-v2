@@ -250,7 +250,6 @@ onMounted(async () => {
   border: 1px solid rgba(34, 56, 101, 0.08);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(6px);
 }
 
 .soft-input :deep(.q-field__control) {

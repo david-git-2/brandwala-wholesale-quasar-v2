@@ -297,7 +297,6 @@ onMounted(async () => {
 <style scoped>
 .glass-card {
   background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(10px);
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.2);
 }

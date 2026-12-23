@@ -274,7 +274,6 @@ const tableColumns: QTableColumn[] = [
   border: 1px solid rgba(34, 56, 101, 0.08);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(6px);
 }
 
 .empty-state-card {
@@ -288,7 +287,6 @@ const tableColumns: QTableColumn[] = [
   border: 1px solid rgba(34, 56, 101, 0.08);
   border-radius: 14px;
   overflow: hidden;
-  backdrop-filter: blur(6px);
 }
 
 .orders-table :deep(th) {

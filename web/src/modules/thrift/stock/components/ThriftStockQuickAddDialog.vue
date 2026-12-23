@@ -323,7 +323,6 @@ function updateFormField<K extends keyof QuickAddForm>(key: K, val: QuickAddForm
   background: rgba(255, 255, 255, 0.86);
   border-radius: 14px;
   border: 1px solid rgba(34, 56, 101, 0.08);
-  backdrop-filter: blur(6px);
 }
 
 .pill-btn {
