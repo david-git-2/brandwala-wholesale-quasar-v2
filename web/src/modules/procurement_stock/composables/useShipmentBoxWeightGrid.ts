@@ -70,7 +70,11 @@ export function useShipmentBoxWeightGrid(shipmentId: number) {
   });
   const savedRowDrafts = reactive<Record<number, SavedRowDraft>>({});
 
-  const savedRows = computed(() => shipmentStore.currentShipmentBoxes);
+  const savedRows = computed(() =>
+    [...shipmentStore.currentShipmentBoxes].sort((a, b) =>
+      a.box_number.localeCompare(b.box_number, undefined, { numeric: true, sensitivity: 'base' }),
+    ),
+  );
 
   const totalReceivedKg = computed(() => sumBoxReceivedWeightKg(savedRows.value));
   const totalShippingKg = computed(() => sumBoxShippingWeightKg(savedRows.value));

@@ -316,7 +316,46 @@
                   <span class="legend-dot legend-dot--lost" />
                   <span class="text-body2 muted-text">Lost at Receive</span>
                 </div>
-                <span class="font-mono muted-text">{{ snap.lost_qty }}</span>
+                <div class="row items-center q-gutter-x-sm">
+                  <span class="font-mono muted-text">{{ snap.lost_qty }}</span>
+                  <TfBtn
+                    variant="secondary"
+                    size="sm"
+                    icon="ph ph-list-magnifying-glass"
+                    label="Details"
+                    @click="openOutcomeDialog('all')"
+                  />
+                </div>
+              </div>
+
+              <div class="outcome-reason-breakdown">
+                <button
+                  type="button"
+                  class="reason-chip"
+                  @click="openOutcomeDialog('missing')"
+                >
+                  <span class="reason-chip__dot reason-chip__dot--missing" />
+                  <span>Missing</span>
+                  <strong class="font-mono">{{ missingQty }}</strong>
+                </button>
+                <button
+                  type="button"
+                  class="reason-chip"
+                  @click="openOutcomeDialog('damaged')"
+                >
+                  <span class="reason-chip__dot reason-chip__dot--damaged" />
+                  <span>Damaged</span>
+                  <strong class="font-mono">{{ damagedQty }}</strong>
+                </button>
+                <button
+                  type="button"
+                  class="reason-chip"
+                  @click="openOutcomeDialog('other')"
+                >
+                  <span class="reason-chip__dot reason-chip__dot--other" />
+                  <span>Other</span>
+                  <strong class="font-mono">{{ otherQty }}</strong>
+                </button>
               </div>
 
               <div class="spread-box q-mt-sm">
@@ -662,6 +701,15 @@
         </div>
       </div>
     </section>
+
+    <ShipmentReportOutcomeDialog
+      v-model="outcomeDialogOpen"
+      :tenant-id="snap.tenant_id"
+      :shipment-id="header.shipment_id"
+      :shipment-name="header.shipment_name"
+      :foreign-currency="snap.foreign_currency"
+      :initial-reason="outcomeInitialReason"
+    />
   </div>
 </template>
 
@@ -673,6 +721,7 @@ import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import type { TfDrawerSectionTab } from 'src/components/ui/TfDrawerSectionTabs.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
+import ShipmentReportOutcomeDialog from './ShipmentReportOutcomeDialog.vue';
 import type {
   ShipmentReportDetailPayload,
   ShipmentReportSummaryResponse,
@@ -713,6 +762,17 @@ const searchQuery = ref('');
 const customerFilter = ref<'all' | 'due' | 'paid'>('all');
 const copiedSummary = ref(false);
 const dateError = ref<string | null>(null);
+const outcomeDialogOpen = ref(false);
+const outcomeInitialReason = ref<'all' | 'missing' | 'damaged' | 'other'>('all');
+
+const missingQty = computed(() => Number(snap.value.missing_qty ?? 0));
+const damagedQty = computed(() => Number(snap.value.damaged_qty ?? 0));
+const otherQty = computed(() => Number(snap.value.other_qty ?? 0));
+
+function openOutcomeDialog(reason: 'all' | 'missing' | 'damaged' | 'other' = 'all') {
+  outcomeInitialReason.value = reason;
+  outcomeDialogOpen.value = true;
+}
 
 const dateForm = reactive<{
   flight_boarded_date: string;
@@ -1210,6 +1270,13 @@ function exportActiveTabCsv() {
 .legend-dot--lost { background: rgba(128, 128, 128, 0.4); }
 .legend-dot--goods { background: #64748b; }
 .legend-dot--flight { background: #ea580c; }
+.outcome-reason-breakdown { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px; }
+.reason-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.2)); background: var(--tf-neutral-subtle, rgba(128, 128, 128, 0.06)); font-size: 11.5px; color: inherit; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+.reason-chip:hover { border-color: var(--q-primary, #1976d2); background: rgba(128, 128, 128, 0.12); }
+.reason-chip__dot { width: 6px; height: 6px; border-radius: 999px; }
+.reason-chip__dot--missing { background: #dc2626; }
+.reason-chip__dot--damaged { background: #d97706; }
+.reason-chip__dot--other { background: #64748b; }
 .spread-box { padding-top: 10px; border-top: 1px dashed var(--tf-neutral-border, rgba(128, 128, 128, 0.22)); }
 .spread-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; gap: 2px; }
 .spread-bar__goods { background: #64748b; border-radius: 999px 0 0 999px; }

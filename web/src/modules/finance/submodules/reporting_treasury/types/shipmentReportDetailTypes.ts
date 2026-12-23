@@ -184,6 +184,9 @@ export interface ShipmentReportSnapshotSummary {
   warehouse_remaining: number;
   warehouse_stalled: number;
   lost_qty: number;
+  missing_qty?: number;
+  damaged_qty?: number;
+  other_qty?: number;
   warehouse_value_bdt: number;
   goods_cost_bdt: number;
   freight_cost_bdt: number;
@@ -223,4 +226,41 @@ export interface UpdateShipmentReportDatesInput {
   received_date: string | null;
   closed_at: string | null;
   bill_dates: ShipmentReportBillDateInput[];
+}
+
+export interface ShipmentReportOutcomeBreakdownSummary {
+  missing_qty: number;
+  damaged_qty: number;
+  other_qty: number;
+  total_qty: number;
+  missing_cost_bdt: number;
+  damaged_cost_bdt: number;
+  other_cost_bdt: number;
+  total_cost_bdt: number;
+}
+
+export interface ShipmentReportOutcomeBreakdownItem {
+  outcome_id: number;
+  shipment_item_id: number;
+  product_id: number | null;
+  name: string;
+  product_code: string | null;
+  barcode: string | null;
+  image_url: string | null;
+  reason: 'missing' | 'damaged' | 'other';
+  kind: 'sellable' | 'unsellable';
+  quantity: number;
+  ordered_quantity: number;
+  purchase_price: number;
+  outcome_cost: number | null;
+  landed_cost_bdt: number;
+  total_cost_bdt: number;
+  description: string | null;
+  batch_label: string | null;
+  created_at: string;
+}
+
+export interface ShipmentReportOutcomeBreakdownResponse {
+  summary: ShipmentReportOutcomeBreakdownSummary;
+  items: ShipmentReportOutcomeBreakdownItem[];
 }

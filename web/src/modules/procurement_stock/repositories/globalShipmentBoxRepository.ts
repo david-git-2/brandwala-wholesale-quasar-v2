@@ -13,7 +13,10 @@ const listByShipmentId = async (shipmentId: number): Promise<GlobalShipmentBox[]
     .order('box_number', { ascending: true });
 
   if (error) throw error;
-  return (data as GlobalShipmentBox[] | null) ?? [];
+  const rows = (data as GlobalShipmentBox[] | null) ?? [];
+  return [...rows].sort((a, b) =>
+    a.box_number.localeCompare(b.box_number, undefined, { numeric: true, sensitivity: 'base' }),
+  );
 };
 
 const create = async (

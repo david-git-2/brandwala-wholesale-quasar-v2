@@ -1,6 +1,7 @@
 import { supabase } from 'src/boot/supabase';
 import type {
   ShipmentReportDetailPayload,
+  ShipmentReportOutcomeBreakdownResponse,
   ShipmentReportSummaryResponse,
   UpdateShipmentReportDatesInput,
 } from '../types/shipmentReportDetailTypes';
@@ -104,5 +105,35 @@ export const shipmentReportDetailRepository = {
     }
 
     return data as unknown as ShipmentReportSummaryResponse;
+  },
+
+  async fetchOutcomeBreakdown(
+    tenantId: number,
+    shipmentId: number,
+  ): Promise<ShipmentReportOutcomeBreakdownResponse> {
+    const { data, error } = await supabase.rpc('get_shipment_report_outcome_breakdown', {
+      p_tenant_id: tenantId,
+      p_shipment_id: shipmentId,
+    });
+
+    if (error) {
+      console.error('[shipmentReportDetailRepository.fetchOutcomeBreakdown error]:', error);
+      throw error;
+    }
+
+    const payload = (data as unknown as ShipmentReportOutcomeBreakdownResponse | null) ?? null;
+    return {
+      summary: payload?.summary ?? {
+        missing_qty: 0,
+        damaged_qty: 0,
+        other_qty: 0,
+        total_qty: 0,
+        missing_cost_bdt: 0,
+        damaged_cost_bdt: 0,
+        other_cost_bdt: 0,
+        total_cost_bdt: 0,
+      },
+      items: payload?.items ?? [],
+    };
   },
 };

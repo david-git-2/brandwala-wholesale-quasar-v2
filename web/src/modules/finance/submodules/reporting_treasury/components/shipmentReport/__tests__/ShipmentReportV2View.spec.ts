@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
 import { mount, flushPromises } from '@vue/test-utils';
+import { VueQueryPlugin } from '@tanstack/vue-query';
 import { Quasar } from 'quasar';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ShipmentReportV2View from '../ShipmentReportV2View.vue';
+
+const fetchOutcomeBreakdownMock = vi.fn();
+vi.mock('../../../repositories/shipmentReportDetailRepository', () => ({
+  shipmentReportDetailRepository: {
+    fetchOutcomeBreakdown: (...args: unknown[]) => fetchOutcomeBreakdownMock(...args),
+  },
+}));
 
 const pushMock = vi.fn();
 vi.mock('vue-router', () => ({
@@ -175,7 +183,7 @@ describe('ShipmentReportV2View', () => {
   it('renders live summary KPIs, transit days, aging pill, and emits recalculate', async () => {
     const wrapper = mount(ShipmentReportV2View, {
       props: { summary: matureSummary, detail: sampleDetail },
-      global: { plugins: [Quasar] },
+      global: { plugins: [Quasar, VueQueryPlugin] },
     });
     await flushPromises();
 
@@ -224,7 +232,7 @@ describe('ShipmentReportV2View', () => {
 
     const wrapper = mount(ShipmentReportV2View, {
       props: { summary: matureSummary, detail: detailWithUnpaid },
-      global: { plugins: [Quasar] },
+      global: { plugins: [Quasar, VueQueryPlugin] },
     });
     await flushPromises();
 
@@ -256,7 +264,7 @@ describe('ShipmentReportV2View', () => {
   it('validates reversed dates and emits saveDates on valid input in Dates tab', async () => {
     const wrapper = mount(ShipmentReportV2View, {
       props: { summary: matureSummary, detail: sampleDetail },
-      global: { plugins: [Quasar] },
+      global: { plugins: [Quasar, VueQueryPlugin] },
     });
     await flushPromises();
 
@@ -294,7 +302,7 @@ describe('ShipmentReportV2View', () => {
   it('shows In Stock and Sold P&L waterfall bars when unsold warehouse stock exists, and omits them when sold out', async () => {
     const wrapper = mount(ShipmentReportV2View, {
       props: { summary: matureSummary, detail: sampleDetail },
-      global: { plugins: [Quasar] },
+      global: { plugins: [Quasar, VueQueryPlugin] },
     });
     await flushPromises();
 
@@ -347,7 +355,7 @@ describe('ShipmentReportV2View', () => {
     pushMock.mockReset();
     const wrapper = mount(ShipmentReportV2View, {
       props: { summary: matureSummary, detail: sampleDetail },
-      global: { plugins: [Quasar] },
+      global: { plugins: [Quasar, VueQueryPlugin] },
     });
     await flushPromises();
 
@@ -375,5 +383,76 @@ describe('ShipmentReportV2View', () => {
       name: 'app-bill-detail-page',
       params: { billId: '10' },
     });
+  });
+
+  it('shows separate missing, damaged, other counts and calls outcome breakdown RPC on button click', async () => {
+    fetchOutcomeBreakdownMock.mockResolvedValueOnce({
+      summary: {
+        missing_qty: 3,
+        damaged_qty: 2,
+        other_qty: 1,
+        total_qty: 6,
+        missing_cost_bdt: 1500,
+        damaged_cost_bdt: 1000,
+        other_cost_bdt: 500,
+        total_cost_bdt: 3000,
+      },
+      items: [
+        {
+          outcome_id: 101,
+          shipment_item_id: 1,
+          product_id: 11,
+          name: 'Cargo Utility Pant',
+          product_code: 'SKU-3980',
+          barcode: null,
+          image_url: null,
+          reason: 'missing',
+          kind: 'unsellable',
+          quantity: 3,
+          ordered_quantity: 10,
+          purchase_price: 3.5,
+          outcome_cost: 500,
+          landed_cost_bdt: 500,
+          total_cost_bdt: 1500,
+          description: 'Short-shipped',
+          batch_label: null,
+          created_at: '2026-12-23T00:00:00Z',
+        },
+      ],
+    });
+
+    const summaryWithLosses: ShipmentReportSummaryResponse = {
+      ...matureSummary,
+      snapshot: {
+        ...matureSummary.snapshot,
+        lost_qty: 5,
+        missing_qty: 3,
+        damaged_qty: 2,
+        other_qty: 1,
+      },
+    };
+
+    const wrapper = mount(ShipmentReportV2View, {
+      props: { summary: summaryWithLosses, detail: sampleDetail },
+      global: { plugins: [Quasar, VueQueryPlugin] },
+    });
+    await flushPromises();
+
+    const breakdownText = wrapper.find('.outcome-reason-breakdown').text();
+    expect(breakdownText).toContain('Missing');
+    expect(breakdownText).toContain('3');
+    expect(breakdownText).toContain('Damaged');
+    expect(breakdownText).toContain('2');
+    expect(breakdownText).toContain('Other');
+    expect(breakdownText).toContain('1');
+
+    expect(fetchOutcomeBreakdownMock).not.toHaveBeenCalled();
+
+    const missingBtn = wrapper.findAll('.reason-chip').find((b) => b.text().includes('Missing'));
+    expect(missingBtn).toBeTruthy();
+    await missingBtn!.trigger('click');
+    await flushPromises();
+
+    expect(fetchOutcomeBreakdownMock).toHaveBeenCalledWith(15, 46);
   });
 });

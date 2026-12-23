@@ -58,8 +58,8 @@
             <tr>
               <th class="text-center" style="width: 48px; min-width: 48px">SL</th>
               <th class="text-left" style="min-width: 120px">Box #</th>
-              <th class="text-center tf-ops-col-tint--qty" style="min-width: 100px">Received (kg)</th>
               <th class="text-center tf-ops-col-tint--qty" style="min-width: 100px">Shipping (kg)</th>
+              <th class="text-center tf-ops-col-tint--qty" style="min-width: 100px">Received (kg)</th>
               <th class="text-center" style="min-width: 100px">
                 <div>Ship − recv</div>
                 <div class="text-xxs text-weight-regular text-grey-7">(kg)</div>
@@ -143,10 +143,10 @@
               <td />
               <td class="text-left text-slate-800 q-pl-sm">Total</td>
               <td class="text-center tf-ops-col-tint--qty font-mono text-slate-900">
-                {{ totalReceivedKg.toFixed(2) }}
+                {{ totalShippingKg.toFixed(2) }}
               </td>
               <td class="text-center tf-ops-col-tint--qty font-mono text-slate-900">
-                {{ totalShippingKg.toFixed(2) }}
+                {{ totalReceivedKg.toFixed(2) }}
               </td>
               <td class="text-center font-mono text-grey-9">
                 {{ formatDiff(totalsDiff) }}
@@ -227,7 +227,7 @@ const props = defineProps<{
   shipmentId: number;
 }>();
 
-const weightFields = ['received_weight', 'shipping_weight'] as const;
+const weightFields = ['shipping_weight', 'received_weight'] as const;
 
 const {
   loading,
