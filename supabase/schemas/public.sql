@@ -26127,7 +26127,7 @@ begin
     select 1
     from public.memberships m
     where m.tenant_id = public.resolve_books_tenant_id(old.tenant_id)
-      and lower(trim(m.email)) = public.current_user_email()
+      and lower(trim(m.email)) = lower(trim(public.current_user_email()))
       and m.role = 'owner'::public.app_role
       and m.is_active = true
   ) then
@@ -26144,7 +26144,7 @@ begin
     select 1
     from public.memberships m
     where m.tenant_id = old.tenant_id
-      and lower(trim(m.email)) = public.current_user_email()
+      and lower(trim(m.email)) = lower(trim(public.current_user_email()))
       and m.role = 'manager'::public.app_role
       and m.is_active = true
   ) then
@@ -36030,9 +36030,29 @@ ALTER FUNCTION "public"."list_tenant_viewers"("p_tenant_id" bigint) OWNER TO "po
 
 
 CREATE OR REPLACE FUNCTION "public"."list_tenants_by_membership"("p_tenant_id" bigint DEFAULT NULL::bigint, "p_email" "text" DEFAULT NULL::"text", "p_role" "public"."app_role" DEFAULT NULL::"public"."app_role") RETURNS TABLE("id" bigint, "name" "text", "slug" "text", "public_domain" "text", "is_active" boolean, "parent_id" bigint, "preference" "jsonb", "created_at" timestamp with time zone, "updated_at" timestamp with time zone)
-    LANGUAGE "sql" STABLE SECURITY DEFINER
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
+declare
+  v_caller_email text := lower(trim(nullif(public.current_user_email(), '')));
+  v_req_email text := lower(trim(nullif(p_email, '')));
+  v_is_privileged boolean := public.is_superadmin()
+    or coalesce(current_setting('role', true), '') = 'service_role';
+  v_target_email text;
+begin
+  if not v_is_privileged then
+    if v_caller_email is null then
+      return;
+    end if;
+    if v_req_email is not null and v_req_email is distinct from v_caller_email then
+      raise exception 'Permission denied: cannot list tenants for another user' using errcode = '42501';
+    end if;
+    v_target_email := v_caller_email;
+  else
+    v_target_email := v_req_email;
+  end if;
+
+  return query
   with direct as (
     select distinct
       t.id,
@@ -36049,7 +36069,7 @@ CREATE OR REPLACE FUNCTION "public"."list_tenants_by_membership"("p_tenant_id" b
     where m.is_active = true
       and t.is_active = true
       and (p_tenant_id is null or t.id = p_tenant_id)
-      and (p_email is null or lower(trim(m.email)) = lower(trim(p_email)))
+      and (v_target_email is null or lower(trim(m.email)) = v_target_email)
       and (p_role is null or m.role = p_role)
   ),
   inherited_children as (
@@ -36070,13 +36090,14 @@ CREATE OR REPLACE FUNCTION "public"."list_tenants_by_membership"("p_tenant_id" b
       and parent_t.is_active = true
       and child.is_active = true
       and owner_m.role = 'owner'::public.app_role
-      and (p_email is null or lower(trim(owner_m.email)) = lower(trim(p_email)))
+      and (v_target_email is null or lower(trim(owner_m.email)) = v_target_email)
       and (p_tenant_id is null or child.id = p_tenant_id)
   )
   select * from direct
   union
   select * from inherited_children
   order by id asc;
+end;
 $$;
 
 
