@@ -29,6 +29,8 @@ export type BillDeliveryNotePdfInput = {
   totalQty?: string | null;
   footerContact: string;
   footerAddress: string;
+  showImages?: boolean;
+  showBatchCodes?: boolean;
 };
 
 const mm = (value: number) => value * 2.834645669;
@@ -106,23 +108,30 @@ const deliveryLineItemCell = (name: string, batchCodes?: string[]): Content => {
   };
 };
 
-const buildDeliveryLinesTable = (lines: BillDeliveryNotePdfLine[]): Content => {
+const buildDeliveryLinesTable = (
+  lines: BillDeliveryNotePdfLine[],
+  options: { showImages: boolean; showBatchCodes: boolean },
+): Content => {
+  const headerRow: Content[] = [
+    { text: 'SL', style: 'tableHeader', alignment: 'center' },
+    ...(options.showImages
+      ? [{ text: 'Image', style: 'tableHeader', alignment: 'center' as const }]
+      : []),
+    { text: 'Item', style: 'tableHeader' },
+    { text: 'Qty', style: 'tableHeader', alignment: 'right' },
+    { text: 'Check', style: 'tableHeader', alignment: 'center' },
+  ];
+
   const body: Content[][] = [
-    [
-      { text: 'SL', style: 'tableHeader', alignment: 'center' },
-      { text: 'Image', style: 'tableHeader', alignment: 'center' },
-      { text: 'Item', style: 'tableHeader' },
-      { text: 'Qty', style: 'tableHeader', alignment: 'right' },
-      { text: 'Check', style: 'tableHeader', alignment: 'center' },
-    ],
+    headerRow,
     ...lines.map((row, index) => {
       const imageCell: Content = row.imageDataUrl
         ? { image: row.imageDataUrl, fit: [28, 28], alignment: 'center' }
         : { text: '', style: 'tableCell' };
       return [
         { text: String(index + 1), style: 'tableCell', alignment: 'center' },
-        imageCell,
-        deliveryLineItemCell(row.name, row.batchCodes),
+        ...(options.showImages ? [imageCell] : []),
+        deliveryLineItemCell(row.name, options.showBatchCodes ? row.batchCodes : undefined),
         {
           text: row.quantity,
           style: 'tableCell',
@@ -139,7 +148,7 @@ const buildDeliveryLinesTable = (lines: BillDeliveryNotePdfLine[]): Content => {
   return {
     table: {
       headerRows: 1,
-      widths: [22, 34, '*', 56, 48],
+      widths: options.showImages ? [22, 34, '*', 56, 48] : [22, '*', 56, 48],
       body,
     },
     layout: 'lightHorizontalLines',
@@ -172,7 +181,12 @@ export function buildBillDeliveryNotePdfDoc(input: BillDeliveryNotePdfInput): TD
   }
 
   if (input.lines.length) {
-    content.push(buildDeliveryLinesTable(input.lines));
+    content.push(
+      buildDeliveryLinesTable(input.lines, {
+        showImages: input.showImages ?? true,
+        showBatchCodes: input.showBatchCodes ?? true,
+      }),
+    );
   }
 
   if (input.totalQty) {

@@ -29,6 +29,8 @@
           label="Letterhead brand"
           style="min-width: 200px"
         />
+        <q-toggle v-model="showLineImages" dense label="Show images" />
+        <q-toggle v-model="showBatchCodes" dense label="Show batch codes" />
         <q-btn
           unelevated
           dense
@@ -46,7 +48,7 @@
     <div v-if="detailQuery.isPending.value" class="preview-sheet q-pa-md" aria-busy="true">
       <q-skeleton type="text" width="32%" class="text-h6" />
       <q-skeleton type="text" width="22%" class="q-mt-sm q-mb-md" />
-      <TfSkeletonRows :rows="8" :cols="5" />
+      <TfSkeletonRows :rows="8" :cols="showLineImages ? 5 : 4" />
     </div>
 
     <div v-else-if="bill" class="preview-sheet q-pa-md">
@@ -73,7 +75,7 @@
         <thead>
           <tr>
             <th class="text-left" style="width: 40px">SL</th>
-            <th class="text-left" style="width: 56px">Image</th>
+            <th v-if="showLineImages" class="text-left" style="width: 56px">Image</th>
             <th class="text-left">Item</th>
             <th class="text-right" style="width: 72px">Qty</th>
             <th class="text-center" style="width: 56px">Check</th>
@@ -82,7 +84,7 @@
         <tbody>
           <tr v-for="(line, idx) in lines" :key="line.id">
             <td class="text-left text-grey-7">{{ idx + 1 }}</td>
-            <td class="preview-line-image-cell">
+            <td v-if="showLineImages" class="preview-line-image-cell">
               <SmartImage
                 :src="line.image_url ?? null"
                 :alt="line.name_snapshot"
@@ -95,6 +97,7 @@
             <td class="preview-line-item-cell">
               <div class="delivery-item-name">{{ line.name_snapshot }}</div>
               <q-input
+                v-if="showBatchCodes"
                 :model-value="getLineBatchText(line.id)"
                 dense
                 outlined
@@ -195,11 +198,14 @@ const brandsQuery = useQuery({
 
 const brandOptions = computed(() => brandsQuery.data.value ?? []);
 const selectedBrandId = ref<number | null>(null);
+const showLineImages = ref(true);
+const showBatchCodes = ref(true);
 const pdfDownloading = ref(false);
 const saveStatus = ref<'idle' | 'saving' | 'saved' | 'error'>('idle');
 const lineBatchTextMap = ref<Record<string, string>>({});
 const savedLineBatchesSnapshot = ref<string>('{}');
 const batchesBootstrapped = ref(false);
+const editedLineIds = ref<Set<number>>(new Set());
 
 const selectedBrand = computed(
   () => brandOptions.value.find((b) => b.id === selectedBrandId.value) ?? brandOptions.value[0],
@@ -334,6 +340,8 @@ watch(
     () => bill.value?.channel_meta,
     () => productBatchesQuery.data.value,
     () => shipmentBatchesQuery.data.value,
+    () => productBatchesQuery.isPending.value,
+    () => shipmentBatchesQuery.isPending.value,
   ],
   () => {
     if (batchesBootstrapped.value) return;
@@ -345,6 +353,7 @@ watch(
       bill.value.channel_meta as Record<string, unknown> | null,
     ).line_batches;
     const prodMap = productBatchesQuery.data.value ?? {};
+    const snapshotPayload: Record<string, string[]> = {};
     const next: Record<string, string> = {};
     for (const line of lines.value) {
       const pid = lineProductIdMap.value.get(line.id);
@@ -354,10 +363,14 @@ watch(
         productBatchCode: pid ? prodMap[pid] ?? null : null,
         shipmentBatchCodes: matchingShipmentBatchCodes(line),
       });
-      next[String(line.id)] = codes.join(', ');
+      const key = String(line.id);
+      snapshotPayload[key] = codes;
+      next[key] = editedLineIds.value.has(line.id)
+        ? (lineBatchTextMap.value[key] ?? '')
+        : codes.join(', ');
     }
     lineBatchTextMap.value = next;
-    savedLineBatchesSnapshot.value = JSON.stringify(buildLineBatchesPayload());
+    savedLineBatchesSnapshot.value = JSON.stringify(snapshotPayload);
     batchesBootstrapped.value = true;
   },
   { immediate: true },
@@ -376,9 +389,12 @@ const buildLineBatchesPayload = (): Record<string, string[]> => {
   return out;
 };
 
-const hasUnsavedChanges = computed(
-  () => batchesBootstrapped.value && JSON.stringify(buildLineBatchesPayload()) !== savedLineBatchesSnapshot.value,
-);
+const hasUnsavedChanges = computed(() => {
+  if (!batchesBootstrapped.value) {
+    return editedLineIds.value.size > 0;
+  }
+  return JSON.stringify(buildLineBatchesPayload()) !== savedLineBatchesSnapshot.value;
+});
 
 const persistLineBatches = async () => {
   if (!tenantId.value || billId.value == null) return;
@@ -391,6 +407,7 @@ const persistLineBatches = async () => {
       lineBatches: payload,
     });
     savedLineBatchesSnapshot.value = JSON.stringify(payload);
+    editedLineIds.value = new Set();
     await queryClient.invalidateQueries({
       queryKey: billsQueryKeys.detail(billId.value),
       refetchType: 'none',
@@ -402,6 +419,11 @@ const persistLineBatches = async () => {
 };
 
 const onUpdateLineBatchText = (lineId: number, value: string | number | null) => {
+  if (!editedLineIds.value.has(lineId)) {
+    const nextEdited = new Set(editedLineIds.value);
+    nextEdited.add(lineId);
+    editedLineIds.value = nextEdited;
+  }
   lineBatchTextMap.value = {
     ...lineBatchTextMap.value,
     [String(lineId)]: value == null ? '' : String(value),
@@ -473,16 +495,17 @@ const onDownloadPdf = async () => {
   if (!b || pdfDownloading.value) return;
   pdfDownloading.value = true;
   try {
-    const images = lines.value.length
-      ? await Promise.all(
-          lines.value.map(async (line) => {
-            const url = line.image_url?.trim();
-            if (!url) return null;
-            const img = await fetchImageForExcel(url);
-            return img ? arrayBufferToDataUrl(img.buffer, img.extension) : null;
-          }),
-        )
-      : [];
+    const images =
+      showLineImages.value && lines.value.length
+        ? await Promise.all(
+            lines.value.map(async (line) => {
+              const url = line.image_url?.trim();
+              if (!url) return null;
+              const img = await fetchImageForExcel(url);
+              return img ? arrayBufferToDataUrl(img.buffer, img.extension) : null;
+            }),
+          )
+        : [];
     const input: BillDeliveryNotePdfInput = {
       brandName: selectedBrand.value?.name,
       invoiceNo: b.invoice_no,
@@ -490,11 +513,13 @@ const onDownloadPdf = async () => {
       deliverToName: deliverToName.value,
       deliverToPhone: deliverToPhone.value,
       deliverToAddress: deliverToAddress.value,
+      showImages: showLineImages.value,
+      showBatchCodes: showBatchCodes.value,
       lines: lines.value.map((line, i) => ({
         name: line.name_snapshot ?? 'Line',
-        imageDataUrl: images[i] ?? null,
+        imageDataUrl: showLineImages.value ? (images[i] ?? null) : null,
         quantity: String(line.quantity ?? ''),
-        batchCodes: getLineBatches(line.id),
+        batchCodes: showBatchCodes.value ? getLineBatches(line.id) : [],
       })),
       totalQty:
         billLinesQuantityTotal.value > 0
