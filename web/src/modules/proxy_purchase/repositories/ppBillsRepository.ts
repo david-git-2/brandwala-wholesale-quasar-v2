@@ -20,6 +20,7 @@ export type PpKernelBillListRow = {
   total_amount: number;
   paid_amount: number;
   due_amount: number;
+  books_exchange_rate?: number | null;
   note: string | null;
   store_host?: string | null;
   origin_order_number?: string | null;
@@ -235,6 +236,10 @@ function parseKernelBillRow(row: Record<string, unknown>): PpKernelBillListRow |
     total_amount: Number(row.total_amount ?? 0),
     paid_amount: Number(row.paid_amount ?? 0),
     due_amount: Number(row.due_amount ?? 0),
+    books_exchange_rate:
+      row.books_exchange_rate == null || row.books_exchange_rate === ''
+        ? null
+        : Number(row.books_exchange_rate),
     note: typeof row.note === 'string' ? row.note : null,
     store_host: typeof row.store_host === 'string' ? row.store_host : null,
     origin_order_number:

@@ -757,12 +757,16 @@ v_pays money_kernel.pays;
   v_has_debits boolean;
   v_lock_bundle_ids bigint[];
   v_expected_books numeric(18,4);
+  v_from_ccy text;
+  v_bill_ccy text;
 BEGIN
 
   v_exchange_rate := 1;
   PERFORM public.assert_kernel_money_access(p_tenant_id);
 
-  SELECT coalesce(nullif(cb.books_rate, 0), 1::numeric(15, 6)) INTO v_books_rate
+  SELECT coalesce(nullif(cb.books_rate, 0), 1::numeric(15, 6)),
+         upper(btrim(cb.currency_code))
+    INTO v_books_rate, v_from_ccy
     FROM money_kernel.cash_bundles cb
    WHERE cb.id = p_from_pot_id AND cb.tenant_id = p_tenant_id;
   IF NOT FOUND THEN
@@ -844,8 +848,8 @@ BEGIN
    FOR UPDATE;
 
   IF v_to_lot_id IS NULL AND p_to_pot_id IS NULL THEN
-    SELECT b.to_profile_id, coalesce(pr.cashbook_enabled, false)
-      INTO v_payee_profile_id, v_payee_cashbook_enabled
+    SELECT b.to_profile_id, coalesce(pr.cashbook_enabled, false), upper(btrim(b.currency_code))
+      INTO v_payee_profile_id, v_payee_cashbook_enabled, v_bill_ccy
       FROM money_kernel.bills b
       JOIN public.profiles pr
         ON pr.id = b.to_profile_id AND pr.tenant_id = b.tenant_id
@@ -854,10 +858,9 @@ BEGIN
       v_to_lot_id := public.fn_provision_kernel_cashbook_currency(
         p_tenant_id,
         v_payee_profile_id,
-        (SELECT currency_code FROM money_kernel.bills
-          WHERE tenant_id = p_tenant_id AND id = v_bill_ids[1]),
+        v_bill_ccy,
         'main',
-        NULL
+        CASE WHEN v_bill_ccy = v_from_ccy THEN v_books_rate ELSE NULL END
       );
       IF v_to_lot_id IS NULL THEN
         RAISE EXCEPTION 'not_found: payee bundle for profile %', v_payee_profile_id;
@@ -1184,7 +1187,7 @@ BEGIN
 
   IF v_lot_id IS NULL AND v_loc_code IS NULL THEN
     v_lot_id := public.fn_provision_kernel_cashbook_currency(
-      p_tenant_id, p_payer_profile_id, v_ccy, 'main', NULL
+      p_tenant_id, p_payer_profile_id, v_ccy, 'main', p_books_rate
     );
     IF v_lot_id IS NULL THEN
       RAISE EXCEPTION 'not_found: customer cash bundle for %', v_ccy;

@@ -11099,6 +11099,14 @@ BEGIN
       'total_amount', b.total_amount,
       'paid_amount', b.paid_amount,
       'due_amount', b.due_amount,
+      'books_exchange_rate', (
+        SELECT round(SUM(bs.allocated_books_amount) / NULLIF(SUM(bs.allocated_amount), 0), 6)
+        FROM money_kernel.bill_settlements bs
+        WHERE bs.tenant_id = p_tenant_id
+          AND bs.bill_id = b.id
+          AND bs.settlement_kind = 'pay'
+          AND bs.allocated_books_amount > 0
+      ),
       'note', b.note,
       'store_host', b.meta->>'pp_store_host',
       'origin_order_number', b.meta->>'pp_origin_order_number',

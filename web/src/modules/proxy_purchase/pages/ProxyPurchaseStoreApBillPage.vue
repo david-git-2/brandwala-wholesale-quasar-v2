@@ -71,7 +71,7 @@
                   clickable
                   :active="selectedOrderKey === group.key"
                   active-class="pp-store-ap-bill__order-item--active"
-                  class="pp-store-ap-bill__order-item q-py-sm"
+                  class="pp-store-ap-bill__order-item q-py-xs q-px-sm"
                   @click="selectedOrderKey = group.key"
                 >
                   <q-item-section>
@@ -82,51 +82,41 @@
                       <q-badge
                         outline
                         :color="group.bill ? billBadgeColor(group.bill.status) : 'grey-7'"
-                        :label="
-                          group.bill
-                            ? `${group.bill.invoice_no || `#${group.bill.bill_id}`} · ${group.bill.status}`
-                            : 'No bill'
-                        "
-                      />
+                        :label="group.bill ? group.bill.status : 'No bill'"
+                      >
+                        <q-tooltip v-if="group.bill">
+                          {{ group.bill.invoice_no || `#${group.bill.bill_id}` }}
+                        </q-tooltip>
+                      </q-badge>
                     </div>
-                    <div class="row items-center q-gutter-xs q-mt-xs wrap">
-                      <span class="text-caption text-grey-7">
-                        {{ group.lines.length }} item{{ group.lines.length === 1 ? '' : 's' }}
-                      </span>
-                      <q-badge
-                        v-if="group.unbilledCount > 0 && group.bill"
-                        color="warning"
-                        text-color="dark"
-                        :label="`${group.unbilledCount} new`"
-                      />
+                    <div class="row items-center justify-between no-wrap q-gutter-xs q-mt-xs">
+                      <div class="row items-center q-gutter-xs no-wrap min-w-0">
+                        <span class="text-caption text-grey-7 text-no-wrap">
+                          {{ group.lines.length }} item{{ group.lines.length === 1 ? '' : 's' }}
+                        </span>
+                        <q-badge
+                          v-if="group.unbilledCount > 0 && group.bill"
+                          color="warning"
+                          text-color="dark"
+                          :label="`${group.unbilledCount} new`"
+                        />
+                        <q-icon
+                          v-if="group.summary.warnings.length"
+                          name="ph ph-warning"
+                          color="warning"
+                          size="14px"
+                        >
+                          <q-tooltip>{{ group.summary.warnings.join(' | ') }}</q-tooltip>
+                        </q-icon>
+                      </div>
                       <TfStatusBadge
                         :status="group.summary.statusKey"
                         :label="group.summary.label"
-                      />
-                      <q-icon
-                        v-if="group.summary.warnings.length"
-                        name="ph ph-warning"
-                        color="warning"
-                        size="15px"
                       >
-                        <q-tooltip>{{ group.summary.warnings.join(' | ') }}</q-tooltip>
-                      </q-icon>
-                    </div>
-                    <div class="text-caption text-grey-7 q-mt-xs ellipsis">
-                      {{ group.summary.description }}
-                    </div>
-                    <div
-                      v-if="group.bill"
-                      class="row items-center justify-end q-gutter-xs q-mt-xs"
-                      @click.stop
-                    >
-                      <TfBtn
-                        variant="tertiary"
-                        size="sm"
-                        icon="ph ph-arrow-right"
-                        label="Open"
-                        @click="selectedOrderKey = group.key"
-                      />
+                        <q-tooltip v-if="group.summary.description">
+                          {{ group.summary.description }}
+                        </q-tooltip>
+                      </TfStatusBadge>
                     </div>
                   </q-item-section>
                 </q-item>
@@ -161,10 +151,11 @@
                 <TfStatusBadge
                   :status="selectedGroup.summary.statusKey"
                   :label="selectedGroup.summary.label"
-                />
-                <span class="text-caption text-grey-7">
-                  {{ selectedGroup.summary.description }}
-                </span>
+                >
+                  <q-tooltip v-if="selectedGroup.summary.description">
+                    {{ selectedGroup.summary.description }}
+                  </q-tooltip>
+                </TfStatusBadge>
                 <q-badge
                   v-if="selectedGroup.summary.warnings.length"
                   color="warning"
@@ -181,12 +172,15 @@
 
               <div class="row items-center q-gutter-xs wrap">
                 <template v-if="selectedGroup.bill">
-                  <span class="font-mono text-caption text-weight-medium q-mr-xs">
-                    {{ selectedGroup.bill.invoice_no || `#${selectedGroup.bill.bill_id}` }} ·
-                    {{ selectedGroup.bill.currency_code }}
-                    {{ selectedGroup.bill.total_amount.toFixed(2) }}
-                    ({{ selectedGroup.bill.status }})
+                  <span class="font-mono text-caption text-grey-8">
+                    {{ selectedGroup.bill.invoice_no || `#${selectedGroup.bill.bill_id}` }}
                   </span>
+                  <q-badge
+                    outline
+                    :color="billBadgeColor(selectedGroup.bill.status)"
+                    :label="selectedGroup.bill.status"
+                    class="q-mr-xs"
+                  />
                   <TfBtn
                     v-if="selectedGroup.bill.status === 'draft'"
                     variant="primary"
@@ -197,15 +191,15 @@
                     @click="saveDraftBill"
                   />
                   <TfBtn
-                    variant="tertiary"
+                    :variant="selectedGroup.bill.status === 'draft' ? 'secondary' : 'primary'"
                     size="sm"
                     icon="ph ph-arrow-square-out"
-                    label="Open"
+                    label="Open bill"
                     @click="openBill(selectedGroup.bill.bill_id)"
                   />
                   <TfBtn
                     v-if="selectedGroup.bill.status === 'draft'"
-                    variant="tertiary"
+                    variant="danger-trigger"
                     size="sm"
                     icon="ph ph-trash"
                     label="Delete"
@@ -217,18 +211,37 @@
                 </template>
               </div>
             </div>
-            <div class="row items-center q-gutter-md q-mt-xs text-body2 text-weight-bold font-mono">
-              <span>
-                Subtotal: {{ selectedGroupCurrency ? `${selectedGroupCurrency} ` : '' }}{{ selectedGroupSubtotal.toFixed(2) }}
-              </span>
-              <span>
-                Total: {{ selectedGroupCurrency ? `${selectedGroupCurrency} ` : '' }}{{ selectedGroupTotal.toFixed(2) }}
-              </span>
-            </div>
-            <div v-if="selectedGroup.orderNo" class="row items-center q-gutter-xs q-mt-xs wrap">
+            <div class="row items-center justify-between wrap q-gutter-sm q-mt-xs">
+              <div class="row items-center q-gutter-md text-body2 font-mono">
+                <span
+                  v-if="
+                    selectedGroup.bill?.status === 'draft' ||
+                    selectedGroupSubtotal !== selectedGroupTotal
+                  "
+                  class="text-grey-7"
+                >
+                  Subtotal: {{ selectedGroupCurrency ? `${selectedGroupCurrency} ` : '' }}{{ selectedGroupSubtotal.toFixed(2) }}
+                </span>
+                <span class="text-weight-bold">
+                  Total: {{ selectedGroupCurrency ? `${selectedGroupCurrency} ` : '' }}{{ selectedGroupTotal.toFixed(2) }}
+                </span>
+                <q-badge
+                  v-if="
+                    selectedGroup.bill?.status === 'paid' &&
+                    selectedGroup.bill.currency_code !== 'BDT' &&
+                    selectedGroup.bill.books_exchange_rate != null &&
+                    selectedGroup.bill.books_exchange_rate > 0
+                  "
+                  outline
+                  color="grey-8"
+                  class="font-mono"
+                  :label="`Rate: 1 ${selectedGroup.bill.currency_code} = ${Number(selectedGroup.bill.books_exchange_rate.toFixed(4))} BDT`"
+                />
+              </div>
               <q-input
+                v-if="selectedGroup.orderNo"
                 v-model="billUrlDraft"
-                class="col pp-store-ap-bill__bill-url-input"
+                class="pp-store-ap-bill__bill-url-input"
                 dense
                 outlined
                 hide-bottom-space
@@ -242,10 +255,14 @@
                     flat
                     dense
                     round
+                    size="sm"
+                    color="primary"
                     icon="ph ph-arrow-square-out"
                     aria-label="Open bill URL"
                     @click="openPpOrderLineUrl(billUrlDraft.trim())"
-                  />
+                  >
+                    <q-tooltip>Open bill URL</q-tooltip>
+                  </q-btn>
                 </template>
               </q-input>
             </div>
@@ -1097,14 +1114,14 @@ const onConfirmDeleteBill = () => {
 }
 
 .pp-store-ap-bill__bill-url-input {
-  min-width: 200px;
-  flex: 1 1 280px;
-  max-width: 560px;
+  min-width: 220px;
+  flex: 1 1 260px;
+  max-width: 400px;
 }
 
 .pp-store-ap-bill__left-pane {
-  width: 340px;
-  max-width: 38vw;
+  width: 250px;
+  max-width: 34vw;
 }
 
 .pp-store-ap-bill__pane-header,
