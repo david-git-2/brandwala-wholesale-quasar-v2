@@ -265,6 +265,21 @@ const mainLocationPointId = computed(() => {
   return byName?.id ?? null;
 });
 
+const defaultLocationPointId = computed(() => {
+  const ccy = currencyModel.value.trim().toUpperCase() || 'BDT';
+  const list = legData.points.value;
+  const matching = list.filter(
+    (p) =>
+      p.default_currency_code?.trim().toUpperCase() === ccy
+      && p.code?.trim().toLowerCase() !== 'courier_bdt',
+  );
+  if (matching.length) {
+    const mainMatch = matching.find((p) => p.code?.trim().toLowerCase() === 'main');
+    return (mainMatch ?? matching[0]).id;
+  }
+  return mainLocationPointId.value;
+});
+
 const locationLabel = computed(() =>
   props.kind === 'deposit' ? 'Deposit to location' : 'Withdraw from location',
 );
@@ -401,7 +416,7 @@ watch(
 
 watch(currencyModel, (ccy) => {
   locationPointIdModel.value =
-    props.kind === 'deposit' ? mainLocationPointId.value : null;
+    props.kind === 'deposit' ? defaultLocationPointId.value : null;
   bundleIdModel.value = null;
   if (ccy.trim().toUpperCase() === 'BDT') {
     booksRateModel.value = 1;
@@ -411,10 +426,10 @@ watch(currencyModel, (ccy) => {
 });
 
 watch(
-  [() => props.enabled, () => props.kind, mainLocationPointId],
-  ([open, kind, mainId]) => {
-    if (open && kind === 'deposit' && locationPointIdModel.value == null && mainId != null) {
-      locationPointIdModel.value = mainId;
+  [() => props.enabled, () => props.kind, defaultLocationPointId],
+  ([open, kind, defaultId]) => {
+    if (open && kind === 'deposit' && locationPointIdModel.value == null && defaultId != null) {
+      locationPointIdModel.value = defaultId;
     }
   },
   { immediate: true },

@@ -277,7 +277,12 @@ BEGIN
   WHERE pt.cashbook_id = v_account_id
     AND upper(trim(pp.currency_code)) = v_ccy
     AND pp.closed_at IS NULL
-  ORDER BY pt.location_code, pp.id
+  ORDER BY
+    (upper(coalesce(pt.default_currency_code, '')) = v_ccy AND pt.location_code <> 'courier_bdt') DESC,
+    (pt.location_code = 'main') DESC,
+    (upper(coalesce(pt.default_currency_code, '')) = v_ccy) DESC,
+    pt.location_code,
+    pp.id
   LIMIT 1;
 
   v_default_pot := coalesce(v_ccy_pot, v_default_pot);
@@ -287,7 +292,8 @@ BEGIN
       'id', cp.id,
       'code', cp.location_code,
       'name', cp.name,
-      'is_active', true
+      'is_active', true,
+      'default_currency_code', cp.default_currency_code
     )
     ORDER BY cp.name, cp.id
   ), '[]'::jsonb)

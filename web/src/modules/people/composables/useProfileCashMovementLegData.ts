@@ -23,7 +23,13 @@ function bundleMatchesLocation(
   return false;
 }
 
-type KernelLocationRow = { id: number; code: string; name: string; is_active: boolean };
+type KernelLocationRow = {
+  id: number;
+  code: string;
+  name: string;
+  is_active: boolean;
+  default_currency_code: string | null;
+};
 
 function parseKernelLocations(payload: unknown): KernelLocationRow[] {
   if (!payload || typeof payload !== 'object') return [];
@@ -34,11 +40,14 @@ function parseKernelLocations(payload: unknown): KernelLocationRow[] {
     if (!raw || typeof raw !== 'object') continue;
     const id = Number((raw as { id?: unknown }).id);
     if (!Number.isFinite(id) || id <= 0) continue;
+    const defCcy = (raw as { default_currency_code?: unknown }).default_currency_code;
     rows.push({
       id,
       code: String((raw as { code?: unknown }).code ?? '').trim(),
       name: String((raw as { name?: unknown }).name ?? '').trim(),
       is_active: (raw as { is_active?: unknown }).is_active !== false,
+      default_currency_code:
+        typeof defCcy === 'string' && defCcy.trim() ? defCcy.trim().toUpperCase() : null,
     });
   }
   return rows.filter((r) => r.is_active).sort((a, b) => a.name.localeCompare(b.name));
@@ -89,6 +98,7 @@ export function useProfileCashMovementLegData(
       code: loc.code,
       name: loc.name || loc.code || 'Location',
       is_active: true,
+      default_currency_code: loc.default_currency_code,
     })),
   );
 

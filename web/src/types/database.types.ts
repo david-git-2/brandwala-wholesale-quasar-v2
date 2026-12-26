@@ -9694,7 +9694,7 @@ isOneToOne: false
 { Args: { "p_bill_ids"?: (number)[],"p_bundle_kind"?: string,"p_counterparty_profile_id"?: number,"p_currency_code"?: string,"p_meta"?: Json,"p_note"?: string,"p_tenant_id": number,"p_title"?: string }; Returns: Json
                            },
 "rpc_create_cash_location":
-{ Args: { "p_code"?: string,"p_name": string,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_code"?: string,"p_default_currency_code"?: string,"p_name": string,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "rpc_create_collection_log":
 { Args: { "p_payload": Json }; Returns: Json
@@ -9804,7 +9804,7 @@ isOneToOne: false
 { Args: { "p_bundle_id": number,"p_meta"?: Json,"p_note"?: string,"p_status"?: string,"p_tenant_id": number,"p_title"?: string }; Returns: Json
                            },
 "rpc_update_cash_location":
-{ Args: { "p_location_id": number,"p_name": string,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_default_currency_code"?: string,"p_location_id": number,"p_name": string,"p_tenant_id": number }; Returns: Json
                            },
 "rpc_update_collection_log":
 { Args: { "p_action": string,"p_id": number,"p_payload"?: Json }; Returns: Json

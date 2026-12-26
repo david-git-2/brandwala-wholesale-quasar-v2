@@ -40,6 +40,7 @@ export type CashbookPointRow = {
   code: string;
   name: string;
   is_active: boolean;
+  default_currency_code?: string | null;
 };
 
 export type CashbookPointPotRow = {

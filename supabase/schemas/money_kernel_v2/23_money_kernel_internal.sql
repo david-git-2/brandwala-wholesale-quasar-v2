@@ -578,9 +578,9 @@ BEGIN
 
   IF v_point_id IS NULL THEN
     INSERT INTO money_kernel.cash_locations
-      (tenant_id, cashbook_id, location_code, name)
+      (tenant_id, cashbook_id, location_code, name, default_currency_code)
     VALUES
-      (p_books_tenant_id, v_account_id, 'main', 'Main')
+      (p_books_tenant_id, v_account_id, 'main', 'Main', 'BDT')
     RETURNING id INTO v_point_id;
   END IF;
 
@@ -620,9 +620,9 @@ BEGIN
 
     IF v_courier_point_id IS NULL THEN
       INSERT INTO money_kernel.cash_locations
-        (tenant_id, cashbook_id, location_code, name)
+        (tenant_id, cashbook_id, location_code, name, default_currency_code)
       VALUES
-        (p_books_tenant_id, v_account_id, 'courier_bdt', 'Courier BDT')
+        (p_books_tenant_id, v_account_id, 'courier_bdt', 'Courier BDT', 'BDT')
       RETURNING id INTO v_courier_point_id;
     END IF;
 

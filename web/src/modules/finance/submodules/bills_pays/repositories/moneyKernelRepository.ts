@@ -523,29 +523,66 @@ const createCashLocation = async (input: {
   profileId: number;
   name: string;
   code?: string | null;
-}): Promise<{ id: number; cashbook_id: number; code: string; name: string; is_active: boolean }> => {
+  defaultCurrencyCode?: string | null;
+}): Promise<{
+  id: number;
+  cashbook_id: number;
+  code: string;
+  name: string;
+  is_active: boolean;
+  default_currency_code?: string | null;
+}> => {
   const { data, error } = await db.rpc('rpc_create_cash_location', {
     p_tenant_id: input.tenantId,
     p_profile_id: input.profileId,
     p_name: input.name,
     ...(input.code != null ? { p_code: input.code } : {}),
+    ...(input.defaultCurrencyCode != null && input.defaultCurrencyCode.trim()
+      ? { p_default_currency_code: input.defaultCurrencyCode.trim().toUpperCase() }
+      : {}),
   });
   if (error) throw error;
-  return data as { id: number; cashbook_id: number; code: string; name: string; is_active: boolean };
+  return data as {
+    id: number;
+    cashbook_id: number;
+    code: string;
+    name: string;
+    is_active: boolean;
+    default_currency_code?: string | null;
+  };
 };
 
 const updateCashLocation = async (input: {
   tenantId: number;
   locationId: number;
   name: string;
-}): Promise<{ id: number; cashbook_id: number; code: string; name: string; is_active: boolean }> => {
+  defaultCurrencyCode?: string | null;
+}): Promise<{
+  id: number;
+  cashbook_id: number;
+  code: string;
+  name: string;
+  is_active: boolean;
+  default_currency_code?: string | null;
+}> => {
   const { data, error } = await db.rpc('rpc_update_cash_location', {
     p_tenant_id: input.tenantId,
     p_location_id: input.locationId,
     p_name: input.name,
+    p_default_currency_code:
+      input.defaultCurrencyCode != null && input.defaultCurrencyCode.trim()
+        ? input.defaultCurrencyCode.trim().toUpperCase()
+        : undefined,
   });
   if (error) throw error;
-  return data as { id: number; cashbook_id: number; code: string; name: string; is_active: boolean };
+  return data as {
+    id: number;
+    cashbook_id: number;
+    code: string;
+    name: string;
+    is_active: boolean;
+    default_currency_code?: string | null;
+  };
 };
 
 const deleteCashLocation = async (input: {

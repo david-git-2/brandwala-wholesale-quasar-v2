@@ -82,7 +82,7 @@
           @click="() => closeFormDialog()"
         />
       </q-card-section>
-      <q-card-section>
+      <q-card-section class="column q-gutter-y-sm">
         <q-input
           ref="nameInputRef"
           v-model="formName"
@@ -92,6 +92,19 @@
           autofocus
           :disable="formSaving"
           @keyup.enter="submitForm"
+        />
+        <q-select
+          v-model="formDefaultCurrency"
+          :options="legData.currencyOptions.value"
+          emit-value
+          map-options
+          outlined
+          dense
+          clearable
+          hide-bottom-space
+          label="Default bill currency (optional)"
+          :disable="formSaving"
+          data-test="cash-location-default-currency"
         />
       </q-card-section>
       <q-card-actions align="right" class="q-px-md q-pb-md">
@@ -155,6 +168,7 @@ const open = defineModel<boolean>({ default: false });
 
 const queryClient = useQueryClient();
 const formName = ref('');
+const formDefaultCurrency = ref<string | null>(null);
 const formDialogOpen = ref(false);
 const formMode = ref<'add' | 'edit'>('add');
 const editingPoint = ref<CashbookPointRow | null>(null);
@@ -197,7 +211,13 @@ const invalidateAll = async () => {
 };
 
 const addMutation = useMutation({
-  mutationFn: async (name: string) => {
+  mutationFn: async ({
+    name,
+    defaultCurrencyCode,
+  }: {
+    name: string;
+    defaultCurrencyCode: string | null;
+  }) => {
     const profileId = props.profileId;
     if (profileId == null || props.booksTenantId <= 0) {
       throw new Error('Cashbook not ready.');
@@ -206,6 +226,7 @@ const addMutation = useMutation({
       tenantId: props.booksTenantId,
       profileId,
       name: name.trim(),
+      defaultCurrencyCode,
     });
   },
   onSuccess: async () => {
@@ -219,12 +240,21 @@ const addMutation = useMutation({
 });
 
 const editMutation = useMutation({
-  mutationFn: async ({ pointId, name }: { pointId: number; name: string }) => {
+  mutationFn: async ({
+    pointId,
+    name,
+    defaultCurrencyCode,
+  }: {
+    pointId: number;
+    name: string;
+    defaultCurrencyCode: string | null;
+  }) => {
     if (props.booksTenantId <= 0) throw new Error('Cashbook not ready.');
     await moneyKernelRepository.updateCashLocation({
       tenantId: props.booksTenantId,
       locationId: pointId,
       name: name.trim(),
+      defaultCurrencyCode,
     });
   },
   onSuccess: async () => {
@@ -245,6 +275,7 @@ const openAddDialog = () => {
   formMode.value = 'add';
   editingPoint.value = null;
   formName.value = '';
+  formDefaultCurrency.value = null;
   formDialogOpen.value = true;
   void nextTick(() => nameInputRef.value?.focus());
 };
@@ -253,6 +284,7 @@ const openEditDialog = (point: CashbookPointRow) => {
   formMode.value = 'edit';
   editingPoint.value = point;
   formName.value = point.name;
+  formDefaultCurrency.value = point.default_currency_code ?? null;
   formDialogOpen.value = true;
   void nextTick(() => nameInputRef.value?.focus());
 };
@@ -261,19 +293,21 @@ const closeFormDialog = (force?: boolean) => {
   if (force !== true && formSaving.value) return;
   formDialogOpen.value = false;
   formName.value = '';
+  formDefaultCurrency.value = null;
   editingPoint.value = null;
 };
 
 const submitForm = () => {
   const name = formName.value.trim();
   if (!name || formSaving.value) return;
+  const defaultCurrencyCode = formDefaultCurrency.value?.trim().toUpperCase() || null;
   if (formMode.value === 'add') {
-    void addMutation.mutateAsync(name);
+    void addMutation.mutateAsync({ name, defaultCurrencyCode });
     return;
   }
   const point = editingPoint.value;
   if (!point) return;
-  void editMutation.mutateAsync({ pointId: point.id, name });
+  void editMutation.mutateAsync({ pointId: point.id, name, defaultCurrencyCode });
 };
 
 const confirmDeleteBundle = async (bundle: ProfileCashbookBundleRow) => {

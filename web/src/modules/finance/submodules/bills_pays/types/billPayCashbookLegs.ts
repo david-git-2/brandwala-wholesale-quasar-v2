@@ -3,6 +3,7 @@ export type BillPayCashbookPointRow = {
   code: string;
   name: string;
   is_active: boolean;
+  default_currency_code?: string | null;
 };
 
 export type BillPayCashbookPotRow = {
@@ -46,6 +47,10 @@ function parseLeg(raw: unknown): BillPayCashbookLeg | null {
           code: String(p.code ?? ''),
           name: String(p.name ?? ''),
           is_active: p.is_active !== false,
+          default_currency_code:
+            typeof p.default_currency_code === 'string' && p.default_currency_code.trim()
+              ? p.default_currency_code.trim().toUpperCase()
+              : null,
         };
       })
     : [];

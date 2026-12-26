@@ -48,6 +48,7 @@ function mapBundledLeg(leg: BillPayCashbookLeg): LegPotsQueryData {
     code: p.code,
     name: p.name,
     is_active: p.is_active,
+    default_currency_code: p.default_currency_code ?? null,
   }));
   return {
     accountId: leg.cashbook_account_id,
@@ -280,6 +281,20 @@ export function useCashbookLegPots(
     return o.pointName.trim().toLowerCase() === 'main';
   };
 
+  const isCourierBdtLocation = (o: CashbookLegPotChipOption): boolean => {
+    const pt = pointById.value.get(o.pointId);
+    return pt?.code?.trim().toLowerCase() === 'courier_bdt';
+  };
+
+  const isCurrencyDefaultLocation = (
+    o: CashbookLegPotChipOption,
+    currency: string,
+  ): boolean => {
+    const pt = pointById.value.get(o.pointId);
+    const def = pt?.default_currency_code?.trim().toUpperCase();
+    return Boolean(def && def === currency);
+  };
+
   const syncDefaultPot = () => {
     const pending = pendingSelectPotId.value;
     if (pending != null) {
@@ -301,6 +316,23 @@ export function useCashbookLegPots(
     }
     const cur = legCurrency.value;
     const serverDefault = defaultPotId.value;
+
+    const currencyDefaultOptions = options.filter(
+      (o) => isCurrencyDefaultLocation(o, cur) && !isCourierBdtLocation(o),
+    );
+    if (currencyDefaultOptions.length) {
+      if (
+        serverDefault != null
+        && currencyDefaultOptions.some((o) => o.value === serverDefault)
+      ) {
+        selectedPotId.value = serverDefault;
+        return;
+      }
+      const mainDef = currencyDefaultOptions.find(isMainLocation);
+      selectedPotId.value = (mainDef ?? currencyDefaultOptions[0]).value;
+      return;
+    }
+
     const mainOptions = options.filter(isMainLocation);
     if (mainOptions.length) {
       if (serverDefault != null && mainOptions.some((o) => o.value === serverDefault)) {
