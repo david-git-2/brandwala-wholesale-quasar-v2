@@ -220,11 +220,11 @@
         class="pp-app-order-line-row__cell pp-app-order-line-row__cell--center pp-app-order-line-row__cell--links"
         @click.stop
       >
-        <div class="column items-center q-gutter-y-xs">
+        <div class="column items-center q-gutter-y-xs full-width">
           <div
             v-for="batch in lineBatches"
             :key="batch.id"
-            class="row items-center justify-center no-wrap q-gutter-x-xs"
+            class="row items-center justify-center wrap q-gutter-xs"
           >
             <span>
               <TfBtn
@@ -784,7 +784,7 @@ const onCurrencyChange = (value: string | null) => {
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
-    minmax(11rem, 0.7fr)
+    minmax(15.5rem, 1.1fr)
     5.25rem
     5.25rem
     minmax(3.5rem, 0.5fr)

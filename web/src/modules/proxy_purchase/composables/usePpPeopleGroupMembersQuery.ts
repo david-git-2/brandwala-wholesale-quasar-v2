@@ -14,7 +14,7 @@ export function usePpPeopleGroupMembersQuery(groupId: Ref<number | null>) {
     enabled: computed(
       () => tenantId.value != null && tenantId.value > 0 && groupId.value != null && groupId.value > 0,
     ),
-    staleTime: 0,
+    staleTime: 2 * 60_000,
     gcTime: 10 * 60_000,
   });
 }

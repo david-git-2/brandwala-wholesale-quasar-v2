@@ -500,7 +500,7 @@ defineExpose({
 }
 
 .pp-app-order-line-table__sheet {
-  min-width: 2360px;
+  min-width: 2440px;
 }
 
 .pp-app-order-line-table__scroll-footer {
@@ -520,7 +520,7 @@ defineExpose({
     4.25rem
     4.25rem
     minmax(25rem, 2.2fr)
-    minmax(11rem, 0.7fr)
+    minmax(15.5rem, 1.1fr)
     5.25rem
     5.25rem
     minmax(3.5rem, 0.5fr)

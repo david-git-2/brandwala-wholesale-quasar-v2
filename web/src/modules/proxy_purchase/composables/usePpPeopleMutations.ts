@@ -14,9 +14,9 @@ export function usePpPeopleMutations(
   const authStore = useAuthStore();
   const tenantId = computed(() => authStore.selectedTenant?.id ?? null);
 
-  const invalidateGroups = () => {
+  const invalidateGroups = (type?: PpPeopleGroupType) => {
     void queryClient.invalidateQueries({
-      queryKey: ppPeopleQueryKeys.groups(tenantId.value, peopleTab.value),
+      queryKey: ppPeopleQueryKeys.groups(tenantId.value, type ?? peopleTab.value),
     });
   };
 
@@ -33,9 +33,9 @@ export function usePpPeopleMutations(
       if (!tid) throw new Error('Tenant not ready.');
       return ppPeopleRepository.createGroup(tid, payload.name, payload.type, payload.profitRate ?? 8);
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       showSuccessNotification('Group created.');
-      invalidateGroups();
+      invalidateGroups(created.type);
     },
     onError: (error: unknown) => {
       const message = error instanceof Error ? error.message : 'Could not create group.';

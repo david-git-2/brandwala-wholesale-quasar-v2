@@ -195,6 +195,16 @@ BEGIN
     FROM public.investors i WHERE i.id = p_entity_id AND i.tenant_id = v_books_id;
     IF v_name IS NULL THEN RETURN jsonb_build_object('success', false, 'error', 'entity not found'); END IF;
 
+  ELSIF p_entity_type IN ('pp_customer', 'pp_supplier', 'pp_cargo') THEN
+    SELECT g.name, initcap(g.type)
+    INTO v_name, v_caption
+    FROM public.pp_people_group g
+    WHERE g.id = p_entity_id
+      AND g.tenant_id = v_books_id
+      AND g.deleted_at IS NULL
+      AND g.type = replace(p_entity_type, 'pp_', '');
+    IF v_name IS NULL THEN RETURN jsonb_build_object('success', false, 'error', 'entity not found'); END IF;
+
   ELSE
     RETURN jsonb_build_object('success', false, 'error', 'invalid entity_type');
   END IF;

@@ -3,6 +3,8 @@ const CASHBOOK_ENABLED_TYPES = new Set([
   'tenant',
   'customer',
   'investor',
+  'pp_customer',
+  'pp_supplier',
 ]);
 
 export function isProfileCashbookEnabled(entityType: string | null | undefined): boolean {

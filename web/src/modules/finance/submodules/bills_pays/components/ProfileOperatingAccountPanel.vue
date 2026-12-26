@@ -205,7 +205,7 @@ const props = withDefaults(
   defineProps<{
     tenantId: number;
     booksTenantId: number;
-    entityType: PayTransferEntityType | 'investor' | 'cargo_company';
+    entityType: PayTransferEntityType | 'investor' | 'cargo_company' | 'pp_customer' | 'pp_supplier' | 'pp_cargo';
     entityId: number;
     partyName?: string;
     tenantName?: string;

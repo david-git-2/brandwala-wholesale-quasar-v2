@@ -8,7 +8,15 @@ import { resolveCashbookRouteProfileId } from '../utils/profileMoneyProfileId';
 import { useProfileCashMovementReturn } from './useProfileCashMovementReturn';
 import { useProfileCashMovementSubmit } from './useProfileCashMovementSubmit';
 
-const ROUTE_ENTITY_TYPES = new Set(['tenant', 'customer', 'courier', 'vendor', 'investor']);
+const ROUTE_ENTITY_TYPES = new Set([
+  'tenant',
+  'customer',
+  'courier',
+  'vendor',
+  'investor',
+  'pp_customer',
+  'pp_supplier',
+]);
 
 export function useProfileCashMovementPage(pageKind: Extract<MoneyPayKind, 'deposit' | 'withdrawal'>) {
   const authStore = useAuthStore();

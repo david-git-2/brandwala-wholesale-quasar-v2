@@ -78,6 +78,27 @@ AS $$
         AND pr.subject_id = p_entity_id
       LIMIT 1
     )
+    WHEN 'pp_customer' THEN (
+      SELECT pr.id FROM public.profiles pr
+      WHERE pr.tenant_id = p_books_id
+        AND pr.profile_type = 'pp_customer'::public.profile_party_type
+        AND pr.subject_id = p_entity_id
+      LIMIT 1
+    )
+    WHEN 'pp_supplier' THEN (
+      SELECT pr.id FROM public.profiles pr
+      WHERE pr.tenant_id = p_books_id
+        AND pr.profile_type = 'pp_supplier'::public.profile_party_type
+        AND pr.subject_id = p_entity_id
+      LIMIT 1
+    )
+    WHEN 'pp_cargo' THEN (
+      SELECT pr.id FROM public.profiles pr
+      WHERE pr.tenant_id = p_books_id
+        AND pr.profile_type = 'pp_cargo'::public.profile_party_type
+        AND pr.subject_id = p_entity_id
+      LIMIT 1
+    )
   ELSE p_entity_id
   END;
 $$;
@@ -261,7 +282,10 @@ DECLARE
   v_pays_lim integer;
   v_money_profile_id bigint;
 BEGIN
-  IF p_entity_type NOT IN ('tenant', 'customer', 'vendor', 'courier', 'cargo_company', 'investor') THEN
+  IF p_entity_type NOT IN (
+    'tenant', 'customer', 'vendor', 'courier', 'cargo_company', 'investor',
+    'pp_customer', 'pp_supplier', 'pp_cargo'
+  ) THEN
     RETURN jsonb_build_object('success', false, 'error', 'invalid entity_type');
   END IF;
 
@@ -415,7 +439,10 @@ BEGIN
     RETURN jsonb_build_object('success', false, 'error', 'invalid kind');
   END IF;
 
-  IF p_entity_type NOT IN ('tenant', 'customer', 'vendor', 'courier', 'cargo_company', 'investor') THEN
+  IF p_entity_type NOT IN (
+    'tenant', 'customer', 'vendor', 'courier', 'cargo_company', 'investor',
+    'pp_customer', 'pp_supplier', 'pp_cargo'
+  ) THEN
     RETURN jsonb_build_object('success', false, 'error', 'invalid entity_type');
   END IF;
 
