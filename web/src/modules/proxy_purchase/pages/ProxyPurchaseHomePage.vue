@@ -99,60 +99,13 @@
           @click="openCreateRequestDialog"
         />
       </div>
-      <div v-else-if="activeTab === 'lines'" class="row items-center wrap q-gutter-xs">
-        <TfBtn
-          variant="secondary"
-          size="sm"
-          label="UK Complaints"
-          icon="ph ph-warning-circle"
-          @click="complaintsDrawerOpen = true"
-        />
-        <TfBtn
-          variant="secondary"
-          size="sm"
-          label="Manual"
-          icon="ph ph-book-open"
-          aria-label="Open operating manual in new tab"
-          @click="openManualInNewTab"
-        />
-        <TfBtn
-          variant="secondary"
-          size="md"
-          icon="ph ph-file-xls"
-          label="Excel"
-          aria-label="Export orders to Excel"
-          :to="{ name: 'proxy-purchase-order-excel-export-page' }"
-        />
-        <TfBtn
-          variant="secondary"
-          size="md"
-          icon="ph ph-package"
-          label="Shipments"
-          aria-label="Shipments"
-          :to="{ name: 'proxy-purchase-shipments-page' }"
-        />
-        <TfBtn
-          variant="primary"
-          size="md"
-          color="primary"
-          label="Store AP bill"
-          :to="{ name: 'proxy-purchase-store-ap-bill-page' }"
-        />
-        <TfBtn
-          variant="primary"
-          size="md"
-          color="positive"
-          label="AR bills"
-          aria-label="AR bills"
-          :to="{ name: 'proxy-purchase-ar-bills-page' }"
-        />
-      </div>
     </header>
 
-    <div
-      class="col min-h-0"
-      :class="activeTab === 'lines' || activeTab === 'parcels' ? 'column no-wrap overflow-hidden' : 'overflow-auto'"
-    >
+    <div class="col min-h-0 row no-wrap">
+      <div
+        class="col min-w-0 min-h-0"
+        :class="activeTab === 'lines' || activeTab === 'parcels' ? 'column no-wrap overflow-hidden' : 'overflow-auto'"
+      >
       <template v-if="activeTab === 'requests'">
         <TfSkeletonRows v-if="requestsQuery.isPending.value" :rows="6" :cols="1" />
         <TfEmptyState
@@ -269,6 +222,12 @@
       @apply="applyLineFilters"
       @reset="resetLineFilters"
     />
+      </div>
+      <TfActionRail
+        v-if="activeTab === 'lines'"
+        :items="linesActionRailItems"
+        aria-label="Order lines quick actions"
+      />
     </div>
 
     <PpAppEditOrderLineDialog
@@ -364,6 +323,7 @@ import TfEntityListShell from 'src/components/ui/TfEntityListShell.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import TfActionRail, { type TfActionRailItem } from 'src/components/ui/TfActionRail.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import PpGeneralInstructionMenuBtn from '../components/PpGeneralInstructionMenuBtn.vue';
 import PpAppEditOrderLineDialog from '../components/PpAppEditOrderLineDialog.vue';
@@ -777,6 +737,64 @@ const queryClient = useQueryClient();
 import PpUkComplaintDrawer from '../components/PpUkComplaintDrawer.vue';
 const complaintsDrawerOpen = ref(false);
 
+const STORE_AP_BILL_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h11a1 1 0 0 1 1 1v16l-2.5-1.5L11 20l-2.5-1.5L6 20l-2-1.5V4a1 1 0 0 1 1-1Z"/><path d="M7.5 8h5"/><path d="M7.5 12h4"/><path d="M16 14h5m0 0-2-2m2 2-2 2"/></svg>';
+
+const AR_BILLS_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11a1 1 0 0 1 1 1v16l-2.5-1.5L12 20l-2.5-1.5L7 20l-2-1.5V4a1 1 0 0 1 1-1Z"/><path d="M8.5 8h5"/><path d="M8.5 12h3"/><path d="M21 14h-5m0 0 2-2m-2 2 2 2"/></svg>';
+
+const linesActionRailItems = computed<TfActionRailItem[]>(() => [
+  {
+    id: 'uk-complaints',
+    label: 'UK Complaints',
+    icon: 'ph ph-warning-circle',
+    color: 'negative',
+    active: complaintsDrawerOpen.value,
+    onClick: () => {
+      complaintsDrawerOpen.value = true;
+    },
+  },
+  {
+    id: 'manual',
+    label: 'Manual',
+    ariaLabel: 'Open operating manual in new tab',
+    icon: 'ph ph-book-open',
+    color: 'info',
+    onClick: openManualInNewTab,
+  },
+  {
+    id: 'excel',
+    label: 'Excel',
+    ariaLabel: 'Export orders to Excel',
+    icon: 'ph ph-file-xls',
+    color: 'positive',
+    separatorBefore: true,
+    to: { name: 'proxy-purchase-order-excel-export-page' },
+  },
+  {
+    id: 'shipments',
+    label: 'Shipments',
+    icon: 'ph ph-package',
+    color: 'warning',
+    to: { name: 'proxy-purchase-shipments-page' },
+  },
+  {
+    id: 'store-ap-bill',
+    label: 'Store AP bill',
+    svg: STORE_AP_BILL_SVG,
+    color: 'primary',
+    separatorBefore: true,
+    to: { name: 'proxy-purchase-store-ap-bill-page' },
+  },
+  {
+    id: 'ar-bills',
+    label: 'AR bills',
+    svg: AR_BILLS_SVG,
+    color: 'positive',
+    to: { name: 'proxy-purchase-ar-bills-page' },
+  },
+]);
+
 const staffTenantId = computed(() => {
   const tenant = authStore.selectedTenant;
   if (!tenant?.id) return null;
@@ -860,6 +878,10 @@ const onCreateRequestSubmit = () => {
 
 .min-h-0 {
   min-height: 0;
+}
+
+.min-w-0 {
+  min-width: 0;
 }
 
 .flex-shrink-0 {

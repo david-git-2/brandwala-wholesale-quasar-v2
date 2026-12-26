@@ -176,9 +176,13 @@ const payBills = async (input: PayBillsInput): Promise<Record<string, unknown>> 
   return (data as Record<string, unknown> | null) ?? {};
 };
 
-export type CollectAndPayBillsInput = PayBillsInput & {
+export type CollectAndPayBillsInput = Omit<PayBillsInput, 'fromPotId'> & {
+  fromPotId?: number | null;
   currencyCode: string;
   collectMeta?: Record<string, unknown>;
+  depositAmount?: number | null;
+  locationCode?: string | null;
+  booksRate?: number | null;
 };
 
 const collectAndPayBills = async (
@@ -190,12 +194,15 @@ const collectAndPayBills = async (
     p_amount: input.amount,
     p_allocations: input.allocations,
     p_currency_code: input.currencyCode,
-    p_from_pot_id: input.fromPotId,
+    p_from_pot_id: input.fromPotId ?? undefined,
     p_to_pot_id: input.toPotId ?? undefined,
     p_bundle_debits: input.bundleDebits ?? null,
     p_meta: input.meta ?? {},
     p_collect_meta: input.collectMeta ?? {},
     p_idempotency_key: input.idempotencyKey ?? undefined,
+    p_deposit_amount: input.depositAmount ?? undefined,
+    p_location_code: input.locationCode ?? undefined,
+    p_books_rate: input.booksRate ?? undefined,
   });
   if (error) throw error;
   return (data as Record<string, unknown> | null) ?? {};

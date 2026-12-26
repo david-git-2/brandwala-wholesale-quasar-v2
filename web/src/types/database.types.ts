@@ -9682,7 +9682,7 @@ isOneToOne: false
 { Args: { "p_bundle_id": number,"p_idempotency_key"?: string,"p_meta"?: Json,"p_profile_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "rpc_collect_and_pay_bills":
-{ Args: { "p_allocations": Json,"p_amount": number,"p_bundle_debits"?: Json,"p_collect_meta"?: Json,"p_currency_code"?: string,"p_from_pot_id"?: number,"p_idempotency_key"?: string,"p_meta"?: Json,"p_payer_profile_id": number,"p_tenant_id": number,"p_to_pot_id"?: number }; Returns: Json
+{ Args: { "p_allocations": Json,"p_amount": number,"p_books_rate"?: number,"p_bundle_debits"?: Json,"p_collect_meta"?: Json,"p_currency_code"?: string,"p_deposit_amount"?: number,"p_from_pot_id"?: number,"p_idempotency_key"?: string,"p_location_code"?: string,"p_meta"?: Json,"p_payer_profile_id": number,"p_tenant_id": number,"p_to_pot_id"?: number }; Returns: Json
                            },
 "rpc_collection_log_dashboard_summary":
 { Args: { "p_tenant_id": number }; Returns: Json

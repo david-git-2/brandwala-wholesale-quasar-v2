@@ -36,6 +36,18 @@ export type RecordBillPaymentInput = {
   instrumentFields?: MoneyPayInstrumentFields;
   /** Multi-bundle pay: debits per `cash_bundle_id` (sum must equal payment amount). */
   bundleDebits?: BundleDebitPayload[];
+  /** One-step Add money & pay (AP or AR dual-cashbook): deposits first, then pays in one txn. */
+  addMoneyDeposit?: {
+    depositAmount: number;
+    fromPotId?: number | null;
+    locationCode?: string | null;
+    booksRate?: number | null;
+    paidOn: string;
+    methodCode: string;
+    reference: string | null;
+    note: string | null;
+    instrumentFields?: MoneyPayInstrumentFields;
+  };
 };
 
 async function resolveFromPotForPay(
@@ -85,7 +97,8 @@ export function useRecordBillPaymentMutation(billId: () => number | null) {
     },
     mutationFn: async (payload: RecordBillPaymentInput) => {
       const idempotencyKey = attemptKey.value ?? createPayIdempotencyKey();
-      if (!payload.fromPotId) {
+      const addMoney = payload.addMoneyDeposit;
+      if (!payload.fromPotId && !addMoney) {
         throw new Error(payload.isAp ? 'Choose which cash point pays this out.' : 'Choose where cash is received.');
       }
 
@@ -120,6 +133,39 @@ export function useRecordBillPaymentMutation(billId: () => number | null) {
         shipment_id: payload.shipmentId ?? null,
       });
 
+      if (addMoney) {
+        const depAmt = Math.round(Number(addMoney.depositAmount) * 100) / 100;
+        if (!Number.isFinite(depAmt) || depAmt <= 0) {
+          throw new Error('Deposit amount must be greater than zero.');
+        }
+        await moneyKernelRepository.collectAndPayBills({
+          tenantId: payload.tenantId,
+          payerProfileId: payload.payerProfileId,
+          fromPotId: addMoney.fromPotId ?? undefined,
+          locationCode: addMoney.fromPotId ? undefined : (addMoney.locationCode ?? undefined),
+          booksRate: addMoney.fromPotId ? undefined : (addMoney.booksRate ?? undefined),
+          depositAmount: depAmt,
+          amount: allocAmount,
+          allocations,
+          currencyCode: settle,
+          bundleDebits: useMultiBundle ? bundleDebits : null,
+          toPotId: payload.toPotId ?? undefined,
+          meta: payMeta,
+          collectMeta: buildKernelPayMovementMeta(
+            {
+              methodCode: addMoney.methodCode,
+              reference: addMoney.reference,
+              note: addMoney.note,
+              paymentDate: addMoney.paidOn,
+              instrumentFields: addMoney.instrumentFields,
+            },
+            { source: 'bill_pay_add_money' },
+          ),
+          idempotencyKey,
+        });
+        return { shipmentId: payload.shipmentId ?? null };
+      }
+
       if (!payload.isAp && !payload.skipCustomerAutoDeposit) {
         await moneyKernelRepository.collectAndPayBills({
           tenantId: payload.tenantId,
@@ -139,7 +185,7 @@ export function useRecordBillPaymentMutation(billId: () => number | null) {
         return { shipmentId: payload.shipmentId ?? null };
       }
 
-      let fromPotId = await resolveFromPotForPay(
+      const fromPotId = await resolveFromPotForPay(
         payload,
         allocAmount,
         idempotencyKey,

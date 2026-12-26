@@ -1,4 +1,4 @@
-import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { computed, type ComputedRef, type Ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useQueryClient } from '@tanstack/vue-query';
 import { billsQueryKeys } from '../services/billsQueryKeys';
@@ -309,6 +309,7 @@ export function useBillPayPage(options: {
   const buildRecordPayload = (
     payload: MoneyPaySubmitPayload,
     bundleDebits: BundleDebitPayload[] | null,
+    addMoneyDeposit?: RecordBillPaymentInput['addMoneyDeposit'],
   ): RecordBillPaymentInput => {
     const billId = options.billId.value;
     const payerId = payerProfileId.value;
@@ -322,7 +323,9 @@ export function useBillPayPage(options: {
     let fromPotId: number | null;
     let paymentAmount = payload.amount;
 
-    if (bundleDebits != null && bundleDebits.length > 0) {
+    if (addMoneyDeposit) {
+      fromPotId = addMoneyDeposit.fromPotId ?? 0;
+    } else if (bundleDebits != null && bundleDebits.length > 0) {
       fromPotId = bundleDebits[0].cash_bundle_id;
       paymentAmount = bundleDebits.reduce((s, d) => s + d.amount, 0);
     } else if (isAp || dual) {
@@ -331,7 +334,7 @@ export function useBillPayPage(options: {
       fromPotId = payload.toPotId;
     }
 
-    if (fromPotId == null) {
+    if (!addMoneyDeposit && fromPotId == null) {
       throw new Error(
         isAp || dual
           ? 'Choose which cash bundle pays from.'
@@ -346,7 +349,7 @@ export function useBillPayPage(options: {
       options.paymentDueCurrencyCode.value.trim() || booksCurrencyCode.value;
 
     const selectedFromPot =
-      isAp || dual
+      !addMoneyDeposit && (isAp || dual)
         ? findPotChipOption(fromPotOptions.value, fromPotId)
         : null;
 
@@ -360,7 +363,7 @@ export function useBillPayPage(options: {
       paymentAmount,
       billDueAmount: options.paymentDueAmount.value,
       settlementCurrencyCode: settlement,
-      fromPotId,
+      fromPotId: fromPotId ?? 0,
       fromPotCurrencyCode: selectedFromPot?.currencyCode ?? undefined,
       fromPotAvailableBalance:
         bundleDebits != null && bundleDebits.length > 1
@@ -369,12 +372,13 @@ export function useBillPayPage(options: {
             ? Number(selectedFromPot.amount)
             : undefined,
       toPotId: payload.toPotId,
-      skipCustomerAutoDeposit: !isAp && dual,
-      methodCode: payload.methodCode,
+      skipCustomerAutoDeposit: !isAp && dual && !addMoneyDeposit,
+      methodCode: addMoneyDeposit?.methodCode ?? payload.methodCode,
       reference: payload.reference,
       note: payload.note,
       instrumentFields: payload.instrumentFields,
       bundleDebits: bundleDebits != null && bundleDebits.length > 0 ? bundleDebits : undefined,
+      addMoneyDeposit,
     };
   };
 

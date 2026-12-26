@@ -371,4 +371,95 @@ describe('useRecordBillPaymentMutation — AR collect is one RPC', () => {
     expect(depositMock).not.toHaveBeenCalled();
     expect(payBillsMock).toHaveBeenCalledTimes(1);
   });
+
+  it('deposits and pays an AP bill in one call when addMoneyDeposit is provided (top-up)', async () => {
+    const { useRecordBillPaymentMutation } = await import(
+      '../composables/useRecordBillPaymentMutation'
+    );
+    const { mutateAsync } = useRecordBillPaymentMutation(() => 55);
+    await mutateAsync({
+      tenantId: 1,
+      billId: 55,
+      isAp: true,
+      payerProfileId: 3,
+      paidOn: '2026-12-26',
+      paymentAmount: 1000,
+      billDueAmount: 1000,
+      settlementCurrencyCode: 'BDT',
+      fromPotId: 21,
+      methodCode: 'bank_transfer',
+      reference: 'TRX-1',
+      note: 'Top up and pay',
+      addMoneyDeposit: {
+        depositAmount: 600,
+        fromPotId: 21,
+        locationCode: null,
+        booksRate: null,
+        paidOn: '2026-12-26',
+        methodCode: 'bank_transfer',
+        reference: 'TRX-1',
+        note: 'Top up and pay',
+      },
+    });
+
+    expect(collectAndPayBillsMock).toHaveBeenCalledTimes(1);
+    expect(payBillsMock).not.toHaveBeenCalled();
+    expect(depositMock).not.toHaveBeenCalled();
+    expect(collectAndPayBillsMock.mock.calls[0]?.[0]).toMatchObject({
+      tenantId: 1,
+      payerProfileId: 3,
+      fromPotId: 21,
+      depositAmount: 600,
+      amount: 1000,
+      currencyCode: 'BDT',
+      allocations: [{ bill_id: 55, amount: 1000 }],
+    });
+  });
+
+  it('deposits into a new location bundle and pays AR dual-cashbook bill in one call', async () => {
+    const { useRecordBillPaymentMutation } = await import(
+      '../composables/useRecordBillPaymentMutation'
+    );
+    const { mutateAsync } = useRecordBillPaymentMutation(() => 56);
+    await mutateAsync({
+      tenantId: 1,
+      billId: 56,
+      isAp: false,
+      skipCustomerAutoDeposit: false,
+      payerProfileId: 7,
+      paidOn: '2026-12-26',
+      paymentAmount: 500,
+      billDueAmount: 500,
+      settlementCurrencyCode: 'BDT',
+      fromPotId: 0,
+      toPotId: 99,
+      methodCode: 'cash',
+      reference: null,
+      note: null,
+      addMoneyDeposit: {
+        depositAmount: 500,
+        fromPotId: null,
+        locationCode: 'main',
+        booksRate: 1,
+        paidOn: '2026-12-26',
+        methodCode: 'cash',
+        reference: null,
+        note: null,
+      },
+    });
+
+    expect(collectAndPayBillsMock).toHaveBeenCalledTimes(1);
+    expect(payBillsMock).not.toHaveBeenCalled();
+    expect(collectAndPayBillsMock.mock.calls[0]?.[0]).toMatchObject({
+      tenantId: 1,
+      payerProfileId: 7,
+      fromPotId: undefined,
+      locationCode: 'main',
+      booksRate: 1,
+      depositAmount: 500,
+      amount: 500,
+      toPotId: 99,
+      allocations: [{ bill_id: 56, amount: 500 }],
+    });
+  });
 });

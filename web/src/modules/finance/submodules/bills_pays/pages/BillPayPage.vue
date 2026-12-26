@@ -78,26 +78,38 @@
                 <span class="text-body2 text-weight-medium text-grey-9">· {{ payFromPartyName }}</span>
               </div>
               <div class="row items-center q-gutter-xs">
+                <template v-if="!addMoney.active.value">
+                  <TfBtn
+                    variant="secondary"
+                    size="sm"
+                    icon="ph ph-plus"
+                    label="Add money"
+                    data-test="bill-pay-add-money"
+                    @click="openPayerDeposit"
+                  />
+                  <TfBtn
+                    variant="secondary"
+                    size="sm"
+                    icon="ph ph-plus"
+                    label="Add bundle"
+                    :disable="!canAddBundleLine"
+                    data-test="bill-pay-add-bundle-line"
+                    @click="addBundleLine"
+                  />
+                </template>
                 <TfBtn
+                  v-else
                   variant="secondary"
                   size="sm"
-                  icon="ph ph-plus"
-                  label="Add money"
-                  data-test="bill-pay-add-money"
-                  @click="openPayerDeposit"
-                />
-                <TfBtn
-                  variant="secondary"
-                  size="sm"
-                  icon="ph ph-plus"
-                  label="Add bundle"
-                  :disable="!canAddBundleLine"
-                  data-test="bill-pay-add-bundle-line"
-                  @click="addBundleLine"
+                  icon="ph ph-arrow-left"
+                  label="Use existing bundles"
+                  data-test="bill-pay-use-existing-bundles"
+                  @click="addMoney.close()"
                 />
               </div>
             </div>
             <BillPayBundleLinesEditor
+              v-if="!addMoney.active.value"
               :lines="bundlePayLines"
               :bundle-options="fromPotOptions"
               :currency-code="paymentDueCurrencyCode"
@@ -113,6 +125,91 @@
               @remove-line="removeBundleLine"
               @update-line="updateBundleLine"
             />
+            <div v-else class="column q-gutter-y-md" data-test="bill-pay-add-money-panel">
+              <div class="text-caption text-grey-7">
+                Deposit money and pay this bill in one step.
+              </div>
+              <ProfileCashMovementLegPicker
+                v-model:currency-code="addMoneyCurrency"
+                v-model:amount="addMoneyDummyAmount"
+                v-model:location-point-id="addMoney.locationPointId.value"
+                v-model:bundle-id="addMoney.bundleId.value"
+                v-model:books-rate="addMoney.booksRate.value"
+                v-model:deposit-requires-bundle-pick="addMoney.depositRequiresBundlePick.value"
+                :books-tenant-id="booksTenantId"
+                :operating-tenant-id="operatingTenantId"
+                :profile-id="payerTopUpProfileId"
+                kind="deposit"
+                :enabled="addMoney.active.value"
+                lock-currency
+                hide-amount
+                compact-toolbar
+                :allow-create-bundle="false"
+              />
+              <div class="row q-col-gutter-md">
+                <div class="col-12 col-sm-6">
+                  <MoneyPayDialogAmountBlock
+                    :amount="addMoney.depositAmount.value"
+                    :currency-code="paymentDueCurrencyCode"
+                    :show-error="addMoney.depositAmountTouched.value"
+                    data-test="bill-pay-add-money-amount"
+                    @update:amount="(v) => (addMoney.depositAmount.value = v)"
+                    @blur="addMoney.depositAmountTouched.value = true"
+                  />
+                </div>
+                <div class="col-12 col-sm-6">
+                  <BillDialogField label="Deposit method">
+                    <q-select
+                      v-model="addMoney.methodCode.value"
+                      :options="addMoney.resolvedMethodOptions.value"
+                      emit-value
+                      map-options
+                      outlined
+                      dense
+                      hide-bottom-space
+                      :loading="loadingPaymentMeta"
+                      data-test="bill-pay-add-money-method"
+                    />
+                  </BillDialogField>
+                </div>
+              </div>
+              <BillDialogField
+                v-if="addMoney.methodFlags.value.showBank"
+                :label="addMoney.methodFlags.value.bankLabel"
+              >
+                <BdBankSelect
+                  v-model="addMoney.bdBankId.value"
+                  :options="bdBankOptions"
+                  :clearable="!addMoney.methodFlags.value.bankRequired"
+                  :loading="loadingPaymentMeta"
+                />
+              </BillDialogField>
+              <PaymentInstrumentExtrasFields
+                v-if="addMoney.showRequiredExtras.value"
+                external-labels
+                omit-bank
+                :method-code="addMoney.methodCode.value"
+                :method-options="addMoney.resolvedMethodOptions.value"
+                :bd-bank-options="bdBankOptions"
+                :loading="loadingPaymentMeta"
+                :bd-bank-id="addMoney.bdBankId.value"
+                :cheque-number="addMoney.chequeNumber.value"
+                :instrument-date="addMoney.instrumentDate.value"
+                :instrument-reference="addMoney.instrumentReference.value"
+                @update:bd-bank-id="(v) => (addMoney.bdBankId.value = v)"
+                @update:cheque-number="(v) => (addMoney.chequeNumber.value = v)"
+                @update:instrument-date="(v) => (addMoney.instrumentDate.value = v)"
+                @update:instrument-reference="(v) => (addMoney.instrumentReference.value = v)"
+              />
+              <div
+                v-if="addMoney.selectedBundleBalance.value > 0"
+                class="text-caption text-grey-7"
+              >
+                Bundle has {{ formatAmountBdt(addMoney.selectedBundleBalance.value) }}
+                {{ paymentDueCurrencyCode }} + {{ formatAmountBdt(Number(addMoney.depositAmount.value) || 0) }}
+                {{ paymentDueCurrencyCode }} new deposit.
+              </div>
+            </div>
           </q-card>
 
           <q-card v-if="showToLeg && !showPayerBundleLines" flat bordered class="q-pa-md" data-test="bill-pay-to-pot">
@@ -294,7 +391,7 @@
                   variant="primary"
                   size="md"
                   icon="ph ph-check"
-                  label="Confirm payment"
+                  :label="addMoney.active.value ? 'Add money & pay' : 'Confirm payment'"
                   :loading="recordPaymentMutation.isPending.value"
                   :disable="Boolean(finalSubmitDisabled)"
                   data-test="bill-pay-submit"
@@ -321,6 +418,7 @@ import PaymentInstrumentExtrasFields from '../components/PaymentInstrumentExtras
 import PaymentLegPotChips from '../components/PaymentLegPotChips.vue';
 import MoneyPayDialogAmountBlock from '../components/MoneyPayDialogAmountBlock.vue';
 import BillPayBundleLinesEditor from '../components/BillPayBundleLinesEditor.vue';
+import ProfileCashMovementLegPicker from 'src/modules/people/components/ProfileCashMovementLegPicker.vue';
 import { formatAmountBdt } from 'src/utils/currency';
 import { PROFILE_CASH_DEFAULT_METHOD } from 'src/modules/people/constants/profileCashMovementMethods';
 import { useBillDetailBundleQuery } from '../composables/useBillDetailBundleQuery';
@@ -328,6 +426,7 @@ import { useBillPayCashbookLegsStore } from '../stores/billPayCashbookLegsStore'
 import { useBillPayBillContext } from '../composables/useBillPayBillContext';
 import { useBillPayPage } from '../composables/useBillPayPage';
 import { useBillPayBundleLines } from '../composables/useBillPayBundleLines';
+import { useBillPayAddMoney } from '../composables/useBillPayAddMoney';
 import { useMoneyPayDialogForm } from '../composables/useMoneyPayDialogForm';
 import { useWholesalePaymentMethodMeta } from '../composables/useWholesalePaymentMethodMeta';
 import { billDetailRoute } from '../utils/billRoutes';
@@ -490,24 +589,43 @@ const {
   seedAmount: computed(() => moneyPayPrefill.value.amount ?? null),
 });
 
+const addMoney = useBillPayAddMoney({
+  booksTenantId,
+  payerProfileId: payerTopUpProfileId,
+  billDue: paymentDueAmount,
+  billCurrency: paymentDueCurrencyCode,
+  methodOptions,
+});
+
+const addMoneyDummyAmount = ref(0);
+const addMoneyCurrency = computed({
+  get: () => paymentDueCurrencyCode.value,
+  set: () => {},
+});
+
 watch(
-  bundlePayTotal,
-  (total) => {
-    if (showPayerBundleLines.value) {
-      amount.value = total > 0 ? total : null;
-    }
+  [bundlePayTotal, () => addMoney.active.value, () => addMoney.effectivePayAmount.value],
+  ([total, addActive, addPay]) => {
+    if (!showPayerBundleLines.value) return;
+    const next = addActive ? addPay : total;
+    amount.value = next > 0 ? next : null;
   },
   { immediate: true },
 );
 
 const effectivePayAmount = computed(() => {
-  if (showPayerBundleLines.value) return bundlePayTotal.value;
+  if (showPayerBundleLines.value) {
+    return addMoney.active.value ? addMoney.effectivePayAmount.value : bundlePayTotal.value;
+  }
   return Number(amount.value) || 0;
 });
 
-const finalSubmitDisabled = computed(
-  () => bundleSubmitReason.value || submitDisabledReason.value,
-);
+const finalSubmitDisabled = computed(() => {
+  if (showPayerBundleLines.value && addMoney.active.value) {
+    return addMoney.submitDisabledReason.value || submitDisabledReason.value;
+  }
+  return bundleSubmitReason.value || submitDisabledReason.value;
+});
 
 const loadErrorMessage = computed(() => {
   const err = bundleQuery.error.value;
@@ -552,24 +670,8 @@ const depositPrefillAmount = computed((): number | null => {
 const depositPrefillCurrency = computed(() => paymentDueCurrencyCode.value);
 
 const openPayerDeposit = () => {
-  const profileId = payerTopUpProfileId.value;
-  if (profileId == null) return;
-  const axes = cashbookNavAxesForBillDeposit({
-    profileId,
-    isApBill: isApBill.value,
-    isPayerLeg: true,
-    operatingTenantId: operatingTenantId.value,
-    arDualCashbook: arDualCashbook.value,
-  });
-  goToCashMovement({
-    kind: 'deposit',
-    entityType: axes.entityType,
-    entityId: axes.entityId,
-    partyName: payFromPartyName.value,
-    returnTo: payPageReturnPath.value,
-    prefillCurrency: depositPrefillCurrency.value,
-    prefillAmount: depositPrefillAmount.value ?? undefined,
-  });
+  if (payerTopUpProfileId.value == null) return;
+  addMoney.open(depositPrefillAmount.value);
 };
 
 const openReceiveDeposit = () => {
@@ -593,6 +695,28 @@ const openReceiveDeposit = () => {
 };
 
 const onSubmit = async () => {
+  if (showPayerBundleLines.value && addMoney.active.value) {
+    addMoney.depositAmountTouched.value = true;
+    amountTouched.value = true;
+    if (finalSubmitDisabled.value) return;
+
+    const payload = buildPayload();
+    payload.amount = addMoney.effectivePayAmount.value;
+    const depositInput = addMoney.buildDepositInput({
+      paidOn: payload.paymentDate,
+      reference: payload.reference,
+      note: payload.note,
+    });
+    const input = buildRecordPayload(payload, null, depositInput);
+    try {
+      await recordPaymentMutation.mutateAsync(input);
+      goBack();
+    } catch {
+      // toast from mutation
+    }
+    return;
+  }
+
   bundleSubmitAttempted.value = true;
   amountTouched.value = true;
   if (finalSubmitDisabled.value) return;
