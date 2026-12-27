@@ -15,6 +15,7 @@ const {
   updateArBillDraftMock,
   voidArBillMock,
   createArBillFromLinesMock,
+  deleteDraftBillMock,
   addBillsToBundleMock,
   createBundleMock,
   updateBundleMock,
@@ -47,6 +48,7 @@ const {
     updateArBillDraftMock: vi.fn(),
     voidArBillMock: vi.fn(),
     createArBillFromLinesMock: vi.fn(),
+    deleteDraftBillMock: vi.fn(),
     addBillsToBundleMock: vi.fn(),
     createBundleMock: vi.fn(),
     updateBundleMock: vi.fn(),
@@ -98,6 +100,12 @@ vi.mock('../../repositories/ppBillsRepository', () => ({
     voidArBill: voidArBillMock,
     createArBillFromLines: createArBillFromLinesMock,
     listBundleBoxes: vi.fn().mockResolvedValue([]),
+  },
+}));
+
+vi.mock('src/modules/finance/submodules/bills_pays/repositories/billsRepository', () => ({
+  billsRepository: {
+    deleteDraftBill: deleteDraftBillMock,
   },
 }));
 
@@ -278,6 +286,69 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
     await closeBtn!.trigger('click');
     await flushPromises();
     expect(getBundleMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('sorts AR Cargo bills to the top, shows Delete for draft bills, and opens bill details in a new tab', async () => {
+    const authStore = useAuthStore();
+    authStore.saveAccess(buildSnapshot());
+
+    getBundleMock.mockResolvedValueOnce({
+      ...makeBundleDetail('open', [101]),
+      bills: [
+        {
+          bill_id: 101,
+          invoice_no: 'AR-101',
+          kind: 'proxy_purchase_ar',
+          status: 'issued',
+          currency_code: 'BDT',
+          total_amount: 500,
+          paid_amount: 0,
+          due_amount: 500,
+          written_off_amount: 0,
+          store_host: 'sephora.com',
+          origin_order_number: 'ORD-1',
+        },
+        {
+          bill_id: 202,
+          invoice_no: 'CARGO-202',
+          kind: 'proxy_purchase_ar_cargo',
+          status: 'draft',
+          currency_code: 'BDT',
+          total_amount: 900,
+          paid_amount: 0,
+          due_amount: 900,
+          written_off_amount: 0,
+          store_host: null,
+          origin_order_number: null,
+        },
+      ],
+    });
+
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+
+    const { wrapper } = mountPage();
+    await flushPromises();
+
+    // Tabs separate Store Orders & Billing from Bundles & Cargo
+    expect(wrapper.text()).toContain('Store Orders & Billing');
+    expect(wrapper.text()).toContain('Bundles & Cargo');
+
+    // AR Cargo bill appears before AR Product bill
+    const rowsText = wrapper.findAll('tbody tr').map((tr) => tr.text());
+    expect(rowsText[0]).toContain('CARGO-202');
+    expect(rowsText[1]).toContain('AR-101');
+
+    // Draft bill has a Delete button
+    expect(wrapper.findAll('button').some((b) => b.text().includes('Delete'))).toBe(true);
+
+    // Clicking invoice link in Bundle Detail opens bill details in a new tab
+    const invLink = wrapper.findAll('a').find((a) => a.text().includes('AR-101'));
+    expect(invLink).toBeDefined();
+    await invLink!.trigger('click');
+    await flushPromises();
+
+    expect(openSpy).toHaveBeenCalledWith('#', '_blank', 'noopener,noreferrer');
+    openSpy.mockRestore();
   });
 });
 

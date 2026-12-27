@@ -1,13 +1,20 @@
 <template>
-  <q-card flat bordered class="q-pa-sm q-mb-md">
-    <div class="row items-center justify-between wrap q-gutter-sm q-pb-sm">
+  <q-card flat bordered class="q-mb-md overflow-hidden">
+    <div class="row items-center justify-between wrap q-gutter-sm q-px-md q-py-sm tf-bundle-packing__header">
       <div>
         <div class="text-subtitle2 text-weight-medium row items-center q-gutter-xs">
           <q-icon name="ph ph-package" size="18px" />
           <span>Boxes</span>
+          <q-badge
+            v-if="snapshot && snapshot.boxes.length > 0"
+            color="primary"
+            text-color="white"
+            class="font-mono"
+            :label="`Total: ${totalBoxWeightKg.toFixed(2)} kg`"
+          />
         </div>
         <div class="text-caption tf-bundle-packing__muted">
-          Physical boxes for this bundle — items come from stapled store AR bills only.
+          Record box weights for cargo billing. Assigning items to boxes is optional.
         </div>
       </div>
       <TfBtn
@@ -20,8 +27,10 @@
         @click="addBoxMutation.mutate()"
       />
     </div>
+    <q-separator />
 
-    <TfSkeletonRows v-if="boxesQuery.isPending.value" :rows="3" :cols="1" />
+    <div class="q-pa-md">
+      <TfSkeletonRows v-if="boxesQuery.isPending.value" :rows="3" :cols="1" />
 
     <template v-else-if="snapshot">
       <q-banner
@@ -42,18 +51,17 @@
       </div>
 
       <template v-else>
-        <div class="row items-center wrap q-gutter-xs q-pb-sm">
-          <q-btn-toggle
+        <div class="q-pb-sm">
+          <TfDrawerSectionTabs
+            v-if="selectedBoxId != null"
             v-model="selectedBoxId"
-            no-caps
-            dense
-            unelevated
-            toggle-color="primary"
-            :options="boxToggleOptions"
+            :tabs="boxTabs"
+            aria-label="Bundle boxes"
           />
         </div>
 
-        <div v-if="selectedBox" class="row items-center wrap q-gutter-xs q-pb-sm">
+        <div v-if="selectedBox" class="tf-bundle-packing__box-panel q-pa-sm">
+          <div class="row items-center wrap q-gutter-xs">
           <q-input
             v-model.number="weightDraft"
             dense
@@ -69,7 +77,7 @@
           />
           <TfBtn
             v-if="isOpen"
-            variant="secondary"
+            variant="primary"
             size="sm"
             label="Save kg"
             :disable="weightDraft == null || weightDraft < 0"
@@ -77,124 +85,142 @@
             @click="onSaveWeight"
           />
           <TfBtn
-            v-if="isOpen"
-            variant="primary"
+            v-if="isOpen && !showItemAssignment && displayRows.length === 0 && (snapshot?.billed_items.length ?? 0) > 0"
+            variant="tertiary"
             size="sm"
-            label="Save qty"
-            :disable="!hasQtyChanges"
-            :loading="saveMutation.isPending.value"
-            @click="onSaveQty"
-          />
-          <TfBtn
-            v-if="isOpen && selectedBox.lines.some((l) => l.packed_qty > 0)"
-            variant="secondary"
-            size="sm"
-            icon="ph ph-handshake"
-            label="Handover"
-            :loading="handoverMutation.isPending.value"
-            @click="handoverMutation.mutate()"
+            icon="ph ph-plus"
+            :label="`Assign items to Box ${selectedBox.box_no} (optional)`"
+            @click="showItemAssignment = true"
           />
         </div>
 
-        <div v-if="isOpen && selectedBox" class="row q-pb-sm">
-          <q-select
-            v-model="addItemOrderLineId"
-            dense
-            outlined
-            clearable
-            emit-value
-            map-options
-            options-dense
-            label="Add billed item to this box"
-            :options="addItemOptions"
-            class="col-12 col-md-8"
-            style="min-width: 220px"
-          />
-          <TfBtn
-            variant="secondary"
-            size="sm"
-            label="Add"
-            class="q-ml-sm self-end"
-            :disable="addItemOrderLineId == null"
-            @click="onAddItem"
-          />
-        </div>
+        <template v-if="selectedBox && (showItemAssignment || displayRows.length > 0)">
+          <q-separator class="q-my-xs" />
+          <div class="row items-center justify-between wrap q-gutter-xs q-py-xs">
+            <span class="text-caption tf-bundle-packing__muted">
+              Items in Box {{ selectedBox.box_no }} (optional)
+            </span>
+            <div v-if="isOpen" class="row items-center q-gutter-xs">
+              <TfBtn
+                v-if="displayRows.length === 0"
+                variant="tertiary"
+                size="sm"
+                label="Hide"
+                @click="showItemAssignment = false"
+              />
+              <TfBtn
+                variant="primary"
+                size="sm"
+                label="Save qty"
+                :disable="!hasQtyChanges"
+                :loading="saveMutation.isPending.value"
+                @click="onSaveQty"
+              />
+            </div>
+          </div>
 
-        <q-markup-table v-if="selectedBox" flat bordered dense>
-          <thead>
-            <tr>
-              <th class="text-left" style="width: 56px" />
-              <th class="text-left">Item</th>
-              <th class="text-right">Billed</th>
-              <th class="text-right">Remaining</th>
-              <th class="text-right">Qty in box</th>
-              <th class="text-right">Delivered</th>
-              <th v-if="isOpen" class="text-right" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in displayRows" :key="row.order_line_id">
-              <td>
-                <q-img
-                  v-if="row.image_url"
-                  :src="row.image_url"
-                  ratio="1"
-                  style="width: 44px; height: 44px; border-radius: 4px"
-                  spinner-color="primary"
-                />
-                <div
-                  v-else
-                  class="flex flex-center bg-grey-3 text-grey-7"
-                  style="width: 44px; height: 44px; border-radius: 4px"
-                >
-                  <q-icon name="ph ph-image" size="20px" />
-                </div>
-              </td>
-              <td>
-                <div class="text-weight-medium">
-                  {{ row.product_name || ppOrderLineHostLabel(row.url) || `Line #${row.order_line_id}` }}
-                </div>
-                <div class="text-caption tf-bundle-packing__muted">
-                  {{ ppOrderLineHostLabel(row.url) || '—' }}
-                </div>
-              </td>
-              <td class="text-right font-mono">{{ row.billed_qty }}</td>
-              <td class="text-right font-mono">{{ row.remaining_qty }}</td>
-              <td class="text-right">
-                <q-input
-                  :model-value="qtyDraft(row.order_line_id)"
-                  type="number"
-                  :min="0"
-                  step="1"
-                  dense
-                  outlined
-                  hide-bottom-space
-                  input-class="font-mono text-right"
-                  style="width: 84px; display: inline-block"
-                  :disable="!isOpen || saveMutation.isPending.value"
-                  @update:model-value="(v) => setQtyDraft(row.order_line_id, v)"
-                />
-              </td>
-              <td class="text-right font-mono">{{ row.delivered_qty }}</td>
-              <td v-if="isOpen" class="text-right">
-                <TfBtn
-                  variant="tertiary"
-                  size="sm"
-                  icon="ph ph-trash"
-                  label="Remove"
-                  @click="setQtyDraft(row.order_line_id, 0)"
-                />
-              </td>
-            </tr>
-            <tr v-if="!displayRows.length">
-              <td :colspan="isOpen ? 7 : 6" class="text-caption tf-bundle-packing__muted text-center q-py-md">
-                No items in this box. Add a billed item above.
-              </td>
-            </tr>
-          </tbody>
-        </q-markup-table>
+          <div v-if="isOpen" class="row q-pb-sm">
+            <q-select
+              v-model="addItemOrderLineId"
+              dense
+              outlined
+              clearable
+              emit-value
+              map-options
+              options-dense
+              label="Add billed item to this box"
+              :options="addItemOptions"
+              class="col-12 col-md-8"
+              style="min-width: 220px"
+            />
+            <TfBtn
+              variant="secondary"
+              size="sm"
+              label="Add"
+              class="q-ml-sm self-end"
+              :disable="addItemOrderLineId == null"
+              @click="onAddItem"
+            />
+          </div>
+
+          <div class="tf-bundle-packing__table-scroll">
+          <q-markup-table flat bordered dense>
+            <thead>
+              <tr>
+                <th class="text-left" style="width: 56px" />
+                <th class="text-left">Item</th>
+                <th class="text-right">Billed</th>
+                <th class="text-right">Remaining</th>
+                <th class="text-right">Qty in box</th>
+                <th v-if="isOpen" class="text-right" />
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in displayRows" :key="row.order_line_id">
+                <td>
+                  <q-img
+                    v-if="row.image_url"
+                    :src="row.image_url"
+                    ratio="1"
+                    style="width: 44px; height: 44px; border-radius: 4px"
+                    spinner-color="primary"
+                  />
+                  <div
+                    v-else
+                    class="flex flex-center bg-grey-3 text-grey-7"
+                    style="width: 44px; height: 44px; border-radius: 4px"
+                  >
+                    <q-icon name="ph ph-image" size="20px" />
+                  </div>
+                </td>
+                <td>
+                  <div class="text-weight-medium">
+                    {{ row.product_name || ppOrderLineHostLabel(row.url) || `Line #${row.order_line_id}` }}
+                  </div>
+                  <div class="text-caption tf-bundle-packing__muted">
+                    {{ ppOrderLineHostLabel(row.url) || '—' }}
+                  </div>
+                </td>
+                <td class="text-right font-mono">{{ row.billed_qty }}</td>
+                <td class="text-right font-mono">{{ row.remaining_qty }}</td>
+                <td class="text-right">
+                  <q-input
+                    :model-value="qtyDraft(row.order_line_id)"
+                    type="number"
+                    :min="0"
+                    step="1"
+                    dense
+                    outlined
+                    hide-bottom-space
+                    input-class="font-mono text-right"
+                    style="width: 84px; display: inline-block"
+                    :disable="!isOpen || saveMutation.isPending.value"
+                    @update:model-value="(v) => setQtyDraft(row.order_line_id, v)"
+                  />
+                </td>
+                <td v-if="isOpen" class="text-right">
+                  <TfBtn
+                    variant="tertiary"
+                    size="sm"
+                    icon="ph ph-trash"
+                    label="Remove"
+                    @click="setQtyDraft(row.order_line_id, 0)"
+                  />
+                </td>
+              </tr>
+              <tr v-if="!displayRows.length">
+                <td :colspan="isOpen ? 6 : 5" class="text-caption tf-bundle-packing__muted text-center q-py-md">
+                  No items in this box. Add a billed item above.
+                </td>
+              </tr>
+            </tbody>
+          </q-markup-table>
+          </div>
+        </template>
+        </div>
       </template>
     </template>
+    </div>
   </q-card>
 </template>
 
@@ -202,6 +228,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, reactive, ref, watch } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import TfDrawerSectionTabs, { type TfDrawerSectionTab } from 'src/components/ui/TfDrawerSectionTabs.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import {
@@ -210,6 +237,7 @@ import {
   type PpBundleBox,
 } from '../repositories/ppBillsRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
+import { sumBundleBoxWeightKg } from '../utils/bundleWeight';
 import { ppOrderLineHostLabel } from '../utils/ppOrderLineUrl';
 
 const props = defineProps<{
@@ -246,6 +274,9 @@ const selectedBoxId = ref<number | null>(null);
 const weightDraft = ref<number | null>(null);
 const qtyDrafts = reactive<Record<number, number>>({});
 const addItemOrderLineId = ref<number | null>(null);
+const showItemAssignment = ref(false);
+
+const totalBoxWeightKg = computed(() => sumBundleBoxWeightKg(snapshot.value?.boxes ?? []));
 
 watch(
   () => snapshot.value?.boxes,
@@ -271,15 +302,21 @@ watch(
   () => [selectedBox.value?.id, selectedBox.value?.weight_kg] as const,
   ([, w]) => {
     weightDraft.value = w ?? null;
+    showItemAssignment.value = false;
     for (const k of Object.keys(qtyDrafts)) delete qtyDrafts[Number(k)];
   },
   { immediate: true },
 );
 
-const boxToggleOptions = computed(() =>
+const boxTabs = computed<TfDrawerSectionTab[]>(() =>
   (snapshot.value?.boxes ?? []).map((b) => ({
-    label: `Box ${b.box_no}`,
-    value: b.id,
+    name: b.id,
+    icon: 'ph ph-cube',
+    label:
+      b.weight_kg != null && b.weight_kg > 0
+        ? `Box ${b.box_no} (${b.weight_kg} kg)`
+        : `Box ${b.box_no}`,
+    activeColor: 'primary',
   })),
 );
 
@@ -311,7 +348,6 @@ const displayRows = computed((): DisplayRow[] => {
 
   for (const line of box.lines) {
     const billed = billedByOrderLineId.value.get(line.order_line_id);
-    const draft = qtyDraft(line.order_line_id);
     const totalBoxed = totalBoxedDraftForOrderLine(line.order_line_id);
     const billedQty = billed?.billed_qty ?? 0;
     rows.push({
@@ -479,44 +515,6 @@ const setWeightMutation = useMutation({
   },
 });
 
-const saveBoxLinesForHandover = async (box: PpBundleBox) => {
-  const seen = new Set<number>();
-  const lines: Array<{ order_line_id: number; packed_qty: number }> = [];
-  for (const line of box.lines) {
-    seen.add(line.order_line_id);
-    lines.push({
-      order_line_id: line.order_line_id,
-      packed_qty: qtyDraft(line.order_line_id),
-    });
-  }
-  for (const id of Object.keys(qtyDrafts).map(Number)) {
-    if (seen.has(id)) continue;
-    lines.push({ order_line_id: id, packed_qty: qtyDraft(id) });
-  }
-  if (lines.length) {
-    await ppBillsRepository.saveBundleBoxLines(props.tenantId, box.id, lines);
-  }
-};
-
-const handoverMutation = useMutation({
-  mutationFn: async () => {
-    const box = selectedBox.value;
-    if (!box) throw new Error('No box selected');
-    if (hasQtyChanges.value) {
-      await saveBoxLinesForHandover(box);
-    }
-    return ppBillsRepository.handoverBundleBox(props.tenantId, box.id);
-  },
-  onSuccess: async () => {
-    for (const k of Object.keys(qtyDrafts)) delete qtyDrafts[Number(k)];
-    showSuccessNotification('Box handed over to customer.');
-    await invalidateAll();
-  },
-  onError: (err: unknown) => {
-    showErrorNotification(err instanceof Error ? err.message : 'Failed to handover box.');
-  },
-});
-
 const onSaveQty = () => saveMutation.mutate();
 const onSaveWeight = () => {
   if (weightDraft.value == null || weightDraft.value < 0) return;
@@ -536,6 +534,21 @@ const onAddItem = () => {
 </script>
 
 <style scoped>
+.tf-bundle-packing__header {
+  background: var(--tf-surface-subtle, rgba(128, 128, 128, 0.06));
+}
+
+.tf-bundle-packing__box-panel {
+  border: 1px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.2));
+  border-radius: var(--tf-radius-sm, 6px);
+  background: var(--tf-surface-subtle, rgba(128, 128, 128, 0.03));
+}
+
+.tf-bundle-packing__table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .tf-bundle-packing__muted {
   color: var(--tf-text-muted);
 }

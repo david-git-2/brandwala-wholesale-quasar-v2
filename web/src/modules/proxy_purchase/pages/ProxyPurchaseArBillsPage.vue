@@ -22,8 +22,36 @@
         />
       </div>
       <p class="text-caption q-ma-none tf-ar-bills__muted">
-        Select a customer to manage bundles, bill store orders from local warehouse, and add AR cargo bills.
+        Select a customer to bill store orders from local warehouse or manage shipment bundles and AR cargo bills.
       </p>
+      <template v-if="selectedCustomerId != null">
+        <TfDrawerSectionTabs
+          v-model="workspaceTab"
+          :tabs="workspaceTabs"
+          aria-label="AR Bills views"
+          class="q-mt-xs"
+          @update:model-value="onWorkspaceTabChange"
+        />
+        <q-banner
+          v-if="selectedCustomer != null && !selectedCustomerProfileGate.ok"
+          dense
+          rounded
+          class="q-mt-xs tf-ar-bills__warn-banner"
+        >
+          <template #avatar>
+            <q-icon name="ph ph-warning" color="warning" size="18px" />
+          </template>
+          <div class="text-caption">{{ selectedCustomerProfileGate.reason }}</div>
+          <template #action>
+            <TfBtn
+              variant="tertiary"
+              size="sm"
+              label="Open People & Profiles"
+              @click="router.push({ name: 'app-people' })"
+            />
+          </template>
+        </q-banner>
+      </template>
     </header>
 
     <TfEmptyState
@@ -37,13 +65,13 @@
     <q-splitter
       v-else
       v-model="splitterModel"
-      :limits="[18, 36]"
+      :limits="[20, 38]"
       class="col overflow-hidden tf-ar-bills__splitter"
     >
       <template #before>
         <div class="q-pr-sm tf-ar-bills__pane tf-ar-bills__list-pane column no-wrap">
-          <!-- BUNDLES SECTION -->
-          <q-card flat bordered class="column no-wrap flex-shrink-0">
+          <!-- BUNDLES SECTION (Bundles & Cargo tab) -->
+          <q-card v-if="workspaceTab === 'bundles'" flat bordered class="col min-h-0 column no-wrap">
             <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
               <div class="row items-center q-gutter-xs">
                 <q-icon name="ph ph-paperclip" size="16px" />
@@ -60,27 +88,8 @@
               />
             </div>
             <q-separator />
-            <q-banner
-              v-if="selectedCustomer != null && !selectedCustomerProfileGate.ok"
-              dense
-              rounded
-              class="q-ma-sm tf-ar-bills__warn-banner"
-            >
-              <template #avatar>
-                <q-icon name="ph ph-warning" color="warning" size="18px" />
-              </template>
-              <div class="text-caption">{{ selectedCustomerProfileGate.reason }}</div>
-              <template #action>
-                <TfBtn
-                  variant="tertiary"
-                  size="sm"
-                  label="Open People & Profiles"
-                  @click="router.push({ name: 'app-people' })"
-                />
-              </template>
-            </q-banner>
-            <TfSkeletonRows v-else-if="bundlesQuery.isPending.value" :rows="2" :cols="1" class="q-pa-xs" />
-            <div v-else-if="bundles.length > 0" class="tf-ar-bills__bundles-scroll overflow-auto">
+            <TfSkeletonRows v-if="bundlesQuery.isPending.value" :rows="4" :cols="1" class="q-pa-xs" />
+            <div v-else-if="bundles.length > 0" class="col overflow-auto">
               <q-infinite-scroll
                 :offset="80"
                 :disable="!bundlesQuery.hasNextPage.value || bundlesQuery.isFetchingNextPage.value"
@@ -93,28 +102,51 @@
                     clickable
                     :active="activeView === 'bundle' && selectedBundleId === bnd.id"
                     active-class="tf-ar-bills__row--active"
+                    class="tf-ar-bills__bundle-row"
                     @click="selectBundle(bnd.id)"
                   >
-                    <q-item-section>
-                      <q-item-label class="row items-center q-gutter-xs">
-                        <span class="font-mono text-weight-medium">{{ bnd.bundle_no }}</span>
-                        <span v-if="bnd.title && bnd.title !== bnd.bundle_no" class="text-caption ellipsis">
+                    <q-item-section class="tf-ar-bills__tree-label">
+                      <q-item-label class="row items-center no-wrap tf-ar-bills__tree-line">
+                        <q-badge
+                          color="deep-purple-6"
+                          text-color="white"
+                          label="BND"
+                          class="tf-ar-bills__kind-chip shrink-0"
+                        />
+                        <span class="font-mono text-caption text-weight-medium shrink-0">
+                          {{ bnd.bundle_no }}
+                        </span>
+                        <span
+                          v-if="bnd.title && bnd.title !== bnd.bundle_no"
+                          class="text-caption tf-ar-bills__muted ellipsis col min-width-0"
+                        >
                           · {{ bnd.title }}
                         </span>
+                        <span v-else class="col" />
+                        <TfStatusBadge
+                          class="shrink-0"
+                          :status="bnd.status"
+                          :label="bnd.status"
+                        />
                       </q-item-label>
-                      <q-item-label caption class="tf-ar-bills__muted font-mono">
-                        <span v-if="bnd.meta?.profile_name || bnd.meta?.customer_name" class="q-mr-xs">
-                          {{ String(bnd.meta?.profile_name || bnd.meta?.customer_name) }} ·
-                        </span>
-                        {{ bnd.bill_count }} bill{{ bnd.bill_count === 1 ? '' : 's' }} ·
-                        {{ bnd.currency_code }} {{ bnd.total_amount.toFixed(0) }}
-                        <span v-if="bnd.due_amount > 0">
-                          (Due {{ bnd.due_amount.toFixed(0) }})
+                      <q-item-label caption class="row items-center no-wrap tf-ar-bills__tree-bill-meta q-mt-xs">
+                        <q-badge
+                          color="blue-grey-6"
+                          text-color="white"
+                          class="tf-ar-bills__ready-chip shrink-0 font-mono"
+                          :label="`${bnd.bill_count} bill${bnd.bill_count === 1 ? '' : 's'}`"
+                        />
+                        <q-badge
+                          v-if="bnd.due_amount > 0"
+                          color="orange-9"
+                          text-color="white"
+                          class="tf-ar-bills__ready-chip shrink-0 font-mono"
+                          :label="`Due ${bnd.due_amount.toFixed(0)}`"
+                        />
+                        <span class="tf-ar-bills__tree-amount font-mono text-caption">
+                          {{ bnd.currency_code }} {{ bnd.total_amount.toFixed(0) }}
                         </span>
                       </q-item-label>
-                    </q-item-section>
-                    <q-item-section side>
-                      <TfStatusBadge :status="bnd.status" :label="bnd.status" />
                     </q-item-section>
                   </q-item>
                 </q-list>
@@ -125,13 +157,17 @@
                 </template>
               </q-infinite-scroll>
             </div>
-            <div v-else class="q-pa-sm text-caption tf-ar-bills__muted">
-              No bundles yet. Click "New bundle" to create one.
-            </div>
+            <TfEmptyState
+              v-else
+              icon="ph ph-paperclip"
+              title="No bundles yet"
+              message="Click &quot;New bundle&quot; above to group AR bills and create cargo bills."
+              class="q-pa-md"
+            />
           </q-card>
 
-          <!-- STORE ORDERS SECTION -->
-          <q-card flat bordered class="col min-h-0 column no-wrap">
+          <!-- STORE ORDERS SECTION (Store Orders & Billing tab) -->
+          <q-card v-else flat bordered class="col min-h-0 column no-wrap">
             <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
               <div class="row items-center q-gutter-xs">
                 <q-icon name="ph ph-storefront" size="16px" />
@@ -212,8 +248,14 @@
                       </q-item-section>
                       <q-item-section class="tf-ar-bills__tree-label">
                         <q-item-label class="row items-center no-wrap tf-ar-bills__tree-line">
+                          <q-badge
+                            color="indigo-6"
+                            text-color="white"
+                            label="ORD"
+                            class="tf-ar-bills__kind-chip shrink-0"
+                          />
                           <span
-                            class="font-mono text-caption ellipsis col min-width-0"
+                            class="font-mono text-caption text-weight-medium ellipsis col min-width-0"
                             :class="grp.orderNo === 'NO_ORDER' ? 'tf-ar-bills__warn-text' : ''"
                           >
                             {{
@@ -230,12 +272,13 @@
                             :status="uniqueBillStatuses(grp.bills)[0]"
                             :label="uniqueBillStatuses(grp.bills)[0]"
                           />
-                          <span
+                          <q-badge
                             v-if="selectableLinesForGroup(grp).length > 0"
-                            class="text-caption tf-ar-bills__muted shrink-0 q-pl-xs"
-                          >
-                            · {{ selectableLinesForGroup(grp).length }} ready
-                          </span>
+                            color="positive"
+                            text-color="white"
+                            class="tf-ar-bills__ready-chip shrink-0 font-mono"
+                            :label="`${selectableLinesForGroup(grp).length} ready`"
+                          />
                         </q-item-label>
                       </q-item-section>
                     </q-item>
@@ -255,14 +298,19 @@
                         class="tf-ar-bills__tree-bill-row"
                         @click="selectBillForEdit(b.bill_id)"
                       >
-                        <q-item-section side class="tf-ar-bills__tree-caret">
-                          <span class="tf-ar-bills__tree-caret-spacer" />
-                        </q-item-section>
                         <q-item-section class="tf-ar-bills__tree-label">
                           <q-item-label class="row items-center no-wrap tf-ar-bills__tree-line">
-                            <span class="font-mono text-caption ellipsis col min-width-0">
+                            <q-badge
+                              color="teal-7"
+                              text-color="white"
+                              label="BILL"
+                              class="tf-ar-bills__kind-chip shrink-0"
+                            />
+                            <span class="font-mono text-caption text-weight-medium ellipsis col min-width-0">
                               {{ b.invoice_no || `#${b.bill_id}` }}
                             </span>
+                          </q-item-label>
+                          <q-item-label caption class="row items-center no-wrap tf-ar-bills__tree-bill-meta q-mt-xs">
                             <TfStatusBadge
                               class="shrink-0"
                               :status="b.status"
@@ -272,7 +320,7 @@
                               v-if="b.pp_is_group_charges_bill"
                               class="text-caption tf-ar-bills__muted shrink-0"
                             >
-                              Fees
+                              Shipping &amp; Tax
                             </span>
                             <span class="tf-ar-bills__tree-amount font-mono text-caption">
                               {{ b.total_amount.toFixed(0) }} BDT
@@ -311,6 +359,12 @@
             <div class="row items-center justify-between q-gutter-sm q-pb-sm wrap">
               <div>
                 <div class="text-subtitle1 text-weight-medium row items-center q-gutter-xs">
+                  <q-badge
+                    v-if="selectableLinesForGroup(selectedOrderGroup).length > 0"
+                    color="primary"
+                    outline
+                    label="New Draft AR Bill"
+                  />
                   <span>{{ selectedOrderGroup.storeHost }}</span>
                   <q-badge
                     outline
@@ -328,77 +382,14 @@
                   {{ selectedOrderGroup.bills.length }} existing AR bill(s) in this group
                 </div>
               </div>
-              <TfBtn
-                v-if="selectableLinesForGroup(selectedOrderGroup).length > 0"
-                variant="primary"
-                size="md"
-                icon="ph ph-receipt"
-                label="Create draft AR bill"
-                :loading="createMutation.isPending.value"
-                :disable="!canCreateSubmit"
-                @click="onCreateSubmit"
-              />
             </div>
             <q-separator />
 
             <div class="q-pt-sm column q-gutter-sm">
-              <!-- MISSING FINANCE PROFILE GUARDRAIL -->
-              <q-banner
-                v-if="selectedCustomer != null && !selectedCustomerProfileGate.ok && selectableLinesForGroup(selectedOrderGroup).length > 0"
-                dense
-                rounded
-                class="tf-ar-bills__warn-banner"
-              >
-                <template #avatar>
-                  <q-icon name="ph ph-warning" color="warning" size="20px" />
-                </template>
-                <div class="text-caption">{{ selectedCustomerProfileGate.reason }}</div>
-                <template #action>
-                  <TfBtn
-                    variant="tertiary"
-                    size="sm"
-                    label="Open People & Profiles"
-                    @click="router.push({ name: 'app-people' })"
-                  />
-                </template>
-              </q-banner>
-              <!-- NO ORDER # HELPER BANNER -->
-              <q-banner
-                v-if="selectedOrderGroup.orderNo === 'NO_ORDER' && selectableLinesForGroup(selectedOrderGroup).length > 0"
-                dense
-                rounded
-                class="tf-ar-bills__warn-banner"
-              >
-                <template #avatar>
-                  <q-icon name="ph ph-warning" color="warning" size="20px" />
-                </template>
-                <div class="row items-center justify-between wrap q-gutter-sm">
-                  <span class="text-body2">
-                    These items have no Order #. Set an Order ID below to move them into a store order group, or bill them as No Order #.
-                  </span>
-                  <div class="row items-center q-gutter-xs">
-                    <q-input
-                      v-model="bulkOrderNoInput"
-                      dense
-                      outlined
-                      label="Order #"
-                      class="tf-ar-bills__field"
-                    />
-                    <TfBtn
-                      variant="secondary"
-                      size="sm"
-                      label="Apply to selected"
-                      :disable="!bulkOrderNoInput.trim() || createSelectedLines.length === 0"
-                      :loading="assignOrderNoMutation.isPending.value"
-                      @click="onBulkAssignOrderNo"
-                    />
-                  </div>
-                </div>
-              </q-banner>
-
               <!-- EXISTING AR BILLS IN THIS GROUP -->
-              <q-card v-if="selectedOrderGroup.bills.length > 0" flat bordered class="q-pa-sm">
+              <q-card v-if="selectedOrderGroup.bills.length > 0" flat bordered class="q-pa-sm tf-ar-bills__card-wrap">
                 <div class="text-subtitle2 q-pb-xs">Existing AR Bills in this Store Order Group</div>
+                <div class="tf-ar-bills__table-scroll">
                 <q-markup-table flat dense>
                   <thead>
                     <tr>
@@ -512,128 +503,134 @@
                     </tr>
                   </tbody>
                 </q-markup-table>
+                </div>
               </q-card>
 
-              <!-- CREATE DRAFT AR BILL FORM -->
+              <!-- STEP 1: PRICING, BUNDLE & EXTRAS -->
               <template v-if="selectableLinesForGroup(selectedOrderGroup).length > 0">
                 <q-card flat bordered class="q-pa-md">
-                  <div class="row items-center q-gutter-sm wrap">
-                    <q-input
-                      v-model.number="createProfitPct"
-                      class="tf-ar-bills__field"
-                      type="number"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      label="Profit %"
-                      suffix="%"
-                      input-class="font-mono"
-                      :min="0"
-                      step="any"
-                    />
-                    <q-input
-                      v-model.number="createRate"
-                      class="tf-ar-bills__field-wide"
-                      type="number"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      :label="`Rate (BDT / 1 ${createSourceCurrency || 'CCY'})`"
-                      :disable="createSourceCurrency === 'BDT'"
-                      input-class="font-mono"
-                      :min="0"
-                      step="any"
-                    />
-                    <q-input
-                      model-value="BDT"
-                      class="tf-ar-bills__field-ccy"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      readonly
-                      label="Books currency"
-                      input-class="font-mono"
-                    />
-                    <q-select
-                      v-model="createTargetBundleId"
-                      class="tf-ar-bills__bundle-select"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      options-dense
-                      clearable
-                      emit-value
-                      map-options
-                      label="Assign to bundle"
-                      :options="openBundleOptions"
-                    />
-                    <q-input
-                      v-model="createNote"
-                      class="tf-ar-bills__note"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      label="Note"
-                    />
-                  </div>
+                  <div class="text-subtitle2 q-pb-sm">1. Pricing, Bundle &amp; Store Extras</div>
+                  <div class="column q-gutter-sm">
+                    <div class="row items-center q-gutter-sm wrap">
+                      <q-input
+                        v-model.number="createProfitPct"
+                        class="tf-ar-bills__field"
+                        type="number"
+                        dense
+                        outlined
+                        hide-bottom-space
+                        label="Profit %"
+                        suffix="%"
+                        input-class="font-mono"
+                        :min="0"
+                        step="any"
+                      />
+                      <q-input
+                        v-model.number="createRate"
+                        class="tf-ar-bills__field-wide"
+                        type="number"
+                        dense
+                        outlined
+                        hide-bottom-space
+                        :label="`Rate (BDT / 1 ${createSourceCurrency || 'CCY'})`"
+                        :placeholder="createSourceCurrency === 'BDT' ? '1' : 'Enter rate'"
+                        :disable="createSourceCurrency === 'BDT'"
+                        input-class="font-mono"
+                        :min="0"
+                        step="any"
+                      />
+                    </div>
 
-                  <div class="row items-center q-gutter-md q-mt-sm text-body2 wrap">
-                    <span>
-                      Selected: <strong class="font-mono">{{ createSelectedLines.length }}</strong>
-                    </span>
-                    <span>
-                      Items:
-                      <strong class="font-mono">
-                        {{ createSourceSubtotal.toFixed(2) }} {{ createSourceCurrency }}
-                      </strong>
-                    </span>
-                    <span>
-                      After {{ Number(createProfitPct || 0) }}%:
-                      <strong class="font-mono">
-                        {{ createAfterProfitSubtotal.toFixed(2) }} {{ createSourceCurrency }}
-                      </strong>
-                    </span>
-                    <span>
-                      Bill total:
-                      <strong class="font-mono text-primary">{{ createBdtTotal.toFixed(0) }} BDT</strong>
-                    </span>
-                  </div>
+                    <div
+                      v-if="existingGroupArBillCount > 0"
+                      class="text-caption tf-ar-bills__muted"
+                    >
+                      An earlier AR bill already exists in this store order group, so shipping &amp; tax/VAT default to 0.
+                    </div>
 
-                  <div
-                    v-if="existingGroupArBillCount > 0"
-                    class="text-caption tf-ar-bills__muted q-mt-xs"
-                  >
-                    An earlier AR bill already exists in this store order group, so shipping &amp; tax/VAT default to 0.
-                  </div>
+                    <PpArStoreExtrasCard
+                      v-if="createSelectedLines.length > 0"
+                      :summaries="createApExtrasSummary"
+                      :source-currency="createSourceCurrency"
+                      :profit-pct="Number(createProfitPct || 0)"
+                      :books-exchange-rate="createEffectiveRate"
+                      v-model:shipping-fee="createShippingFee"
+                      v-model:tax-fee="createTaxFee"
+                      v-model:other-fee="createOtherFee"
+                      v-model:apply-profit-on-fees="createApplyProfitOnFees"
+                      @update:allocations="createApFeeAllocations = $event"
+                    />
 
-                  <PpArStoreExtrasCard
-                    v-if="createSelectedLines.length > 0"
-                    :summaries="createApExtrasSummary"
-                    :source-currency="createSourceCurrency"
-                    :profit-pct="Number(createProfitPct || 0)"
-                    :books-exchange-rate="createEffectiveRate"
-                    v-model:shipping-fee="createShippingFee"
-                    v-model:tax-fee="createTaxFee"
-                    v-model:other-fee="createOtherFee"
-                    v-model:apply-profit-on-fees="createApplyProfitOnFees"
-                    @update:allocations="createApFeeAllocations = $event"
-                  />
+                    <q-separator class="q-my-xs" />
 
-                  <div v-if="!createGate.ok && createSelectedLines.length > 0" class="text-negative text-caption q-mt-xs">
-                    {{ createGate.reason }}
+                    <div class="row items-center q-gutter-sm wrap">
+                      <q-select
+                        v-model="createTargetBundleId"
+                        class="tf-ar-bills__bundle-select"
+                        dense
+                        outlined
+                        hide-bottom-space
+                        options-dense
+                        clearable
+                        emit-value
+                        map-options
+                        label="Assign to bundle"
+                        :options="openBundleOptions"
+                      />
+                      <q-input
+                        v-model="createNote"
+                        class="tf-ar-bills__note"
+                        dense
+                        outlined
+                        hide-bottom-space
+                        label="Note"
+                      />
+                    </div>
                   </div>
                 </q-card>
               </template>
 
-              <!-- UNIFIED ORDER ITEMS TABLE -->
-              <q-card v-if="displayOrderLines.length > 0" flat bordered>
+              <!-- STEP 2: ORDER ITEMS TABLE -->
+              <q-card v-if="displayOrderLines.length > 0" flat bordered class="tf-ar-bills__card-wrap">
                 <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
-                  <span class="text-subtitle2">Order Items ({{ displayOrderLines.length }})</span>
+                  <span class="text-subtitle2">2. Select Items to Bill ({{ displayOrderLines.length }})</span>
                   <span class="text-caption tf-ar-bills__muted">
-                    Select items &amp; enter delivered quantity to bill
+                    Select items &amp; enter bill quantity from local warehouse
                   </span>
                 </div>
                 <q-separator />
+                <q-banner
+                  v-if="selectedOrderGroup.orderNo === 'NO_ORDER' && selectableLinesForGroup(selectedOrderGroup).length > 0"
+                  dense
+                  class="q-ma-sm tf-ar-bills__warn-banner"
+                >
+                  <template #avatar>
+                    <q-icon name="ph ph-warning" color="warning" size="20px" />
+                  </template>
+                  <div class="row items-center justify-between wrap q-gutter-sm">
+                    <span class="text-body2">
+                      These items have no Order #. Assign an Order # to selected rows or bill them as No Order #.
+                    </span>
+                    <div class="row items-center q-gutter-xs">
+                      <q-input
+                        v-model="bulkOrderNoInput"
+                        dense
+                        outlined
+                        label="Order #"
+                        class="tf-ar-bills__field"
+                      />
+                      <TfBtn
+                        variant="secondary"
+                        size="sm"
+                        label="Apply to selected"
+                        :disable="!bulkOrderNoInput.trim() || createSelectedLines.length === 0"
+                        :loading="assignOrderNoMutation.isPending.value"
+                        @click="onBulkAssignOrderNo"
+                      />
+                    </div>
+                  </div>
+                </q-banner>
+                <div class="tf-ar-bills__table-scroll">
                 <q-markup-table flat dense>
                   <thead>
                     <tr>
@@ -647,10 +644,8 @@
                       </th>
                       <th class="text-left">Item</th>
                       <th class="text-center">Status</th>
-                      <th class="text-right">Local WH</th>
-                      <th class="text-right">Delivered qty</th>
-                      <th class="text-right">Customer price</th>
-                      <th class="text-right">After profit</th>
+                      <th class="text-right">Bill qty</th>
+                      <th class="text-right">Unit price</th>
                       <th class="text-right">Line (BDT)</th>
                     </tr>
                   </thead>
@@ -676,14 +671,14 @@
                       </td>
                       <td>
                         <div class="row items-center no-wrap q-gutter-sm q-py-xs">
-                          <q-avatar rounded size="96px" class="tf-ar-bills__thumb shrink-0">
+                          <q-avatar rounded size="56px" class="tf-ar-bills__thumb shrink-0">
                             <img
                               v-if="line.image_url"
                               :src="line.image_url"
                               :alt="line.product_name || 'Item image'"
                               style="object-fit: cover"
                             />
-                            <q-icon v-else name="ph ph-image" size="32px" color="grey-5" />
+                            <q-icon v-else name="ph ph-image" size="24px" color="grey-5" />
                           </q-avatar>
                           <div class="min-width-0">
                             <div class="text-weight-medium">
@@ -694,6 +689,7 @@
                               <template v-if="(line.ar_billed_qty ?? 0) > 0">
                                 · Billed: {{ line.ar_billed_qty }}
                               </template>
+                              · WH: {{ lineLocalWarehouseQty(line) }}
                             </div>
                           </div>
                         </div>
@@ -722,44 +718,34 @@
                           </span>
                         </div>
                       </td>
-                      <td class="text-right font-mono">
-                        <q-badge
-                          :color="lineLocalWarehouseQty(line) > 0 ? 'positive' : 'grey-6'"
-                          :outline="lineLocalWarehouseQty(line) === 0"
-                          class="font-mono"
-                          :label="`${lineLocalWarehouseQty(line)}`"
-                        />
-                        <div
-                          v-if="
-                            availableQtyForLine(line.id) > 0 &&
-                            availableQtyForLine(line.id) !== lineLocalWarehouseQty(line)
-                          "
-                          class="text-caption tf-ar-bills__muted"
-                        >
-                          Avail: {{ availableQtyForLine(line.id) }}
-                        </div>
-                      </td>
                       <td class="text-right">
-                        <q-input
-                          v-if="availableQtyForLine(line.id) > 0"
-                          :model-value="createBillQty[line.id] ?? availableQtyForLine(line.id)"
-                          type="number"
-                          dense
-                          outlined
-                          class="tf-ar-bills__qty"
-                          input-class="text-right font-mono"
-                          :min="0"
-                          :max="availableQtyForLine(line.id)"
-                          step="any"
-                          @update:model-value="setCreateBillQty(line.id, $event, availableQtyForLine(line.id))"
-                        />
+                        <template v-if="availableQtyForLine(line.id) > 0">
+                          <q-input
+                            :model-value="createBillQty[line.id] ?? availableQtyForLine(line.id)"
+                            type="number"
+                            dense
+                            outlined
+                            class="tf-ar-bills__qty"
+                            input-class="text-right font-mono"
+                            :min="0"
+                            :max="availableQtyForLine(line.id)"
+                            step="any"
+                            @update:model-value="setCreateBillQty(line.id, $event, availableQtyForLine(line.id))"
+                          />
+                          <div class="text-caption tf-ar-bills__muted font-mono q-mt-xs">
+                            Avail: {{ availableQtyForLine(line.id) }}
+                          </div>
+                        </template>
                         <span v-else class="text-caption tf-ar-bills__muted font-mono">—</span>
                       </td>
                       <td class="text-right font-mono">
-                        {{ (line.unit_price ?? 0).toFixed(2) }} {{ line.currency_code || '' }}
-                      </td>
-                      <td class="text-right font-mono">
-                        {{ ((line.unit_price ?? 0) * (1 + Number(createProfitPct || 0) / 100)).toFixed(2) }}
+                        <div>
+                          {{ ((line.unit_price ?? 0) * (1 + Number(createProfitPct || 0) / 100)).toFixed(2) }}
+                          {{ line.currency_code || '' }}
+                        </div>
+                        <div class="text-caption tf-ar-bills__muted">
+                          Base: {{ (line.unit_price ?? 0).toFixed(2) }}
+                        </div>
                       </td>
                       <td class="text-right font-mono text-weight-medium">
                         {{ createLineBdt(line) }}
@@ -767,6 +753,7 @@
                     </tr>
                   </tbody>
                 </q-markup-table>
+                </div>
               </q-card>
             </div>
           </template>
@@ -787,6 +774,15 @@
                   />
                 </div>
                 <div class="row items-center q-gutter-xs">
+                  <TfBtn
+                    variant="secondary"
+                    size="sm"
+                    icon="ph ph-file-pdf"
+                    label="Download PDF"
+                    :loading="downloadingBundlePdf"
+                    :disable="sortedBundleBills.length === 0"
+                    @click="onDownloadBundlePdf"
+                  />
                   <TfBtn
                     v-if="bundleDetail.bundle.status === 'open'"
                     variant="primary"
@@ -849,8 +845,16 @@
                 @changed="() => void bundleDetailQuery.refetch()"
               />
 
-              <q-card flat bordered>
-                <q-markup-table v-if="bundleDetail.bills.length > 0" flat dense>
+              <q-card flat bordered class="tf-ar-bills__card-wrap">
+                <div class="row items-center justify-between q-px-md q-py-xs tf-ar-bills__section-header">
+                  <div class="row items-center q-gutter-xs">
+                    <q-icon name="ph ph-receipt" size="16px" />
+                    <span class="text-subtitle2">Bundled Bills ({{ bundleDetail.bills.length }})</span>
+                  </div>
+                </div>
+                <q-separator />
+                <div v-if="bundleDetail.bills.length > 0" class="tf-ar-bills__table-scroll">
+                <q-markup-table flat dense>
                   <thead>
                     <tr>
                       <th class="text-left">Invoice #</th>
@@ -863,18 +867,24 @@
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="item in bundleDetail.bills" :key="item.bill_id">
+                    <tr v-for="item in sortedBundleBills" :key="item.bill_id">
                       <td class="font-mono">
                         <a
                           href="javascript:void(0)"
                           class="text-primary text-weight-medium"
-                          @click="openBillDetail(item.bill_id)"
+                          @click="openBillDetailInNewTab(item.bill_id)"
                         >
                           {{ item.invoice_no || `#${item.bill_id}` }}
                         </a>
                       </td>
                       <td>
-                        {{ item.kind === 'proxy_purchase_ar_cargo' ? 'AR Cargo' : 'AR Product' }}
+                        <q-badge
+                          v-if="item.kind === 'proxy_purchase_ar_cargo'"
+                          color="deep-orange-7"
+                          text-color="white"
+                          label="AR Cargo"
+                        />
+                        <span v-else>AR Product</span>
                       </td>
                       <td>
                         <q-badge
@@ -900,19 +910,31 @@
                         {{ item.currency_code }} {{ item.due_amount.toFixed(2) }}
                       </td>
                       <td class="text-right">
-                        <TfBtn
-                          v-if="bundleDetail.bundle.status === 'open'"
-                          variant="tertiary"
-                          size="sm"
-                          icon="ph ph-link-break"
-                          label="Unstaple"
-                          :loading="removeBillMutation.isPending.value"
-                          @click="removeBillMutation.mutate(item.bill_id)"
-                        />
+                        <div class="row items-center justify-end no-wrap q-gutter-xs">
+                          <TfBtn
+                            v-if="item.status === 'draft'"
+                            variant="danger-trigger"
+                            size="sm"
+                            icon="ph ph-trash"
+                            label="Delete"
+                            :loading="deleteDraftBillMutation.isPending.value"
+                            @click="deleteDraftBillMutation.mutate(item.bill_id)"
+                          />
+                          <TfBtn
+                            v-if="bundleDetail.bundle.status === 'open'"
+                            variant="tertiary"
+                            size="sm"
+                            icon="ph ph-link-break"
+                            label="Remove"
+                            :loading="removeBillMutation.isPending.value"
+                            @click="removeBillMutation.mutate(item.bill_id)"
+                          />
+                        </div>
                       </td>
                     </tr>
                   </tbody>
                 </q-markup-table>
+                </div>
                 <TfEmptyState
                   v-else
                   icon="ph ph-paperclip"
@@ -930,6 +952,27 @@
             <template v-else-if="editBillHeader">
               <div class="row items-center justify-between q-gutter-sm q-pb-sm wrap">
                 <div class="row items-center q-gutter-xs">
+                  <TfBtn
+                    v-if="workspaceTab === 'orders' && selectedOrderKey"
+                    variant="tertiary"
+                    size="sm"
+                    icon="ph ph-arrow-left"
+                    label="Back to order"
+                    @click="selectStoreOrder(selectedOrderKey)"
+                  />
+                  <TfBtn
+                    v-else-if="workspaceTab === 'bundles' && selectedBundleId != null"
+                    variant="tertiary"
+                    size="sm"
+                    icon="ph ph-arrow-left"
+                    label="Back to bundle"
+                    @click="selectBundle(selectedBundleId)"
+                  />
+                  <q-badge
+                    color="secondary"
+                    outline
+                    :label="editBillHeader.status === 'draft' ? 'Edit Draft AR Bill' : 'AR Bill'"
+                  />
                   <span class="text-h6 font-mono">
                     {{ editBillHeader.invoice_no || `#${editBillHeader.bill_id}` }}
                   </span>
@@ -937,6 +980,36 @@
                   <q-badge outline color="primary" class="font-mono" label="BDT" />
                 </div>
                 <div class="row items-center q-gutter-xs">
+                  <TfBtn
+                    v-if="editBillHeader.status === 'draft'"
+                    variant="danger-trigger"
+                    size="sm"
+                    icon="ph ph-trash"
+                    label="Delete draft"
+                    :loading="deleteDraftBillMutation.isPending.value"
+                    @click="deleteDraftBillMutation.mutate(editBillHeader.bill_id)"
+                  />
+                  <TfBtn
+                    v-if="editBillActionRow && editBillHeader.status !== 'voided'"
+                    variant="danger-trigger"
+                    size="sm"
+                    icon="ph ph-prohibit"
+                    label="Void"
+                    :disable="editBillActionRow.paid_amount > 0 || voidArBillMutation.isPending.value"
+                    @click="openVoidArDialog(editBillActionRow)"
+                  >
+                    <q-tooltip v-if="editBillActionRow.paid_amount > 0">
+                      Cannot void a paid or partially paid AR bill. Issue an AR Credit Note instead.
+                    </q-tooltip>
+                  </TfBtn>
+                  <TfBtn
+                    v-if="editBillActionRow && ['issued', 'partial', 'paid', 'written_off'].includes(editBillHeader.status)"
+                    variant="secondary"
+                    size="sm"
+                    icon="ph ph-receipt"
+                    label="Credit Note"
+                    @click="openCreditNoteDialog(editBillActionRow)"
+                  />
                   <TfBtn
                     variant="secondary"
                     size="md"
@@ -967,123 +1040,132 @@
 
               <div class="q-pt-sm column q-gutter-sm">
                 <q-card flat bordered class="q-pa-md">
-                  <div class="row items-center q-gutter-sm wrap">
-                    <q-input
-                      v-model.number="editProfitPct"
-                      class="tf-ar-bills__field"
-                      type="number"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      label="Profit %"
-                      suffix="%"
-                      input-class="font-mono"
-                      :disable="editBillHeader.status !== 'draft'"
-                      :min="0"
-                      step="any"
-                    />
-                    <q-input
-                      v-model.number="editRate"
-                      class="tf-ar-bills__field-wide"
-                      type="number"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      :label="`Rate (BDT / 1 ${editSourceCurrency || 'CCY'})`"
-                      :disable="editBillHeader.status !== 'draft' || editSourceCurrency === 'BDT'"
-                      input-class="font-mono"
-                      :min="0"
-                      step="any"
-                    />
-                    <div
-                      v-if="editBillListRow && editBillListRow.bundles.length > 0"
-                      class="row items-center q-gutter-xs"
-                    >
-                      <span class="text-caption tf-ar-bills__muted">Bundle:</span>
-                      <q-badge
-                        v-for="bnd in editBillListRow.bundles"
-                        :key="bnd.bundle_id"
-                        outline
-                        color="primary"
-                        class="cursor-pointer font-mono"
-                        :label="bnd.bundle_no || `#${bnd.bundle_id}`"
-                        @click="selectBundle(bnd.bundle_id)"
-                      />
-                    </div>
-                    <div v-else class="row items-center no-wrap q-gutter-xs">
-                      <q-select
-                        v-model="inlineBundleTargetByBillId[editBillHeader.bill_id]"
-                        class="tf-ar-bills__bundle-select"
+                  <div class="column q-gutter-sm">
+                    <div class="row items-center q-gutter-sm wrap">
+                      <q-input
+                        v-model.number="editProfitPct"
+                        class="tf-ar-bills__field"
+                        type="number"
                         dense
                         outlined
                         hide-bottom-space
-                        options-dense
-                        clearable
-                        emit-value
-                        map-options
-                        label="Assign to bundle"
-                        :disable="openBundleOptions.length === 0"
-                        :options="openBundleOptions"
+                        label="Profit %"
+                        suffix="%"
+                        input-class="font-mono"
+                        :disable="editBillHeader.status !== 'draft'"
+                        :min="0"
+                        step="any"
                       />
-                      <TfBtn
-                        v-if="openBundleOptions.length > 0"
-                        variant="secondary"
-                        size="md"
-                        label="Assign"
-                        :disable="!inlineBundleTargetByBillId[editBillHeader.bill_id]"
-                        :loading="stapleBillMutation.isPending.value"
-                        @click="onStapleExistingBill(editBillHeader.bill_id)"
+                      <q-input
+                        v-model.number="editRate"
+                        class="tf-ar-bills__field-wide"
+                        type="number"
+                        dense
+                        outlined
+                        hide-bottom-space
+                        :label="`Rate (BDT / 1 ${editSourceCurrency || 'CCY'})`"
+                        :disable="editBillHeader.status !== 'draft' || editSourceCurrency === 'BDT'"
+                        input-class="font-mono"
+                        :min="0"
+                        step="any"
                       />
                     </div>
-                    <q-input
-                      v-model="editNote"
-                      class="tf-ar-bills__note"
-                      dense
-                      outlined
-                      hide-bottom-space
-                      label="Note"
-                      :disable="editBillHeader.status !== 'draft'"
+
+                    <PpArStoreExtrasCard
+                      v-if="editWorkingLines.length > 0"
+                      :summaries="editApExtrasSummary"
+                      :source-currency="editSourceCurrency"
+                      :profit-pct="Number(editProfitPct || 0)"
+                      :books-exchange-rate="editEffectiveRate"
+                      :readonly="editBillHeader.status !== 'draft'"
+                      v-model:shipping-fee="editShippingFee"
+                      v-model:tax-fee="editTaxFee"
+                      v-model:other-fee="editOtherFee"
+                      v-model:apply-profit-on-fees="editApplyProfitOnFees"
+                      @update:allocations="editApFeeAllocations = $event"
                     />
-                  </div>
 
-                  <div class="row items-center q-gutter-md q-mt-sm text-body2 wrap">
-                    <span>
-                      Items: <strong class="font-mono">{{ editWorkingLines.length }}</strong>
-                    </span>
-                    <span>
-                      Subtotal:
-                      <strong class="font-mono">
-                        {{ editSourceSubtotal.toFixed(2) }} {{ editSourceCurrency }}
-                      </strong>
-                    </span>
-                    <span>
-                      After {{ Number(editProfitPct || 0) }}%:
-                      <strong class="font-mono">
-                        {{ editAfterProfitSubtotal.toFixed(2) }} {{ editSourceCurrency }}
-                      </strong>
-                    </span>
-                    <span>
-                      Bill total:
-                      <strong class="font-mono text-primary">{{ editBdtTotal.toFixed(0) }} BDT</strong>
-                    </span>
-                  </div>
+                    <q-separator class="q-my-xs" />
 
-                  <PpArStoreExtrasCard
-                    v-if="editWorkingLines.length > 0"
-                    :summaries="editApExtrasSummary"
-                    :source-currency="editSourceCurrency"
-                    :profit-pct="Number(editProfitPct || 0)"
-                    :books-exchange-rate="editEffectiveRate"
-                    :readonly="editBillHeader.status !== 'draft'"
-                    v-model:shipping-fee="editShippingFee"
-                    v-model:tax-fee="editTaxFee"
-                    v-model:other-fee="editOtherFee"
-                    v-model:apply-profit-on-fees="editApplyProfitOnFees"
-                    @update:allocations="editApFeeAllocations = $event"
-                  />
+                    <div class="row items-center q-gutter-sm wrap">
+                      <div
+                        v-if="editBillListRow && editBillListRow.bundles.length > 0"
+                        class="row items-center q-gutter-xs"
+                      >
+                        <span class="text-caption tf-ar-bills__muted">Bundle:</span>
+                        <q-badge
+                          v-for="bnd in editBillListRow.bundles"
+                          :key="bnd.bundle_id"
+                          outline
+                          color="primary"
+                          class="cursor-pointer font-mono"
+                          :label="bnd.bundle_no || `#${bnd.bundle_id}`"
+                          @click="selectBundle(bnd.bundle_id)"
+                        />
+                      </div>
+                      <div v-else class="row items-center no-wrap q-gutter-xs">
+                        <q-select
+                          v-model="inlineBundleTargetByBillId[editBillHeader.bill_id]"
+                          class="tf-ar-bills__bundle-select"
+                          dense
+                          outlined
+                          hide-bottom-space
+                          options-dense
+                          clearable
+                          emit-value
+                          map-options
+                          label="Assign to bundle"
+                          :disable="openBundleOptions.length === 0"
+                          :options="openBundleOptions"
+                        />
+                        <TfBtn
+                          v-if="openBundleOptions.length > 0"
+                          variant="secondary"
+                          size="md"
+                          label="Assign"
+                          :disable="!inlineBundleTargetByBillId[editBillHeader.bill_id]"
+                          :loading="stapleBillMutation.isPending.value"
+                          @click="onStapleExistingBill(editBillHeader.bill_id)"
+                        />
+                      </div>
+                      <q-input
+                        v-model="editNote"
+                        class="tf-ar-bills__note"
+                        dense
+                        outlined
+                        hide-bottom-space
+                        label="Note"
+                        :disable="editBillHeader.status !== 'draft'"
+                      />
+                    </div>
+
+                    <div class="tf-ar-bills__summary-strip row items-center justify-between q-gutter-sm q-pt-sm q-mt-xs wrap">
+                      <div class="row items-center q-gutter-md text-caption tf-ar-bills__muted wrap">
+                        <span>
+                          Items: <strong class="font-mono text-body2">{{ editWorkingLines.length }}</strong>
+                        </span>
+                        <span>
+                          Subtotal:
+                          <strong class="font-mono text-body2">
+                            {{ editSourceSubtotal.toFixed(2) }} {{ editSourceCurrency }}
+                          </strong>
+                        </span>
+                        <span>
+                          After {{ Number(editProfitPct || 0) }}%:
+                          <strong class="font-mono text-body2">
+                            {{ editAfterProfitSubtotal.toFixed(2) }} {{ editSourceCurrency }}
+                          </strong>
+                        </span>
+                      </div>
+                      <div class="text-body1">
+                        Bill total:
+                        <strong class="font-mono text-primary">{{ editBdtTotal.toFixed(0) }} BDT</strong>
+                      </div>
+                    </div>
+                  </div>
                 </q-card>
 
-              <q-card flat bordered>
+              <q-card flat bordered class="tf-ar-bills__card-wrap">
                   <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
                     <span class="text-subtitle2">Bill Items ({{ editWorkingLines.length }})</span>
                     <span v-if="editBillHeader.status !== 'draft'" class="text-caption tf-ar-bills__muted">
@@ -1091,15 +1173,14 @@
                     </span>
                   </div>
                   <q-separator />
+                  <div class="tf-ar-bills__table-scroll">
                   <q-markup-table flat dense>
                     <thead>
                       <tr>
                         <th class="text-left">Item</th>
                         <th class="text-center">Status</th>
-                        <th class="text-right">Local WH</th>
-                        <th class="text-right">Delivered qty</th>
-                        <th class="text-right">Customer price</th>
-                        <th class="text-right">After profit</th>
+                        <th class="text-right">Bill qty</th>
+                        <th class="text-right">Unit price</th>
                         <th class="text-right">Line (BDT)</th>
                       </tr>
                     </thead>
@@ -1107,21 +1188,21 @@
                       <tr v-for="line in editWorkingLines" :key="line.id">
                         <td>
                           <div class="row items-center no-wrap q-gutter-sm q-py-xs">
-                            <q-avatar rounded size="96px" class="tf-ar-bills__thumb shrink-0">
+                            <q-avatar rounded size="56px" class="tf-ar-bills__thumb shrink-0">
                               <img
                                 v-if="line.image_url"
                                 :src="line.image_url"
                                 :alt="line.product_name || 'Item image'"
                                 style="object-fit: cover"
                               />
-                              <q-icon v-else name="ph ph-image" size="32px" color="grey-5" />
+                              <q-icon v-else name="ph ph-image" size="24px" color="grey-5" />
                             </q-avatar>
                             <div class="min-width-0">
                               <div class="text-weight-medium">
                                 {{ line.product_name || line.description || line.url || `Line #${line.id}` }}
                               </div>
                               <div class="text-caption tf-ar-bills__muted font-mono">
-                                Ordered: {{ line.needed_qty }}
+                                Ordered: {{ line.needed_qty }} · WH: {{ lineLocalWarehouseQty(line) }}
                               </div>
                             </div>
                           </div>
@@ -1150,14 +1231,6 @@
                           </span>
                         </div>
                       </td>
-                      <td class="text-right font-mono">
-                        <q-badge
-                          :color="lineLocalWarehouseQty(line) > 0 ? 'positive' : 'grey-6'"
-                          :outline="lineLocalWarehouseQty(line) === 0"
-                          class="font-mono"
-                          :label="`${lineLocalWarehouseQty(line)}`"
-                        />
-                      </td>
                       <td class="text-right">
                         <q-input
                           v-if="editBillHeader.status === 'draft'"
@@ -1175,10 +1248,13 @@
                           <span v-else class="font-mono">{{ line.ar_bill_qty }}</span>
                         </td>
                         <td class="text-right font-mono">
-                          {{ (line.unit_price ?? 0).toFixed(2) }} {{ line.currency_code || '' }}
-                        </td>
-                        <td class="text-right font-mono">
-                          {{ ((line.unit_price ?? 0) * (1 + Number(editProfitPct || 0) / 100)).toFixed(2) }}
+                          <div>
+                            {{ ((line.unit_price ?? 0) * (1 + Number(editProfitPct || 0) / 100)).toFixed(2) }}
+                            {{ line.currency_code || '' }}
+                          </div>
+                          <div class="text-caption tf-ar-bills__muted">
+                            Base: {{ (line.unit_price ?? 0).toFixed(2) }}
+                          </div>
                         </td>
                         <td class="text-right font-mono text-weight-medium">
                           {{
@@ -1195,6 +1271,7 @@
                       </tr>
                     </tbody>
                   </q-markup-table>
+                  </div>
                 </q-card>
               </div>
             </template>
@@ -1203,10 +1280,60 @@
           <TfEmptyState
             v-else
             class="col"
-            icon="ph ph-receipt"
-            title="Select a bundle or store order"
-            message="Choose a bundle or a store order on the left to view details or create draft AR bills."
+            :icon="workspaceTab === 'bundles' ? 'ph ph-paperclip' : 'ph ph-storefront'"
+            :title="workspaceTab === 'bundles' ? 'Select a bundle' : 'Select a store order'"
+            :message="
+              workspaceTab === 'bundles'
+                ? 'Choose a bundle on the left to inspect packing boxes, bundled bills, or add an AR cargo bill.'
+                : 'Choose a store order on the left to view existing AR bills or create a new draft AR bill.'
+            "
           />
+          </div>
+
+          <!-- STICKY BOTTOM ACTION BAR FOR MODE A -->
+          <div
+            v-if="activeView === 'order' && selectedOrderGroup && selectableLinesForGroup(selectedOrderGroup).length > 0"
+            class="tf-ar-bills__sticky-bar row items-center justify-between q-gutter-sm q-pt-sm q-mt-xs flex-shrink-0 wrap"
+          >
+            <div class="row items-center q-gutter-md text-body2 wrap">
+              <span>
+                Selected: <strong class="font-mono">{{ createSelectedLines.length }}</strong>
+              </span>
+              <span>
+                Items:
+                <strong class="font-mono">
+                  {{ createSourceSubtotal.toFixed(2) }} {{ createSourceCurrency }}
+                </strong>
+              </span>
+              <span>
+                After {{ Number(createProfitPct || 0) }}%:
+                <strong class="font-mono">
+                  {{ createAfterProfitSubtotal.toFixed(2) }} {{ createSourceCurrency }}
+                </strong>
+              </span>
+              <span>
+                Bill total:
+                <strong class="font-mono text-primary">{{ createBdtTotal.toFixed(0) }} BDT</strong>
+              </span>
+              <span v-if="!createGate.ok && createSelectedLines.length > 0" class="text-negative text-caption">
+                {{ createGate.reason }}
+              </span>
+              <span
+                v-else-if="createSelectedLines.length > 0 && createSourceCurrency !== 'BDT' && createEffectiveRate <= 0"
+                class="text-warning text-caption"
+              >
+                Enter conversion rate to create bill.
+              </span>
+            </div>
+            <TfBtn
+              variant="primary"
+              size="md"
+              icon="ph ph-receipt"
+              label="Create draft AR bill"
+              :loading="createMutation.isPending.value"
+              :disable="!canCreateSubmit"
+              @click="onCreateSubmit"
+            />
           </div>
         </div>
       </template>
@@ -1296,7 +1423,7 @@
         <q-card-section>
           <div class="text-h6">Create AR Cargo Bill</div>
           <div class="text-caption tf-ar-bills__muted">
-            Creates an AR cargo bill and staples it to {{ bundleDetail?.bundle.bundle_no }}.
+            Creates an AR cargo bill and assigns it to {{ bundleDetail?.bundle.bundle_no }}.
           </div>
         </q-card-section>
         <q-card-section class="q-gutter-sm">
@@ -1363,7 +1490,7 @@
           <TfBtn variant="tertiary" label="Cancel" @click="showCreateCargoDialog = false" />
           <TfBtn
             variant="primary"
-            label="Create & staple cargo bill"
+            label="Create & assign cargo bill"
             :disable="!canSubmitCargo"
             :loading="createCargoMutation.isPending.value"
             @click="createCargoMutation.mutate()"
@@ -1430,6 +1557,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/vue-query';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+import TfDrawerSectionTabs, { type TfDrawerSectionTab } from 'src/components/ui/TfDrawerSectionTabs.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
@@ -1443,6 +1571,7 @@ import {
   type KernelBillBundleListItem,
 } from 'src/modules/finance/submodules/bills_pays/repositories/billBundleRepository';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
+import { billsRepository } from 'src/modules/finance/submodules/bills_pays/repositories/billsRepository';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { ppPeopleRepository } from '../repositories/ppPeopleRepository';
 import { ppPurchaseRequestRepository } from '../repositories/ppPurchaseRequestRepository';
@@ -1462,6 +1591,10 @@ import {
   type PpArStoreOrderGroupRow,
 } from '../repositories/ppBillsRepository';
 import { sumBundleBoxWeightKg } from '../utils/bundleWeight';
+import {
+  downloadBundleAllBillsPdf,
+  type BundlePdfBillEntry,
+} from '../utils/buildBundleAllBillsPdf';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
 import { gatePpArBillSelection } from '../utils/ppArBillSelection';
@@ -1566,9 +1699,10 @@ const initialActiveView: 'order' | 'bundle' | 'bill' | null =
           ? 'bill'
           : null;
 
-const splitterModel = ref(22);
+const splitterModel = ref(26);
 const selectedCustomerId = ref<number | null>(initialCustomerId);
 const customerSearch = ref('');
+const workspaceTab = ref<string | number>(initialActiveView === 'bundle' ? 'bundles' : 'orders');
 const activeView = ref<'order' | 'bundle' | 'bill' | null>(initialActiveView);
 const selectedOrderKey = ref<string | null>(initialActiveView === 'order' ? initialOrderKey : null);
 const selectedBundleId = ref<number | null>(initialActiveView === 'bundle' ? initialBundleId : null);
@@ -1699,11 +1833,43 @@ const selectedOrderGroup = computed(
 
 watch(selectedCustomerId, (newId, oldId) => {
   if (newId === oldId) return;
+  workspaceTab.value = 'orders';
   activeView.value = null;
   selectedOrderKey.value = null;
   selectedBundleId.value = null;
   selectedBillId.value = null;
+  createTargetBundleId.value = null;
+  createRate.value = null;
+  createNote.value = '';
+  createApplyProfitOnFees.value = true;
 });
+
+const workspaceTabs = computed<TfDrawerSectionTab[]>(() => [
+  {
+    name: 'orders',
+    icon: 'ph ph-storefront',
+    label: 'Store Orders & Billing',
+    count: storeOrderGroups.value.length,
+    activeColor: 'primary',
+  },
+  {
+    name: 'bundles',
+    icon: 'ph ph-paperclip',
+    label: 'Bundles & Cargo',
+    count: bundles.value.length,
+    activeColor: 'secondary',
+  },
+]);
+
+const onWorkspaceTabChange = (tab: string | number) => {
+  if (tab === 'orders') {
+    if (activeView.value === 'bundle') {
+      activeView.value = selectedOrderKey.value ? 'order' : null;
+    }
+  } else if (activeView.value === 'order') {
+    activeView.value = selectedBundleId.value != null ? 'bundle' : null;
+  }
+};
 
 watch(
   [selectedCustomerId, activeView, selectedOrderKey, selectedBundleId, selectedBillId],
@@ -1743,11 +1909,13 @@ watch(
 );
 
 const selectBundle = (bundleId: number) => {
+  workspaceTab.value = 'bundles';
   activeView.value = 'bundle';
   selectedBundleId.value = bundleId;
 };
 
 const selectStoreOrder = (key: string) => {
+  workspaceTab.value = 'orders';
   activeView.value = 'order';
   selectedOrderKey.value = key;
 };
@@ -1769,21 +1937,38 @@ watch(
   },
   { immediate: true },
 );
-const createRate = ref<number>(1);
+const createRate = ref<number | null>(null);
 const createNote = ref('');
 const createTargetBundleId = ref<number | null>(null);
 const createShippingFee = ref<number>(0);
 const createTaxFee = ref<number>(0);
 const createOtherFee = ref<number>(0);
-const createApplyProfitOnFees = ref(false);
+const createApplyProfitOnFees = ref(true);
 const createApFeeAllocations = ref<PpArApFeeAllocation[]>([]);
 const extrasAutoAppliedSig = ref('');
 const bulkOrderNoInput = ref('');
 const inlineBundleTargetByBillId = reactive<Record<number, number | null>>({});
 
+const resetCreateFormState = () => {
+  for (const k of Object.keys(createBillQty)) delete createBillQty[Number(k)];
+  createProfitPct.value = Number(selectedCustomer.value?.profit_rate ?? 8);
+  createRate.value = null;
+  createNote.value = '';
+  createTargetBundleId.value = null;
+  createShippingFee.value = 0;
+  createTaxFee.value = 0;
+  createOtherFee.value = 0;
+  createApplyProfitOnFees.value = true;
+  createApFeeAllocations.value = [];
+  extrasAutoAppliedSig.value = '';
+  bulkOrderNoInput.value = '';
+};
+
 watch(
-  () => selectedOrderGroup.value,
-  (grp) => {
+  () => selectedOrderGroup.value?.key ?? null,
+  () => {
+    const grp = selectedOrderGroup.value;
+    resetCreateFormState();
     if (!grp) {
       createSelectedIds.value = [];
       return;
@@ -1793,12 +1978,6 @@ watch(
     for (const l of selectable) {
       createBillQty[l.id] = ppArBillableQty(l);
     }
-    createShippingFee.value = 0;
-    createTaxFee.value = 0;
-    createOtherFee.value = 0;
-    createApFeeAllocations.value = [];
-    extrasAutoAppliedSig.value = '';
-    bulkOrderNoInput.value = '';
   },
   { immediate: true },
 );
@@ -2157,9 +2336,8 @@ const createMutation = useMutation({
   onSuccess: async ({ res, bundleDetailRes, tId, custId, profId, seq }) => {
     if (seq !== latestArPageSeq) return;
     showSuccessNotification(`Created draft AR bill ${res.invoice_no ?? `#${res.bill_id}`}.`);
-    createNote.value = '';
     createSelectedIds.value = [];
-    for (const k of Object.keys(createBillQty)) delete createBillQty[Number(k)];
+    resetCreateFormState();
     if (bundleDetailRes?.bundle?.id) {
       patchArBundlesCache(tId, profId, bundleDetailRes);
     }
@@ -2181,9 +2359,13 @@ const onCreateSubmit = () => {
   createMutation.mutate();
 };
 
-const groupBillIds = computed(() =>
-  (selectedOrderGroup.value?.bills ?? []).map((b) => b.bill_id),
-);
+const groupBillIds = computed(() => {
+  const ids = new Set((selectedOrderGroup.value?.bills ?? []).map((b) => b.bill_id));
+  if (activeView.value === 'bill' && selectedBillId.value != null) {
+    ids.add(selectedBillId.value);
+  }
+  return [...ids];
+});
 
 const groupCreditNotesQuery = useQuery({
   queryKey: computed(() => [
@@ -2423,6 +2605,96 @@ const bundleDetailQuery = useQuery({
 
 const bundleDetail = computed(() => bundleDetailQuery.data.value ?? null);
 
+const sortedBundleBills = computed(() => {
+  const bills = bundleDetail.value?.bills ?? [];
+  return [...bills].sort((a, b) => {
+    const aCargo = a.kind === 'proxy_purchase_ar_cargo' ? 0 : 1;
+    const bCargo = b.kind === 'proxy_purchase_ar_cargo' ? 0 : 1;
+    return aCargo - bCargo;
+  });
+});
+
+const downloadingBundlePdf = ref(false);
+
+const onDownloadBundlePdf = async () => {
+  const tId = tenantId.value;
+  const detail = bundleDetail.value;
+  if (tId == null || !detail || sortedBundleBills.value.length === 0 || downloadingBundlePdf.value) {
+    return;
+  }
+  downloadingBundlePdf.value = true;
+  try {
+    const entries: BundlePdfBillEntry[] = await Promise.all(
+      sortedBundleBills.value.map(async (item): Promise<BundlePdfBillEntry> => {
+        if (item.kind === 'proxy_purchase_ar_cargo') {
+          const cargo = await ppBillsRepository.getArCargoBill(tId, item.bill_id);
+          return { kind: 'cargo', detail: cargo };
+        }
+        const product = await ppBillsRepository.getArBill(tId, item.bill_id);
+        const host = typeof item.meta?.pp_store_host === 'string' ? item.meta.pp_store_host : null;
+        const orderNo =
+          typeof item.meta?.pp_origin_order_number === 'string'
+            ? item.meta.pp_origin_order_number
+            : null;
+        return {
+          kind: 'product',
+          detail: product,
+          storeHost: host,
+          orderNo,
+        };
+      }),
+    );
+    await downloadBundleAllBillsPdf({
+      bundleDetail: detail,
+      customerName: selectedCustomerName.value,
+      sortedBills: sortedBundleBills.value,
+      entries,
+    });
+  } catch (err: unknown) {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not download bundle PDF.');
+  } finally {
+    downloadingBundlePdf.value = false;
+  }
+};
+
+const deleteDraftBillMutation = useMutation({
+  mutationFn: async (billId: number) => {
+    const tId = tenantId.value;
+    const custId = selectedCustomerId.value;
+    const bndId = selectedBundleId.value;
+    await billsRepository.deleteDraftBill(billId);
+    return { billId, tId, custId, bndId };
+  },
+  onSuccess: async ({ billId, tId, custId, bndId }) => {
+    showSuccessNotification('Draft bill deleted.');
+    if (activeView.value === 'bill' && selectedBillId.value === billId) {
+      selectedBillId.value = null;
+      activeView.value =
+        workspaceTab.value === 'bundles' && bndId != null
+          ? 'bundle'
+          : selectedOrderKey.value
+            ? 'order'
+            : null;
+    }
+    if (tId != null) {
+      await markOffscreenArListsStale(tId);
+      if (bndId != null) {
+        // bandwidth-ok: deleting a bundled draft bill updates bundle bill list and totals
+        await queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tId, bndId] });
+      }
+      if (custId != null) {
+        // bandwidth-ok: deleting a draft bill restores available line quantities in store order groups
+        await queryClient.invalidateQueries({
+          queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tId, custId),
+        });
+      }
+    }
+  },
+  onError: (err: unknown) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not delete draft bill.');
+  },
+});
+
 const updateBundleStatusMutation = useMutation({
   mutationFn: async (status: 'open' | 'closed') => {
     const id = tenantId.value;
@@ -2554,14 +2826,14 @@ const createBundleMutation = useMutation({
 const showCreateCargoDialog = ref(false);
 const cargoWeightKg = ref<number>(0);
 const cargoRatePerKg = ref<number>(0);
-const cargoCurrency = ref('BDT');
+const cargoCurrency = ref('GBP');
 const cargoExchangeRate = ref<number>(1);
 const cargoNote = ref('');
 
 const openCreateCargoDialog = async () => {
   cargoWeightKg.value = 0;
   cargoRatePerKg.value = 0;
-  cargoCurrency.value = 'BDT';
+  cargoCurrency.value = 'GBP';
   cargoExchangeRate.value = 1;
   cargoNote.value = '';
   showCreateCargoDialog.value = true;
@@ -2603,7 +2875,7 @@ const createCargoMutation = useMutation({
     const custId = selectedCustomerId.value;
     const bndId = selectedBundleId.value;
     if (id == null || custId == null || bndId == null) throw new Error('Missing context');
-    return ppBillsRepository.createArCargoBill({
+    const res = await ppBillsRepository.createArCargoBill({
       tenantId: id,
       customerGroupId: custId,
       weightKg: Number(cargoWeightKg.value),
@@ -2613,11 +2885,16 @@ const createCargoMutation = useMutation({
       note: cargoNote.value.trim() || null,
       bundleId: bndId,
     });
+    return { res, tId: id, bndId };
   },
-  onSuccess: async (res) => {
+  onSuccess: async ({ res, tId, bndId }) => {
     showCreateCargoDialog.value = false;
     showSuccessNotification(`Created AR cargo bill ${res.invoice_no ?? `#${res.bill_id}`}.`);
-    await invalidateCustomerQueries();
+    await Promise.all([
+      markOffscreenArListsStale(tId),
+      // bandwidth-ok: creating cargo bill adds a new bill and updates totals on the active bundle
+      queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tId, bndId] }),
+    ]);
   },
   onError: (err: unknown) => {
     showErrorNotification(err instanceof Error ? err.message : 'Could not create AR cargo bill.');
@@ -2628,6 +2905,16 @@ const openBillDetail = (billId: number) => {
   const rawSlug = route.params.slug;
   const slug = typeof rawSlug === 'string' && rawSlug.length > 0 ? rawSlug : undefined;
   void router.push(billDetailRoute(billId, slug));
+};
+
+const openBillDetailInNewTab = (billId: number) => {
+  const rawSlug = route.params.slug;
+  const slug = typeof rawSlug === 'string' && rawSlug.length > 0 ? rawSlug : undefined;
+  const resolved = router.resolve(billDetailRoute(billId, slug));
+  const popup = window.open(resolved.href, '_blank', 'noopener,noreferrer');
+  if (!popup) {
+    void router.push(billDetailRoute(billId, slug));
+  }
 };
 
 const openArBillPrint = (billId: number) => {
@@ -2670,6 +2957,38 @@ const editBillListRow = computed(() => {
     if (found) return found;
   }
   return null;
+});
+
+const editBillActionRow = computed<PpArBillListRow | null>(() => {
+  if (editBillListRow.value) return editBillListRow.value;
+  const h = editBillHeader.value;
+  if (!h) return null;
+  const total = Number(h.total_amount ?? 0);
+  const due = Number(h.due_amount ?? 0);
+  return {
+    bill_id: h.bill_id,
+    kind: 'proxy_purchase_ar',
+    invoice_no: h.invoice_no ?? null,
+    status: h.status,
+    currency_code: h.currency_code ?? 'BDT',
+    invoice_date: h.invoice_date ?? null,
+    note: h.note ?? null,
+    total_amount: total,
+    paid_amount: Math.max(0, total - due),
+    due_amount: due,
+    written_off_amount: 0,
+    created_at: '',
+    updated_at: '',
+    meta: {},
+    counterparty_profile_id: null,
+    pp_customer_group_id: selectedCustomerId.value,
+    customer_group_name: selectedCustomerName.value,
+    pp_store_host: null,
+    pp_origin_order_number: null,
+    pp_ar_bill_group_key: null,
+    pp_is_group_charges_bill: false,
+    bundles: [],
+  };
 });
 
 watch(
@@ -2930,6 +3249,18 @@ const updateBillMutation = useMutation({
 .tf-ar-bills__pane {
   height: 100%;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.tf-ar-bills__card-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tf-ar-bills__table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
 }
 
 .tf-ar-bills__list-pane {
@@ -2937,8 +3268,13 @@ const updateBillMutation = useMutation({
   gap: 8px;
 }
 
-.tf-ar-bills__bundles-scroll {
-  max-height: 240px;
+.tf-ar-bills__sticky-bar {
+  border-top: 1px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.2));
+  background: var(--tf-surface-card, transparent);
+}
+
+.tf-ar-bills__summary-strip {
+  border-top: 1px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.16));
 }
 
 .tf-ar-bills__detail-pane {
@@ -2962,10 +3298,6 @@ const updateBillMutation = useMutation({
   width: 11.5rem;
 }
 
-.tf-ar-bills__field-ccy {
-  width: 8.5rem;
-}
-
 .tf-ar-bills__bundle-select {
   width: 14rem;
 }
@@ -2981,14 +3313,14 @@ const updateBillMutation = useMutation({
 }
 
 .tf-ar-bills__status-cell {
-  padding: 0 !important;
+  padding: 6px 8px !important;
   vertical-align: middle;
   text-align: center;
 }
 
 .tf-ar-bills__status-fill {
-  padding: 8px;
-  min-height: 100%;
+  padding: 6px 10px;
+  border-radius: var(--tf-radius-sm, 6px);
   text-align: center;
 }
 
@@ -3008,38 +3340,66 @@ const updateBillMutation = useMutation({
 
 .tf-ar-bills__tree-store-row {
   background: var(--tf-surface-subtle, rgba(128, 128, 128, 0.05));
-  min-height: 28px;
-  padding-top: 2px;
-  padding-bottom: 2px;
+  min-height: 32px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
 .tf-ar-bills__tree-children {
-  margin-left: 8px;
-  padding-left: 6px;
+  margin-left: 10px;
+  padding-left: 8px;
+  padding-top: 2px;
+  padding-bottom: 4px;
   border-left: 1px dashed var(--tf-border-subtle, rgba(128, 128, 128, 0.3));
 }
 
 .tf-ar-bills__tree-order-row {
   border-radius: var(--tf-radius-sm, 6px);
-  margin: 1px 2px 1px 0;
-  min-height: 28px;
-  padding-top: 2px;
-  padding-bottom: 2px;
+  margin: 2px 2px 2px 0;
+  min-height: 32px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
 .tf-ar-bills__tree-bills {
-  margin-left: 8px;
-  padding-left: 6px;
-  margin-bottom: 2px;
-  border-left: 1px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.24));
+  margin-left: 16px;
+  padding-left: 8px;
+  margin-top: 2px;
+  margin-bottom: 6px;
+  border-left: 2px solid var(--tf-border-subtle, rgba(128, 128, 128, 0.24));
 }
 
 .tf-ar-bills__tree-bill-row {
   border-radius: var(--tf-radius-sm, 6px);
-  margin: 0 2px 0 0;
-  min-height: 28px;
-  padding-top: 2px;
-  padding-bottom: 2px;
+  margin: 2px 2px 2px 0;
+  min-height: 44px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.tf-ar-bills__bundle-row {
+  min-height: 48px;
+  padding: 8px 10px;
+}
+
+.tf-ar-bills__tree-bill-meta {
+  width: 100%;
+  gap: 6px;
+}
+
+.tf-ar-bills__kind-chip {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 3px 6px;
+  line-height: 1.1;
+}
+
+.tf-ar-bills__ready-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  line-height: 1.1;
 }
 
 .tf-ar-bills__tree-label {
