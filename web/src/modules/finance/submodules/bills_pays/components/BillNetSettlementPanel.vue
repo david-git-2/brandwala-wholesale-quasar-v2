@@ -2,11 +2,11 @@
   <div class="bill-net-settlement-panel">
     <div class="text-overline text-grey-7 q-mb-xs">Money summary</div>
     <div
-      v-if="isDualCurrency && invoiceRate"
+      v-if="isDualCurrency && effectiveRate"
       class="text-caption text-grey-7 q-mb-xs bill-total-row"
     >
       <span>Rate</span>
-      <span class="font-mono">{{ invoiceRate }} BDT per 1 {{ invoiceCurrencyLabel }}</span>
+      <span class="font-mono">{{ formatRate(effectiveRate) }} BDT per 1 {{ invoiceCurrencyLabel }}</span>
     </div>
     <div v-if="loading" class="text-caption text-grey-6">Loading balances…</div>
     <template v-else-if="balances">
@@ -28,7 +28,7 @@
       </div>
       <div class="bill-total-row">
         <span>{{ paidLabel }}</span>
-        <DualAmountCell :display="dualAmount(balances.paid_amount)" />
+        <DualAmountCell :display="dualAmount(balances.paid_amount, 'paid')" />
       </div>
       <div v-if="writtenOffAmount > 0" class="bill-total-row text-grey-8">
         <span>Written off</span>
@@ -154,6 +154,29 @@ const invoiceCurrency = computed(() => {
 const invoiceCurrencyLabel = computed(() => settlementCurrencyDisplayLabel(invoiceCurrency.value));
 
 const invoiceRate = computed(() => apBillPaperConversionRate(props.channelMeta ?? null));
+
+const hasLegacyApPaper = computed(() => {
+  const fromPaper = Math.max(0, Number(apBillPaperForeignTotal(props.channelMeta ?? null) ?? 0));
+  return fromPaper > 0;
+});
+
+/** Kernel foreign-currency bill where `balances` amounts are in foreign currency, not BDT. */
+const isKernelForeignBill = computed(
+  () => props.isAp && !hasLegacyApPaper.value && invoiceCurrency.value !== 'BDT',
+);
+
+const effectiveRate = computed((): number | null => {
+  if (invoiceRate.value != null && invoiceRate.value > 0) return invoiceRate.value;
+  const fromBalances = Number(props.balances?.effective_books_rate ?? 0);
+  if (Number.isFinite(fromBalances) && fromBalances > 0 && Math.abs(fromBalances - 1) > 0.0001) {
+    return fromBalances;
+  }
+  return null;
+});
+
+const formatRate = (rate: number) =>
+  Number(rate).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 6 });
+
 const foreignPaperTotal = computed(() => {
   const fromPaper = Math.max(0, Number(apBillPaperForeignTotal(props.channelMeta ?? null) ?? 0));
   if (fromPaper > 0) return fromPaper;
@@ -169,7 +192,11 @@ const isDualCurrency = computed(
 );
 
 const foreignFaceOnly = computed(
-  () => props.isAp && invoiceCurrency.value !== 'BDT' && !isDualCurrency.value,
+  () =>
+    props.isAp &&
+    invoiceCurrency.value !== 'BDT' &&
+    !isDualCurrency.value &&
+    !isKernelForeignBill.value,
 );
 
 const amountAfterNotes = computed(() => {
@@ -187,14 +214,44 @@ const writtenOffAmount = computed(() => {
 
 const stillOwedBooks = computed(() => {
   if (!props.balances) return 0;
+  if (isKernelForeignBill.value) {
+    return Math.max(0, Number(props.balances.due_amount) || 0);
+  }
   return Math.max(0, Number(props.balances.open_books ?? props.balances.due_amount) || 0);
 });
 
-function booksToForeignFace(books: number, hint?: 'original' | 'due'): number {
+function kernelForeignToBdt(amount: number, hint?: 'original' | 'paid' | 'due'): number | null {
+  const a = Number(amount) || 0;
+  if (Math.abs(a) < 0.0001) return 0;
+  if (hint === 'original' && props.balances?.books_total_amount != null) {
+    const bt = Number(props.balances.books_total_amount);
+    if (Number.isFinite(bt) && bt > 0) return bt;
+  }
+  if (hint === 'paid' && props.balances?.settlement_books_amount != null) {
+    const sb = Number(props.balances.settlement_books_amount);
+    if (Number.isFinite(sb) && sb > 0) return sb;
+  }
+  if (
+    !hint &&
+    props.balances?.books_total_amount != null &&
+    Math.abs(a - (Number(props.balances.original_total) || 0)) < 0.005
+  ) {
+    const bt = Number(props.balances.books_total_amount);
+    if (Number.isFinite(bt) && bt > 0) return bt;
+  }
+  const rate = effectiveRate.value;
+  if (rate != null && rate > 0) {
+    return Math.round(a * rate * 100) / 100;
+  }
+  return null;
+}
+
+function booksToForeignFace(books: number, hint?: 'original' | 'paid' | 'due'): number {
   const code = invoiceCurrency.value;
   const foreignTotal = foreignPaperTotal.value;
   const b = Math.max(0, Number(books) || 0);
   if (!isDualCurrency.value) return b;
+  if (isKernelForeignBill.value) return b;
 
   if (hint === 'original' && props.balances) {
     const originalBooks = Number(props.balances.original_total) || 0;
@@ -215,9 +272,16 @@ function booksToForeignFace(books: number, hint?: 'original' | 'due'): number {
   return apBooksToSettlementAmount(b, props.channelMeta ?? null, foreignTotal, code);
 }
 
-function dualAmount(books: number, hint?: 'original' | 'due'): DualAmountDisplay {
+function dualAmount(books: number, hint?: 'original' | 'paid' | 'due'): DualAmountDisplay {
   const b = Number(books) || 0;
   const code = invoiceCurrency.value;
+  if (isKernelForeignBill.value) {
+    const bdt = kernelForeignToBdt(b, hint);
+    return {
+      primary: formatSettlementCurrencyAmount(b, code),
+      secondary: bdt != null ? formatAmountBdt(bdt) : null,
+    };
+  }
   if (foreignFaceOnly.value) {
     return { primary: formatSettlementCurrencyAmount(b, code), secondary: null };
   }
@@ -252,6 +316,11 @@ const notesAdjustmentCaption = computed(() => {
 function formatNoteDelta(label: string, books: number, subtract: boolean): string {
   const sign = subtract ? '−' : '+';
   const code = invoiceCurrency.value;
+  if (isKernelForeignBill.value) {
+    const bdt = kernelForeignToBdt(books);
+    const fxLabel = formatSettlementCurrencyAmount(books, code);
+    return bdt != null ? `${label} ${sign}${fxLabel} (${formatAmountBdt(bdt)})` : `${label} ${sign}${fxLabel}`;
+  }
   if (foreignFaceOnly.value) {
     return `${label} ${sign}${formatSettlementCurrencyAmount(books, code)}`;
   }

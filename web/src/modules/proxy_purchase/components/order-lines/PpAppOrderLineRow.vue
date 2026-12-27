@@ -376,29 +376,41 @@
         @click.stop
       >
         <div
-          v-if="apBills.length || arBills.length"
-          class="column items-center gap-xs pp-app-order-line-row__bills"
+          v-if="billItems.length"
+          class="column items-stretch q-gutter-y-xs pp-app-order-line-row__bills"
         >
-          <router-link
-            v-for="bill in apBills"
-            :key="`ap-${bill.bill_id}`"
-            class="pp-app-order-line-row__bill-link"
-            :to="billDetailRoute(bill.bill_id)"
-            target="_blank"
-            rel="noopener noreferrer"
+          <div
+            v-for="item in billItems"
+            :key="item.kind"
+            class="row items-center justify-between no-wrap q-gutter-x-xs pp-app-order-line-row__bill-item"
           >
-            AP {{ billLabel(bill) }}
-          </router-link>
-          <router-link
-            v-for="bill in arBills"
-            :key="`ar-${bill.bill_id}`"
-            class="pp-app-order-line-row__bill-link"
-            :to="billDetailRoute(bill.bill_id)"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            AR {{ billLabel(bill) }}
-          </router-link>
+            <q-chip
+              dense
+              square
+              size="sm"
+              :color="item.chipColor"
+              :text-color="item.chipTextColor"
+              class="pp-app-order-line-row__bill-chip q-ma-none"
+            >
+              <span class="text-weight-bold">{{ item.kindLabel }}</span>
+              <span class="q-mx-xs">·</span>
+              <span>{{ item.stateLabel }}</span>
+              <q-tooltip>{{ item.tooltip }}</q-tooltip>
+            </q-chip>
+            <TfBtn
+              v-if="item.billId != null"
+              variant="icon"
+              size="sm"
+              icon="ph ph-arrow-square-out"
+              class="pp-app-order-line-row__bill-btn shrink-0"
+              :to="billDetailRoute(item.billId)"
+              target="_blank"
+              rel="noopener noreferrer"
+              :aria-label="`Open ${item.kindLabel} bill`"
+            >
+              <q-tooltip>Open {{ item.kindLabel }} bill</q-tooltip>
+            </TfBtn>
+          </div>
         </div>
         <span v-else class="pp-app-order-line-row__empty">—</span>
       </div>
@@ -429,11 +441,8 @@ import {
 import { ppBucketInstructionsForLine } from '../../utils/ppBucketInstructions';
 import type { PpShipmentSelectOption } from '../../types/ppShipment';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
-import {
-  ppOrderLineApBills,
-  ppOrderLineArBills,
-  ppOrderLineBillLabel,
-} from '../../utils/ppOrderLineBills';
+import { resolvePpOrderLineBillItems } from '../../utils/ppOrderLineBills';
+import type { PpShipment } from '../../types/ppShipment';
 import type {
   PpOrderLine,
   PpStaffOrderLineUpdatePayload,
@@ -447,6 +456,7 @@ const props = defineProps<{
   updating?: boolean;
   supplierOptions: SelectOption[];
   shipmentOptions: PpShipmentSelectOption[];
+  shipmentsById?: Map<number, PpShipment>;
   supplierLoading?: boolean;
   shipmentLoading?: boolean;
 }>();
@@ -508,9 +518,9 @@ const customerLabel = computed(() => {
   return `#${props.line.pp_customer_group_id}`;
 });
 
-const apBills = computed(() => ppOrderLineApBills(props.line));
-const arBills = computed(() => ppOrderLineArBills(props.line));
-const billLabel = ppOrderLineBillLabel;
+const billItems = computed(() =>
+  resolvePpOrderLineBillItems(props.line, props.shipmentsById),
+);
 
 const customerDescription = computed(() => props.line.description?.trim() || '');
 
@@ -790,7 +800,7 @@ const onCurrencyChange = (value: string | null) => {
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
     minmax(11.5rem, 1.15fr)
-    minmax(10rem, 1.05fr);
+    minmax(12.5rem, 1.25fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -860,17 +870,20 @@ const onCurrencyChange = (value: string | null) => {
   justify-content: center;
 }
 
-.pp-app-order-line-row__bill-link {
+.pp-app-order-line-row__bill-item {
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--q-primary);
-  text-decoration: none;
-  font-weight: 600;
+}
+
+.pp-app-order-line-row__bill-chip {
   font-size: 11px;
-  line-height: 1.25;
+  height: 20px;
+  border-radius: var(--tf-radius-sm);
+}
+
+.pp-app-order-line-row__bill-btn {
+  min-width: 22px;
+  min-height: 22px;
 }
 
 .pp-app-order-line-row__cell--quantities,

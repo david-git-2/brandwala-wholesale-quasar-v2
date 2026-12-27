@@ -271,6 +271,10 @@ const props = defineProps<{
   draftRows?: BillAdjustmentDraftRow[];
   /** Kernel bill detail bundle lines when channel_meta has no ap_paper. */
   deskBillLines?: ApBillDeskLineRow[];
+  /** Effective BDT conversion rate for kernel foreign-currency bills. */
+  conversionRate?: number | null;
+  /** Total in BDT for kernel foreign-currency bills. */
+  booksTotalAmount?: number | null;
 }>();
 
 const emit = defineEmits<{
@@ -295,6 +299,16 @@ const kernelDeskPaper = computed((): ApBillPaperBucketLines | null => {
   if (rows.length === 0) return null;
   const ccy = (rows[0]?.currency_code ?? 'BDT').toUpperCase();
   const foreignTotal = rows.reduce((s, l) => s + Number(l.line_total_amount), 0);
+  const rate =
+    ccy !== 'BDT' && props.conversionRate != null && Number(props.conversionRate) > 0
+      ? Number(props.conversionRate)
+      : undefined;
+  const bdtTotal =
+    ccy !== 'BDT' && props.booksTotalAmount != null && Number(props.booksTotalAmount) > 0
+      ? Number(props.booksTotalAmount)
+      : rate != null
+        ? Math.round(foreignTotal * rate * 100) / 100
+        : Number(props.totalAmount ?? foreignTotal);
   return {
     paper: props.apKind ?? 'material',
     lines: rows.map((l) => ({
@@ -304,7 +318,8 @@ const kernelDeskPaper = computed((): ApBillPaperBucketLines | null => {
     })),
     currency_code: ccy,
     foreign_total: foreignTotal,
-    bdt_amount: Number(props.totalAmount ?? foreignTotal),
+    conversion_rate: rate,
+    bdt_amount: bdtTotal,
     mixed_currencies: false,
   };
 });

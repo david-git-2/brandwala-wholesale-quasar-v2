@@ -142,6 +142,7 @@
                 :updating="updatingLineId === line.id"
                 :supplier-options="supplierOptions"
                 :shipment-options="shipmentOptions"
+                :shipments-by-id="shipmentsById"
                 :supplier-loading="supplierGroupsQuery.isPending.value"
                 :shipment-loading="shipmentsQuery.isPending.value"
                 @edit="emit('edit', $event)"
@@ -184,6 +185,7 @@ import type {
 import { ppOrderLineHostLabel } from '../../utils/ppOrderLineUrl';
 import { PP_ORDER_LINE_CURRENCY_OPTIONS } from '../../utils/ppOrderLineCurrencies';
 import type { PpStaffOrderLineBulkPatch } from '../../types/ppPurchaseRequest';
+import type { PpShipment } from '../../types/ppShipment';
 import PpAppOrderLineRow from './PpAppOrderLineRow.vue';
 import PpBulkOrderParcelDialog from './PpBulkOrderParcelDialog.vue';
 
@@ -342,6 +344,14 @@ const supplierOptions = computed(() => [
 const shipmentOptions = computed(() =>
   buildPpShipmentSelectOptions(shipmentsQuery.data.value ?? []),
 );
+
+const shipmentsById = computed(() => {
+  const map = new Map<number, PpShipment>();
+  for (const s of shipmentsQuery.data.value ?? []) {
+    map.set(s.id, s);
+  }
+  return map;
+});
 
 const allSelected = computed(
   () => props.lines.length > 0 && props.lines.every((line) => selectedSet.value.has(line.id)),
@@ -526,7 +536,7 @@ defineExpose({
     minmax(3.5rem, 0.5fr)
     minmax(6.5rem, 0.72fr)
     minmax(11.5rem, 1.15fr)
-    minmax(10rem, 1.05fr);
+    minmax(12.5rem, 1.25fr);
   align-items: stretch;
 }
 

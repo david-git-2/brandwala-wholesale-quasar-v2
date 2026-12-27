@@ -25,13 +25,13 @@
           v-if="row.due_amount > 0 && row.invoice_status === 'issued'"
           class="meta-item meta-due"
         >
-          Due {{ formatAmountBdt(row.due_amount) }}
+          Due {{ formatSettlementCurrencyAmount(row.due_amount, row.currency_code ?? 'BDT') }}
         </span>
       </div>
     </div>
     <div class="invoice-aside">
       <span class="text-weight-bold text-slate-800" style="font-size: 12px">
-        {{ formatAmountBdt(row.total_amount) }}
+        {{ formatSettlementCurrencyAmount(row.total_amount, row.currency_code ?? 'BDT') }}
       </span>
       <span class="status-pill" :class="`status-pill--${statusSlug}`">
         <q-icon :name="statusIcon" size="12px" class="status-icon" />
@@ -53,7 +53,7 @@ import {
   invoiceListStatusLabel,
   invoiceListStatusSlug,
 } from 'src/modules/finance/submodules/bills_pays/utils/invoiceListDisplay';
-import { formatAmountBdt } from 'src/utils/currency';
+import { formatSettlementCurrencyAmount } from 'src/utils/currency';
 
 const props = withDefaults(
   defineProps<{

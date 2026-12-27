@@ -297,6 +297,8 @@
             :ap-kind="bill.source_key ?? bill.ap_kind"
             :total-amount="bill.total_amount"
             :desk-bill-lines="bundleQuery.data.value?.billLines"
+            :conversion-rate="netBalances?.effective_books_rate ?? null"
+            :books-total-amount="netBalances?.books_total_amount ?? null"
           />
           <div class="row justify-end q-mt-md">
             <div class="bill-totals-panel">

@@ -130,15 +130,23 @@ AS $$
         'entry_id', bs.id,
         'payment_id', bs.pays_id,
         'payment_date', COALESCE(p.payment_date, bs.created_at::date),
-        'amount', bs.allocated_amount,
-        'receipt_amount', bs.allocated_amount,
+        'amount', COALESCE(NULLIF(bs.allocated_books_amount, 0), bs.allocated_amount),
+        'receipt_amount', COALESCE(
+          NULLIF(p.books_amount, 0),
+          NULLIF(bs.allocated_books_amount, 0),
+          bs.allocated_amount
+        ),
         'voided_at', CASE WHEN p.status = 'voided' THEN p.updated_at ELSE NULL END,
         'method', NULL,
         'note', p.meta->>'note',
         'write_off_reason', NULL,
         'settlement_currency_code', p.currency_code,
         'foreign_amount', p.amount,
-        'exchange_rate', p.exchange_rate,
+        'exchange_rate', CASE
+          WHEN upper(coalesce(p.currency_code, 'BDT')) <> 'BDT'
+            THEN COALESCE(NULLIF(p.books_rate, 0), NULLIF(p.exchange_rate, 0), 1)
+          ELSE p.exchange_rate
+        END,
         'instruments', '[]'::jsonb,
         'payment_source', 'kernel',
         'related_invoice_no', NULL,
