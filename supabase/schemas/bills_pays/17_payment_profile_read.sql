@@ -788,6 +788,7 @@ DECLARE
   v_from_pid bigint;
   v_to_pid bigint;
   v_allocs jsonb := '[]'::jsonb;
+  v_paired_deposit jsonb := NULL;
 BEGIN
   IF p_pays_id IS NULL OR p_pays_id <= 0 THEN
     RETURN jsonb_build_object('success', false, 'error', 'invalid pays_id');
@@ -853,6 +854,29 @@ BEGIN
  WHERE bs.pays_id = v_pay.id
    AND bs.settlement_kind = 'pay';
 
+  IF v_pay.kind = 'payment' AND nullif(btrim(coalesce(v_pay.idempotency_key, '')), '') IS NOT NULL THEN
+    SELECT jsonb_build_object(
+      'id', dep.id,
+      'amount', dep.amount,
+      'currency_code', coalesce(dep.currency_code, 'BDT'),
+      'books_amount', dep.books_amount,
+      'books_rate', dep.books_rate,
+      'to_profile_id', dep.to_profile_id,
+      'to_profile_name', (SELECT pr.name FROM public.profiles pr WHERE pr.id = dep.to_profile_id),
+      'to_bundle', public._kernel_cash_bundle_detail_json(dep.to_cash_bundle_id),
+      'to_balance_after', dep.to_balance_after,
+      'method_code', dep.meta->>'method_code',
+      'source', dep.meta->>'source'
+    )
+    INTO v_paired_deposit
+    FROM money_kernel.pays dep
+    WHERE dep.tenant_id = v_pay.tenant_id
+      AND dep.kind = 'deposit'
+      AND dep.idempotency_key = v_pay.idempotency_key || '-collect'
+    ORDER BY dep.id DESC
+    LIMIT 1;
+  END IF;
+
   RETURN jsonb_build_object(
     'success', true,
     'spine', 'kernel',
@@ -885,7 +909,8 @@ BEGIN
       FROM public.bd_banks bb
       WHERE bb.id = nullif(v_pay.meta->>'bd_bank_id', '')::bigint
     ),
-    'allocations', v_allocs
+    'allocations', v_allocs,
+    'paired_deposit', v_paired_deposit
   );
 END;
 $$;

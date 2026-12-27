@@ -368,6 +368,20 @@ const withdraw = async (input: {
   return (data as Record<string, unknown> | null) ?? {};
 };
 
+const voidPays = async (input: {
+  tenantId: number;
+  paysId: number;
+  reason?: string | null;
+}): Promise<Record<string, unknown>> => {
+  const { data, error } = await db.rpc(MONEY_KERNEL_WRITE_RPC.voidPays, {
+    p_tenant_id: input.tenantId,
+    p_pays_id: input.paysId,
+    p_reason: input.reason ?? undefined,
+  });
+  if (error) throw error;
+  return (data as Record<string, unknown> | null) ?? {};
+};
+
 const revertPays = async (input: {
   tenantId: number;
   paysId: number;
@@ -613,6 +627,7 @@ export const moneyKernelRepository = {
   deposit,
   depositBatch,
   withdraw,
+  voidPays,
   revertPays,
   listProfileCashbookBundles,
   closeCashBundle,

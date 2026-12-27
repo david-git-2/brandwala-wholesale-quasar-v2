@@ -168,6 +168,9 @@ export type PpShipmentPnlBillRow = {
   total_amount: number;
   bdt_amount: number;
   fx_rate?: number | null;
+  weight_kg?: number | null;
+  cargo_rate_per_kg?: number | null;
+  txn_currency_code?: string | null;
   paid_amount: number;
   due_amount: number;
 };

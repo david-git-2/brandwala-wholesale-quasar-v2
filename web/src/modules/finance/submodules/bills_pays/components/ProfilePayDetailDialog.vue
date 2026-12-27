@@ -1,29 +1,42 @@
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)">
-    <q-card class="profile-pay-detail-dialog column no-wrap" style="width: min(520px, 95vw); max-height: 85vh">
-      <q-card-section class="row items-center q-pb-sm">
-        <div class="col text-h6">Transaction details</div>
-        <q-btn flat round dense icon="ph ph-x" aria-label="Close" @click="close" />
-      </q-card-section>
+  <AppResizableOverlayPanel
+    :model-value="modelValue"
+    side="right"
+    :default-width="520"
+    :min-width="380"
+    :max-width="760"
+    storage-key="tf_pay_detail_panel_w"
+    aria-label="Transaction details"
+    @update:model-value="$emit('update:modelValue', $event)"
+  >
+    <div
+      class="row items-center justify-between q-px-md q-py-sm"
+      style="border-bottom: 1px solid var(--tf-neutral-border)"
+    >
+      <div>
+        <div class="text-subtitle1 text-weight-bold">Transaction details</div>
+        <div v-if="row" class="text-caption text-grey-7">Pay #{{ row.id }}</div>
+      </div>
+      <TfBtn variant="icon" icon="ph ph-x" aria-label="Close" @click="close" />
+    </div>
 
-      <q-separator />
-
-      <q-card-section v-if="!row" class="text-caption text-grey-7">
+    <div class="col scroll q-pa-md">
+      <div v-if="!row" class="text-caption text-grey-7">
         No transaction selected.
-      </q-card-section>
+      </div>
 
-      <q-card-section v-else-if="detailQuery.isPending.value" class="flex flex-center q-py-xl">
+      <div v-else-if="detailQuery.isPending.value" class="flex flex-center q-py-xl">
         <q-spinner color="primary" size="32px" />
-      </q-card-section>
+      </div>
 
-      <q-card-section
+      <div
         v-else-if="detailQuery.isError.value"
         class="text-caption text-negative"
       >
         {{ detailErrorMessage }}
-      </q-card-section>
+      </div>
 
-      <q-card-section v-else class="col scroll q-pt-sm q-gutter-y-md">
+      <div v-else class="q-gutter-y-md">
         <header class="profile-pay-detail-dialog__summary">
           <div class="row items-center wrap q-gutter-xs q-mb-xs">
             <span class="profile-pay-detail-dialog__pay-id">Pay #{{ row.id }}</span>
@@ -58,7 +71,31 @@
           :rows="noteRows"
         />
 
-        <section v-if="bundleRows.length">
+        <section v-if="pairedDeposit">
+          <ProfilePayDetailSectionTitle
+            title="Transactions"
+            caption="Two-step flow: BDT deposit into BW pot, then GBP payment to supplier"
+          />
+          <q-list dense bordered separator class="rounded-borders profile-pay-detail-dialog__card">
+            <q-item v-for="(tx, i) in twoStepTransactions" :key="`tx-${i}`" dense class="q-py-xs">
+              <q-item-section>
+                <q-item-label class="text-weight-medium">{{ tx.title }}</q-item-label>
+                <q-item-label caption>{{ tx.subtitle }}</q-item-label>
+                <q-item-label v-if="tx.balanceLine" caption class="tf-num text-grey-7">
+                  {{ tx.balanceLine }}
+                </q-item-label>
+              </q-item-section>
+              <q-item-section side class="text-right">
+                <q-item-label class="tf-num text-weight-bold text-grey-9">{{ tx.amount }}</q-item-label>
+                <q-item-label v-if="tx.fxLine" caption class="tf-num text-grey-7">
+                  {{ tx.fxLine }}
+                </q-item-label>
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </section>
+
+        <section v-else-if="bundleRows.length">
           <ProfilePayDetailSectionTitle
             title="Cash bundles"
             caption="Which location / currency pot changed, and balance after this pay"
@@ -100,27 +137,55 @@
           :rows="extraMetaRows"
           mono
         />
-      </q-card-section>
+      </div>
+    </div>
 
-      <q-separator />
-      <q-card-actions align="right">
-        <TfBtn variant="tertiary" size="sm" label="Close" @click="close" />
-      </q-card-actions>
-    </q-card>
-  </q-dialog>
+    <div
+      class="row items-center justify-between q-gutter-sm q-px-md q-py-sm"
+      style="border-top: 1px solid var(--tf-neutral-border)"
+    >
+      <div>
+        <TfBtn
+          v-if="canVoidPayment"
+          variant="danger"
+          size="md"
+          icon="ph ph-arrow-counter-clockwise"
+          :label="pairedDeposit ? 'Void & revert both' : 'Void payment'"
+          :loading="voidPayMutation.isPending.value"
+          @click="voidConfirmOpen = true"
+        />
+      </div>
+      <TfBtn variant="tertiary" size="md" label="Close" @click="close" />
+    </div>
+  </AppResizableOverlayPanel>
+
+  <ProfilePayRevertDialog
+    v-model="voidConfirmOpen"
+    :loading="voidPayMutation.isPending.value"
+    :title="pairedDeposit ? 'Void payment & revert deposit?' : 'Void payment?'"
+    :description="voidConfirmDescription"
+    :confirm-label="pairedDeposit ? 'Void & revert both' : 'Void payment'"
+    @confirm="onConfirmVoidPayment"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useQuery } from '@tanstack/vue-query';
+import { computed, ref } from 'vue';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import AppResizableOverlayPanel from 'src/components/ui/AppResizableOverlayPanel.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import ProfilePayDetailSection from './ProfilePayDetailSection.vue';
 import ProfilePayDetailSectionTitle from './ProfilePayDetailSectionTitle.vue';
+import ProfilePayRevertDialog from './ProfilePayRevertDialog.vue';
 import { formatBdtTaka, formatSettlementCurrencyAmount } from 'src/utils/currency';
+import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { cashbookRepository, type ProfileKernelPayDetail } from '../repositories/cashbookRepository';
-import type { PayListRow } from '../repositories/paysRepository';
+import { moneyKernelRepository } from '../repositories/moneyKernelRepository';
+import { createPayIdempotencyKey, type PayListRow } from '../repositories/paysRepository';
+import { billsQueryKeys } from '../services/billsQueryKeys';
 import { cashbookQueryKeys } from '../services/cashbookQueryKeys';
+import { usePaymentsVoidAccess } from '../composables/usePaymentsVoidAccess';
 import {
   payFromToLine,
   payIsInflowForProfile,
@@ -143,6 +208,9 @@ const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 
 const row = computed(() => props.row);
 const amountMode = computed(() => props.amountMode ?? 'original');
+const queryClient = useQueryClient();
+const paymentsVoidAccess = usePaymentsVoidAccess();
+const voidConfirmOpen = ref(false);
 
 const detailQuery = useQuery({
   queryKey: computed(() =>
@@ -165,9 +233,23 @@ const detailErrorMessage = computed(() => {
   return err instanceof Error ? err.message : 'Could not load details.';
 });
 
+const mergedPayRow = computed((): PayListRow | null => {
+  const r = props.row;
+  if (!r) return null;
+  const k = kernelPay.value;
+  if (!k) return r;
+  return {
+    ...r,
+    from_profile_id: k.from_profile_id ?? r.from_profile_id,
+    to_profile_id: k.to_profile_id ?? r.to_profile_id,
+    from_profile_name: k.from_profile_name ?? r.from_profile_name,
+    to_profile_name: k.to_profile_name ?? r.to_profile_name,
+  };
+});
+
 const fromToLine = computed(() =>
-  props.row
-    ? payFromToLine(props.row, props.viewedProfileId, props.viewedProfileDisplayName)
+  mergedPayRow.value
+    ? payFromToLine(mergedPayRow.value, props.viewedProfileId, props.viewedProfileDisplayName)
     : '',
 );
 
@@ -188,14 +270,14 @@ const summarySubtitle = computed(() => {
 });
 
 const amountLine = computed(() => {
-  const r = props.row;
+  const r = mergedPayRow.value;
   if (!r) return '';
   const parts = paySignedAmountParts(r, props.viewedProfileId, amountMode.value);
   return `${parts.sign}${parts.symbol} ${parts.amount}`;
 });
 
 const amountToneClass = computed(() => {
-  const r = props.row;
+  const r = mergedPayRow.value;
   if (!r) return '';
   return payIsInflowForProfile(r, props.viewedProfileId) ? 'text-positive' : 'text-negative';
 });
@@ -209,23 +291,23 @@ const booksAmountLine = computed(() => {
 
 const howTheyPaidRows = computed((): DetailRow[] => {
   const rows: DetailRow[] = [];
-  const method = String(
-    props.row?.method ?? meta.value.method_code ?? meta.value.collection_method ?? '',
-  ).trim();
+  const method = metaText(
+    props.row?.method ?? meta.value.method_code ?? meta.value.collection_method,
+  );
   if (method) rows.push({ label: 'Method', value: titleCase(method) });
 
-  const bankName = String(kernelPay.value?.bank_name ?? meta.value.bank_name ?? '').trim();
+  const bankName = metaText(kernelPay.value?.bank_name ?? meta.value.bank_name);
   if (bankName) {
     rows.push({ label: 'Bank', value: bankName });
   }
 
-  const chequeNumber = String(meta.value.cheque_number ?? '').trim();
+  const chequeNumber = metaText(meta.value.cheque_number);
   if (chequeNumber) rows.push({ label: 'Cheque number', value: chequeNumber });
 
-  const chequeDate = String(meta.value.cheque_date ?? meta.value.instrument_date ?? '').trim();
+  const chequeDate = metaText(meta.value.cheque_date ?? meta.value.instrument_date);
   if (chequeDate) rows.push({ label: 'Cheque / transfer date', value: chequeDate });
 
-  const instrumentRef = String(meta.value.instrument_reference ?? '').trim();
+  const instrumentRef = metaText(meta.value.instrument_reference);
   if (instrumentRef) rows.push({ label: 'Cheque memo or trx ID', value: instrumentRef });
 
   return rows;
@@ -233,10 +315,10 @@ const howTheyPaidRows = computed((): DetailRow[] => {
 
 const noteRows = computed((): DetailRow[] => {
   const rows: DetailRow[] = [];
-  const paymentRef = String(props.row?.reference ?? meta.value.reference ?? '').trim();
+  const paymentRef = metaText(props.row?.reference ?? meta.value.reference);
   if (paymentRef) rows.push({ label: 'Payment reference', value: paymentRef });
 
-  const note = String(props.row?.note ?? meta.value.note ?? meta.value.notes ?? '').trim();
+  const note = metaText(props.row?.note ?? meta.value.note ?? meta.value.notes);
   if (note) rows.push({ label: 'Staff note', value: note });
 
   if (props.row?.related_invoice_no) {
@@ -265,6 +347,115 @@ const recordRows = computed((): DetailRow[] => {
   return rows;
 });
 
+const pairedDeposit = computed(() => kernelPay.value?.paired_deposit ?? null);
+
+const canVoidPayment = computed(() => {
+  const k = kernelPay.value;
+  if (!k || !paymentsVoidAccess.value) return false;
+  if (k.kind !== 'payment' || k.status !== 'posted') return false;
+  if (k.reverted_at || props.row?.reverted_at || k.is_reversal) return false;
+  return true;
+});
+
+const voidConfirmDescription = computed(() => {
+  const k = kernelPay.value;
+  const dep = pairedDeposit.value;
+  if (!k) return '';
+  if (dep) {
+    return `This will void Pay #${k.id} (restoring the bill due amount) and revert the paired deposit Pay #${dep.id}.`;
+  }
+  return `This will void Pay #${k.id}, reverse the cash bundle transfer, and restore the due amount on the bill.`;
+});
+
+const voidPayMutation = useMutation({
+  mutationFn: async (reason: string) => {
+    const k = kernelPay.value;
+    if (!k) throw new Error('Payment details not loaded.');
+    await moneyKernelRepository.voidPays({
+      tenantId: props.operatingTenantId,
+      paysId: k.id,
+      reason,
+    });
+    const dep = pairedDeposit.value;
+    if (dep?.id) {
+      await moneyKernelRepository.revertPays({
+        tenantId: props.operatingTenantId,
+        paysId: dep.id,
+        reason,
+        idempotencyKey: createPayIdempotencyKey(),
+      });
+    }
+    return { hadPairedDeposit: Boolean(dep?.id) };
+  },
+  onSuccess: ({ hadPairedDeposit }) => {
+    voidConfirmOpen.value = false;
+    showSuccessNotification(
+      hadPairedDeposit ? 'Payment voided and paired deposit reverted.' : 'Payment voided.',
+    );
+    void queryClient.invalidateQueries({ queryKey: cashbookQueryKeys.root });
+    void queryClient.invalidateQueries({ queryKey: billsQueryKeys.root });
+    close();
+  },
+  onError: (error: unknown) => {
+    showErrorNotification(error instanceof Error ? error.message : 'Could not void payment.');
+  },
+});
+
+const onConfirmVoidPayment = (reason: string) => {
+  void voidPayMutation.mutateAsync(reason);
+};
+
+const twoStepTransactions = computed(() => {
+  const k = kernelPay.value;
+  const dep = pairedDeposit.value;
+  if (!k || !dep) return [];
+
+  const depCcy = dep.to_bundle?.currency_code ?? dep.currency_code ?? 'BDT';
+  const depOwner = dep.to_profile_name?.trim() || 'Tenant';
+  const depLoc = dep.to_bundle?.location_name || dep.to_bundle?.location_code || 'Pot';
+  const depBalance =
+    dep.to_balance_after != null
+      ? formatSettlementCurrencyAmount(dep.to_balance_after, depCcy)
+      : null;
+
+  const payCcy = k.currency_code ?? 'BDT';
+  const fromOwner = k.from_profile_name?.trim() || 'Tenant';
+  const toOwner = k.to_profile_name?.trim() || 'Supplier';
+  const fromLoc = k.from_bundle?.location_name || k.from_bundle?.location_code || 'Pot';
+  const toLoc = k.to_bundle?.location_name || k.to_bundle?.location_code || 'Pot';
+
+  const payBalances = [
+    k.from_balance_after != null
+      ? `${fromOwner}: ${formatSettlementCurrencyAmount(k.from_balance_after, k.from_bundle?.currency_code ?? payCcy)}`
+      : null,
+    k.to_balance_after != null
+      ? `${toOwner}: ${formatSettlementCurrencyAmount(k.to_balance_after, k.to_bundle?.currency_code ?? payCcy)}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return [
+    {
+      title: `1. External → ${depOwner}`,
+      subtitle: `Pay #${dep.id} · Deposit · ${depLoc} (${depCcy})`,
+      amount: formatSettlementCurrencyAmount(dep.amount, depCcy),
+      fxLine:
+        depCcy.toUpperCase() !== 'BDT'
+          ? `${formatBdtTaka(dep.books_amount)} @ ${dep.books_rate} BDT/${depCcy}`
+          : undefined,
+      balanceLine: depBalance ? `Balance after · ${depBalance}` : undefined,
+    },
+    {
+      title: `2. ${fromOwner} → ${toOwner}`,
+      subtitle: `Pay #${k.id} · Payment · ${fromLoc} → ${toLoc} (${payCcy})`,
+      amount: formatSettlementCurrencyAmount(k.amount, payCcy),
+      fxLine: undefined,
+      balanceLine: payBalances ? `Balance after · ${payBalances}` : undefined,
+    },
+  ];
+});
+
 const bundleRows = computed(() => {
   const k = kernelPay.value;
   if (!k) return [];
@@ -278,6 +469,7 @@ const bundleRows = computed(() => {
     direction: 'From' | 'To',
     b: typeof k.from_bundle,
     balanceAfter: number | null,
+    ownerName: string | null | undefined,
   ) => {
     if (!b?.bundle_id) return;
     const location = [b.location_name || b.location_code, b.currency_code].filter(Boolean).join(' · ');
@@ -288,24 +480,28 @@ const bundleRows = computed(() => {
         : b.amount != null
           ? formatSettlementCurrencyAmount(b.amount, currency)
           : '—';
+    const baseTitle = direction === 'From' ? 'Money out of' : 'Money into';
+    const owner = ownerName?.trim();
     out.push({
-      title: direction === 'From' ? 'Money out of' : 'Money into',
+      title: owner ? `${baseTitle} · ${owner}` : baseTitle,
       location: location || 'Bundle',
       balanceHint: `Balance after · ${balance}`,
     });
   };
-  pushBundle('From', k.from_bundle, k.from_balance_after);
-  pushBundle('To', k.to_bundle, k.to_balance_after);
+  pushBundle('From', k.from_bundle, k.from_balance_after, k.from_profile_name);
+  pushBundle('To', k.to_bundle, k.to_balance_after, k.to_profile_name);
   return out;
 });
 
-const allocationRows = computed(() =>
-  (kernelPay.value?.allocations ?? []).map((a) => ({
+const allocationRows = computed(() => {
+  const currency =
+    kernelPay.value?.currency_code ?? props.row?.settlement_currency_code ?? 'BDT';
+  return (kernelPay.value?.allocations ?? []).map((a) => ({
     id: `k-${a.bill_id}`,
     label: a.invoice_no || `Bill #${a.bill_id}`,
-    amount: formatBdtTaka(a.amount),
-  })),
-);
+    amount: formatSettlementCurrencyAmount(a.amount, currency),
+  }));
+});
 
 const META_SHOW_KEYS = new Set([
   'source',
@@ -326,12 +522,25 @@ const extraMetaRows = computed((): DetailRow[] => {
   const k = kernelPay.value;
   if (!k?.meta || typeof k.meta !== 'object') return [];
   return Object.entries(k.meta)
-    .filter(([key, val]) => !META_SHOW_KEYS.has(key) && val != null && String(val).trim() !== '')
+    .filter(([key, val]) => !META_SHOW_KEYS.has(key) && formatMetaValue(val) !== '')
     .map(([key, val]) => ({
       label: titleCase(key.replace(/_/g, ' ')),
-      value: typeof val === 'object' ? JSON.stringify(val) : String(val),
+      value: formatMetaValue(val),
     }));
 });
+
+function metaText(val: unknown): string {
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') {
+    return String(val).trim();
+  }
+  return '';
+}
+
+function formatMetaValue(val: unknown): string {
+  if (val == null) return '';
+  if (typeof val === 'object') return JSON.stringify(val);
+  return metaText(val);
+}
 
 function titleCase(raw: string): string {
   return raw
@@ -365,7 +574,7 @@ const close = () => emit('update:modelValue', false);
   letter-spacing: 0.04em;
   border: 1px solid var(--tf-neutral-border, #e7e1d8);
   border-radius: 6px;
-  background: #fff;
+  background: var(--tf-neutral-surface, #fff);
   color: var(--tf-neutral-chrome-text, #5c564e);
 }
 
@@ -376,6 +585,6 @@ const close = () => emit('update:modelValue', false);
 }
 
 .profile-pay-detail-dialog__card {
-  background: #fff;
+  background: var(--tf-neutral-surface, #fff);
 }
 </style>

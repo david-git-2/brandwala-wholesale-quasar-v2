@@ -675,6 +675,20 @@ export type ProfileKernelPayAllocation = {
   amount: number;
 };
 
+export type ProfileKernelPayPairedDeposit = {
+  id: number;
+  amount: number;
+  currency_code: string;
+  books_amount: number;
+  books_rate: number;
+  to_profile_id: number | null;
+  to_profile_name: string | null;
+  to_bundle: ProfileKernelPayBundleDetail | null;
+  to_balance_after: number | null;
+  method_code: string | null;
+  source: string | null;
+};
+
 export type ProfileKernelPayDetail = {
   success: boolean;
   error?: string;
@@ -704,6 +718,7 @@ export type ProfileKernelPayDetail = {
   reverses_pays_id: number | null;
   bank_name: string | null;
   allocations: ProfileKernelPayAllocation[];
+  paired_deposit?: ProfileKernelPayPairedDeposit | null;
 };
 
 const listProfileActivity = async (params: {

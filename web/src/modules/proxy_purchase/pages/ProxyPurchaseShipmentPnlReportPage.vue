@@ -335,7 +335,6 @@
           />
 
           <q-input
-            v-if="activeTab !== 'pnl'"
             v-model="ledgerSearch"
             dense
             outlined
@@ -349,79 +348,44 @@
           </q-input>
         </div>
 
+        <div class="row items-center justify-between wrap q-gutter-sm q-mb-sm q-px-xs">
+          <div class="row items-center q-gutter-sm">
+            <TfStatusBadge
+              :status="
+                activeTabSummary.totalCount > 0 && activeTabSummary.paidCount === activeTabSummary.totalCount
+                  ? 'paid'
+                  : activeTabSummary.paidCount > 0
+                    ? 'partial'
+                    : 'unpaid'
+              "
+              :label="`${activeTabSummary.paidCount} / ${activeTabSummary.totalCount} bills paid`"
+            />
+          </div>
+          <div class="row items-center q-gutter-md text-caption tf-num">
+            <span>
+              Total: <strong class="text-weight-bold">{{ fmtBdt(activeTabSummary.totalBdt) }}</strong>
+            </span>
+            <span class="text-positive">
+              Paid: <strong class="text-weight-bold">{{ fmtBdt(activeTabSummary.paidBdt) }}</strong>
+            </span>
+            <span :class="activeTabSummary.dueBdt > 0 ? 'text-warning' : 'text-grey-7'">
+              Due: <strong class="text-weight-bold">{{ fmtBdt(activeTabSummary.dueBdt) }}</strong>
+            </span>
+          </div>
+        </div>
+
         <div class="table-wrap">
-          <table v-if="activeTab === 'pnl'" class="ledger-table">
+          <table class="ledger-table">
             <thead>
               <tr>
-                <th>Category</th>
-                <th class="num">AR Revenue (BDT)</th>
-                <th class="num">AP Cost / Loss (BDT)</th>
-                <th class="num">Net (BDT)</th>
-                <th>Accounting Rule</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in pnlBreakdownRows" :key="row.category">
-                <td class="text-weight-medium">{{ row.category }}</td>
-                <td class="num">{{ fmtBdt(row.ar_bdt) }}</td>
-                <td class="num">{{ fmtBdt(row.ap_bdt) }}</td>
-                <td class="num" :class="row.net_bdt >= 0 ? 'text-positive' : 'text-negative'">
-                  {{ fmtSignedBdt(row.net_bdt) }}
-                </td>
-                <td class="muted-text">{{ row.note }}</td>
-              </tr>
-              <tr class="totals-row">
-                <td>Total Shipment P&amp;L</td>
-                <td class="num">{{ fmtBdt(summary.totalRevenueBdt) }}</td>
-                <td class="num">{{ fmtBdt(summary.totalCostBdt + summary.lossDamageCostBdt) }}</td>
-                <td class="num" :class="summary.netProfitBdt >= 0 ? 'text-positive' : 'text-negative'">
-                  {{ fmtSignedBdt(summary.netProfitBdt) }}
-                </td>
-                <td class="muted-text">Margin {{ summary.marginPct.toFixed(1) }}%</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <table v-else-if="activeTab === 'lines'" class="ledger-table">
-            <thead>
-              <tr>
-                <th>Customer</th>
-                <th>Item / Store</th>
-                <th>Shipped / Placed</th>
-                <th class="num">Local Recv</th>
-                <th class="num">Lost/Dmg</th>
-                <th class="num">AP Cost (BDT)</th>
-                <th class="num">AR Billed (BDT)</th>
-                <th class="num">Line Net (BDT)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in filteredOrderLines" :key="row.id">
-                <td class="text-weight-medium">{{ row.customer }}</td>
-                <td>{{ row.item }}</td>
-                <td class="font-mono">{{ row.qty_split }}</td>
-                <td class="num">{{ row.received_qty }}</td>
-                <td class="num" :class="row.damaged_lost_qty > 0 ? 'text-negative' : 'muted-text'">
-                  {{ row.damaged_lost_qty }}
-                </td>
-                <td class="num">{{ fmtBdt(row.ap_cost_bdt) }}</td>
-                <td class="num">{{ fmtBdt(row.ar_billed_bdt) }}</td>
-                <td class="num" :class="row.net_bdt >= 0 ? 'text-positive' : 'text-negative'">
-                  {{ fmtSignedBdt(row.net_bdt) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-
-          <table v-else class="ledger-table">
-            <thead>
-              <tr>
-                <th>Bill Kind</th>
                 <th>Invoice #</th>
                 <th>Status</th>
                 <th>Counterparty</th>
+                <th v-if="activeTab === 'ar_cargo_bills'" class="num">Weight</th>
                 <th class="num">Source</th>
-                <th class="num">Rate</th>
+                <th v-if="activeTab !== 'ar_product_bills'" class="num">
+                  {{ activeTab === 'ar_cargo_bills' ? 'Rate / kg' : 'Rate' }}
+                </th>
                 <th class="num">BDT</th>
                 <th class="num">Payment</th>
               </tr>
@@ -435,14 +399,22 @@
                 @click="openBill(row.id)"
                 @keydown.enter="openBill(row.id)"
               >
-                <td class="font-mono">{{ row.kind }}</td>
                 <td class="text-weight-medium font-mono text-primary">{{ row.invoice_no }}</td>
-                <td>{{ row.status }}</td>
+                <td>
+                  <TfStatusBadge :status="row.status" :label="billStatusLabel(row.status)" />
+                </td>
                 <td>{{ row.counterparty }}</td>
+                <td v-if="activeTab === 'ar_cargo_bills'" class="num font-mono">
+                  {{ row.weight_display }}
+                </td>
                 <td class="num">{{ row.amount_display }}</td>
-                <td class="num font-mono">{{ row.rate_display }}</td>
+                <td v-if="activeTab !== 'ar_product_bills'" class="num font-mono">
+                  {{ row.rate_display }}
+                </td>
                 <td class="num">{{ row.bdt_display }}</td>
-                <td class="num muted-text">{{ row.paid_due }}</td>
+                <td class="num">
+                  <TfStatusBadge :status="row.payment_badge_status" :label="row.paid_due" />
+                </td>
               </tr>
             </tbody>
           </table>
@@ -461,12 +433,13 @@ import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
+import { formatAmountBdt } from 'src/utils/currency';
 import { usePageBreadcrumbs } from 'src/composables/useBreadcrumbs';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
-import type { PpShipmentPnlBillRow, PpShipmentPnlOrderLineRow, PpShipmentStatus } from '../types/ppShipment';
+import type { PpShipmentPnlBillRow, PpShipmentStatus } from '../types/ppShipment';
 
 const route = useRoute();
 const router = useRouter();
@@ -598,10 +571,10 @@ const weightDeltaLabel = computed(() => {
 });
 
 const fmtBdt = (val: number) =>
-  `৳${Math.round(val).toLocaleString('en-US')}`;
+  `৳${formatAmountBdt(Math.round(val), { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
 const fmtSignedBdt = (val: number) =>
-  `${val >= 0 ? '+' : '-'}৳${Math.abs(Math.round(val)).toLocaleString('en-US')}`;
+  `${val >= 0 ? '+' : '-'}৳${formatAmountBdt(Math.abs(Math.round(val)), { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
 const fmtShortBdt = (val: number) => {
   const abs = Math.abs(val);
@@ -724,51 +697,11 @@ const unbilledDash = computed(() => {
 });
 
 // Ledger Tabs & Data
-const activeTab = ref<'pnl' | 'lines' | 'bills' | 'ap_product_bills' | 'cargo_ap_bills'>('pnl');
+const activeTab = ref<'ap_product_bills' | 'cargo_ap_bills' | 'ar_product_bills' | 'ar_cargo_bills'>(
+  'ap_product_bills',
+);
 const ledgerSearch = ref('');
 const copiedSummary = ref(false);
-
-interface PnlBreakdownRow {
-  category: string;
-  ar_bdt: number;
-  ap_bdt: number;
-  net_bdt: number;
-  note: string;
-}
-
-const pnlBreakdownRows = computed<PnlBreakdownRow[]>(() => {
-  const s0 = summary.value;
-  return [
-    {
-      category: 'Items (Product)',
-      ar_bdt: s0.arItemsBdt,
-      ap_bdt: s0.apItemsBdt,
-      net_bdt: s0.arItemsBdt - s0.apItemsBdt,
-      note: 'Includes unit_price vs web_purchase_price variance & profit %',
-    },
-    {
-      category: 'Store Extras (Shipping / Tax / Other)',
-      ar_bdt: s0.arExtrasBdt,
-      ap_bdt: s0.apExtrasBdt,
-      net_bdt: s0.arExtrasBdt - s0.apExtrasBdt,
-      note: 'Pro-rated across shipments sharing the same store AP bill',
-    },
-    {
-      category: 'Cargo Freight',
-      ar_bdt: s0.arCargoBdt,
-      ap_bdt: s0.apCargoBdt,
-      net_bdt: s0.arCargoBdt - s0.apCargoBdt,
-      note: 'Linked via pp_shipment.cargo_bill_id and AR cargo bills',
-    },
-    {
-      category: 'Loss / Damage Write-Offs',
-      ar_bdt: 0,
-      ap_bdt: s0.lossDamageCostBdt,
-      net_bdt: -s0.lossDamageCostBdt,
-      note: 'Unrecovered lost/damaged units after supplier refunds',
-    },
-  ];
-});
 
 interface DisplayBillRow {
   id: number;
@@ -776,75 +709,102 @@ interface DisplayBillRow {
   invoice_no: string;
   status: string;
   counterparty: string;
+  weight_display: string;
   amount_display: string;
   rate_display: string;
   bdt_display: string;
   paid_due: string;
+  payment_badge_status: string;
+  total_bdt: number;
+  paid_bdt: number;
+  due_bdt: number;
+  is_paid: boolean;
 }
 
-const orderLines = computed<PpShipmentPnlOrderLineRow[]>(() => report.value?.lines_json ?? []);
+const billStatusLabel = (raw: string): string => {
+  const s = (raw || '').trim().toLowerCase();
+  if (!s) return '—';
+  return s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
+};
 
 const formatBillRow = (b: PpShipmentPnlBillRow): DisplayBillRow => {
+  const isArCargo = b.kind === 'proxy_purchase_ar_cargo';
+  const weightKg = b.weight_kg != null && Number.isFinite(Number(b.weight_kg)) ? Number(b.weight_kg) : null;
+  const cargoRate =
+    b.cargo_rate_per_kg != null && Number.isFinite(Number(b.cargo_rate_per_kg))
+      ? Number(b.cargo_rate_per_kg)
+      : null;
+  const txnCcy = (b.txn_currency_code || '').trim().toUpperCase();
+  const weightDisplay = weightKg != null ? `${weightKg.toFixed(2)} kg` : '—';
+
   const amtFmt =
     b.currency_code === 'BDT'
       ? fmtBdt(b.total_amount)
       : `${b.currency_code} ${b.total_amount.toFixed(2)}`;
-  const rate =
-    b.fx_rate ??
-    (b.currency_code !== 'BDT' && b.total_amount > 0 ? b.bdt_amount / b.total_amount : null);
-  const rateDisplay =
-    b.currency_code === 'BDT'
-      ? '—'
-      : rate != null && rate > 0
-        ? rate.toFixed(2)
-        : '—';
+  const rate = b.fx_rate ?? null;
+
+  let rateDisplay = '—';
+  if (isArCargo && cargoRate != null) {
+    rateDisplay = txnCcy ? `${txnCcy} ${cargoRate.toFixed(2)}/kg` : `${cargoRate.toFixed(2)}/kg`;
+  } else if (b.currency_code !== 'BDT' && rate != null && rate > 0) {
+    rateDisplay = rate.toFixed(2);
+  }
   const paidPct = b.total_amount > 0 ? Math.round((b.paid_amount / b.total_amount) * 100) : 0;
   let paidDue = `${paidPct}% paid`;
-  if (b.due_amount <= 0.01 && b.total_amount > 0) {
+  let paymentBadgeStatus = 'partial';
+  if (b.status === 'voided' || b.status === 'cancelled') {
+    paidDue = billStatusLabel(b.status);
+    paymentBadgeStatus = b.status;
+  } else if (b.due_amount <= 0.01 && b.total_amount > 0) {
     paidDue = 'Paid 100%';
+    paymentBadgeStatus = 'paid';
   } else if (b.paid_amount <= 0) {
-    paidDue = `${b.status} (Unpaid)`;
+    paidDue = 'Unpaid';
+    paymentBadgeStatus = 'unpaid';
   } else {
     const dueStr =
       b.currency_code === 'BDT' ? fmtBdt(b.due_amount) : `${b.currency_code} ${b.due_amount.toFixed(2)}`;
     paidDue = `Due ${dueStr}`;
+    paymentBadgeStatus = 'partial';
   }
+  const paidRatio =
+    b.total_amount > 0 ? Math.min(1, Math.max(0, b.paid_amount / b.total_amount)) : 0;
+  const paidBdt = b.bdt_amount * paidRatio;
+  const dueBdt = Math.max(0, b.bdt_amount - paidBdt);
+  const isPaid =
+    b.status !== 'voided' && b.status !== 'cancelled' && b.due_amount <= 0.01 && b.total_amount > 0;
+
   return {
     id: b.id,
     kind: b.kind,
     invoice_no: b.invoice_no,
     status: b.status,
     counterparty: b.counterparty,
+    weight_display: weightDisplay,
     amount_display: amtFmt,
     rate_display: rateDisplay,
     bdt_display: fmtBdt(b.bdt_amount),
     paid_due: paidDue,
+    payment_badge_status: paymentBadgeStatus,
+    total_bdt: b.bdt_amount,
+    paid_bdt: paidBdt,
+    due_bdt: dueBdt,
+    is_paid: isPaid,
   };
 };
 
 const bills = computed<DisplayBillRow[]>(() => (report.value?.bills_json ?? []).map(formatBillRow));
 
-const filteredOrderLines = computed(() => {
-  const q = ledgerSearch.value.trim().toLowerCase();
-  if (!q) return orderLines.value;
-  return orderLines.value.filter(
-    (r) => r.customer.toLowerCase().includes(q) || r.item.toLowerCase().includes(q),
-  );
-});
-
-const filterBillRows = (rows: DisplayBillRow[], query: string): DisplayBillRow[] => {
-  if (!query) return rows;
-  return rows.filter(
+const filterBillRows = (list: DisplayBillRow[], q: string): DisplayBillRow[] => {
+  if (!q) return list;
+  return list.filter(
     (r) =>
-      r.invoice_no.toLowerCase().includes(query) ||
-      r.kind.toLowerCase().includes(query) ||
-      r.counterparty.toLowerCase().includes(query),
+      r.invoice_no.toLowerCase().includes(q) ||
+      r.counterparty.toLowerCase().includes(q) ||
+      r.kind.toLowerCase().includes(q) ||
+      r.status.toLowerCase().includes(q),
   );
 };
-
-const filteredBills = computed(() =>
-  filterBillRows(bills.value, ledgerSearch.value.trim().toLowerCase()),
-);
 
 const filteredApProductBills = computed(() =>
   filterBillRows(
@@ -860,10 +820,40 @@ const filteredCargoApBills = computed(() =>
   ),
 );
 
+const filteredArProductBills = computed(() =>
+  filterBillRows(
+    bills.value.filter((r) => r.kind === 'proxy_purchase_ar'),
+    ledgerSearch.value.trim().toLowerCase(),
+  ),
+);
+
+const filteredArCargoBills = computed(() =>
+  filterBillRows(
+    bills.value.filter((r) => r.kind === 'proxy_purchase_ar_cargo'),
+    ledgerSearch.value.trim().toLowerCase(),
+  ),
+);
+
 const displayedBills = computed(() => {
-  if (activeTab.value === 'ap_product_bills') return filteredApProductBills.value;
   if (activeTab.value === 'cargo_ap_bills') return filteredCargoApBills.value;
-  return filteredBills.value;
+  if (activeTab.value === 'ar_product_bills') return filteredArProductBills.value;
+  if (activeTab.value === 'ar_cargo_bills') return filteredArCargoBills.value;
+  return filteredApProductBills.value;
+});
+
+const activeTabSummary = computed(() => {
+  const rows = displayedBills.value;
+  return rows.reduce(
+    (acc, r) => {
+      acc.totalCount += 1;
+      if (r.is_paid) acc.paidCount += 1;
+      acc.totalBdt += r.total_bdt;
+      acc.paidBdt += r.paid_bdt;
+      acc.dueBdt += r.due_bdt;
+      return acc;
+    },
+    { totalCount: 0, paidCount: 0, totalBdt: 0, paidBdt: 0, dueBdt: 0 },
+  );
 });
 
 const openBill = (billId: number) => {
@@ -874,11 +864,10 @@ const openBill = (billId: number) => {
 };
 
 const ledgerTabs = computed(() => [
-  { name: 'pnl', label: 'P&L Statement' },
-  { name: 'lines', label: `Order Lines (${filteredOrderLines.value.length})` },
-  { name: 'bills', label: `Linked Bills (${filteredBills.value.length})` },
   { name: 'ap_product_bills', label: `AP Bills Product (${filteredApProductBills.value.length})` },
   { name: 'cargo_ap_bills', label: `Cargo AP Bills (${filteredCargoApBills.value.length})` },
+  { name: 'ar_product_bills', label: `Customer AR Product (${filteredArProductBills.value.length})` },
+  { name: 'ar_cargo_bills', label: `Customer AR Cargo (${filteredArCargoBills.value.length})` },
 ]);
 
 async function copySummary() {
@@ -900,42 +889,17 @@ async function copySummary() {
 }
 
 function exportActiveTabCsv() {
-  let headers: string[] = [];
-  let lines: string[][] = [];
-  if (activeTab.value === 'pnl') {
-    headers = ['Category', 'AR Revenue (BDT)', 'AP Cost / Loss (BDT)', 'Net (BDT)', 'Note'];
-    lines = pnlBreakdownRows.value.map((r) => [
-      r.category,
-      String(r.ar_bdt),
-      String(r.ap_bdt),
-      String(r.net_bdt),
-      r.note,
-    ]);
-  } else if (activeTab.value === 'lines') {
-    headers = ['Customer', 'Item', 'Shipped/Placed', 'Local Recv', 'Lost/Dmg', 'AP Cost', 'AR Billed', 'Net'];
-    lines = filteredOrderLines.value.map((r) => [
-      r.customer,
-      r.item,
-      r.qty_split,
-      String(r.received_qty),
-      String(r.damaged_lost_qty),
-      String(r.ap_cost_bdt),
-      String(r.ar_billed_bdt),
-      String(r.net_bdt),
-    ]);
-  } else {
-    headers = ['Bill Kind', 'Invoice #', 'Status', 'Counterparty', 'Source', 'Rate', 'BDT', 'Payment'];
-    lines = displayedBills.value.map((r) => [
-      r.kind,
-      r.invoice_no,
-      r.status,
-      r.counterparty,
-      r.amount_display,
-      r.rate_display,
-      r.bdt_display,
-      r.paid_due,
-    ]);
-  }
+  const headers = ['Bill Kind', 'Invoice #', 'Status', 'Counterparty', 'Source', 'Rate', 'BDT', 'Payment'];
+  const lines = displayedBills.value.map((r) => [
+    r.kind,
+    r.invoice_no,
+    r.status,
+    r.counterparty,
+    r.amount_display,
+    r.rate_display,
+    r.bdt_display,
+    r.paid_due,
+  ]);
   const csv = [headers, ...lines]
     .map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
     .join('\n');
