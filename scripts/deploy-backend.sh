@@ -45,7 +45,10 @@ generate_prod_types() {
   supabase_cmd gen types typescript --linked --schema public > web/src/types/database.types.ts
 }
 
-deploy_progress_init 5 "Backend Production Deploy"
+deploy_progress_init 6 "Backend Production Deploy"
+
+deploy_step "Run backend tests" node "${ROOT_DIR}/scripts/test-backend.mjs"
+TEMP_LOGS+=("${DEPLOY_LAST_LOG}")
 
 deploy_step "Switch environment to prod" bash "${ROOT_DIR}/scripts/env-switch.sh" prod
 TEMP_LOGS+=("${DEPLOY_LAST_LOG}")

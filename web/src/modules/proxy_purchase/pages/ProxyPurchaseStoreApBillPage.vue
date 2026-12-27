@@ -10,6 +10,8 @@
         options-dense
         clearable
         use-input
+        fill-input
+        hide-selected
         input-debounce="0"
         label="Select store"
         :options="filteredStoreOptions"

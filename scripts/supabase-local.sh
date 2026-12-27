@@ -196,11 +196,54 @@ cmd_reset() {
 
 cmd_migrate() {
   require_local_running
-  echo "Applying pending migrations to local DB (include-all for out-of-order files)…"
-  supabase_cli migration up --local --include-all
-  cmd_reload_postgrest_schema
-  cmd_configure_notification_dispatch
-  cmd_types_local
+
+  # shellcheck source=scripts/lib/deploy-ui.sh
+  source "${ROOT_DIR}/scripts/lib/deploy-ui.sh"
+
+  local temp_logs=()
+  cleanup_migrate_logs() {
+    for f in "${temp_logs[@]:-}"; do
+      [[ -n "${f}" && -f "${f}" ]] && rm -f "${f}"
+    done
+  }
+  trap cleanup_migrate_logs EXIT
+
+  deploy_progress_init 5 "Backend Local"
+
+  deploy_step "Run backend tests" node "${ROOT_DIR}/scripts/test-backend.mjs"
+  temp_logs+=("${DEPLOY_LAST_LOG}")
+
+  deploy_step "Apply local migrations" supabase_cli migration up --local --include-all
+  local migrate_log="${DEPLOY_LAST_LOG}"
+  temp_logs+=("${migrate_log}")
+
+  local applied_migrations=""
+  if [[ -n "${migrate_log}" && -f "${migrate_log}" ]]; then
+    applied_migrations="$(grep -E 'Applying migration |Local database is up to date' "${migrate_log}" || true)"
+  fi
+
+  deploy_step "Reload PostgREST schema" cmd_reload_postgrest_schema
+  temp_logs+=("${DEPLOY_LAST_LOG}")
+
+  deploy_step "Configure notification dispatch" cmd_configure_notification_dispatch
+  temp_logs+=("${DEPLOY_LAST_LOG}")
+
+  deploy_step "Regenerate local TypeScript types" cmd_types_local
+  temp_logs+=("${DEPLOY_LAST_LOG}")
+
+  echo ""
+  echo "══════════════════════════════════════════════════════════════"
+  echo "  Local backend ready"
+  echo "══════════════════════════════════════════════════════════════"
+  echo "  Tests              all passed"
+  if [[ -n "${applied_migrations}" ]]; then
+    while IFS= read -r line; do
+      echo "  Migration          ${line}"
+    done <<< "${applied_migrations}"
+  fi
+  echo "  Types              web/src/types/database.types.ts"
+  echo "══════════════════════════════════════════════════════════════"
+  echo ""
 }
 
 cmd_reload_postgrest_schema() {

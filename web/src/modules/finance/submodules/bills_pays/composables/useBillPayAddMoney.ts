@@ -21,7 +21,11 @@ export function useBillPayAddMoney(options: {
   const active = ref(false);
   const locationPointId = ref<number | null>(null);
   const bundleId = ref<number | null>(null);
-  const booksRate = ref<number | null>(1);
+  const isBdt = computed(
+    () => options.billCurrency.value.trim().toUpperCase() === 'BDT',
+  );
+
+  const booksRate = ref<number | null>(isBdt.value ? 1 : null);
   const depositRequiresBundlePick = ref(false);
   const depositAmount = ref<number | null>(null);
   const depositAmountTouched = ref(false);
@@ -96,10 +100,6 @@ export function useBillPayAddMoney(options: {
     return Math.round(Math.min(due, available) * 100) / 100;
   });
 
-  const isBdt = computed(
-    () => options.billCurrency.value.trim().toUpperCase() === 'BDT',
-  );
-
   const submitDisabledReason = computed((): string | null => {
     if (!active.value) return null;
     if (locationPointId.value == null) return 'Choose a deposit location.';
@@ -126,6 +126,9 @@ export function useBillPayAddMoney(options: {
   const open = (prefillAmount?: number | null) => {
     active.value = true;
     depositAmountTouched.value = false;
+    if (!isBdt.value && booksRate.value === 1) {
+      booksRate.value = null;
+    }
     const fallback = options.billDue.value > 0 ? options.billDue.value : null;
     depositAmount.value =
       prefillAmount != null && prefillAmount > 0 ? prefillAmount : fallback;

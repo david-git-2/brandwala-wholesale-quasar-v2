@@ -1,7 +1,7 @@
 -- AR collect + allocate must be one transaction (task 132).
 BEGIN;
 
-SELECT plan(4);
+SELECT plan(5);
 
 CREATE TEMP TABLE cap_ctx (
   tenant_id bigint,
@@ -121,6 +121,69 @@ SELECT is(
   true,
   'retry of collect+pay is idempotent'
 );
+
+-- Foreign-currency AP bill (proxy_purchase_ap) collect+pay registers books_rate on bundle, pays, settlement, and bill meta
+DO $$
+DECLARE
+  c cap_ctx;
+  v_fx_bill bigint;
+  v_res jsonb;
+  v_pay_rate numeric;
+  v_bundle_rate numeric;
+  v_alloc_books numeric;
+  v_bill_meta_rate numeric;
+  v_view_rate numeric;
+BEGIN
+  SELECT * INTO c FROM cap_ctx;
+
+  INSERT INTO money_kernel.bills (
+    tenant_id, kind, status, invoice_no, invoice_date,
+    from_profile_id, to_profile_id, counterparty_profile_id,
+    currency_code, total_amount, paid_amount, due_amount,
+    source_type, meta
+  ) VALUES (
+    c.tenant_id, 'proxy_purchase_ap', 'issued', 'AP-PP-TEST-FX-1', current_date,
+    c.cust_prof_id, c.cust_prof_id, c.cust_prof_id,
+    'GBP', 35.9900, 0.0000, 35.9900,
+    'proxy_purchase', '{"pp_store_host":"shop.mango.com"}'::jsonb
+  ) RETURNING id INTO v_fx_bill;
+
+  v_res := public.rpc_collect_and_pay_bills(
+    c.tenant_id,
+    c.cust_prof_id,
+    35.9900,
+    jsonb_build_array(jsonb_build_object('bill_id', v_fx_bill, 'amount', 35.9900)),
+    'GBP',
+    NULL,
+    NULL,
+    NULL,
+    '{}'::jsonb,
+    '{"source":"bill_pay_add_money"}'::jsonb,
+    'cap-fx-166',
+    35.9900,
+    'main',
+    166.000000
+  );
+
+  SELECT books_rate INTO v_pay_rate
+    FROM money_kernel.pays WHERE id = (v_res ->> 'pays_id')::bigint;
+  SELECT books_rate INTO v_bundle_rate
+    FROM money_kernel.cash_bundles WHERE id = (v_res ->> 'cash_bundle_id')::bigint;
+  SELECT allocated_books_amount INTO v_alloc_books
+    FROM money_kernel.bill_settlements WHERE bill_id = v_fx_bill AND pays_id = (v_res ->> 'pays_id')::bigint;
+  SELECT (meta ->> 'books_exchange_rate')::numeric INTO v_bill_meta_rate
+    FROM money_kernel.bills WHERE id = v_fx_bill;
+  SELECT books_exchange_rate INTO v_view_rate
+    FROM public.bills WHERE id = v_fx_bill;
+
+  IF v_pay_rate <> 166 OR v_bundle_rate <> 166 OR v_alloc_books <> 5974.34 OR v_bill_meta_rate <> 166 OR v_view_rate <> 166 THEN
+    RAISE EXCEPTION 'FX rate not persisted: pay=% bundle=% alloc_books=% bill_meta=% view=%',
+      v_pay_rate, v_bundle_rate, v_alloc_books, v_bill_meta_rate, v_view_rate;
+  END IF;
+END;
+$$;
+
+SELECT pass('foreign-currency collect+pay registers books_rate across bundle, pay, settlement, and bill meta');
 
 SELECT * FROM finish();
 ROLLBACK;

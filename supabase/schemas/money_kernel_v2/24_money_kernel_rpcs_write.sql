@@ -1087,6 +1087,26 @@ BEGIN
       p_tenant_id, v_bill_id, 'pay', v_pays.id, NULL,
       v_alloc_amt, v_line_books
     ) RETURNING * INTO v_settlement;
+
+    IF v_alloc_amt > 0 AND v_line_books > 0 THEN
+      UPDATE money_kernel.bills b
+      SET meta = COALESCE(b.meta, '{}'::jsonb) || jsonb_build_object(
+        'books_exchange_rate',
+        (
+          SELECT round(SUM(bs2.allocated_books_amount) / NULLIF(SUM(bs2.allocated_amount), 0), 6)
+          FROM money_kernel.bill_settlements bs2
+          LEFT JOIN money_kernel.pays p2 ON p2.id = bs2.pays_id
+          WHERE bs2.bill_id = b.id
+            AND bs2.tenant_id = b.tenant_id
+            AND (bs2.pays_id IS NULL OR p2.status <> 'voided')
+            AND bs2.allocated_books_amount > 0
+            AND bs2.allocated_amount > 0
+        )
+      )
+      WHERE b.id = v_bill_id
+        AND b.tenant_id = p_tenant_id
+        AND upper(btrim(coalesce(b.currency_code, 'BDT'))) <> 'BDT';
+    END IF;
     v_settlements := v_settlements || jsonb_build_object(
       'settlement_id', v_settlement.id,
       'bill_id', v_bill_id,
