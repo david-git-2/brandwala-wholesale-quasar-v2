@@ -42,6 +42,8 @@ export type PpShipment = {
   cargo_bill_currency_code?: string | null;
   cargo_bill_total_amount?: number | null;
   cargo_bill_note?: string | null;
+  cargo_bill_date?: string | null;
+  cargo_bill_cargo_invoice_no?: string | null;
   created_at: string;
 };
 

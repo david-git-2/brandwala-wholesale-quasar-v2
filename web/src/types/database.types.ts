@@ -5649,6 +5649,24 @@ isOneToOne: false
 "_sync_dropship_courier_ar_bill_details":
 { Args: { "p_allow_line_sync"?: boolean,"p_bill_id": number,"p_order_id": number }; Returns: undefined
                            },
+"_test_bootstrap_dropship_golden_a":
+{ Args: { "p_ctx": Json }; Returns: Json
+                           },
+"_test_bootstrap_shipment_s45":
+{ Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"_test_bootstrap_shipment_s54":
+{ Args: { "p_tenant_id": number }; Returns: Json
+                           },
+"_test_enable_tenant_module":
+{ Args: { "p_module_key": string,"p_tenant_id": number }; Returns: undefined
+                           },
+"_test_ensure_global_currency":
+{ Args: { "p_code": string,"p_name"?: string,"p_symbol"?: string }; Returns: number
+                           },
+"_test_flush_kernel_pays":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "_test_fund_cashbook_pot":
 { Args: { "p_amount": number,"p_currency_code"?: string,"p_point_id": number,"p_tenant_id": number }; Returns: undefined
                            },
@@ -5684,6 +5702,12 @@ isOneToOne: false
                            },
 "_test_set_workspace_tenant":
 { Args: { "p_tenant_id": number }; Returns: undefined
+                           },
+"_test_shipment_s45_fund_pay_and_credit":
+{ Args: { "p_ctx": Json }; Returns: Json
+                           },
+"_test_shipment_s54_fund_and_pay":
+{ Args: { "p_ctx": Json }; Returns: Json
                            },
 "_undo_wallet_ledger_row_before_delete":
 { Args: { "p_row": Omit<Database["public"]['Tables']["cashbook_entries"]['Row'], Database["public"]['Tables']["cashbook_entries"]['ComputedFields']> }; Returns: undefined
@@ -6692,7 +6716,7 @@ isOneToOne: false
 { Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "create_pp_cargo_bill_from_shipment":
-{ Args: { "p_amount": number,"p_currency_code": string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_amount": number,"p_cargo_invoice_no"?: string,"p_currency_code": string,"p_invoice_date"?: string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "create_pp_cargo_claim":
 { Args: { "p_claim_amount": number,"p_claim_type": string,"p_currency_code"?: string,"p_notes"?: string,"p_qty": number,"p_shipment_line_id": number,"p_tenant_id": number }; Returns: Json
@@ -10292,7 +10316,7 @@ isOneToOne: false
 { Args: { "p_bill_id": number,"p_books_exchange_rate": number,"p_cargo_rate_per_kg": number,"p_invoice_date"?: string,"p_note"?: string,"p_tenant_id": number,"p_txn_currency_code": string,"p_weight_kg": number }; Returns: Json
                            },
 "update_pp_cargo_bill_draft":
-{ Args: { "p_amount": number,"p_currency_code": string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_amount": number,"p_cargo_invoice_no"?: string,"p_currency_code": string,"p_invoice_date"?: string,"p_note"?: string,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "update_pp_order_line":
 { Args: { "p_description"?: string,"p_line_id": number,"p_needed_qty": number,"p_request_id": number,"p_tenant_id": number,"p_url": string }; Returns: Json

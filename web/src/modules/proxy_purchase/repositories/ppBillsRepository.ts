@@ -777,6 +777,8 @@ export const ppBillsRepository = {
     amount: number,
     currencyCode: string,
     note?: string | null,
+    invoiceDate?: string | null,
+    cargoInvoiceNo?: string | null,
   ): Promise<CreatePpApBillResult> {
     const { data, error } = await supabase.rpc('create_pp_cargo_bill_from_shipment', {
       p_tenant_id: tenantId,
@@ -784,6 +786,8 @@ export const ppBillsRepository = {
       p_amount: amount,
       p_currency_code: currencyCode,
       p_note: note?.trim() || undefined,
+      p_invoice_date: invoiceDate?.trim() || undefined,
+      p_cargo_invoice_no: cargoInvoiceNo?.trim() || undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);
@@ -795,6 +799,8 @@ export const ppBillsRepository = {
     amount: number,
     currencyCode: string,
     note?: string | null,
+    invoiceDate?: string | null,
+    cargoInvoiceNo?: string | null,
   ): Promise<UpdatePpApBillDraftResult> {
     const { data, error } = await supabase.rpc('update_pp_cargo_bill_draft', {
       p_tenant_id: tenantId,
@@ -802,6 +808,8 @@ export const ppBillsRepository = {
       p_amount: amount,
       p_currency_code: currencyCode,
       p_note: note?.trim() || undefined,
+      p_invoice_date: invoiceDate?.trim() || undefined,
+      p_cargo_invoice_no: cargoInvoiceNo?.trim() || undefined,
     });
     if (error) throw error;
     return parseCreateBillResult(data);

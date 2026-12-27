@@ -27,6 +27,8 @@
           <thead>
             <tr>
               <th class="text-left">Description</th>
+              <th v-if="showQtyUnitCols(group)" class="text-right">Qty</th>
+              <th v-if="showQtyUnitCols(group)" class="text-right">Unit price</th>
               <th class="text-right">Amount</th>
               <th v-if="noteEditMode" class="text-right note-qty-col">Qty</th>
               <th v-if="noteEditMode" class="text-right note-unit-col">Unit</th>
@@ -39,6 +41,20 @@
           <tbody>
             <tr v-for="(line, lineIdx) in group.lines" :key="lineIdx">
               <td>{{ line.description }}</td>
+              <td v-if="showQtyUnitCols(group)" class="text-right font-mono">
+                {{ line.quantity != null ? formatQty(line.quantity) : '—' }}
+              </td>
+              <td v-if="showQtyUnitCols(group)" class="text-right font-mono">
+                {{
+                  line.unit_price != null
+                    ? formatForeignAmount(
+                        line.unit_price,
+                        (line.currency_code ?? group.currency_code ?? 'BDT').toUpperCase(),
+                        line.currency_symbol ?? group.currency_symbol,
+                      )
+                    : '—'
+                }}
+              </td>
               <td class="text-right font-mono">
                 {{ formatDraftOrLineAmount(gIdx, lineIdx, line, group) }}
               </td>
@@ -260,6 +276,8 @@ import { apLineDraftKey, extraLineTotalFromDraftRow } from '../utils/billAdjustm
 export type ApBillDeskLineRow = {
   name_snapshot: string;
   line_total_amount: number;
+  quantity?: number | null;
+  sell_price_amount?: number | null;
   currency_code?: string;
 };
 
@@ -314,6 +332,8 @@ const kernelDeskPaper = computed((): ApBillPaperBucketLines | null => {
     lines: rows.map((l) => ({
       description: l.name_snapshot?.trim() || 'Line',
       amount: Number(l.line_total_amount),
+      quantity: l.quantity ?? null,
+      unit_price: l.sell_price_amount ?? null,
       currency_code: ccy,
     })),
     currency_code: ccy,
@@ -411,6 +431,12 @@ const formatRate = (n: number) =>
   Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 const formatWeight = (n: number) => `${Number(n).toLocaleString(undefined, { maximumFractionDigits: 3 })} kg`;
+
+const formatQty = (n: number) =>
+  Number(n).toLocaleString(undefined, { maximumFractionDigits: 4 });
+
+const showQtyUnitCols = (group: ApBillPaperCurrencyGroup) =>
+  !props.noteEditMode && group.lines.some((l) => l.quantity != null || l.unit_price != null);
 
 const formatLineAmount = (line: ApBillPaperLine, group: ApBillPaperCurrencyGroup) => {
   const code = (line.currency_code ?? group.currency_code ?? 'BDT').toUpperCase();

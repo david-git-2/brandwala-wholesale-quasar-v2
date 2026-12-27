@@ -244,9 +244,10 @@
                       <div class="row items-center q-gutter-xs">
                         <TfBtn
                           v-if="bill.status === 'draft'"
-                          variant="tertiary"
+                          variant="secondary"
                           size="sm"
                           icon="ph ph-pencil-simple"
+                          label="Edit"
                           aria-label="Edit bill"
                           @click="openEditBillDialog(bill)"
                         />
@@ -255,14 +256,16 @@
                           variant="danger-trigger"
                           size="sm"
                           icon="ph ph-trash"
+                          label="Delete"
                           aria-label="Delete bill"
                           :loading="deleteBillMutation.isPending.value"
                           @click="openDeleteBillConfirm"
                         />
                         <TfBtn
-                          variant="tertiary"
+                          variant="primary"
                           size="sm"
                           icon="ph ph-arrow-square-out"
+                          label="Open bill"
                           aria-label="View bill"
                           @click="openBillInNewTab(bill.id)"
                         />
@@ -603,6 +606,32 @@
             emit-value
             map-options
             :loading="loadingCurrencies"
+          />
+          <q-input
+            v-model="billDate"
+            outlined
+            dense
+            mask="####-##-##"
+            placeholder="YYYY-MM-DD"
+            label="Bill date"
+          >
+            <template #append>
+              <q-icon name="ph ph-calendar" class="cursor-pointer">
+                <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                  <q-date v-model="billDate" mask="YYYY-MM-DD">
+                    <div class="row items-center justify-end">
+                      <q-btn v-close-popup label="Close" color="primary" flat />
+                    </div>
+                  </q-date>
+                </q-popup-proxy>
+              </q-icon>
+            </template>
+          </q-input>
+          <q-input
+            v-model="billCargoInvoiceNo"
+            outlined
+            dense
+            label="Cargo invoice number (optional)"
           />
           <q-input
             v-model="billNote"
@@ -1066,6 +1095,8 @@ const billCargoGroupId = ref<number | null>(null);
 const billTotalAmount = ref<number | null>(null);
 const billCurrencyCode = ref<string>('');
 const billNote = ref<string>('');
+const billDate = ref<string>('');
+const billCargoInvoiceNo = ref<string>('');
 
 const dialogCargoDebitBalanceQuery = useQuery({
   queryKey: computed(() => [
@@ -1125,6 +1156,8 @@ type ShipmentBillRow = {
   currency_code: string;
   total_amount: number;
   note: string | null;
+  bill_date: string | null;
+  cargo_invoice_no: string | null;
 };
 
 const shipmentBills = computed<ShipmentBillRow[]>(() => {
@@ -1138,6 +1171,8 @@ const shipmentBills = computed<ShipmentBillRow[]>(() => {
       currency_code: s.cargo_bill_currency_code ?? '',
       total_amount: Number(s.cargo_bill_total_amount ?? 0),
       note: s.cargo_bill_note ?? null,
+      bill_date: s.cargo_bill_date ?? null,
+      cargo_invoice_no: s.cargo_bill_cargo_invoice_no ?? null,
     },
   ];
 });
@@ -1154,6 +1189,8 @@ const openCreateBillDialog = () => {
   billCargoGroupId.value = s.pp_cargo_group_id ?? cargoOptions.value[0]?.id ?? null;
   billTotalAmount.value = null;
   billCurrencyCode.value = defaultCargoBillCurrencyCode.value;
+  billDate.value = new Date().toISOString().slice(0, 10);
+  billCargoInvoiceNo.value = '';
   billNote.value = '';
   createDialogOpen.value = true;
 };
@@ -1162,6 +1199,8 @@ const openEditBillDialog = (bill: ShipmentBillRow) => {
   isEditingBill.value = true;
   billTotalAmount.value = bill.total_amount;
   billCurrencyCode.value = bill.currency_code || '';
+  billDate.value = bill.bill_date || new Date().toISOString().slice(0, 10);
+  billCargoInvoiceNo.value = bill.cargo_invoice_no ?? '';
   billNote.value = bill.note ?? '';
   createDialogOpen.value = true;
 };
@@ -1189,6 +1228,8 @@ const saveBillMutation = useMutation({
         Number(billTotalAmount.value),
         billCurrencyCode.value,
         billNote.value,
+        billDate.value || null,
+        billCargoInvoiceNo.value,
       );
     }
     if (billCargoGroupId.value != null && billCargoGroupId.value !== s.pp_cargo_group_id) {
@@ -1202,6 +1243,8 @@ const saveBillMutation = useMutation({
       Number(billTotalAmount.value),
       billCurrencyCode.value,
       billNote.value,
+      billDate.value || null,
+      billCargoInvoiceNo.value,
     );
     const effectiveCargoGroupId = billCargoGroupId.value ?? s.pp_cargo_group_id;
     if (effectiveCargoGroupId != null && created?.bill_id != null) {

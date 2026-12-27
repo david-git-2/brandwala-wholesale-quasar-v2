@@ -927,7 +927,9 @@ BEGIN
     'cargo_bill_status', v_bill.status,
     'cargo_bill_currency_code', v_bill.currency_code,
     'cargo_bill_total_amount', v_bill.total_amount,
-    'cargo_bill_note', v_bill.note
+    'cargo_bill_note', v_bill.note,
+    'cargo_bill_date', v_bill.invoice_date,
+    'cargo_bill_cargo_invoice_no', nullif(v_bill.meta->>'cargo_invoice_no', '')
   );
 END;
 $$;
@@ -3273,10 +3275,35 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_linked_bills_json"(
       ON b.tenant_id = bl.tenant_id
       AND b.id = bl.bill_id
     WHERE bl.tenant_id = p_tenant_id
-      AND bl.source_entity = 'public.pp_order_lines'
-      AND bl.source_id = p_line_id::text
       AND b.kind = p_kind
       AND b.status <> 'voided'
+      AND (
+        (bl.source_entity = 'public.pp_order_lines' AND bl.source_id = p_line_id::text)
+        OR (
+          p_kind = 'proxy_purchase_ap'
+          AND bl.source_entity = 'public.pp_purchase_batches'
+          AND EXISTS (
+            SELECT 1
+            FROM public.pp_purchase_batches pb
+            WHERE pb.tenant_id = p_tenant_id
+              AND pb.id::text = bl.source_id
+              AND pb.order_line_id = p_line_id
+              AND pb.deleted_at IS NULL
+          )
+        )
+        OR (
+          p_kind = 'proxy_purchase_ar'
+          AND bl.source_entity = 'public.pp_shipment_line'
+          AND EXISTS (
+            SELECT 1
+            FROM public.pp_shipment_line sl
+            WHERE sl.tenant_id = p_tenant_id
+              AND sl.id::text = bl.source_id
+              AND sl.order_line_id = p_line_id
+              AND sl.deleted_at IS NULL
+          )
+        )
+      )
     ORDER BY b.id, b.created_at DESC
   ) x;
 $$;
@@ -6094,7 +6121,9 @@ CREATE OR REPLACE FUNCTION "public"."create_pp_cargo_bill_from_shipment"(
     "p_shipment_id" bigint,
     "p_amount" numeric,
     "p_currency_code" "text",
-    "p_note" "text" DEFAULT NULL::"text"
+    "p_note" "text" DEFAULT NULL::"text",
+    "p_invoice_date" date DEFAULT NULL::date,
+    "p_cargo_invoice_no" "text" DEFAULT NULL::"text"
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
@@ -6112,6 +6141,8 @@ DECLARE
   v_bill_id         bigint;
   v_idem            text;
   v_note            text;
+  v_cargo_inv_no    text;
+  v_meta            jsonb;
 BEGIN
   IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
     RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
@@ -6166,23 +6197,30 @@ BEGIN
   END IF;
 
   v_note := nullif(btrim(coalesce(p_note, '')), '');
+  v_cargo_inv_no := nullif(btrim(coalesce(p_cargo_invoice_no, '')), '');
   v_idem := 'pp-cargo-ship-' || p_tenant_id::text || '-' || p_shipment_id::text;
+
+  v_meta := jsonb_build_object(
+    'pp_shipment_id', p_shipment_id,
+    'shipment_code', v_ship.shipment_code,
+    'pp_cargo_group_id', v_cargo_group_id
+  );
+  IF v_cargo_inv_no IS NOT NULL THEN
+    v_meta := v_meta || jsonb_build_object('cargo_invoice_no', v_cargo_inv_no);
+  END IF;
 
   v_payload := jsonb_build_object(
     'tenant_id', p_tenant_id,
     'kind', 'proxy_purchase_cargo',
     'currency_code', v_currency,
+    'invoice_date', p_invoice_date,
     'from_profile_id', v_from_profile,
     'to_profile_id', v_to_profile,
     'counterparty_profile_id', v_to_profile,
     'source_type', 'proxy_purchase',
     'note', v_note,
     'idempotency_key', v_idem,
-    'meta', jsonb_build_object(
-      'pp_shipment_id', p_shipment_id,
-      'shipment_code', v_ship.shipment_code,
-      'pp_cargo_group_id', v_cargo_group_id
-    ),
+    'meta', v_meta,
     'lines', jsonb_build_array(
       jsonb_build_object(
         'item_kind', 'charge',
@@ -6218,7 +6256,7 @@ END;
 $$;
 
 ALTER FUNCTION "public"."create_pp_cargo_bill_from_shipment"(
-  bigint, bigint, numeric, text, text
+  bigint, bigint, numeric, text, text, date, text
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."update_pp_cargo_bill_draft"(
@@ -6226,20 +6264,23 @@ CREATE OR REPLACE FUNCTION "public"."update_pp_cargo_bill_draft"(
     "p_shipment_id" bigint,
     "p_amount" numeric,
     "p_currency_code" "text",
-    "p_note" "text" DEFAULT NULL::"text"
+    "p_note" "text" DEFAULT NULL::"text",
+    "p_invoice_date" date DEFAULT NULL::date,
+    "p_cargo_invoice_no" "text" DEFAULT NULL::"text"
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     SECURITY DEFINER
     SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
     AS $$
 DECLARE
-  v_ship     public.pp_shipment%ROWTYPE;
-  v_bill     money_kernel.bills%ROWTYPE;
-  v_amount   numeric;
-  v_currency text;
-  v_note     text;
-  v_payload  jsonb;
-  v_result   jsonb;
+  v_ship         public.pp_shipment%ROWTYPE;
+  v_bill         money_kernel.bills%ROWTYPE;
+  v_amount       numeric;
+  v_currency     text;
+  v_note         text;
+  v_cargo_inv_no text;
+  v_payload      jsonb;
+  v_result       jsonb;
 BEGIN
   IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
     RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
@@ -6288,10 +6329,13 @@ BEGIN
   END IF;
 
   v_note := nullif(btrim(coalesce(p_note, '')), '');
+  v_cargo_inv_no := nullif(btrim(coalesce(p_cargo_invoice_no, '')), '');
 
   v_payload := jsonb_build_object(
     'currency_code', v_currency,
+    'invoice_date', p_invoice_date,
     'note', v_note,
+    'meta', jsonb_build_object('cargo_invoice_no', v_cargo_inv_no),
     'lines', jsonb_build_array(
       jsonb_build_object(
         'item_kind', 'charge',
@@ -6316,7 +6360,7 @@ END;
 $$;
 
 ALTER FUNCTION "public"."update_pp_cargo_bill_draft"(
-  bigint, bigint, numeric, text, text
+  bigint, bigint, numeric, text, text, date, text
 ) OWNER TO "postgres";
 
 CREATE OR REPLACE FUNCTION "public"."delete_pp_cargo_bill_draft"(
@@ -8317,7 +8361,7 @@ ALTER FUNCTION "public"."get_pp_ar_bill_for_customer_print"(bigint, bigint) OWNE
 
 GRANT ALL ON FUNCTION "public"."get_pp_ar_bill_for_customer_print"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_billable_lines"(bigint, bigint) TO authenticated, service_role;
-GRANT EXECUTE ON FUNCTION "public"."create_pp_cargo_bill_from_shipment"(bigint, bigint, numeric, text, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION "public"."create_pp_cargo_bill_from_shipment"(bigint, bigint, numeric, text, text, date, text) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION "public"."update_pp_cargo_bill_draft"(bigint, bigint, numeric, text, text) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION "public"."delete_pp_cargo_bill_draft"(bigint, bigint) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION "public"."create_pp_ar_cargo_bill"(bigint, bigint, numeric, numeric, text, numeric, text, date, bigint) TO authenticated, service_role;

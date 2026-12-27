@@ -125,6 +125,15 @@ BEGIN
     RAISE EXCEPTION 'expected ap_billable_qty = 0 while on auto-draft AP bill, got %', public._pp_order_line_ap_billable_qty(v_tenant_id, v_line1_id);
   END IF;
 
+  IF (
+    SELECT jsonb_array_length(public._pp_order_line_linked_bills_json(v_tenant_id, v_line1_id, 'proxy_purchase_ap'))
+  ) <> 1 OR (
+    SELECT public._pp_order_line_linked_bills_json(v_tenant_id, v_line1_id, 'proxy_purchase_ap')->0->>'status'
+  ) <> 'draft' THEN
+    RAISE EXCEPTION 'expected _pp_order_line_linked_bills_json to return draft AP bill for batch-linked line, got %',
+      public._pp_order_line_linked_bills_json(v_tenant_id, v_line1_id, 'proxy_purchase_ap');
+  END IF;
+
   -- Update AP draft to bump line 1 web_price = 29 and add store extras (5 + 3 + 2 = 10)
   PERFORM public.update_pp_ap_bill_draft(
     v_tenant_id,
@@ -253,16 +262,28 @@ BEGIN
     v_tenant_id, v_ship_id, jsonb_build_array(jsonb_build_object('order_line_id', v_line1_id, 'qty', 4))
   );
 
-  v_cargo_res := public.create_pp_cargo_bill_from_shipment(v_tenant_id, v_ship_id, 55, 'GBP', 'Flight freight');
+  v_cargo_res := public.create_pp_cargo_bill_from_shipment(
+    v_tenant_id, v_ship_id, 55, 'GBP', 'Flight freight', DATE '2026-12-20', 'CARGO-INV-55'
+  );
   v_cargo_bill_id := (v_cargo_res ->> 'bill_id')::bigint;
 
   IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_cargo_bill_id) <> 55 THEN
     RAISE EXCEPTION 'expected cargo AP bill total 55';
   END IF;
+  IF (SELECT b.invoice_date FROM money_kernel.bills b WHERE b.id = v_cargo_bill_id) <> DATE '2026-12-20'
+     OR (SELECT b.meta->>'cargo_invoice_no' FROM money_kernel.bills b WHERE b.id = v_cargo_bill_id) <> 'CARGO-INV-55' THEN
+    RAISE EXCEPTION 'expected cargo AP bill date 2026-12-20 and cargo_invoice_no CARGO-INV-55';
+  END IF;
 
-  PERFORM public.update_pp_cargo_bill_draft(v_tenant_id, v_ship_id, 71, 'GBP', 'Updated freight');
+  PERFORM public.update_pp_cargo_bill_draft(
+    v_tenant_id, v_ship_id, 71, 'GBP', 'Updated freight', DATE '2026-12-21', 'CARGO-INV-71'
+  );
   IF (SELECT b.total_amount FROM money_kernel.bills b WHERE b.id = v_cargo_bill_id) <> 71 THEN
     RAISE EXCEPTION 'expected updated cargo AP bill total 71';
+  END IF;
+  IF (SELECT b.invoice_date FROM money_kernel.bills b WHERE b.id = v_cargo_bill_id) <> DATE '2026-12-21'
+     OR (SELECT b.meta->>'cargo_invoice_no' FROM money_kernel.bills b WHERE b.id = v_cargo_bill_id) <> 'CARGO-INV-71' THEN
+    RAISE EXCEPTION 'expected updated cargo AP bill date 2026-12-21 and cargo_invoice_no CARGO-INV-71';
   END IF;
 
   PERFORM public.delete_pp_cargo_bill_draft(v_tenant_id, v_ship_id);
@@ -434,7 +455,7 @@ SELECT ok(true, 'AP billing, cargo AP bills, and void_pp_store_ap_bill invariant
 
 SELECT has_function('public', 'create_pp_ap_bill_from_lines', ARRAY['bigint', 'bigint[]', 'text', 'text', 'jsonb', 'jsonb', 'numeric', 'numeric', 'numeric', 'uuid']);
 SELECT has_function('public', 'update_pp_ap_bill_draft', ARRAY['bigint', 'bigint', 'bigint[]', 'text', 'text', 'date', 'jsonb', 'jsonb', 'numeric', 'numeric', 'numeric', 'uuid']);
-SELECT has_function('public', 'create_pp_cargo_bill_from_shipment', ARRAY['bigint', 'bigint', 'numeric', 'text', 'text']);
+SELECT has_function('public', 'create_pp_cargo_bill_from_shipment', ARRAY['bigint', 'bigint', 'numeric', 'text', 'text', 'date', 'text']);
 SELECT has_function('public', 'void_pp_store_ap_bill', ARRAY['bigint', 'bigint']);
 SELECT has_function('public', '_pp_order_line_ap_billable_qty', ARRAY['bigint', 'bigint']);
 

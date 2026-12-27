@@ -1,6 +1,8 @@
 export type ApBillPaperLine = {
   description: string;
   amount: number;
+  quantity?: number | null;
+  unit_price?: number | null;
   currency_code?: string;
   currency_symbol?: string;
 };

@@ -98,4 +98,30 @@ describe('Foreign-currency kernel AP bill display (AP-PP-20261204-00003)', () =>
     expect(text).toContain('Amount (BDT)');
     expect(text).toContain('5,974.34');
   });
+
+  it('shows Qty and Unit price columns on ApBillPaper when deskBillLines include quantity and sell_price_amount', () => {
+    const wrapper = mount(ApBillPaper, {
+      global: { plugins: [Quasar] },
+      props: {
+        channelMeta: { money_kernel_v2: true },
+        totalAmount: 4.8,
+        deskBillLines: [
+          {
+            name_snapshot: 'Bon Bon Mini Lipgloss',
+            quantity: 2,
+            sell_price_amount: 2.4,
+            line_total_amount: 4.8,
+            currency_code: 'GBP',
+          },
+        ],
+      },
+    });
+
+    const text = wrapper.text();
+    expect(text).toContain('Qty');
+    expect(text).toContain('Unit price');
+    expect(text).toContain('2');
+    expect(text).toContain('£2.40');
+    expect(text).toContain('£4.80');
+  });
 });

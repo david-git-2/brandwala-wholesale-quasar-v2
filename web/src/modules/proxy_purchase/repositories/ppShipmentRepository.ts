@@ -63,6 +63,9 @@ function parseShipment(row: unknown): PpShipment | null {
     cargo_bill_total_amount:
       r.cargo_bill_total_amount == null ? null : Number(r.cargo_bill_total_amount),
     cargo_bill_note: typeof r.cargo_bill_note === 'string' ? r.cargo_bill_note : null,
+    cargo_bill_date: typeof r.cargo_bill_date === 'string' ? r.cargo_bill_date : null,
+    cargo_bill_cargo_invoice_no:
+      typeof r.cargo_bill_cargo_invoice_no === 'string' ? r.cargo_bill_cargo_invoice_no : null,
     created_at: typeof r.created_at === 'string' ? r.created_at : '',
   };
 }
