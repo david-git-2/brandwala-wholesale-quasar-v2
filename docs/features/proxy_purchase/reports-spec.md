@@ -6,216 +6,163 @@ This document defines the reporting suite for the `proxy_purchase` module, groun
 
 ## Part 1: List of Reports
 
-| # | Report Name | Primary Question Answered | Currency | Status |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | **Shipment Profit & Loss (P&L) Report** | Did each shipment make or lose money after product, store extras, cargo, and transit losses? | `BDT` (with source ccy drill-down) | **New (Required)** |
-| 2 | **Cargo & Weight Reconciliation Report** | Does total customer-billed cargo weight & revenue cover the cargo partner's AP bill and actual shipment weight? | `BDT` + `kg` + Cargo ccy | **New** |
-| 3 | **True Unified BDT Profit & FX Margin Report** | What is our true net profit in `BDT` across item markup, profit %, store extras, cargo, and FX spread? | `BDT` | **New (Enhances existing)** |
-| 4 | **Loss, Damage & UK Complaint Impact Report** | How much money is lost or stuck in damaged, missing-in-transit, or UK-complained items vs recovered via refunds? | `BDT` + Source ccy | **New** |
-| 5 | **Unbilled Capital & Pipeline WIP Report** | How much cash is currently tied up in purchased/in-transit/warehouse items and store extras not yet billed to customers? | Source ccy + est. `BDT` | **New** |
-| 6 | **AR / AP Aging & Cash Collection Report** | Who owes us money (customers) and whom do we owe (suppliers, cargo partners), and how overdue is each bill? | `BDT` (AR) / Source ccy (AP) | **New** |
-| 7 | **Supplier & Store Performance Report** | Which stores and suppliers have the highest spend, unrecovered extras, complaint rates, and longest lead times? | Source ccy + days | **New** |
-| 8 | **Customer Billing & Statement Summary** | What has been billed, paid, and left due per customer (with AR bills & bundles)? | `BDT` + Source ccy | **Existing** (`pp_report_customer_snapshot`) |
-| 9 | **Store AP Bill & Extras Recovery Report** | What did we pay per store AP bill (items + shipping/tax/other) and how much extras were recovered via AR? | Source ccy | **Existing** (`pp_report_ap_bill_snapshot`) |
+| # | Report Name | Scope / Time Filter | Primary Question Answered | Currency | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | **Shipment P&L** | **Per Shipment** (no month/year split) | Did each shipment make or lose money after product, store extras, cargo, and transit/damage losses? | `BDT` (with source ccy drill-down) | **New** |
+| 2 | **Store** | **Total Due** + **Paid by Month / Year** | How much is due vs paid per store (`store_host`) in a month/year, how much extras were recovered via AR, and what is the complaint/damage rate? | Source ccy + `BDT` | **Existing + Enhanced** (`pp_report_ap_bill_snapshot`) |
+| 3 | **Cargo Due & Paid** | **Total Due** + **Paid by Month / Year** | How much total due do we owe each cargo partner, how much was paid in the selected month/year, and does AR cargo & weight cover AP cargo? | Cargo ccy + `BDT` + `kg` | **New** |
+| 4 | **Supplier Due & Paid** | **Total Due** + **Paid by Month / Year** | How much total due do we owe each supplier (`pp_supplier_group_id`), and how much was paid in the selected month/year? | Source ccy | **New** |
+| 5 | **Customer Billing & Statement Summary** | **Total Due** + **Paid by Month / Year** | What is total due per customer, and how much was billed/paid in the selected month/year (items, store extras, cargo, bundles)? | `BDT` + Source ccy | **Existing** (`pp_report_customer_snapshot`) |
+
+### Global Filter Rules (Due vs Paid)
+- **Shipment P&L:** Strictly **shipment-based** (`pp_shipment`). All revenue and costs belonging to a shipment are aggregated to that shipment regardless of when individual bills were paid.
+- **All Other Reports (Store, Cargo Due & Paid, Supplier Due & Paid, Customer):**
+  - **Due = Total Due:** Always shows the current total unpaid balance (`SUM(due_amount)` across all open, non-voided bills), **not** restricted by month or year.
+  - **Paid = Month / Year Filtered:** Shows payments made within the selected **Month (`YYYY-MM`)** or **Year (`YYYY`)** based on actual payment date (with an "All time" option if needed).
 
 ---
 
-## Part 2: Detailed Report Specifications
+## Part 2: Snapshot Tables Architecture (Cost & Query Optimization)
 
-### 1. Shipment Profit & Loss (P&L) Report
+Live-joining `money_kernel.bills`, `bill_lines`, `payments`, `pp_order_lines`, and `pp_shipment_line` on every page load is expensive. Following the existing `pp_report_snapshot_meta` (`is_stale` + advisory lock + refresh) pattern, each new report should be backed by dedicated snapshot tables:
+
+| Snapshot Table | Primary Key | What It Stores | Refresh / Cost Strategy |
+| :--- | :--- | :--- | :--- |
+| `pp_report_shipment_snapshot` | `(tenant_id, shipment_id)` | Precomputed `ar_items_bdt`, `ar_extras_bdt`, `ar_cargo_bdt`, `ap_items_bdt`, `ap_extras_bdt`, `ap_cargo_bdt`, `loss_damage_cost_bdt`, `net_profit_bdt`, `unbilled_potential_bdt`, `total_weight_kg`, `billed_weight_kg`. | Recomputed on `Refresh Report` when `is_stale = true` (or incrementally per `shipment_id`). |
+| `pp_report_store_due_snapshot` | `(tenant_id, store_host, currency_code)` | Current `total_due`, `draft_amount`, `open_bill_count`, `unbilled_extras_remaining`. | Point-in-time balance per store & currency; 1 row per store/ccy. |
+| `pp_report_store_monthly_snapshot` | `(tenant_id, store_host, currency_code, period_month)` | Monthly (`YYYY-MM-01`) `paid_amount`, `items_paid`, `extras_paid`, `extras_collected_ar`, `placed_qty`, `complaint_qty`, `damaged_qty`. | **Year filter** simply sums the 12 `period_month` rows for that year—no separate yearly table needed. |
+| `pp_report_cargo_due_snapshot` | `(tenant_id, pp_cargo_group_id, currency_code)` | Current `total_due`, `draft_due`, `open_bill_count`, `missing_cargo_bill_shipments_count`. | Point-in-time balance per cargo partner & currency. |
+| `pp_report_cargo_monthly_snapshot` | `(tenant_id, pp_cargo_group_id, currency_code, period_month)` | Monthly (`YYYY-MM-01`) `paid_amount`, `ap_cargo_bdt`, `ar_cargo_bdt`, `shipped_weight_kg`, `billed_weight_kg`. | Month filter reads 1 row; Year filter sums 12 rows. |
+| `pp_report_supplier_due_snapshot` | `(tenant_id, pp_supplier_group_id, currency_code)` | Current `total_due`, `draft_amount`, `open_bill_count`, `unbilled_extras_remaining`. | Point-in-time balance per supplier & currency. |
+| `pp_report_supplier_monthly_snapshot` | `(tenant_id, pp_supplier_group_id, currency_code, period_month)` | Monthly (`YYYY-MM-01`) `paid_amount`, `items_paid`, `extras_paid`, `extras_collected_ar`, `bill_count`. | Month filter reads 1 row; Year filter sums 12 rows. |
+
+> **Why monthly granularity (`period_month`)?** Storing `YYYY-MM-01` buckets keeps table size tiny and serves **both** Month and Year filters from one table (`WHERE period_month = ...` vs `WHERE period_month >= 'YYYY-01-01' AND period_month < 'YYYY+1-01-01'`), while `*_due_snapshot` always holds the live **Total Due** without scanning historical months.
+
+---
+
+## Part 3: Detailed Report Specifications
+
+### 1. Shipment P&L
 
 #### Purpose
-Provide an end-to-end financial P&L per `pp_shipment`, combining all revenue (`proxy_purchase_ar`, `proxy_purchase_ar_cargo`) and all costs (`proxy_purchase_ap`, `proxy_purchase_cargo`, plus loss/damage write-offs) in a single `BDT` view.
+Provide an end-to-end financial Profit & Loss per `pp_shipment`, combining all revenue (`proxy_purchase_ar`, `proxy_purchase_ar_cargo`) and all costs (`proxy_purchase_ap`, `proxy_purchase_cargo`, plus loss/damage write-offs) in a single `BDT` view.
 
 #### Data Sources
-- **Shipment:** `pp_shipment` (`id`, `shipment_code`, `name`, `status`, `total_weight_kg`, `pp_cargo_group_id`, `cargo_bill_id`).
-- **Shipment Lines:** `pp_shipment_line` (`shipment_id`, `order_line_id`, `qty`, `cargo_received_qty`, `local_received_qty`, `local_damaged_qty`).
-- **Order Lines:** `pp_order_lines` (`unit_price`, `web_purchase_price`, `placed_qty`, `currency_code`).
-- **Costs:**
-  - `money_kernel.bills` where `kind = 'proxy_purchase_ap'` (item lines via `source_id = order_line_id::text`, plus `store_shipping_fee`, `store_tax_fee`, `store_other_fee`).
-  - `money_kernel.bills` where `kind = 'proxy_purchase_cargo'` linked via `pp_shipment.cargo_bill_id`.
-- **Revenue:**
-  - `money_kernel.bills` where `kind = 'proxy_purchase_ar'` (item lines via `source_id = order_line_id::text`, plus allocated `store_*_fee` via `meta->'ap_bill_allocations'`).
-  - `money_kernel.bills` where `kind = 'proxy_purchase_ar_cargo'`.
+- **Snapshot:** `pp_report_shipment_snapshot` (populated from `pp_shipment`, `pp_shipment_line`, `pp_order_lines`, and `money_kernel.bills`).
+- **Costs:** `proxy_purchase_ap` (item lines via `source_id = order_line_id::text`, plus `store_shipping_fee`, `store_tax_fee`, `store_other_fee`) and `proxy_purchase_cargo` (`pp_shipment.cargo_bill_id`).
+- **Revenue:** `proxy_purchase_ar` (item lines + allocated `store_*_fee` via `meta->'ap_bill_allocations'`) and `proxy_purchase_ar_cargo`.
 
 #### Formulas & Columns (per Shipment, in `BDT`)
-- **Revenue (`BDT`)**
+- **Revenue (`BDT`):**
   - `AR Items BDT`: Sum of pro-rated `proxy_purchase_ar` item `line_total` for `order_line_id`s in the shipment.
   - `AR Store Extras BDT`: Sum of pro-rated `store_shipping_fee` + `store_tax_fee` + `store_other_fee` billed on `proxy_purchase_ar`.
   - `AR Cargo BDT`: Sum of `proxy_purchase_ar_cargo` attributed to this shipment.
   - `Total Revenue BDT` = `AR Items BDT + AR Store Extras BDT + AR Cargo BDT`.
-- **Costs (`BDT`)**
-  - `AP Items BDT`: Pro-rated `proxy_purchase_ap` item cost (or fallback `web_purchase_price * qty` if AP bill is missing/draft) × FX rate.
+- **Costs (`BDT`):**
+  - `AP Items BDT`: Pro-rated `proxy_purchase_ap` item cost (fallback `web_purchase_price * qty` if AP bill is missing/draft) × FX rate.
   - `AP Store Extras BDT`: Pro-rated `store_*_fee` from `proxy_purchase_ap` × FX rate.
   - `AP Cargo BDT`: `proxy_purchase_cargo.total_amount` × FX rate.
   - `Total Cost BDT` = `AP Items BDT + AP Store Extras BDT + AP Cargo BDT`.
-- **Profitability**
-  - `Gross Margin BDT` = `Total Revenue BDT - Total Cost BDT`.
-  - `Margin %` = `Gross Margin BDT / NULLIF(Total Revenue BDT, 0) * 100`.
-  - `Unbilled Potential BDT`: Estimated AR value of `local_received_qty` not yet AR-billed (so an in-progress shipment isn't misread as a loss before customer billing finishes).
-  - `Loss / Damage Cost BDT`: Cost of `(qty - local_received_qty)` that was lost or damaged in transit/warehouse.
+- **Profitability & Loss:**
+  - `Net Profit / Loss BDT` = `Total Revenue BDT - Total Cost BDT`.
+  - `Margin %` = `Net Profit BDT / NULLIF(Total Revenue BDT, 0) * 100`.
+  - `Unbilled Potential BDT`: Estimated AR value of `local_received_qty` not yet AR-billed (prevents an in-progress shipment from looking like a loss before customer billing finishes).
+  - `Loss / Damage Cost BDT`: AP cost of `(qty - local_received_qty)` lost or damaged in transit/warehouse.
 
-#### Schema Gap / Prerequisite
-- `create_pp_ar_cargo_bill` currently stores `pp_customer_group_id`, `weight_kg`, `cargo_rate_per_kg`, and optional `bundle_id`, **not `pp_shipment_id`**.
-- **Required fix:** Capture `pp_shipment_id` (or derive it via `pp_bundle_boxes` → `pp_bundle_box_lines` → `pp_shipment_line`) on `proxy_purchase_ar_cargo` bills. Until then, AR cargo can only be estimated per shipment via weight/qty allocation.
+#### Schema Gaps / Prerequisites
+- `create_pp_ar_cargo_bill` currently stores `pp_customer_group_id`, `weight_kg`, `cargo_rate_per_kg`, and optional `bundle_id`, **not `pp_shipment_id`**. Capture `pp_shipment_id` (or derive via `pp_bundle_boxes` → `pp_bundle_box_lines` → `pp_shipment_line`) so AR cargo maps cleanly to a shipment.
+- `proxy_purchase_ap` and `proxy_purchase_cargo` do not store a `BDT` settlement FX rate; add an optional settlement FX rate (or use payment conversion rate with a tenant fallback).
 
 #### Corner Cases
-1. **Order line split across multiple shipments (`pp_shipment_line`):** Never join `bill_lines` on `order_line_id` without pro-rating by `pp_shipment_line.qty / total_order_line_shipped_or_placed_qty`; otherwise revenue and AP cost are double-counted on every shipment.
-2. **Store extras spanning multiple shipments:** A single `proxy_purchase_ap` bill (grouped by supplier + store + `origin_order_number`) holds store shipping/tax/other fees. Pro-rate those fees across shipments by shipped item value (or qty) belonging to that AP bill.
-3. **Draft vs Confirmed AP / Cargo Bills:** Auto-created `proxy_purchase_ap` bills start as `draft`. Excluding `draft` bills inflates profit; show **Confirmed Cost** and **Draft/Estimated Cost** separately, and always exclude `voided`.
-4. **Partial arrivals & transit loss:** If `local_received_qty < qty`, the missing/damaged units generate `0` AR revenue while still carrying full AP item + AP cargo cost.
-5. **Cancelled shipments with active cargo bills:** If `pp_shipment.status = 'cancelled'` but `cargo_bill_id` points to a non-voided `proxy_purchase_cargo` bill, keep it in the report so the unrecovered cargo cost is visible.
+1. **Order line split across multiple shipments (`pp_shipment_line`):** Pro-rate AP cost and AR revenue by `pp_shipment_line.qty / total_order_line_qty`; never join `bill_lines` on `order_line_id` without pro-rating or both shipments double-count.
+2. **Store extras spanning multiple shipments:** Pro-rate `store_shipping_fee` / `store_tax_fee` / `store_other_fee` from a `proxy_purchase_ap` bill across shipments by shipped item value (or qty).
+3. **Draft vs Confirmed AP / Cargo bills:** Auto-created `proxy_purchase_ap` bills start as `draft`. Show **Confirmed Cost** vs **Draft/Estimated Cost** separately; always exclude `voided`.
+4. **Partial arrivals & transit loss:** Units where `local_received_qty < qty` have `0` AR revenue while still carrying 100% of AP item + AP cargo cost.
+5. **Cancelled shipments with active cargo bills:** If `pp_shipment.status = 'cancelled'` but `cargo_bill_id` points to a non-voided `proxy_purchase_cargo` bill, keep it in the report so unrecovered cargo cost is visible.
 
 ---
 
-### 2. Cargo & Weight Reconciliation Report
+### 2. Store
 
 #### Purpose
-Verify that freight charged to customers (`proxy_purchase_ar_cargo`) covers freight paid to cargo partners (`proxy_purchase_cargo`), and detect unbilled weight or tare/volumetric discrepancies.
+Show **Total Due** per online store (`store_host`) alongside **Paid** (and extras recovery / complaint rate) for the selected **Month** or **Year**.
 
 #### Data Sources
-- `pp_shipment` (`total_weight_kg`, `pp_cargo_group_id`, `cargo_bill_id`).
-- `pp_bundle_boxes` (`weight_kg`) & `pp_bundle_box_lines`.
-- `money_kernel.bills` (`kind = 'proxy_purchase_cargo'` and `kind = 'proxy_purchase_ar_cargo'`).
+- `pp_report_store_due_snapshot` (total due across all open `proxy_purchase_ap` bills per `store_host` + `currency_code`).
+- `pp_report_store_monthly_snapshot` (monthly `paid_amount`, `items_paid`, `extras_paid`, `extras_collected_ar`, `placed_qty`, `complaint_qty`, `damaged_qty`).
+
+#### Columns & Metrics (grouped by `store_host` + `currency_code`)
+- `Total Due` (unfiltered point-in-time balance across all open AP bills)
+- `Paid (Month / Year)` (actual payments made in selected month/year)
+- `Items Paid` & `Store Extras Paid` (`shipping + tax + other`) in selected period
+- `Extras Collected (AR)` & `Net Extras Profit` (`AR Extras - AP Extras`)
+- `Extras Recovery %` = `total_extras_collected_ar / NULLIF(total_extras_paid, 0) * 100`
+- `Complaint / Damage Rate %` = `(complaint_qty + damaged_qty + lost_qty) / NULLIF(placed_qty, 0) * 100`
+
+#### Corner Cases
+1. **Cross-period payments:** A bill created in Nov and paid in Dec counts in **Dec Paid**; its unpaid balance stays in **Total Due** until paid.
+2. **Multi-currency stores:** Always group by `(store_host, currency_code)` before summing.
+3. **Unallocated store extras:** Store extras paid on AP not yet allocated to any `proxy_purchase_ar` bill should be shown as `Unbilled Extras Remaining`, not permanent loss.
+4. **Unknown / normalized hostnames:** Normalize `www.example.com` and `example.com` consistently with `_pp_order_line_url_host`.
+
+---
+
+### 3. Cargo Due & Paid
+
+#### Purpose
+Show **Total Due** per cargo partner (`pp_cargo_group_id`) across all open `proxy_purchase_cargo` bills, and **Paid** (plus weight & cargo AR reconciliation) for the selected **Month** or **Year**.
+
+#### Data Sources
+- `pp_report_cargo_due_snapshot` (from `pp_people_group` `type = 'cargo'`, `pp_shipment`, and open `proxy_purchase_cargo` bills).
+- `pp_report_cargo_monthly_snapshot` (monthly `paid_amount` by payment date, `ap_cargo_bdt`, `ar_cargo_bdt`, `shipped_weight_kg`, `billed_weight_kg`).
 
 #### Columns & Metrics
-- Per Shipment & Cargo Partner:
-  - `Shipment Weight (kg)` (`pp_shipment.total_weight_kg`)
-  - `Boxed Weight (kg)` (`SUM(pp_bundle_boxes.weight_kg)`)
-  - `Billed AR Weight (kg)` (`SUM(proxy_purchase_ar_cargo.meta->>'weight_kg')`)
-  - `Unbilled Weight Delta (kg)` = `Shipment Weight - Billed AR Weight`
-  - `AP Cargo Cost` (source ccy + `BDT`), `AR Cargo Billed (BDT)`, `Cargo Net Margin (BDT)`
-  - `Effective Cost / kg (BDT)` vs `Effective Revenue / kg (BDT)`
+- **Summary per Cargo Partner (grouped by `pp_cargo_group_id`, `currency_code`):**
+  - `Total Due` (all unpaid `proxy_purchase_cargo` bills, unfiltered by month/year)
+  - `Paid (Month / Year)` (payments made in selected month/year)
+  - `Shipments Count` & `Total Weight (kg)` vs `Billed AR Weight (kg)`
+  - `AP Cargo (BDT)` vs `AR Cargo Billed (BDT)` → `Cargo Net Margin (BDT)`
+- **Per-Shipment Drill-Down:**
+  - `Shipment Code`, `Status`, `Cargo Invoice No`, `Invoice Date`, `Total`, `Paid`, `Due`, `Weight Delta kg`.
 
 #### Corner Cases
-1. **Volumetric vs actual weight:** Cargo partners may bill volumetric weight while customers are billed actual box weight (or vice versa), creating expected weight deltas that should be flagged rather than hidden.
-2. **Missing `total_weight_kg` or missing `cargo_bill_id`:** Shipments in `in_flight` or `local_warehouse` without a `cargo_bill_id` must be flagged as `Missing AP Cargo Bill`.
-3. **Zero-weight or unboxed shipments:** Weight delta calculation must handle `NULL` `total_weight_kg` gracefully.
+1. **Shipments without a cargo bill:** `in_flight` or `local_warehouse` shipments where `cargo_bill_id IS NULL` must appear in a `Missing Cargo Bill` alert so payables aren't understated.
+2. **Cross-period payments:** Payment date determines which Month/Year `Paid` bucket receives the payment; `Total Due` always reflects current unpaid balance.
+3. **Volumetric vs actual weight:** Highlight `Weight Delta kg` rather than treating volumetric differences as an error.
+4. **Voided cargo bills:** Exclude `voided` bills; voided payments must decrement the corresponding `period_month` paid total on refresh.
 
 ---
 
-### 3. True Unified BDT Profit & FX Margin Report
+### 4. Supplier Due & Paid
 
 #### Purpose
-Convert all AP and AR flows into `BDT` to show true net profit and separate **operational markup** from **FX spread**.
+Show **Total Due** per supplier (`pp_supplier_group_id`) across all open `proxy_purchase_ap` bills, and **Paid** (with extras recovery) for the selected **Month** or **Year**.
 
 #### Data Sources
-- `proxy_purchase_ap` & `proxy_purchase_cargo` (`currency_code`, `total_amount`, `paid_amount`, payment FX/settlement rates).
-- `proxy_purchase_ar` & `proxy_purchase_ar_cargo` (`books_exchange_rate`, `profit_pct`, `line_total`).
-- `pp_order_lines` (`unit_price` vs `web_purchase_price`).
-
-#### Columns & Metrics (in `BDT`)
-- `Price Variance Gain/Loss`: `(unit_price - web_purchase_price) × qty × FX` (when actual web purchase price is lower/higher than customer-quoted `unit_price`).
-- `Profit % Markup`: `profit_pct` margin billed on `proxy_purchase_ar`.
-- `Store Extras Net`: `AR Extras Collected (BDT) - AP Extras Paid (BDT)`.
-- `Cargo Net`: `AR Cargo Billed (BDT) - AP Cargo Paid (BDT)`.
-- `FX Spread Gain/Loss`: `(AR books_exchange_rate - Actual AP Settlement FX Rate) × Source Amount`.
-- `True Net Profit (BDT)` = Sum of all components above minus unrecovered write-offs.
-
-#### Schema Gap / Prerequisite
-- `proxy_purchase_ap` and `proxy_purchase_cargo` bills do not currently store a `BDT` settlement/books FX rate. Add an optional `settlement_exchange_rate` (or read from actual `money_kernel` payment/treasury conversion) with a tenant-level fallback rate.
-
-#### Corner Cases
-1. **Unpaid AP bills:** Use a current/reference FX rate for unrealized AP liabilities and mark as `Unrealized FX`.
-2. **Mixed currencies in one period:** Never sum `GBP` and `USD` AP totals before converting each to `BDT`.
-
----
-
-### 4. Loss, Damage & UK Complaint Impact Report
-
-#### Purpose
-Quantify the financial cost of damaged, lost, and complained items across the fulfillment pipeline and track how much was recovered from suppliers vs absorbed as a loss.
-
-#### Data Sources
-- `pp_uk_complaints` (open complaints, refunded qty, lost qty).
-- `pp_order_lines` (`placed_qty`, `local_lost_qty`, `local_damaged_qty`, `web_purchase_price`, `unit_price`).
-- `pp_shipment_line` (`qty`, `cargo_received_qty`, `local_received_qty`, `local_damaged_qty`).
+- `pp_report_supplier_due_snapshot` (from `pp_people_group` `type = 'supplier'` and open `proxy_purchase_ap` bills).
+- `pp_report_supplier_monthly_snapshot` (monthly `paid_amount` by payment date, `items_paid`, `extras_paid`, `extras_collected_ar`, `bill_count`).
 
 #### Columns & Metrics
-- **Stage Breakdown (Qty & Cost in `BDT`):**
-  - `UK / Pre-Cargo Loss`: `pp_uk_complaints` lost/open qty + `qty - cargo_received_qty`.
-  - `In-Flight Loss`: `cargo_received_qty - (local_received_qty + local_damaged_qty)`.
-  - `Local Warehouse Damage`: `local_damaged_qty`.
-- **Financials:**
-  - `Gross Cost at Risk (BDT)` (AP item cost + proportional AP cargo cost).
-  - `Supplier Refunds Recovered (BDT)`.
-  - `Net Unrecovered Loss (BDT)`.
+- **Summary per Supplier (grouped by `pp_supplier_group_id`, `currency_code`):**
+  - `Total Due` (all unpaid confirmed `proxy_purchase_ap` bills, unfiltered by month/year)
+  - `Draft Amount` (separate column for unconfirmed auto-upserted `draft` AP bills)
+  - `Paid (Month / Year)` (payments made in selected month/year)
+  - `Items Paid` + `Extras Paid` (`shipping + tax + other`) in selected period
+  - `Extras Collected (AR)` & `Net Extras Profit`
+- **Bill Drill-Down:**
+  - `Invoice No`, `Store Host`, `Invoice Date`, `Status`, `Total`, `Paid`, `Due`, `Customer Payment Status` (`customer_status_json`).
 
 #### Corner Cases
-1. **Complaint resolved after AP bill is paid:** If a supplier refunds after `proxy_purchase_ap` is finalized, the refund credit must offset the loss rather than leaving the AP bill overstated.
-2. **Partial line damage:** A line with `qty = 5`, `local_received_qty = 4`, `local_damaged_qty = 1` has 4 AR-billable units and 1 loss unit—never mark the whole line as lost.
+1. **Supplier with multiple currencies:** Never sum `GBP` and `USD` bills into one total; group by `(pp_supplier_group_id, currency_code)`.
+2. **Cross-period payments:** A bill invoiced in one month and paid in another appears in the **payment** month's `Paid` total while its remaining balance stays in **Total Due**.
+3. **Auto-generated `draft` AP bills:** Keep `Draft Amount` separate from `Total Due` so unreviewed drafts don't distort confirmed payables.
+4. **Supplier refunds / complaints after payment:** Track refund/credit adjustments so net payable and period paid aren't overstated.
+5. **Voided bills:** Always exclude `status = 'voided'`.
 
 ---
 
-### 5. Unbilled Capital & Pipeline WIP Report
+### 5. Customer Billing & Statement Summary (Existing)
 
-#### Purpose
-Show working capital currently tied up in items and store extras that have been paid (or committed on AP) but not yet billed to customers on AR.
-
-#### Data Sources
-- `pp_order_lines` (`placed_qty`, `in_flight_qty`, `local_warehouse_qty`, `delivered_qty`, `web_purchase_price`, `unit_price`).
-- `pp_report_customer_snapshot` (`unbilled_store_charges_remaining`).
-- `proxy_purchase_ap` & `proxy_purchase_ar` billed quantities (`_pp_order_line_billed_qty`).
-
-#### Columns & Metrics
-- Group by Pipeline Stage (`order_placed`, `cargo_warehouse`, `in_flight`, `local_warehouse`) and by Customer:
-  - `Unbilled Qty` (`GREATEST(0, placed_qty - ar_billed_qty - lost_damaged_qty)`).
-  - `Tied-Up Item Cost` (source ccy + est. `BDT`).
-  - `Unbilled Store Extras Remaining`.
-  - `Days Since Placed / Arrived` (aging of stuck WIP).
-
-#### Corner Cases
-1. **Cancelled/lost units:** Subtract `local_lost_qty`, `local_damaged_qty`, and UK-refunded qty so dead stock isn't counted as billable WIP.
-2. **Delivered without AR bill (if any override exists):** Flag immediately as `Action Required`.
-
----
-
-### 6. AR / AP Aging & Cash Collection Report
-
-#### Purpose
-Track receivables (`due_amount` on `proxy_purchase_ar` and `proxy_purchase_ar_cargo`) and payables (`due_amount` on `proxy_purchase_ap` and `proxy_purchase_cargo`) by age so accrual profit is reconciled with actual cash flow.
-
-#### Data Sources
-- `money_kernel.bills` (`kind IN ('proxy_purchase_ar', 'proxy_purchase_ar_cargo', 'proxy_purchase_ap', 'proxy_purchase_cargo')`, `status NOT IN ('voided', 'draft')`, `invoice_date`, `total_amount`, `paid_amount`, `due_amount`).
-- `money_kernel.bill_bundles` (for bundled customer AR bills).
-
-#### Columns & Metrics
-- Aging buckets based on `CURRENT_DATE - invoice_date`: `0–7d`, `8–15d`, `16–30d`, `31+d`.
-- Split into:
-  - **AR Aging (by Customer & Bundle)** in `BDT`.
-  - **AP Aging (by Supplier & Cargo Partner)** in source currency + est. `BDT`.
-
-#### Corner Cases
-1. **Voided-and-reissued AR bills (`void_pp_ar_bill`):** Must exclude `voided` bills and use the reissued bill's `invoice_date` / `due_amount`.
-2. **Partially paid bundles:** Ensure `paid_amount` / `due_amount` at the bill level reflects bundle-level payments accurately.
-
----
-
-### 7. Supplier & Store Performance Report
-
-#### Purpose
-Evaluate suppliers (`pp_supplier_group_id`) and stores (`store_host`) on cost efficiency, extras recovery, defect/complaint rate, and fulfillment speed.
-
-#### Data Sources
-- `pp_order_lines` (`pp_supplier_group_id`, `url` host, `created_at`, `added_to_cart_at`, `placed_qty`).
-- `pp_uk_complaints` & `pp_shipment_line` (`local_damaged_qty`).
-- `pp_report_ap_bill_snapshot` (`items_paid`, `total_extras_paid`, `net_extras_profit`).
-
-#### Columns & Metrics
-- Per Supplier / Store Host:
-  - `Order Lines & Units Placed`
-  - `Total Spend` (by currency)
-  - `Extras Ratio %` (`total_extras_paid / items_paid`) & `Extras Recovery %` (`total_extras_collected_ar / total_extras_paid`)
-  - `Complaint / Damage Rate %` (`(complaint_qty + damaged_qty) / placed_qty`)
-  - `Avg Lead Time (Days)` (order placed → `local_warehouse`)
-
-#### Corner Cases
-1. **Multi-store orders under one supplier:** Group both by `pp_supplier_group_id` and by `(pp_supplier_group_id, store_host)` so one problematic store doesn't skew a supplier's overall metrics.
-2. **Draft AP bills:** Exclude `draft` AP bills from spend/extras recovery ratios, or clearly separate committed vs draft spend.
-
----
-
-### 8 & 9. Existing Reports (Implemented)
-
-- **Customer Billing & Statement Summary** (`pp_report_customer_snapshot`): Tracks `items_count`, `items_source_cost`, `items_billed_source`, `items_billed_bdt`, `store_charges_billed_*`, `cargo_billed_bdt`, `total_billed_bdt`, `paid_bdt`, `due_bdt`, `unbilled_store_charges_remaining`, `bills_json`, `bundles_json`, `ap_breakdown_json`.
-- **Store AP Bill & Extras Recovery Report** (`pp_report_ap_bill_snapshot`): Tracks `items_paid`, `shipping_paid`, `tax_paid`, `other_paid`, `total_extras_paid`, `total_extras_collected_ar`, `net_extras_profit`, `paid_amount`, `due_amount`, `customer_status_json`.
+- Backed by `pp_report_customer_snapshot` via `get_pp_billing_reconciliation_report`.
+- Tracks `items_count`, `items_source_cost`, `items_billed_source`, `items_billed_bdt`, `store_charges_billed_*`, `cargo_billed_bdt`, `total_billed_bdt`, `paid_bdt`, `due_bdt` (**Total Due**), `unbilled_store_charges_remaining`, `bills_json`, `bundles_json`, and `ap_breakdown_json`.
+- Can be extended with a `pp_report_customer_monthly_snapshot` (`period_month`) if Month/Year filtering on `paid_bdt` is needed without scanning `money_kernel` payments.

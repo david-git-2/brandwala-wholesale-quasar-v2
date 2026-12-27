@@ -121,8 +121,19 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         name: 'proxy-purchase-billing-report-page',
         component: () => import('../pages/ProxyPurchaseBillingReportPage.vue'),
         meta: {
-          title: 'Billing & Profit Report',
-          headerTitle: 'Billing & Profit Report',
+          title: 'Reports',
+          headerTitle: 'Reports',
+          breadcrumb: 'Reports',
+        },
+      },
+      {
+        path: 'billing-report/shipment/:shipmentId',
+        name: 'proxy-purchase-shipment-pnl-report-page',
+        component: () => import('../pages/ProxyPurchaseShipmentPnlReportPage.vue'),
+        meta: {
+          title: 'Shipment P&L Report',
+          headerTitle: 'Shipment P&L Report',
+          breadcrumb: 'Shipment P&L',
         },
       },
       {
