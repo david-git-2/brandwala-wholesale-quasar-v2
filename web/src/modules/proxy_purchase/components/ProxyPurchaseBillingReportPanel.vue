@@ -125,7 +125,7 @@
             dense
             outlined
             clearable
-            placeholder="Search customer, store, supplier, or invoice..."
+            placeholder="Search customer, store, supplier, product, cargo, or invoice..."
             style="min-width: 240px"
           >
             <template #prepend>
@@ -148,6 +148,7 @@
             />
 
             <TfDrawerSectionTabs
+              v-if="activeTab === 'by_customer' || activeTab === 'by_ap_bill'"
               v-model="extrasFilter"
               :tabs="extrasFilterTabs"
               aria-label="Unbilled extras filter"
@@ -155,7 +156,7 @@
           </div>
         </div>
 
-        <!-- Tabs: By Customer | By AP Store Bill -->
+        <!-- Tabs: By Customer | By AP Store Bill | AP Bills Product | Cargo AP Bills -->
         <q-tabs
           v-model="activeTab"
           dense
@@ -166,6 +167,8 @@
         >
           <q-tab name="by_customer" :label="`By Customer (${filteredCustomers.length})`" />
           <q-tab name="by_ap_bill" :label="`By AP Store Bill (${filteredApBills.length})`" />
+          <q-tab name="by_ap_product" :label="`AP Bills Product (${filteredApProducts.length})`" />
+          <q-tab name="by_cargo_ap_bill" :label="`Cargo AP Bills (${filteredCargoApBills.length})`" />
         </q-tabs>
 
         <q-tab-panels v-model="activeTab" animated class="col bg-transparent report-tab-panels">
@@ -411,6 +414,104 @@
               </template>
             </q-table>
           </q-tab-panel>
+
+          <!-- AP Bills Product -->
+          <q-tab-panel name="by_ap_product" class="q-pa-none column no-wrap full-height">
+            <q-table
+              flat
+              bordered
+              row-key="row_key"
+              class="col report-table"
+              :rows="filteredApProducts"
+              :columns="apProductColumns"
+              :pagination="{ rowsPerPage: 25 }"
+            >
+              <template #body-cell-invoice_no="props">
+                <q-td :props="props">
+                  <span class="text-weight-medium">{{ props.row.invoice_no || `Bill #${props.row.ap_bill_id}` }}</span>
+                </q-td>
+              </template>
+              <template #body-cell-invoice_date="props">
+                <q-td :props="props">{{ fmtDate(props.row.invoice_date) }}</q-td>
+              </template>
+              <template #body-cell-status="props">
+                <q-td :props="props">
+                  <TfStatusBadge :status="props.row.status" :label="props.row.status" />
+                </q-td>
+              </template>
+              <template #body-cell-store_host="props">
+                <q-td :props="props">{{ props.row.store_host || '—' }}</q-td>
+              </template>
+              <template #body-cell-supplier_name="props">
+                <q-td :props="props">{{ props.row.supplier_name || '—' }}</q-td>
+              </template>
+              <template #body-cell-unit_price="props">
+                <q-td :props="props">{{ props.row.currency_code }} {{ fmt(props.row.unit_price) }}</q-td>
+              </template>
+              <template #body-cell-line_total="props">
+                <q-td :props="props" class="text-weight-medium">
+                  {{ props.row.currency_code }} {{ fmt(props.row.line_total) }}
+                </q-td>
+              </template>
+            </q-table>
+          </q-tab-panel>
+
+          <!-- Cargo AP Bills -->
+          <q-tab-panel name="by_cargo_ap_bill" class="q-pa-none column no-wrap full-height">
+            <q-table
+              flat
+              bordered
+              row-key="ap_bill_id"
+              class="col report-table"
+              :rows="filteredCargoApBills"
+              :columns="cargoApBillColumns"
+              :pagination="{ rowsPerPage: 25 }"
+            >
+              <template #body-cell-invoice_no="props">
+                <q-td :props="props">
+                  <span class="text-weight-medium">{{ props.row.invoice_no || `Bill #${props.row.ap_bill_id}` }}</span>
+                </q-td>
+              </template>
+              <template #body-cell-cargo_invoice_no="props">
+                <q-td :props="props">{{ props.row.cargo_invoice_no || '—' }}</q-td>
+              </template>
+              <template #body-cell-invoice_date="props">
+                <q-td :props="props">{{ fmtDate(props.row.invoice_date) }}</q-td>
+              </template>
+              <template #body-cell-status="props">
+                <q-td :props="props">
+                  <TfStatusBadge :status="props.row.status" :label="props.row.status" />
+                </q-td>
+              </template>
+              <template #body-cell-cargo_partner_name="props">
+                <q-td :props="props">{{ props.row.cargo_partner_name || '—' }}</q-td>
+              </template>
+              <template #body-cell-shipment_code="props">
+                <q-td :props="props">{{ props.row.shipment_code || '—' }}</q-td>
+              </template>
+              <template #body-cell-total_weight_kg="props">
+                <q-td :props="props">
+                  {{ props.row.total_weight_kg != null ? fmt(props.row.total_weight_kg) : '—' }}
+                </q-td>
+              </template>
+              <template #body-cell-total_amount="props">
+                <q-td :props="props">{{ props.row.currency_code }} {{ fmt(props.row.total_amount) }}</q-td>
+              </template>
+              <template #body-cell-paid_amount="props">
+                <q-td :props="props" class="text-positive">
+                  {{ props.row.currency_code }} {{ fmt(props.row.paid_amount) }}
+                </q-td>
+              </template>
+              <template #body-cell-due_amount="props">
+                <q-td
+                  :props="props"
+                  :class="props.row.due_amount > 0 ? 'text-negative text-weight-medium' : ''"
+                >
+                  {{ props.row.currency_code }} {{ fmt(props.row.due_amount) }}
+                </q-td>
+              </template>
+            </q-table>
+          </q-tab-panel>
         </q-tab-panels>
       </template>
     </template>
@@ -429,13 +530,37 @@ import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import {
   ppBillsRepository,
+  type PpBillingReportCargoApBillRow,
   type PpBillingReportCustomerRow,
 } from '../repositories/ppBillsRepository';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
 
+type ReportTab = 'by_customer' | 'by_ap_bill' | 'by_ap_product' | 'by_cargo_ap_bill';
 type ExtrasFilter = 'all' | 'unbilled';
 type CustomerStatusFilter = 'all' | 'due' | 'paid';
 type ApStatusFilter = 'all' | 'unpaid' | 'paid' | 'draft';
+
+interface ApProductReportRow {
+  row_key: string;
+  ap_bill_id: number;
+  line_id: number;
+  invoice_no: string | null;
+  invoice_date: string | null;
+  status: string;
+  store_host: string | null;
+  supplier_name: string | null;
+  currency_code: string;
+  description: string;
+  qty: number;
+  unit_price: number;
+  line_total: number;
+}
+
+const AP_FEE_LINE_KINDS = new Set([
+  'store_shipping_fee',
+  'store_tax_fee',
+  'store_other_fee',
+]);
 
 const extrasFilterTabs = [
   { name: 'all', label: 'All' },
@@ -468,7 +593,7 @@ const search = ref('');
 const extrasFilter = ref<ExtrasFilter>('all');
 const customerStatusFilter = ref<CustomerStatusFilter>('all');
 const apStatusFilter = ref<ApStatusFilter>('all');
-const activeTab = ref<'by_customer' | 'by_ap_bill'>('by_customer');
+const activeTab = ref<ReportTab>('by_customer');
 
 const reportQuery = useQuery({
   queryKey: computed(() => ppPurchaseQueryKeys.billingReport(tenantId.value)),
@@ -578,17 +703,18 @@ const filteredCustomers = computed(() => {
   });
 });
 
+const matchesApStatus = (status: string, filter: ApStatusFilter): boolean => {
+  if (filter === 'unpaid') return status === 'issued' || status === 'partial';
+  if (filter === 'paid') return status === 'paid' || status === 'written_off';
+  if (filter === 'draft') return status === 'draft';
+  return true;
+};
+
 const filteredApBills = computed(() => {
   const rows = reportQuery.data.value?.by_ap_bill ?? [];
   const q = search.value.trim().toLowerCase();
   return rows.filter((r) => {
-    if (apStatusFilter.value === 'unpaid' && r.status !== 'issued' && r.status !== 'partial') {
-      return false;
-    }
-    if (apStatusFilter.value === 'paid' && r.status !== 'paid' && r.status !== 'written_off') {
-      return false;
-    }
-    if (apStatusFilter.value === 'draft' && r.status !== 'draft') {
+    if (!matchesApStatus(r.status, apStatusFilter.value)) {
       return false;
     }
     if (
@@ -604,6 +730,69 @@ const filteredApBills = computed(() => {
       (r.supplier_name ?? '').toLowerCase().includes(q) ||
       r.status.toLowerCase().includes(q) ||
       r.customer_status_json.some((cs) => cs.customer_name.toLowerCase().includes(q))
+    );
+  });
+});
+
+const apProductRows = computed<ApProductReportRow[]>(() => {
+  const bills = reportQuery.data.value?.by_ap_bill ?? [];
+  const out: ApProductReportRow[] = [];
+  for (const bill of bills) {
+    for (const line of bill.lines_json ?? []) {
+      if (AP_FEE_LINE_KINDS.has(line.kind)) continue;
+      out.push({
+        row_key: `${bill.ap_bill_id}-${line.line_id}`,
+        ap_bill_id: bill.ap_bill_id,
+        line_id: line.line_id,
+        invoice_no: bill.invoice_no,
+        invoice_date: bill.invoice_date,
+        status: bill.status,
+        store_host: bill.store_host,
+        supplier_name: bill.supplier_name,
+        currency_code: bill.currency_code,
+        description: line.description,
+        qty: line.qty,
+        unit_price: line.unit_price,
+        line_total: line.line_total,
+      });
+    }
+  }
+  return out;
+});
+
+const filteredApProducts = computed(() => {
+  const q = search.value.trim().toLowerCase();
+  return apProductRows.value.filter((r) => {
+    if (!matchesApStatus(r.status, apStatusFilter.value)) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      r.description.toLowerCase().includes(q) ||
+      (r.invoice_no ?? '').toLowerCase().includes(q) ||
+      (r.store_host ?? '').toLowerCase().includes(q) ||
+      (r.supplier_name ?? '').toLowerCase().includes(q) ||
+      r.status.toLowerCase().includes(q)
+    );
+  });
+});
+
+const filteredCargoApBills = computed<PpBillingReportCargoApBillRow[]>(() => {
+  const rows = reportQuery.data.value?.by_cargo_ap_bill ?? [];
+  const q = search.value.trim().toLowerCase();
+  return rows.filter((r) => {
+    if (!matchesApStatus(r.status, apStatusFilter.value)) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      (r.invoice_no ?? '').toLowerCase().includes(q) ||
+      (r.cargo_invoice_no ?? '').toLowerCase().includes(q) ||
+      (r.cargo_partner_name ?? '').toLowerCase().includes(q) ||
+      (r.shipment_code ?? '').toLowerCase().includes(q) ||
+      (r.shipment_name ?? '').toLowerCase().includes(q) ||
+      (r.note ?? '').toLowerCase().includes(q) ||
+      r.status.toLowerCase().includes(q)
     );
   });
 });
@@ -634,6 +823,31 @@ const apBillColumns: QTableColumn[] = [
   { name: 'due_amount', label: 'AP Due', field: 'due_amount', align: 'right', sortable: true },
   { name: 'total_extras_collected_ar', label: 'AR Collected', field: 'total_extras_collected_ar', align: 'right', sortable: true },
   { name: 'net_extras_profit', label: 'Net Extras', field: 'net_extras_profit', align: 'right', sortable: true },
+];
+
+const apProductColumns: QTableColumn<ApProductReportRow>[] = [
+  { name: 'invoice_no', label: 'AP Bill', field: 'invoice_no', align: 'left', sortable: true },
+  { name: 'invoice_date', label: 'Date', field: 'invoice_date', align: 'left', sortable: true },
+  { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true },
+  { name: 'store_host', label: 'Store', field: 'store_host', align: 'left', sortable: true },
+  { name: 'supplier_name', label: 'Supplier', field: 'supplier_name', align: 'left', sortable: true },
+  { name: 'description', label: 'Product', field: 'description', align: 'left', sortable: true },
+  { name: 'qty', label: 'Qty', field: 'qty', align: 'right', sortable: true },
+  { name: 'unit_price', label: 'Unit Price', field: 'unit_price', align: 'right', sortable: true },
+  { name: 'line_total', label: 'Total', field: 'line_total', align: 'right', sortable: true },
+];
+
+const cargoApBillColumns: QTableColumn<PpBillingReportCargoApBillRow>[] = [
+  { name: 'invoice_no', label: 'Cargo AP Bill', field: 'invoice_no', align: 'left', sortable: true },
+  { name: 'cargo_invoice_no', label: 'Cargo Inv #', field: 'cargo_invoice_no', align: 'left', sortable: true },
+  { name: 'invoice_date', label: 'Date', field: 'invoice_date', align: 'left', sortable: true },
+  { name: 'status', label: 'Status', field: 'status', align: 'left', sortable: true },
+  { name: 'cargo_partner_name', label: 'Cargo Partner', field: 'cargo_partner_name', align: 'left', sortable: true },
+  { name: 'shipment_code', label: 'Shipment', field: 'shipment_code', align: 'left', sortable: true },
+  { name: 'total_weight_kg', label: 'Weight (kg)', field: 'total_weight_kg', align: 'right', sortable: true },
+  { name: 'total_amount', label: 'Total', field: 'total_amount', align: 'right', sortable: true },
+  { name: 'paid_amount', label: 'Paid', field: 'paid_amount', align: 'right', sortable: true },
+  { name: 'due_amount', label: 'AP Due', field: 'due_amount', align: 'right', sortable: true },
 ];
 </script>
 

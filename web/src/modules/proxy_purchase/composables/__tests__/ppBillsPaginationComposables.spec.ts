@@ -224,4 +224,24 @@ describe('proxy_purchase billing infinite query composables', () => {
     expect(query.isFetchNextPageError.value).toBe(true);
     expect(query.items.value.map((g) => g.key)).toEqual(['hm.com::ORD-1']);
   });
+
+  it('usePpArStoreOrderGroupsInfiniteQuery forwards non-default filter to repository', async () => {
+    listArStoreOrderGroupsPageMock.mockResolvedValue({
+      data: [],
+      meta: { has_more: false, next_cursor: null },
+    });
+
+    const tenantId = ref<number | null>(1);
+    const customerId = ref<number | null>(42);
+    const filter = ref<'store' | 'ready' | 'billed' | 'not_billed_not_ready'>('ready');
+    mountComposable(() => usePpArStoreOrderGroupsInfiniteQuery(tenantId, customerId, filter));
+    await flushPromises();
+
+    expect(listArStoreOrderGroupsPageMock).toHaveBeenLastCalledWith(1, {
+      customerGroupId: 42,
+      limit: 25,
+      cursor: null,
+      filter: 'ready',
+    });
+  });
 });

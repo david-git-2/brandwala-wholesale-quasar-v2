@@ -63,13 +63,20 @@ export function usePpCustomerBundlesInfiniteQuery(
   };
 }
 
+export type PpArStoreOrderGroupFilter = 'store' | 'ready' | 'billed' | 'not_billed_not_ready';
+
 export function usePpArStoreOrderGroupsInfiniteQuery(
   tenantId: Ref<number | null>,
   selectedCustomerId: Ref<number | null>,
+  filter?: Ref<PpArStoreOrderGroupFilter>,
 ) {
   const query = useInfiniteQuery({
     queryKey: computed(() =>
-      ppPurchaseQueryKeys.arStoreOrderGroupsPage(tenantId.value, selectedCustomerId.value),
+      ppPurchaseQueryKeys.arStoreOrderGroupsPage(
+        tenantId.value,
+        selectedCustomerId.value,
+        filter?.value,
+      ),
     ),
     queryFn: async ({ pageParam }) => {
       const tid = tenantId.value;
@@ -78,10 +85,12 @@ export function usePpArStoreOrderGroupsInfiniteQuery(
         return { data: [], meta: { has_more: false, next_cursor: null } };
       }
       const cursor = (pageParam as PpArStoreOrderGroupCursor | undefined) ?? null;
+      const activeFilter = filter?.value;
       return ppBillsRepository.listArStoreOrderGroupsPage(tid, {
         customerGroupId: cid,
         limit: AR_STORE_ORDER_GROUPS_PAGE_SIZE,
         cursor,
+        ...(activeFilter && activeFilter !== 'store' ? { filter: activeFilter } : {}),
       });
     },
     getNextPageParam: (lastPage) =>

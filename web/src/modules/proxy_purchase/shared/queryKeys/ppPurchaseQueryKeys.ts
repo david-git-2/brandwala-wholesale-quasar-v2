@@ -92,7 +92,16 @@ export const ppPurchaseQueryKeys = {
   arStoreOrderGroupsPage: (
     tenantId: number | null | undefined,
     customerGroupId: number | null | undefined,
-  ) => ['pp-purchase-ar-store-order-groups-page', tenantId, customerGroupId ?? null] as const,
+    filter?: string | null,
+  ) =>
+    filter !== undefined
+      ? ([
+          'pp-purchase-ar-store-order-groups-page',
+          tenantId,
+          customerGroupId ?? null,
+          filter ?? 'store',
+        ] as const)
+      : (['pp-purchase-ar-store-order-groups-page', tenantId, customerGroupId ?? null] as const),
   storeApOrderGroupsPage: (
     tenantId: number | null | undefined,
     storeHost: string | null | undefined,

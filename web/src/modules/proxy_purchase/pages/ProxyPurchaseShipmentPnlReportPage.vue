@@ -421,17 +421,26 @@
                 <th>Status</th>
                 <th>Counterparty</th>
                 <th class="num">Source</th>
+                <th class="num">Rate</th>
                 <th class="num">BDT</th>
                 <th class="num">Payment</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in filteredBills" :key="row.id">
+              <tr
+                v-for="row in displayedBills"
+                :key="row.id"
+                class="bill-row-clickable"
+                tabindex="0"
+                @click="openBill(row.id)"
+                @keydown.enter="openBill(row.id)"
+              >
                 <td class="font-mono">{{ row.kind }}</td>
-                <td class="text-weight-medium font-mono">{{ row.invoice_no }}</td>
+                <td class="text-weight-medium font-mono text-primary">{{ row.invoice_no }}</td>
                 <td>{{ row.status }}</td>
                 <td>{{ row.counterparty }}</td>
                 <td class="num">{{ row.amount_display }}</td>
+                <td class="num font-mono">{{ row.rate_display }}</td>
                 <td class="num">{{ row.bdt_display }}</td>
                 <td class="num muted-text">{{ row.paid_due }}</td>
               </tr>
@@ -446,19 +455,21 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { usePageBreadcrumbs } from 'src/composables/useBreadcrumbs';
+import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
 import type { PpShipmentPnlBillRow, PpShipmentPnlOrderLineRow, PpShipmentStatus } from '../types/ppShipment';
 
 const route = useRoute();
+const router = useRouter();
 const authStore = useAuthStore();
 const queryClient = useQueryClient();
 
@@ -713,7 +724,7 @@ const unbilledDash = computed(() => {
 });
 
 // Ledger Tabs & Data
-const activeTab = ref<'pnl' | 'lines' | 'bills'>('pnl');
+const activeTab = ref<'pnl' | 'lines' | 'bills' | 'ap_product_bills' | 'cargo_ap_bills'>('pnl');
 const ledgerSearch = ref('');
 const copiedSummary = ref(false);
 
@@ -766,6 +777,7 @@ interface DisplayBillRow {
   status: string;
   counterparty: string;
   amount_display: string;
+  rate_display: string;
   bdt_display: string;
   paid_due: string;
 }
@@ -777,6 +789,15 @@ const formatBillRow = (b: PpShipmentPnlBillRow): DisplayBillRow => {
     b.currency_code === 'BDT'
       ? fmtBdt(b.total_amount)
       : `${b.currency_code} ${b.total_amount.toFixed(2)}`;
+  const rate =
+    b.fx_rate ??
+    (b.currency_code !== 'BDT' && b.total_amount > 0 ? b.bdt_amount / b.total_amount : null);
+  const rateDisplay =
+    b.currency_code === 'BDT'
+      ? '—'
+      : rate != null && rate > 0
+        ? rate.toFixed(2)
+        : '—';
   const paidPct = b.total_amount > 0 ? Math.round((b.paid_amount / b.total_amount) * 100) : 0;
   let paidDue = `${paidPct}% paid`;
   if (b.due_amount <= 0.01 && b.total_amount > 0) {
@@ -795,6 +816,7 @@ const formatBillRow = (b: PpShipmentPnlBillRow): DisplayBillRow => {
     status: b.status,
     counterparty: b.counterparty,
     amount_display: amtFmt,
+    rate_display: rateDisplay,
     bdt_display: fmtBdt(b.bdt_amount),
     paid_due: paidDue,
   };
@@ -810,21 +832,53 @@ const filteredOrderLines = computed(() => {
   );
 });
 
-const filteredBills = computed(() => {
-  const q = ledgerSearch.value.trim().toLowerCase();
-  if (!q) return bills.value;
-  return bills.value.filter(
+const filterBillRows = (rows: DisplayBillRow[], query: string): DisplayBillRow[] => {
+  if (!query) return rows;
+  return rows.filter(
     (r) =>
-      r.invoice_no.toLowerCase().includes(q) ||
-      r.kind.toLowerCase().includes(q) ||
-      r.counterparty.toLowerCase().includes(q),
+      r.invoice_no.toLowerCase().includes(query) ||
+      r.kind.toLowerCase().includes(query) ||
+      r.counterparty.toLowerCase().includes(query),
   );
+};
+
+const filteredBills = computed(() =>
+  filterBillRows(bills.value, ledgerSearch.value.trim().toLowerCase()),
+);
+
+const filteredApProductBills = computed(() =>
+  filterBillRows(
+    bills.value.filter((r) => r.kind === 'proxy_purchase_ap'),
+    ledgerSearch.value.trim().toLowerCase(),
+  ),
+);
+
+const filteredCargoApBills = computed(() =>
+  filterBillRows(
+    bills.value.filter((r) => r.kind === 'proxy_purchase_cargo'),
+    ledgerSearch.value.trim().toLowerCase(),
+  ),
+);
+
+const displayedBills = computed(() => {
+  if (activeTab.value === 'ap_product_bills') return filteredApProductBills.value;
+  if (activeTab.value === 'cargo_ap_bills') return filteredCargoApBills.value;
+  return filteredBills.value;
 });
+
+const openBill = (billId: number) => {
+  const slug =
+    typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
+  const resolved = router.resolve(billDetailRoute(billId, slug));
+  window.open(resolved.href, '_blank', 'noopener,noreferrer');
+};
 
 const ledgerTabs = computed(() => [
   { name: 'pnl', label: 'P&L Statement' },
   { name: 'lines', label: `Order Lines (${filteredOrderLines.value.length})` },
   { name: 'bills', label: `Linked Bills (${filteredBills.value.length})` },
+  { name: 'ap_product_bills', label: `AP Bills Product (${filteredApProductBills.value.length})` },
+  { name: 'cargo_ap_bills', label: `Cargo AP Bills (${filteredCargoApBills.value.length})` },
 ]);
 
 async function copySummary() {
@@ -870,13 +924,14 @@ function exportActiveTabCsv() {
       String(r.net_bdt),
     ]);
   } else {
-    headers = ['Bill Kind', 'Invoice #', 'Status', 'Counterparty', 'Source', 'BDT', 'Payment'];
-    lines = filteredBills.value.map((r) => [
+    headers = ['Bill Kind', 'Invoice #', 'Status', 'Counterparty', 'Source', 'Rate', 'BDT', 'Payment'];
+    lines = displayedBills.value.map((r) => [
       r.kind,
       r.invoice_no,
       r.status,
       r.counterparty,
       r.amount_display,
+      r.rate_display,
       r.bdt_display,
       r.paid_due,
     ]);
@@ -958,6 +1013,8 @@ function exportActiveTabCsv() {
 .donut-arc:hover { stroke-width: 13; }
 .donut-arc--dim { opacity: 0.35; }
 .donut-arc--sold { stroke: #16a34a; }
+.bill-row-clickable { cursor: pointer; }
+.bill-row-clickable:hover { background: rgba(128, 128, 128, 0.08); }
 .donut-arc--stock { stroke: #f59e0b; }
 .donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .donut-center__pct { font-size: 20px; font-weight: 700; line-height: 1.1; }

@@ -419,6 +419,7 @@ const getShipmentPnlReport = async (
       currency_code: typeof x.currency_code === 'string' ? x.currency_code : 'BDT',
       total_amount: Number(x.total_amount ?? 0),
       bdt_amount: Number(x.bdt_amount ?? 0),
+      fx_rate: x.fx_rate == null ? null : Number(x.fx_rate),
       paid_amount: Number(x.paid_amount ?? 0),
       due_amount: Number(x.due_amount ?? 0),
     }));

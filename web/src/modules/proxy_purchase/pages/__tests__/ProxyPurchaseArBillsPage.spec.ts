@@ -361,6 +361,131 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
     expect(openSpy).toHaveBeenCalledWith('#', '_blank', 'noopener,noreferrer');
     openSpy.mockRestore();
   });
+
+  it('shows a clickable bundle chip on store-order bills and navigates to that bundle on click', async () => {
+    const authStore = useAuthStore();
+    authStore.saveAccess(buildSnapshot());
+    mockRoute.query = reactive({ customer: '5' });
+    listArStoreOrderGroupsPageMock.mockResolvedValue({
+      data: [
+        {
+          key: 'adidas.co.uk::AUK9CR63549',
+          store_host: 'adidas.co.uk',
+          order_no: 'AUK9CR63549',
+          order_lines: [],
+          billable_lines: [],
+          has_charges_bill: false,
+          bills: [
+            {
+              bill_id: 501,
+              invoice_no: 'AR-PP-20261227-00001',
+              status: 'draft',
+              total_amount: 7530,
+              paid_amount: 0,
+              due_amount: 7530,
+              pp_is_group_charges_bill: false,
+              bundles: [{ bundle_id: 77, bundle_no: 'BND-077', status: 'open' }],
+            },
+          ],
+        },
+      ],
+      meta: { has_more: false, next_cursor: null },
+    });
+    listArBundlesPageMock.mockResolvedValue({
+      data: [
+        {
+          ...makeBundleDetail().bundle,
+          id: 77,
+          bundle_no: 'BND-077',
+          title: 'UK Parcel',
+          status: 'open',
+          bill_count: 1,
+          total_amount: 7530,
+          paid_amount: 0,
+          due_amount: 7530,
+          written_off_amount: 0,
+        },
+      ],
+      meta: { has_more: false, next_cursor: null },
+    });
+    getBundleMock.mockImplementation((_tenantId: number, id: number) =>
+      Promise.resolve({
+        ...makeBundleDetail('open', [501]),
+        bundle: {
+          ...makeBundleDetail().bundle,
+          id,
+          bundle_no: 'BND-077',
+          title: 'UK Parcel',
+          status: 'open',
+        },
+      }),
+    );
+
+    const { wrapper } = mountPage();
+    await flushPromises();
+
+    const chip = wrapper.find('[data-test="store-order-bill-bundle-chip"]');
+    expect(chip.exists()).toBe(true);
+    expect(chip.text()).toContain('BND-077');
+
+    await chip.trigger('click');
+    await flushPromises();
+
+    expect(getBundleMock).toHaveBeenCalledWith(10, 77);
+    expect(getArBillMock).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain('BND-077');
+    expect(wrapper.text()).toContain('UK Parcel');
+  });
+
+  it('applies Store Orders group-by/filter chips via the store-order groups RPC query', async () => {
+    const authStore = useAuthStore();
+    authStore.saveAccess(buildSnapshot());
+    mockRoute.query = reactive({ customer: '5' });
+
+    const { wrapper } = mountPage();
+    await flushPromises();
+
+    expect(listArStoreOrderGroupsPageMock).toHaveBeenLastCalledWith(10, {
+      customerGroupId: 5,
+      limit: 25,
+      cursor: null,
+    });
+
+    await wrapper.find('[data-test="store-order-filter-ready"]').trigger('click');
+    await flushPromises();
+    expect(listArStoreOrderGroupsPageMock).toHaveBeenLastCalledWith(10, {
+      customerGroupId: 5,
+      limit: 25,
+      cursor: null,
+      filter: 'ready',
+    });
+
+    await wrapper.find('[data-test="store-order-filter-billed"]').trigger('click');
+    await flushPromises();
+    expect(listArStoreOrderGroupsPageMock).toHaveBeenLastCalledWith(10, {
+      customerGroupId: 5,
+      limit: 25,
+      cursor: null,
+      filter: 'billed',
+    });
+
+    await wrapper.find('[data-test="store-order-filter-not_billed_not_ready"]').trigger('click');
+    await flushPromises();
+    expect(listArStoreOrderGroupsPageMock).toHaveBeenLastCalledWith(10, {
+      customerGroupId: 5,
+      limit: 25,
+      cursor: null,
+      filter: 'not_billed_not_ready',
+    });
+
+    await wrapper.find('[data-test="store-order-filter-store"]').trigger('click');
+    await flushPromises();
+    expect(listArStoreOrderGroupsPageMock).toHaveBeenLastCalledWith(10, {
+      customerGroupId: 5,
+      limit: 25,
+      cursor: null,
+    });
+  });
 });
 
 describe('ProxyPurchaseArBillsPage cargo weight prefill', () => {

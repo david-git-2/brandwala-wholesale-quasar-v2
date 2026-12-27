@@ -167,6 +167,7 @@ export type PpShipmentPnlBillRow = {
   currency_code: string;
   total_amount: number;
   bdt_amount: number;
+  fx_rate?: number | null;
   paid_amount: number;
   due_amount: number;
 };

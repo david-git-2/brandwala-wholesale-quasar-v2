@@ -2107,6 +2107,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"pp_report_shipment_snapshot": {
+                  Row: {
+                    "actual_weight_kg": number,"ap_cargo_bdt": number,"ap_extras_bdt": number,"ap_items_bdt": number,"ar_cargo_bdt": number,"ar_extras_bdt": number,"ar_items_bdt": number,"billed_units": number,"billed_weight_kg": number,"bills_json": NonNullable<Json>,"boxed_weight_kg": number,"cargo_partner_name": string | null,"collected_bdt": number,"is_stale": boolean,"lines_json": NonNullable<Json>,"local_received_units": number,"loss_damage_cost_bdt": number,"loss_units": number,"margin_pct": number,"net_profit_bdt": number,"refreshed_at": string | null,"refreshed_by": string | null,"settlement_fx_rate": number,"shipment_code": string,"shipment_id": number,"shipment_name": string,"source_currency": string,"status": string,"tenant_id": number,"total_cost_bdt": number,"total_revenue_bdt": number,"total_units": number,"unbilled_potential_bdt": number,"unbilled_units": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actual_weight_kg"?: number,"ap_cargo_bdt"?: number,"ap_extras_bdt"?: number,"ap_items_bdt"?: number,"ar_cargo_bdt"?: number,"ar_extras_bdt"?: number,"ar_items_bdt"?: number,"billed_units"?: number,"billed_weight_kg"?: number,"bills_json"?: NonNullable<Json>,"boxed_weight_kg"?: number,"cargo_partner_name"?: string | null,"collected_bdt"?: number,"is_stale"?: boolean,"lines_json"?: NonNullable<Json>,"local_received_units"?: number,"loss_damage_cost_bdt"?: number,"loss_units"?: number,"margin_pct"?: number,"net_profit_bdt"?: number,"refreshed_at"?: string | null,"refreshed_by"?: string | null,"settlement_fx_rate"?: number,"shipment_code": string,"shipment_id": number,"shipment_name": string,"source_currency"?: string,"status": string,"tenant_id": number,"total_cost_bdt"?: number,"total_revenue_bdt"?: number,"total_units"?: number,"unbilled_potential_bdt"?: number,"unbilled_units"?: number
+                  }
+                  Update: {
+                    "actual_weight_kg"?: number,"ap_cargo_bdt"?: number,"ap_extras_bdt"?: number,"ap_items_bdt"?: number,"ar_cargo_bdt"?: number,"ar_extras_bdt"?: number,"ar_items_bdt"?: number,"billed_units"?: number,"billed_weight_kg"?: number,"bills_json"?: NonNullable<Json>,"boxed_weight_kg"?: number,"cargo_partner_name"?: string | null,"collected_bdt"?: number,"is_stale"?: boolean,"lines_json"?: NonNullable<Json>,"local_received_units"?: number,"loss_damage_cost_bdt"?: number,"loss_units"?: number,"margin_pct"?: number,"net_profit_bdt"?: number,"refreshed_at"?: string | null,"refreshed_by"?: string | null,"settlement_fx_rate"?: number,"shipment_code"?: string,"shipment_id"?: number,"shipment_name"?: string,"source_currency"?: string,"status"?: string,"tenant_id"?: number,"total_cost_bdt"?: number,"total_revenue_bdt"?: number,"total_units"?: number,"unbilled_potential_bdt"?: number,"unbilled_units"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pp_report_shipment_snapshot_shipment_fkey"
+      columns: ["shipment_id"]
+isOneToOne: false
+      referencedRelation: "pp_shipment"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "pp_report_shipment_snapshot_tenant_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"pp_report_snapshot_meta": {
                   Row: {
                     "is_stale": boolean,"kpis": NonNullable<Json>,"refreshed_at": string | null,"refreshed_by": string | null,"tenant_id": number
@@ -5539,6 +5565,49 @@ isOneToOne: false
 "_recompute_shop_order_item_fulfillment":
 { Args: { "p_order_item_id": number }; Returns: undefined
                            },
+"_refresh_pp_shipment_snapshot_core":
+{ Args: { "p_only_if_stale"?: boolean,"p_shipment_id": number,"p_tenant_id": number }; Returns: {
+              "actual_weight_kg": number,
+"ap_cargo_bdt": number,
+"ap_extras_bdt": number,
+"ap_items_bdt": number,
+"ar_cargo_bdt": number,
+"ar_extras_bdt": number,
+"ar_items_bdt": number,
+"billed_units": number,
+"billed_weight_kg": number,
+"bills_json": NonNullable<Json>,
+"boxed_weight_kg": number,
+"cargo_partner_name": string | null,
+"collected_bdt": number,
+"is_stale": boolean,
+"lines_json": NonNullable<Json>,
+"local_received_units": number,
+"loss_damage_cost_bdt": number,
+"loss_units": number,
+"margin_pct": number,
+"net_profit_bdt": number,
+"refreshed_at": string | null,
+"refreshed_by": string | null,
+"settlement_fx_rate": number,
+"shipment_code": string,
+"shipment_id": number,
+"shipment_name": string,
+"source_currency": string,
+"status": string,
+"tenant_id": number,
+"total_cost_bdt": number,
+"total_revenue_bdt": number,
+"total_units": number,
+"unbilled_potential_bdt": number,
+"unbilled_units": number
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "pp_report_shipment_snapshot"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "_resolve_document_number_config":
 { Args: { "p_doc_type": string,"p_tenant_id": number }; Returns: {
               "date_format": string | null,
@@ -6710,7 +6779,7 @@ isOneToOne: false
 { Args: { "p_ap_fee_allocations"?: Json,"p_apply_profit_on_fees"?: boolean,"p_books_exchange_rate": number,"p_line_ids": (number)[],"p_note"?: string,"p_other_fee"?: number,"p_profit_pct": number,"p_quantities"?: Json,"p_request_nonce"?: string,"p_shipping_fee"?: number,"p_tax_fee"?: number,"p_tenant_id": number }; Returns: Json
                            },
 "create_pp_ar_cargo_bill":
-{ Args: { "p_books_exchange_rate": number,"p_bundle_id"?: number,"p_cargo_rate_per_kg": number,"p_customer_group_id": number,"p_invoice_date"?: string,"p_note"?: string,"p_tenant_id": number,"p_txn_currency_code": string,"p_weight_kg": number }; Returns: Json
+{ Args: { "p_books_exchange_rate": number,"p_bundle_id"?: number,"p_cargo_rate_per_kg": number,"p_customer_group_id": number,"p_invoice_date"?: string,"p_note"?: string,"p_shipment_id"?: number,"p_tenant_id": number,"p_txn_currency_code": string,"p_weight_kg": number }; Returns: Json
                            },
 "create_pp_ar_credit_note":
 { Args: { "p_amount"?: number,"p_apply_to_parent"?: boolean,"p_line_quantities"?: Json,"p_note"?: string,"p_parent_bill_id": number,"p_request_nonce"?: string,"p_tenant_id": number }; Returns: Json
@@ -7549,6 +7618,9 @@ isOneToOne: false
                            },
 "get_pp_shipment":
 { Args: { "p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_shipment_pnl_report":
+{ Args: { "p_force_refresh"?: boolean,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
                            },
 "get_pp_supplier_billing_summary":
 { Args: { "p_tenant_id": number }; Returns: Json
@@ -8417,7 +8489,7 @@ isOneToOne: false
 { Args: { "p_parent_bill_ids": (number)[],"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_ar_store_order_groups_page":
-{ Args: { "p_cursor_order_no"?: string,"p_cursor_store_host"?: string,"p_customer_group_id": number,"p_limit"?: number,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_cursor_order_no"?: string,"p_cursor_store_host"?: string,"p_customer_group_id": number,"p_filter"?: string,"p_limit"?: number,"p_tenant_id": number }; Returns: Json
                            },
 "list_pp_bundle_boxes":
 { Args: { "p_bundle_id": number,"p_tenant_id": number }; Returns: Json

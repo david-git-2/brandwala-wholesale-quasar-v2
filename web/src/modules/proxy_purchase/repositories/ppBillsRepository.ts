@@ -1177,6 +1177,7 @@ export const ppBillsRepository = {
       customerGroupId: number;
       limit?: number;
       cursor?: PpArStoreOrderGroupCursor;
+      filter?: 'store' | 'ready' | 'billed' | 'not_billed_not_ready';
     },
   ): Promise<PpCursorPage<PpArStoreOrderGroupRow, PpArStoreOrderGroupCursor>> {
     const { data, error } = await supabase.rpc('list_pp_ar_store_order_groups_page', {
@@ -1185,6 +1186,7 @@ export const ppBillsRepository = {
       p_limit: options.limit ?? 25,
       p_cursor_store_host: options.cursor?.store_host ?? undefined,
       p_cursor_order_no: options.cursor?.order_no ?? undefined,
+      p_filter: options.filter && options.filter !== 'store' ? options.filter : undefined,
     });
     if (error) throw error;
     const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
@@ -1352,6 +1354,7 @@ export const ppBillsRepository = {
       : [];
     const byCustRaw = Array.isArray(obj.by_customer) ? obj.by_customer : [];
     const byApRaw = Array.isArray(obj.by_ap_bill) ? obj.by_ap_bill : [];
+    const byCargoApRaw = Array.isArray(obj.by_cargo_ap_bill) ? obj.by_cargo_ap_bill : [];
 
     return {
       meta: {
@@ -1434,6 +1437,7 @@ export const ppBillsRepository = {
       }),
       by_ap_bill: byApRaw.map((item) => {
         const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        const linesRaw = Array.isArray(r.lines_json) ? r.lines_json : [];
         const custStatRaw = Array.isArray(r.customer_status_json) ? r.customer_status_json : [];
         return {
           ap_bill_id: Number(r.ap_bill_id ?? 0),
@@ -1454,6 +1458,17 @@ export const ppBillsRepository = {
           due_amount: Number(r.due_amount ?? 0),
           total_extras_collected_ar: Number(r.total_extras_collected_ar ?? 0),
           net_extras_profit: Number(r.net_extras_profit ?? 0),
+          lines_json: linesRaw.map((line) => {
+            const lr = (line && typeof line === 'object' ? line : {}) as Record<string, unknown>;
+            return {
+              line_id: Number(lr.line_id ?? 0),
+              description: typeof lr.description === 'string' ? lr.description : '',
+              qty: Number(lr.qty ?? 0),
+              unit_price: Number(lr.unit_price ?? 0),
+              line_total: Number(lr.line_total ?? 0),
+              kind: typeof lr.kind === 'string' ? lr.kind : 'item',
+            };
+          }),
           customer_status_json: custStatRaw.map((cs) => {
             const cr = (cs && typeof cs === 'object' ? cs : {}) as Record<string, unknown>;
             return {
@@ -1469,6 +1484,27 @@ export const ppBillsRepository = {
               remaining_extras: Number(cr.remaining_extras ?? 0),
             };
           }),
+        };
+      }),
+      by_cargo_ap_bill: byCargoApRaw.map((item) => {
+        const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          ap_bill_id: Number(r.ap_bill_id ?? 0),
+          invoice_no: typeof r.invoice_no === 'string' ? r.invoice_no : null,
+          cargo_invoice_no: typeof r.cargo_invoice_no === 'string' ? r.cargo_invoice_no : null,
+          invoice_date: typeof r.invoice_date === 'string' ? r.invoice_date : null,
+          status: typeof r.status === 'string' ? r.status : 'draft',
+          pp_cargo_group_id: r.pp_cargo_group_id == null ? null : Number(r.pp_cargo_group_id),
+          cargo_partner_name: typeof r.cargo_partner_name === 'string' ? r.cargo_partner_name : null,
+          pp_shipment_id: r.pp_shipment_id == null ? null : Number(r.pp_shipment_id),
+          shipment_code: typeof r.shipment_code === 'string' ? r.shipment_code : null,
+          shipment_name: typeof r.shipment_name === 'string' ? r.shipment_name : null,
+          total_weight_kg: r.total_weight_kg == null ? null : Number(r.total_weight_kg),
+          currency_code: typeof r.currency_code === 'string' ? r.currency_code : 'BDT',
+          total_amount: Number(r.total_amount ?? 0),
+          paid_amount: Number(r.paid_amount ?? 0),
+          due_amount: Number(r.due_amount ?? 0),
+          note: typeof r.note === 'string' ? r.note : null,
         };
       }),
     };
@@ -1709,7 +1745,27 @@ export type PpBillingReportApBillRow = {
   due_amount: number;
   total_extras_collected_ar: number;
   net_extras_profit: number;
+  lines_json: PpReportSafeLine[];
   customer_status_json: PpBillingReportApCustomerStatus[];
+};
+
+export type PpBillingReportCargoApBillRow = {
+  ap_bill_id: number;
+  invoice_no: string | null;
+  cargo_invoice_no: string | null;
+  invoice_date: string | null;
+  status: string;
+  pp_cargo_group_id: number | null;
+  cargo_partner_name: string | null;
+  pp_shipment_id: number | null;
+  shipment_code: string | null;
+  shipment_name: string | null;
+  total_weight_kg: number | null;
+  currency_code: string;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  note: string | null;
 };
 
 export type PpBillingReport = {
@@ -1732,6 +1788,7 @@ export type PpBillingReport = {
   };
   by_customer: PpBillingReportCustomerRow[];
   by_ap_bill: PpBillingReportApBillRow[];
+  by_cargo_ap_bill: PpBillingReportCargoApBillRow[];
 };
 
 export type PpReportSafeLine = {

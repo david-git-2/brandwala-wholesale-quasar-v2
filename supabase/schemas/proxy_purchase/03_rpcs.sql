@@ -9500,12 +9500,13 @@ RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET "search_path" TO 'public', 'pg_temp'
+SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
 AS $$
 DECLARE
-  v_meta         public.pp_report_snapshot_meta%ROWTYPE;
-  v_by_customer  jsonb;
-  v_by_ap_bill   jsonb;
+  v_meta             public.pp_report_snapshot_meta%ROWTYPE;
+  v_by_customer      jsonb;
+  v_by_ap_bill       jsonb;
+  v_by_cargo_ap_bill jsonb;
 BEGIN
   IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
     RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
@@ -9565,6 +9566,7 @@ BEGIN
         'due_amount', a.due_amount,
         'total_extras_collected_ar', a.total_extras_collected_ar,
         'net_extras_profit', a.net_extras_profit,
+        'lines_json', a.lines_json,
         'customer_status_json', a.customer_status_json
       )
       ORDER BY a.invoice_date DESC NULLS LAST, a.ap_bill_id DESC
@@ -9575,6 +9577,54 @@ BEGIN
   FROM public.pp_report_ap_bill_snapshot a
   WHERE a.tenant_id = p_tenant_id;
 
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'ap_bill_id', b.id,
+        'invoice_no', b.invoice_no,
+        'cargo_invoice_no', NULLIF(b.meta->>'cargo_invoice_no', ''),
+        'invoice_date', b.invoice_date,
+        'status', b.status,
+        'pp_cargo_group_id', COALESCE(NULLIF(b.meta->>'pp_cargo_group_id', '')::bigint, cg.id, s.pp_cargo_group_id),
+        'cargo_partner_name', cg2.name,
+        'pp_shipment_id', COALESCE(NULLIF(b.meta->>'pp_shipment_id', '')::bigint, s.id),
+        'shipment_code', COALESCE(s.shipment_code, NULLIF(b.meta->>'shipment_code', '')),
+        'shipment_name', s.name,
+        'total_weight_kg', s.total_weight_kg,
+        'currency_code', b.currency_code,
+        'total_amount', b.total_amount,
+        'paid_amount', b.paid_amount,
+        'due_amount', b.due_amount,
+        'note', b.note
+      )
+      ORDER BY b.invoice_date DESC NULLS LAST, b.id DESC
+    ),
+    '[]'::jsonb
+  )
+  INTO v_by_cargo_ap_bill
+  FROM money_kernel.bills b
+  LEFT JOIN LATERAL (
+    SELECT sh.id, sh.shipment_code, sh.name, sh.total_weight_kg, sh.pp_cargo_group_id
+    FROM public.pp_shipment sh
+    WHERE sh.tenant_id = b.tenant_id
+      AND sh.deleted_at IS NULL
+      AND (sh.cargo_bill_id = b.id OR sh.id = NULLIF(b.meta->>'pp_shipment_id', '')::bigint)
+    ORDER BY (sh.cargo_bill_id = b.id) DESC, sh.id DESC
+    LIMIT 1
+  ) s ON true
+  LEFT JOIN public.pp_people_group cg
+    ON cg.tenant_id = b.tenant_id
+    AND cg.type = 'cargo'
+    AND cg.deleted_at IS NULL
+    AND cg.profile_id = b.counterparty_profile_id
+  LEFT JOIN public.pp_people_group cg2
+    ON cg2.tenant_id = b.tenant_id
+    AND cg2.id = COALESCE(NULLIF(b.meta->>'pp_cargo_group_id', '')::bigint, cg.id, s.pp_cargo_group_id)
+    AND cg2.deleted_at IS NULL
+  WHERE b.tenant_id = p_tenant_id
+    AND b.kind = 'proxy_purchase_cargo'
+    AND b.status <> 'voided';
+
   RETURN jsonb_build_object(
     'meta', jsonb_build_object(
       'refreshed_at', v_meta.refreshed_at,
@@ -9583,7 +9633,8 @@ BEGIN
     ),
     'kpis', COALESCE(v_meta.kpis, '{}'::jsonb),
     'by_customer', v_by_customer,
-    'by_ap_bill', v_by_ap_bill
+    'by_ap_bill', v_by_ap_bill,
+    'by_cargo_ap_bill', v_by_cargo_ap_bill
   );
 END;
 $$;
@@ -11339,7 +11390,8 @@ CREATE OR REPLACE FUNCTION "public"."list_pp_ar_store_order_groups_page"(
     "p_customer_group_id" bigint,
     "p_limit" integer DEFAULT 25,
     "p_cursor_store_host" "text" DEFAULT NULL::"text",
-    "p_cursor_order_no" "text" DEFAULT NULL::"text"
+    "p_cursor_order_no" "text" DEFAULT NULL::"text",
+    "p_filter" "text" DEFAULT NULL::"text"
 ) RETURNS "jsonb"
     LANGUAGE "plpgsql"
     STABLE
@@ -11348,6 +11400,7 @@ CREATE OR REPLACE FUNCTION "public"."list_pp_ar_store_order_groups_page"(
     AS $$
 DECLARE
   v_limit integer;
+  v_filter text;
   v_rows jsonb := '[]'::jsonb;
   v_fetched integer;
   v_has_more boolean := false;
@@ -11365,6 +11418,7 @@ BEGIN
   END IF;
 
   v_limit := greatest(1, least(COALESCE(p_limit, 25), 100));
+  v_filter := COALESCE(NULLIF(lower(btrim(p_filter)), ''), 'all');
 
   WITH raw_groups AS (
     SELECT
@@ -11407,18 +11461,102 @@ BEGIN
       (rg.order_no = 'NO_ORDER') AS is_no_order
     FROM raw_groups rg
   ),
-  paged_groups AS (
+  filtered_groups AS (
     SELECT dg.store_host, dg.order_no, dg.is_no_order
     FROM distinct_groups dg
     WHERE (
+      v_filter IN ('all', 'store')
+      OR (
+        v_filter = 'ready'
+        AND EXISTS (
+          SELECT 1
+          FROM public.pp_order_lines l
+          WHERE l.tenant_id = p_tenant_id
+            AND l.deleted_at IS NULL
+            AND l.pp_customer_group_id = p_customer_group_id
+            AND COALESCE(NULLIF(public._pp_order_line_url_host(l.url), ''), 'unknown') = dg.store_host
+            AND COALESCE(NULLIF(btrim(l.origin_order_number), ''), 'NO_ORDER') = dg.order_no
+            AND public._pp_order_line_ar_billable_qty(p_tenant_id, l.id) > 0
+        )
+      )
+      OR (
+        v_filter = 'billed'
+        AND EXISTS (
+          SELECT 1
+          FROM money_kernel.bills b
+          LEFT JOIN public.pp_people_group cg
+            ON cg.tenant_id = b.tenant_id
+            AND cg.type = 'customer'
+            AND cg.deleted_at IS NULL
+            AND (
+              cg.id = nullif(b.meta->>'pp_customer_group_id', '')::bigint
+              OR (
+                nullif(b.meta->>'pp_customer_group_id', '') IS NULL
+                AND cg.profile_id = b.counterparty_profile_id
+              )
+            )
+          WHERE b.tenant_id = p_tenant_id
+            AND b.status <> 'voided'
+            AND b.kind = 'proxy_purchase_ar'
+            AND (
+              nullif(b.meta->>'pp_customer_group_id', '')::bigint = p_customer_group_id
+              OR cg.id = p_customer_group_id
+            )
+            AND COALESCE(NULLIF(btrim(b.meta->>'pp_store_host'), ''), 'unknown') = dg.store_host
+            AND COALESCE(NULLIF(btrim(b.meta->>'pp_origin_order_number'), ''), 'NO_ORDER') = dg.order_no
+        )
+      )
+      OR (
+        v_filter = 'not_billed_not_ready'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM public.pp_order_lines l
+          WHERE l.tenant_id = p_tenant_id
+            AND l.deleted_at IS NULL
+            AND l.pp_customer_group_id = p_customer_group_id
+            AND COALESCE(NULLIF(public._pp_order_line_url_host(l.url), ''), 'unknown') = dg.store_host
+            AND COALESCE(NULLIF(btrim(l.origin_order_number), ''), 'NO_ORDER') = dg.order_no
+            AND public._pp_order_line_ar_billable_qty(p_tenant_id, l.id) > 0
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM money_kernel.bills b
+          LEFT JOIN public.pp_people_group cg
+            ON cg.tenant_id = b.tenant_id
+            AND cg.type = 'customer'
+            AND cg.deleted_at IS NULL
+            AND (
+              cg.id = nullif(b.meta->>'pp_customer_group_id', '')::bigint
+              OR (
+                nullif(b.meta->>'pp_customer_group_id', '') IS NULL
+                AND cg.profile_id = b.counterparty_profile_id
+              )
+            )
+          WHERE b.tenant_id = p_tenant_id
+            AND b.status <> 'voided'
+            AND b.kind = 'proxy_purchase_ar'
+            AND (
+              nullif(b.meta->>'pp_customer_group_id', '')::bigint = p_customer_group_id
+              OR cg.id = p_customer_group_id
+            )
+            AND COALESCE(NULLIF(btrim(b.meta->>'pp_store_host'), ''), 'unknown') = dg.store_host
+            AND COALESCE(NULLIF(btrim(b.meta->>'pp_origin_order_number'), ''), 'NO_ORDER') = dg.order_no
+        )
+      )
+    )
+  ),
+  paged_groups AS (
+    SELECT fg.store_host, fg.order_no, fg.is_no_order
+    FROM filtered_groups fg
+    WHERE (
       p_cursor_store_host IS NULL
-      OR (dg.store_host, dg.is_no_order, dg.order_no) > (
+      OR (fg.store_host, fg.is_no_order, fg.order_no) > (
         p_cursor_store_host,
         (COALESCE(p_cursor_order_no, '') = 'NO_ORDER'),
         COALESCE(p_cursor_order_no, '')
       )
     )
-    ORDER BY dg.store_host ASC, dg.is_no_order ASC, dg.order_no ASC
+    ORDER BY fg.store_host ASC, fg.is_no_order ASC, fg.order_no ASC
     LIMIT v_limit + 1
   )
   SELECT COALESCE(
@@ -11654,10 +11792,10 @@ BEGIN
 END;
 $$;
 
-ALTER FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text) OWNER TO "postgres";
-REVOKE ALL ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text) TO service_role;
+ALTER FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text, text) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text, text) TO service_role;
 
 -- Per-shipment P&L snapshot refresh & read RPCs (see migration 20261227210500_pp_report_shipment_snapshot.sql)
 DROP TRIGGER IF EXISTS "trg_pp_purchase_batches_mark_report_stale" ON "public"."pp_purchase_batches";

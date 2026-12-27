@@ -175,6 +175,22 @@
                 <span class="text-caption tf-ar-bills__muted">({{ storeOrderGroups.length }})</span>
               </div>
             </div>
+            <div class="row items-center q-px-sm q-pb-xs q-gutter-xs wrap">
+              <q-chip
+                v-for="opt in storeOrderFilterOptions"
+                :key="opt.value"
+                clickable
+                size="md"
+                :outline="storeOrderFilter !== opt.value"
+                :color="storeOrderFilter === opt.value ? 'primary' : 'grey-7'"
+                :text-color="storeOrderFilter === opt.value ? 'white' : undefined"
+                :data-test="`store-order-filter-${opt.value}`"
+                class="q-ma-none tf-ar-bills__filter-chip"
+                @click="storeOrderFilter = opt.value"
+              >
+                {{ opt.label }}
+              </q-chip>
+            </div>
             <q-separator />
             <TfSkeletonRows
               v-if="storeOrderGroupsQuery.isPending.value"
@@ -325,6 +341,25 @@
                             <span class="tf-ar-bills__tree-amount font-mono text-caption">
                               {{ b.total_amount.toFixed(0) }} BDT
                             </span>
+                          </q-item-label>
+                          <q-item-label
+                            v-if="b.bundles.length > 0"
+                            caption
+                            class="row items-center wrap tf-ar-bills__tree-bill-bundles q-mt-xs"
+                          >
+                            <q-badge
+                              v-for="bnd in b.bundles"
+                              :key="bnd.bundle_id"
+                              outline
+                              color="primary"
+                              data-test="store-order-bill-bundle-chip"
+                              class="cursor-pointer font-mono tf-ar-bills__bundle-chip"
+                              @click.stop="selectBundle(bnd.bundle_id)"
+                            >
+                              <q-icon name="ph ph-package" size="13px" class="q-mr-xs" />
+                              <span>{{ bnd.bundle_no || `#${bnd.bundle_id}` }}</span>
+                              <q-tooltip>Go to bundle {{ bnd.bundle_no || `#${bnd.bundle_id}` }}</q-tooltip>
+                            </q-badge>
                           </q-item-label>
                         </q-item-section>
                       </q-item>
@@ -1604,6 +1639,7 @@ import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import {
   usePpArStoreOrderGroupsInfiniteQuery,
   usePpCustomerBundlesInfiniteQuery,
+  type PpArStoreOrderGroupFilter,
 } from '../composables/usePpArBillsPageQuery';
 import {
   ppBillsRepository,
@@ -1808,7 +1844,19 @@ const openBundleOptions = computed(() =>
     })),
 );
 
-const storeOrderGroupsQuery = usePpArStoreOrderGroupsInfiniteQuery(tenantId, selectedCustomerId);
+const storeOrderFilter = ref<PpArStoreOrderGroupFilter>('store');
+const storeOrderFilterOptions: ReadonlyArray<{ value: PpArStoreOrderGroupFilter; label: string }> = [
+  { value: 'store', label: 'By Store' },
+  { value: 'ready', label: 'Ready' },
+  { value: 'billed', label: 'Billed' },
+  { value: 'not_billed_not_ready', label: 'Not Billed / Not Ready' },
+];
+
+const storeOrderGroupsQuery = usePpArStoreOrderGroupsInfiniteQuery(
+  tenantId,
+  selectedCustomerId,
+  storeOrderFilter,
+);
 
 const onLoadMoreStoreOrders = async (_index: number, done: (stop?: boolean) => void) => {
   if (!storeOrderGroupsQuery.hasNextPage.value) {
@@ -3415,6 +3463,23 @@ const updateBillMutation = useMutation({
 .tf-ar-bills__tree-bill-meta {
   width: 100%;
   gap: 6px;
+}
+
+.tf-ar-bills__tree-bill-bundles {
+  width: 100%;
+  gap: 4px;
+}
+
+.tf-ar-bills__bundle-chip {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  line-height: 1.25;
+}
+
+.tf-ar-bills__filter-chip {
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .tf-ar-bills__kind-chip {
