@@ -745,30 +745,11 @@ const AR_BILLS_SVG =
 
 const linesActionRailItems = computed<TfActionRailItem[]>(() => [
   {
-    id: 'uk-complaints',
-    label: 'UK Complaints',
-    icon: 'ph ph-warning-circle',
-    color: 'negative',
-    active: complaintsDrawerOpen.value,
-    onClick: () => {
-      complaintsDrawerOpen.value = true;
-    },
-  },
-  {
-    id: 'manual',
-    label: 'Manual',
-    ariaLabel: 'Open operating manual in new tab',
-    icon: 'ph ph-book-open',
-    color: 'info',
-    onClick: openManualInNewTab,
-  },
-  {
     id: 'excel',
     label: 'Excel',
     ariaLabel: 'Export orders to Excel',
     icon: 'ph ph-file-xls',
     color: 'positive',
-    separatorBefore: true,
     to: { name: 'proxy-purchase-order-excel-export-page' },
   },
   {
@@ -792,6 +773,34 @@ const linesActionRailItems = computed<TfActionRailItem[]>(() => [
     svg: AR_BILLS_SVG,
     color: 'positive',
     to: { name: 'proxy-purchase-ar-bills-page' },
+  },
+  {
+    id: 'billing-report',
+    label: 'Billing & Profit Report',
+    ariaLabel: 'Billing & Profit Report',
+    icon: 'ph ph-chart-bar',
+    color: 'accent',
+    to: { name: 'proxy-purchase-billing-report-page' },
+  },
+  {
+    id: 'uk-complaints',
+    label: 'UK Complaints',
+    icon: 'ph ph-warning-circle',
+    color: 'negative',
+    position: 'bottom',
+    active: complaintsDrawerOpen.value,
+    onClick: () => {
+      complaintsDrawerOpen.value = true;
+    },
+  },
+  {
+    id: 'manual',
+    label: 'Manual',
+    ariaLabel: 'Open operating manual in new tab',
+    icon: 'ph ph-book-open',
+    color: 'info',
+    position: 'bottom',
+    onClick: openManualInNewTab,
   },
 ]);
 

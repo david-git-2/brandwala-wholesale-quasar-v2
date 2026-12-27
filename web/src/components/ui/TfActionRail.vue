@@ -4,7 +4,8 @@
     :class="[`tf-action-rail--${side}`]"
     :aria-label="ariaLabel"
   >
-    <template v-for="item in items" :key="item.id">
+    <template v-for="item in orderedItems" :key="item.id">
+      <div v-if="item.id === firstBottomId" class="tf-action-rail__spacer" />
       <div v-if="item.separatorBefore" class="tf-action-rail__divider" role="separator" />
 
       <q-btn
@@ -54,6 +55,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
 
 export interface TfActionRailItem {
@@ -75,6 +77,7 @@ export interface TfActionRailItem {
   loading?: boolean;
   disable?: boolean;
   separatorBefore?: boolean;
+  position?: 'top' | 'bottom';
   onClick?: () => void;
 }
 
@@ -95,7 +98,7 @@ function resolveColor(color?: string): string {
   return QUASAR_COLORS.has(trimmed) ? `var(--q-${trimmed})` : trimmed;
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     items: readonly TfActionRailItem[];
     ariaLabel?: string;
@@ -106,6 +109,12 @@ withDefaults(
     side: 'right',
   },
 );
+
+const orderedItems = computed(() => [
+  ...props.items.filter((item) => item.position !== 'bottom'),
+  ...props.items.filter((item) => item.position === 'bottom'),
+]);
+const firstBottomId = computed(() => props.items.find((item) => item.position === 'bottom')?.id);
 
 const emit = defineEmits<{
   (e: 'action', item: TfActionRailItem): void;
@@ -153,6 +162,11 @@ function onItemClick(item: TfActionRailItem) {
   background-color: var(--tf-neutral-border);
   margin: 2px 0;
   flex-shrink: 0;
+}
+
+.tf-action-rail__spacer {
+  flex: 1 1 0;
+  min-height: 8px;
 }
 
 .tf-action-rail__btn {
