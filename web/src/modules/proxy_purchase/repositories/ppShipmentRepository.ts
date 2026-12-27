@@ -4,6 +4,9 @@ import type {
   PpShipmentCursor,
   PpShipmentPageParams,
   PpShipmentPageResult,
+  PpShipmentPnlBillRow,
+  PpShipmentPnlOrderLineRow,
+  PpShipmentPnlReport,
   PpShipmentStatus,
 } from '../types/ppShipment';
 
@@ -373,8 +376,93 @@ const removeShipmentLine = async (
   if (error) throw error;
 };
 
+const getShipmentPnlReport = async (
+  tenantId: number,
+  shipmentId: number,
+  forceRefresh = false,
+): Promise<PpShipmentPnlReport> => {
+  const { data, error } = await supabase.rpc('get_pp_shipment_pnl_report' as never, {
+    p_tenant_id: tenantId,
+    p_shipment_id: shipmentId,
+    p_force_refresh: forceRefresh,
+  } as never);
+  if (error) throw error;
+  if (data == null || typeof data !== 'object') {
+    throw new Error('Invalid shipment P&L report response.');
+  }
+  const r = data as Record<string, unknown>;
+  const linesRaw = asJsonArray(r.lines_json);
+  const billsRaw = asJsonArray(r.bills_json);
+  const lines_json: PpShipmentPnlOrderLineRow[] = linesRaw
+    .filter((x): x is Record<string, unknown> => x != null && typeof x === 'object')
+    .map((x) => ({
+      id: Number(x.id ?? 0),
+      order_line_id: Number(x.order_line_id ?? 0),
+      customer: typeof x.customer === 'string' ? x.customer : '',
+      item: typeof x.item === 'string' ? x.item : '',
+      qty_split: typeof x.qty_split === 'string' ? x.qty_split : '',
+      ship_qty: Number(x.ship_qty ?? 0),
+      received_qty: Number(x.received_qty ?? 0),
+      damaged_lost_qty: Number(x.damaged_lost_qty ?? 0),
+      ap_cost_bdt: Number(x.ap_cost_bdt ?? 0),
+      ar_billed_bdt: Number(x.ar_billed_bdt ?? 0),
+      net_bdt: Number(x.net_bdt ?? 0),
+    }));
+  const bills_json: PpShipmentPnlBillRow[] = billsRaw
+    .filter((x): x is Record<string, unknown> => x != null && typeof x === 'object')
+    .map((x) => ({
+      id: Number(x.id ?? 0),
+      kind: typeof x.kind === 'string' ? x.kind : '',
+      invoice_no: typeof x.invoice_no === 'string' ? x.invoice_no : '',
+      status: typeof x.status === 'string' ? x.status : '',
+      counterparty: typeof x.counterparty === 'string' ? x.counterparty : '',
+      currency_code: typeof x.currency_code === 'string' ? x.currency_code : 'BDT',
+      total_amount: Number(x.total_amount ?? 0),
+      bdt_amount: Number(x.bdt_amount ?? 0),
+      paid_amount: Number(x.paid_amount ?? 0),
+      due_amount: Number(x.due_amount ?? 0),
+    }));
+
+  return {
+    tenant_id: Number(r.tenant_id ?? tenantId),
+    shipment_id: Number(r.shipment_id ?? shipmentId),
+    shipment_code: typeof r.shipment_code === 'string' ? r.shipment_code : '',
+    shipment_name: typeof r.shipment_name === 'string' ? r.shipment_name : '',
+    status: parseStatus(r.status),
+    cargo_partner_name: typeof r.cargo_partner_name === 'string' ? r.cargo_partner_name : null,
+    source_currency: typeof r.source_currency === 'string' ? r.source_currency : 'GBP',
+    settlement_fx_rate: Number(r.settlement_fx_rate ?? 0),
+    actual_weight_kg: Number(r.actual_weight_kg ?? 0),
+    boxed_weight_kg: Number(r.boxed_weight_kg ?? 0),
+    billed_weight_kg: Number(r.billed_weight_kg ?? 0),
+    total_units: Number(r.total_units ?? 0),
+    local_received_units: Number(r.local_received_units ?? 0),
+    billed_units: Number(r.billed_units ?? 0),
+    unbilled_units: Number(r.unbilled_units ?? 0),
+    loss_units: Number(r.loss_units ?? 0),
+    ar_items_bdt: Number(r.ar_items_bdt ?? 0),
+    ar_extras_bdt: Number(r.ar_extras_bdt ?? 0),
+    ar_cargo_bdt: Number(r.ar_cargo_bdt ?? 0),
+    total_revenue_bdt: Number(r.total_revenue_bdt ?? 0),
+    collected_bdt: Number(r.collected_bdt ?? 0),
+    ap_items_bdt: Number(r.ap_items_bdt ?? 0),
+    ap_extras_bdt: Number(r.ap_extras_bdt ?? 0),
+    ap_cargo_bdt: Number(r.ap_cargo_bdt ?? 0),
+    total_cost_bdt: Number(r.total_cost_bdt ?? 0),
+    loss_damage_cost_bdt: Number(r.loss_damage_cost_bdt ?? 0),
+    net_profit_bdt: Number(r.net_profit_bdt ?? 0),
+    margin_pct: Number(r.margin_pct ?? 0),
+    unbilled_potential_bdt: Number(r.unbilled_potential_bdt ?? 0),
+    lines_json,
+    bills_json,
+    is_stale: Boolean(r.is_stale),
+    refreshed_at: typeof r.refreshed_at === 'string' ? r.refreshed_at : null,
+  };
+};
+
 export const ppShipmentRepository = {
   getShipment,
+  getShipmentPnlReport,
   listShipments,
   listShipmentsPage,
   createShipment,

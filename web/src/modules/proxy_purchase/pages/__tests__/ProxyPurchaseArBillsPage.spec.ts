@@ -338,8 +338,19 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
     expect(rowsText[0]).toContain('CARGO-202');
     expect(rowsText[1]).toContain('AR-101');
 
-    // Draft bill has a Delete button
-    expect(wrapper.findAll('button').some((b) => b.text().includes('Delete'))).toBe(true);
+    // Draft bill has icon-only Edit, Delete, and Details buttons; issued bill has Details only (no Edit/Delete)
+    const rows = wrapper.findAll('tbody tr');
+    const draftButtons = rows[0]!.findAll('button');
+    const draftLabels = draftButtons.map((b) => b.attributes('aria-label'));
+    expect(draftLabels).toContain('Edit');
+    expect(draftLabels).toContain('Delete');
+    expect(draftLabels).toContain('Details');
+    expect(draftButtons.every((b) => !b.find('.block').exists())).toBe(true);
+
+    const issuedLabels = rows[1]!.findAll('button').map((b) => b.attributes('aria-label'));
+    expect(issuedLabels).not.toContain('Edit');
+    expect(issuedLabels).not.toContain('Delete');
+    expect(issuedLabels).toContain('Details');
 
     // Clicking invoice link in Bundle Detail opens bill details in a new tab
     const invLink = wrapper.findAll('a').find((a) => a.text().includes('AR-101'));

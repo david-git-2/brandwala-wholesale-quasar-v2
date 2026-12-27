@@ -1,6 +1,15 @@
 <template>
   <q-page class="q-pa-md paper-page">
-    <div class="paper-report">
+    <TfSkeletonRows v-if="pnlQuery.isPending.value" :rows="8" :cols="1" />
+
+    <TfEmptyState
+      v-else-if="pnlQuery.isError.value || !report"
+      title="Unable to load shipment P&L report"
+      :message="pnlErrorMessage"
+      icon="ph ph-warning-circle"
+    />
+
+    <div v-else class="paper-report">
       <!-- 1. Header -->
       <header class="section-block hairline-b">
         <div class="header-grid">
@@ -13,11 +22,10 @@
               />
               <span
                 class="status-pill"
-                :class="mockSummary.netProfitBdt >= 0 ? 'status-pill--positive' : 'status-pill--warning'"
+                :class="summary.netProfitBdt >= 0 ? 'status-pill--positive' : 'status-pill--warning'"
               >
-                {{ mockSummary.netProfitBdt >= 0 ? 'Net Profit' : 'Net Loss' }}
+                {{ summary.netProfitBdt >= 0 ? 'Net Profit' : 'Net Loss' }}
               </span>
-              <span class="status-pill status-pill--warning">Mock Data</span>
             </div>
 
             <div class="meta-line q-mt-sm">
@@ -30,7 +38,7 @@
               </span>
               <span>·</span>
               <span class="font-mono">
-                FX: {{ mockSummary.sourceCurrency }} 1 = {{ fmtBdt(mockSummary.settlementFxRate) }}
+                FX: {{ summary.sourceCurrency }} 1 = {{ fmtBdt(summary.settlementFxRate) }}
               </span>
             </div>
           </div>
@@ -39,16 +47,24 @@
             <div class="timeline-meta">
               <div>
                 Billed AR Weight:
-                <strong class="font-mono">{{ mockSummary.billedWeightKg.toFixed(2) }} kg</strong>
+                <strong class="font-mono">{{ summary.billedWeightKg.toFixed(2) }} kg</strong>
                 <span class="muted-text"> ({{ weightDeltaLabel }})</span>
               </div>
               <div class="muted-text q-mt-xs">
-                {{ mockSummary.billedUnits }}/{{ mockSummary.totalUnits }} units AR-billed
-                · {{ mockSummary.lossUnits }} lost/damaged
+                {{ summary.billedUnits }}/{{ summary.totalUnits }} units AR-billed
+                · {{ summary.lossUnits }} lost/damaged
               </div>
             </div>
 
             <div class="row items-center q-gutter-xs justify-end q-mt-sm wrap">
+              <TfBtn
+                variant="secondary"
+                size="sm"
+                icon="ph ph-arrows-clockwise"
+                label="Refresh"
+                :loading="isRefreshing"
+                @click="refreshReport"
+              />
               <TfBtn
                 variant="secondary"
                 size="sm"
@@ -73,18 +89,18 @@
         <div class="kpi-grid">
           <div class="kpi-item">
             <div class="kpi-label">Total Cost (AP + Loss)</div>
-            <div class="kpi-value font-mono">{{ fmtBdt(mockSummary.totalCostBdt) }}</div>
+            <div class="kpi-value font-mono">{{ fmtBdt(summary.totalCostBdt + summary.lossDamageCostBdt) }}</div>
             <div class="kpi-sub">
-              Items {{ fmtBdt(mockSummary.apItemsBdt) }} · Extras {{ fmtBdt(mockSummary.apExtrasBdt) }}
+              Items {{ fmtBdt(summary.apItemsBdt) }} · Extras {{ fmtBdt(summary.apExtrasBdt) }}
             </div>
           </div>
 
           <div class="kpi-item">
             <div class="kpi-label">Total Revenue (AR)</div>
-            <div class="kpi-value font-mono">{{ fmtBdt(mockSummary.totalRevenueBdt) }}</div>
+            <div class="kpi-value font-mono">{{ fmtBdt(summary.totalRevenueBdt) }}</div>
             <div class="kpi-sub">
               <span class="text-positive">{{ collectedPct }}% collected</span>
-              <span> · Cargo {{ fmtBdt(mockSummary.arCargoBdt) }}</span>
+              <span> · Cargo {{ fmtBdt(summary.arCargoBdt) }}</span>
             </div>
           </div>
 
@@ -92,22 +108,22 @@
             <div class="kpi-label">Net Profit / Loss</div>
             <div
               class="kpi-value font-mono"
-              :class="mockSummary.netProfitBdt >= 0 ? 'text-positive' : 'text-negative'"
+              :class="summary.netProfitBdt >= 0 ? 'text-positive' : 'text-negative'"
             >
-              {{ fmtSignedBdt(mockSummary.netProfitBdt) }}
+              {{ fmtSignedBdt(summary.netProfitBdt) }}
             </div>
             <div class="kpi-sub">
-              Margin {{ mockSummary.marginPct.toFixed(1) }}% · Loss {{ fmtBdt(mockSummary.lossDamageCostBdt) }}
+              Margin {{ summary.marginPct.toFixed(1) }}% · Loss {{ fmtBdt(summary.lossDamageCostBdt) }}
             </div>
           </div>
 
           <div class="kpi-item">
             <div class="kpi-label">Unbilled Potential</div>
             <div class="kpi-value font-mono text-warning">
-              {{ fmtBdt(mockSummary.unbilledPotentialBdt) }}
+              {{ fmtBdt(summary.unbilledPotentialBdt) }}
             </div>
             <div class="kpi-sub">
-              {{ mockSummary.unbilledUnits }} local received units not yet AR-billed
+              {{ summary.unbilledUnits }} local received units not yet AR-billed
             </div>
           </div>
         </div>
@@ -117,29 +133,29 @@
           <div class="unit-strip__items">
             <span>
               Items Net:
-              <strong class="font-mono text-positive">
-                {{ fmtSignedBdt(mockSummary.arItemsBdt - mockSummary.apItemsBdt) }}
+              <strong class="font-mono" :class="summary.arItemsBdt - summary.apItemsBdt >= 0 ? 'text-positive' : 'text-negative'">
+                {{ fmtSignedBdt(summary.arItemsBdt - summary.apItemsBdt) }}
               </strong>
             </span>
             <span class="unit-sep" />
             <span>
               Store Extras Net:
-              <strong class="font-mono text-positive">
-                {{ fmtSignedBdt(mockSummary.arExtrasBdt - mockSummary.apExtrasBdt) }}
+              <strong class="font-mono" :class="summary.arExtrasBdt - summary.apExtrasBdt >= 0 ? 'text-positive' : 'text-negative'">
+                {{ fmtSignedBdt(summary.arExtrasBdt - summary.apExtrasBdt) }}
               </strong>
             </span>
             <span class="unit-sep" />
             <span>
               Cargo Net:
-              <strong class="font-mono text-positive">
-                {{ fmtSignedBdt(mockSummary.arCargoBdt - mockSummary.apCargoBdt) }}
+              <strong class="font-mono" :class="summary.arCargoBdt - summary.apCargoBdt >= 0 ? 'text-positive' : 'text-negative'">
+                {{ fmtSignedBdt(summary.arCargoBdt - summary.apCargoBdt) }}
               </strong>
             </span>
             <span class="unit-sep" />
             <span>
               Unrecovered Loss:
               <strong class="font-mono text-negative">
-                -{{ fmtBdt(mockSummary.lossDamageCostBdt) }}
+                -{{ fmtBdt(summary.lossDamageCostBdt) }}
               </strong>
             </span>
           </div>
@@ -159,7 +175,7 @@
                 {{
                   hoveredBar
                     ? `${hoveredBar.label}: ${hoveredBar.exact} (${hoveredBar.pct})`
-                    : `Net margin ${mockSummary.marginPct.toFixed(1)}% of revenue`
+                    : `Net margin ${summary.marginPct.toFixed(1)}% of revenue`
                 }}
               </span>
             </div>
@@ -223,7 +239,7 @@
           <div class="min-w-0 two-col-right">
             <div class="section-head q-mb-md">
               <span class="section-title">Units &amp; Weight Reconciliation</span>
-              <span class="text-caption font-mono muted-text">{{ mockSummary.totalUnits }} pcs</span>
+              <span class="text-caption font-mono muted-text">{{ summary.totalUnits }} pcs</span>
             </div>
 
             <div class="donut-layout">
@@ -258,7 +274,7 @@
                     {{ hoveredSlice === 'unbilled' ? `${unbilledPct}%` : `${billedPct}%` }}
                   </div>
                   <div class="donut-center__sub">
-                    {{ hoveredSlice === 'unbilled' ? `${mockSummary.unbilledUnits} unbilled` : `${mockSummary.billedUnits} billed` }}
+                    {{ hoveredSlice === 'unbilled' ? `${summary.unbilledUnits} unbilled` : `${summary.billedUnits} billed` }}
                   </div>
                 </div>
               </div>
@@ -269,21 +285,21 @@
                     <span class="legend-dot legend-dot--sold" />
                     <span>AR Billed</span>
                   </div>
-                  <span class="font-mono text-weight-medium">{{ mockSummary.billedUnits }} pcs</span>
+                  <span class="font-mono text-weight-medium">{{ summary.billedUnits }} pcs</span>
                 </div>
                 <div class="stat-row">
                   <div class="row items-center q-gutter-x-sm">
                     <span class="legend-dot legend-dot--stock" />
                     <span>Unbilled Local</span>
                   </div>
-                  <span class="font-mono text-weight-medium">{{ mockSummary.unbilledUnits }} pcs</span>
+                  <span class="font-mono text-weight-medium">{{ summary.unbilledUnits }} pcs</span>
                 </div>
                 <div class="stat-row">
                   <div class="row items-center q-gutter-x-sm">
                     <span class="legend-dot legend-dot--lost" />
                     <span>Lost / Damaged</span>
                   </div>
-                  <span class="font-mono text-negative">{{ mockSummary.lossUnits }} pcs</span>
+                  <span class="font-mono text-negative">{{ summary.lossUnits }} pcs</span>
                 </div>
 
                 <div class="spread-box q-mt-xs">
@@ -299,7 +315,7 @@
                   <div class="row justify-between text-caption q-mt-xs">
                     <span class="muted-text">Weight (Actual / Billed)</span>
                     <span class="font-mono">
-                      {{ shipmentHeader.totalWeightKg.toFixed(1) }} / {{ mockSummary.billedWeightKg.toFixed(1) }} kg
+                      {{ shipmentHeader.totalWeightKg.toFixed(1) }} / {{ summary.billedWeightKg.toFixed(1) }} kg
                     </span>
                   </div>
                 </div>
@@ -356,12 +372,12 @@
               </tr>
               <tr class="totals-row">
                 <td>Total Shipment P&amp;L</td>
-                <td class="num">{{ fmtBdt(mockSummary.totalRevenueBdt) }}</td>
-                <td class="num">{{ fmtBdt(mockSummary.totalCostBdt + mockSummary.lossDamageCostBdt) }}</td>
-                <td class="num" :class="mockSummary.netProfitBdt >= 0 ? 'text-positive' : 'text-negative'">
-                  {{ fmtSignedBdt(mockSummary.netProfitBdt) }}
+                <td class="num">{{ fmtBdt(summary.totalRevenueBdt) }}</td>
+                <td class="num">{{ fmtBdt(summary.totalCostBdt + summary.lossDamageCostBdt) }}</td>
+                <td class="num" :class="summary.netProfitBdt >= 0 ? 'text-positive' : 'text-negative'">
+                  {{ fmtSignedBdt(summary.netProfitBdt) }}
                 </td>
-                <td class="muted-text">Margin {{ mockSummary.marginPct.toFixed(1) }}%</td>
+                <td class="muted-text">Margin {{ summary.marginPct.toFixed(1) }}%</td>
               </tr>
             </tbody>
           </table>
@@ -428,20 +444,23 @@
 </template>
 
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
+import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
+import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { usePageBreadcrumbs } from 'src/composables/useBreadcrumbs';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
-import type { PpShipmentStatus } from '../types/ppShipment';
+import type { PpShipmentPnlBillRow, PpShipmentPnlOrderLineRow, PpShipmentStatus } from '../types/ppShipment';
 
 const route = useRoute();
 const authStore = useAuthStore();
+const queryClient = useQueryClient();
 
 const tenantId = computed(() => authStore.selectedTenant?.id ?? null);
 const shipmentId = computed(() => {
@@ -449,12 +468,38 @@ const shipmentId = computed(() => {
   return Number.isFinite(raw) && raw > 0 ? raw : null;
 });
 
-const shipmentQuery = useQuery({
+const pnlQuery = useQuery({
   queryKey: computed(() =>
-    ppShipmentQueryKeys.detail(tenantId.value, shipmentId.value ?? 0),
+    ppShipmentQueryKeys.pnlReport(tenantId.value, shipmentId.value ?? 0),
   ),
-  queryFn: () => ppShipmentRepository.getShipment(tenantId.value!, shipmentId.value!),
+  queryFn: () => ppShipmentRepository.getShipmentPnlReport(tenantId.value!, shipmentId.value!),
   enabled: computed(() => tenantId.value != null && shipmentId.value != null),
+});
+
+const isRefreshing = ref(false);
+const refreshReport = async () => {
+  if (tenantId.value == null || shipmentId.value == null || isRefreshing.value) return;
+  isRefreshing.value = true;
+  try {
+    const fresh = await ppShipmentRepository.getShipmentPnlReport(
+      tenantId.value,
+      shipmentId.value,
+      true,
+    );
+    queryClient.setQueryData(
+      ppShipmentQueryKeys.pnlReport(tenantId.value, shipmentId.value),
+      fresh,
+    );
+  } finally {
+    isRefreshing.value = false;
+  }
+};
+
+const report = computed(() => pnlQuery.data.value ?? null);
+const pnlErrorMessage = computed(() => {
+  const err = pnlQuery.error.value;
+  if (err instanceof Error && err.message) return err.message;
+  return 'Could not load shipment P&L data.';
 });
 
 const STATUS_LABELS: Record<PpShipmentStatus, string> = {
@@ -474,13 +519,13 @@ const statusBadge = (status: PpShipmentStatus): string => {
 };
 
 const shipmentHeader = computed(() => {
-  const s = shipmentQuery.data.value;
+  const r = report.value;
   return {
-    code: s?.shipment_code ?? `SHP-${shipmentId.value ?? '001'}`,
-    name: s?.name ?? 'UK Air Batch (Sample)',
-    status: s?.status ?? ('local_warehouse' as PpShipmentStatus),
-    cargoPartner: 'DHL UK Cargo (Sample)',
-    totalWeightKg: s?.total_weight_kg ?? 48.5,
+    code: r?.shipment_code ?? `SHP-${shipmentId.value ?? ''}`,
+    name: r?.shipment_name ?? 'Shipment Report',
+    status: r?.status ?? ('draft' as PpShipmentStatus),
+    cargoPartner: r?.cargo_partner_name ?? '—',
+    totalWeightKg: r?.actual_weight_kg ?? 0,
   };
 });
 
@@ -490,46 +535,54 @@ usePageBreadcrumbs(() => [
   { label: shipmentHeader.value.code },
 ]);
 
-const mockSummary = {
-  sourceCurrency: 'GBP',
-  settlementFxRate: 158.5,
-  boxedWeightKg: 46.2,
-  billedWeightKg: 45.0,
-  totalUnits: 22,
-  billedUnits: 17,
-  unbilledUnits: 3,
-  lossUnits: 2,
-  arItemsBdt: 312000,
-  arExtrasBdt: 18500,
-  arCargoBdt: 81000,
-  totalRevenueBdt: 411500,
-  collectedBdt: 390500,
-  apItemsBdt: 256000,
-  apExtrasBdt: 15850,
-  apCargoBdt: 68500,
-  totalCostBdt: 340350,
-  lossDamageCostBdt: 5000,
-  netProfitBdt: 66150,
-  marginPct: 16.1,
-  unbilledPotentialBdt: 24500,
-};
+const summary = computed(() => {
+  const r = report.value;
+  return {
+    sourceCurrency: r?.source_currency ?? 'GBP',
+    settlementFxRate: r?.settlement_fx_rate ?? 0,
+    boxedWeightKg: r?.boxed_weight_kg ?? 0,
+    billedWeightKg: r?.billed_weight_kg ?? 0,
+    totalUnits: r?.total_units ?? 0,
+    billedUnits: r?.billed_units ?? 0,
+    unbilledUnits: r?.unbilled_units ?? 0,
+    lossUnits: r?.loss_units ?? 0,
+    arItemsBdt: r?.ar_items_bdt ?? 0,
+    arExtrasBdt: r?.ar_extras_bdt ?? 0,
+    arCargoBdt: r?.ar_cargo_bdt ?? 0,
+    totalRevenueBdt: r?.total_revenue_bdt ?? 0,
+    collectedBdt: r?.collected_bdt ?? 0,
+    apItemsBdt: r?.ap_items_bdt ?? 0,
+    apExtrasBdt: r?.ap_extras_bdt ?? 0,
+    apCargoBdt: r?.ap_cargo_bdt ?? 0,
+    totalCostBdt: r?.total_cost_bdt ?? 0,
+    lossDamageCostBdt: r?.loss_damage_cost_bdt ?? 0,
+    netProfitBdt: r?.net_profit_bdt ?? 0,
+    marginPct: r?.margin_pct ?? 0,
+    unbilledPotentialBdt: r?.unbilled_potential_bdt ?? 0,
+  };
+});
 
-const collectedPct = computed(() =>
-  Math.round((mockSummary.collectedBdt / mockSummary.totalRevenueBdt) * 100),
-);
+const collectedPct = computed(() => {
+  const rev = summary.value.totalRevenueBdt;
+  return rev > 0 ? Math.round((summary.value.collectedBdt / rev) * 100) : 0;
+});
 
-const itemsSharePct = computed(() =>
-  Math.round(((mockSummary.apItemsBdt + mockSummary.apExtrasBdt) / mockSummary.totalRevenueBdt) * 100),
-);
-const cargoSharePct = computed(() =>
-  Math.round((mockSummary.apCargoBdt / mockSummary.totalRevenueBdt) * 100),
-);
+const itemsSharePct = computed(() => {
+  const rev = summary.value.totalRevenueBdt;
+  if (rev <= 0) return 0;
+  return Math.round(((summary.value.apItemsBdt + summary.value.apExtrasBdt) / rev) * 100);
+});
+const cargoSharePct = computed(() => {
+  const rev = summary.value.totalRevenueBdt;
+  if (rev <= 0) return 0;
+  return Math.round((summary.value.apCargoBdt / rev) * 100);
+});
 const profitSharePct = computed(() =>
   Math.max(0, 100 - itemsSharePct.value - cargoSharePct.value),
 );
 
 const weightDeltaLabel = computed(() => {
-  const delta = shipmentHeader.value.totalWeightKg - mockSummary.billedWeightKg;
+  const delta = shipmentHeader.value.totalWeightKg - summary.value.billedWeightKg;
   return `${delta >= 0 ? '+' : ''}${delta.toFixed(2)} kg`;
 });
 
@@ -568,14 +621,15 @@ interface WaterfallBar {
 }
 
 const waterfallData = computed(() => {
-  const rev = mockSummary.totalRevenueBdt;
+  const s0 = summary.value;
+  const rev = s0.totalRevenueBdt > 0 ? s0.totalRevenueBdt : 1;
   const steps = [
-    { id: 'rev', label: 'Revenue', val: rev, type: 'start' as const, fill: 'wf-fill-sales', text: '' },
-    { id: 'items', label: 'AP Items', val: -mockSummary.apItemsBdt, type: 'delta' as const, fill: 'wf-fill-goods', text: '' },
-    { id: 'extras', label: 'Extras', val: -mockSummary.apExtrasBdt, type: 'delta' as const, fill: 'wf-fill-goods', text: '' },
-    { id: 'cargo', label: 'AP Cargo', val: -mockSummary.apCargoBdt, type: 'delta' as const, fill: 'wf-fill-flight', text: '' },
-    { id: 'loss', label: 'Loss/Dmg', val: -mockSummary.lossDamageCostBdt, type: 'delta' as const, fill: 'wf-fill-negative', text: 'wf-text-negative' },
-    { id: 'profit', label: 'Net P&L', val: mockSummary.netProfitBdt, type: 'total' as const, fill: 'wf-fill-profit', text: 'wf-text-positive' },
+    { id: 'rev', label: 'Revenue', val: s0.totalRevenueBdt, type: 'start' as const, fill: 'wf-fill-sales', text: '' },
+    { id: 'items', label: 'AP Items', val: -s0.apItemsBdt, type: 'delta' as const, fill: 'wf-fill-goods', text: '' },
+    { id: 'extras', label: 'Extras', val: -s0.apExtrasBdt, type: 'delta' as const, fill: 'wf-fill-goods', text: '' },
+    { id: 'cargo', label: 'AP Cargo', val: -s0.apCargoBdt, type: 'delta' as const, fill: 'wf-fill-flight', text: '' },
+    { id: 'loss', label: 'Loss/Dmg', val: -s0.lossDamageCostBdt, type: 'delta' as const, fill: 'wf-fill-negative', text: 'wf-text-negative' },
+    { id: 'profit', label: 'Net P&L', val: s0.netProfitBdt, type: 'total' as const, fill: s0.netProfitBdt >= 0 ? 'wf-fill-profit' : 'wf-fill-negative', text: s0.netProfitBdt >= 0 ? 'wf-text-positive' : 'wf-text-negative' },
   ];
 
   const barW = 54;
@@ -641,10 +695,22 @@ const hoveredBar = computed(() =>
 // Donut SVG Chart
 const circumference = 2 * Math.PI * 54;
 const hoveredSlice = ref<'billed' | 'unbilled' | null>(null);
-const billedPct = computed(() => Math.round((mockSummary.billedUnits / mockSummary.totalUnits) * 100));
-const unbilledPct = computed(() => Math.round((mockSummary.unbilledUnits / mockSummary.totalUnits) * 100));
-const billedDash = computed(() => (mockSummary.billedUnits / mockSummary.totalUnits) * circumference);
-const unbilledDash = computed(() => (mockSummary.unbilledUnits / mockSummary.totalUnits) * circumference);
+const billedPct = computed(() => {
+  const t = summary.value.totalUnits;
+  return t > 0 ? Math.round((summary.value.billedUnits / t) * 100) : 0;
+});
+const unbilledPct = computed(() => {
+  const t = summary.value.totalUnits;
+  return t > 0 ? Math.round((summary.value.unbilledUnits / t) * 100) : 0;
+});
+const billedDash = computed(() => {
+  const t = summary.value.totalUnits;
+  return t > 0 ? (summary.value.billedUnits / t) * circumference : 0;
+});
+const unbilledDash = computed(() => {
+  const t = summary.value.totalUnits;
+  return t > 0 ? (summary.value.unbilledUnits / t) * circumference : 0;
+});
 
 // Ledger Tabs & Data
 const activeTab = ref<'pnl' | 'lines' | 'bills'>('pnl');
@@ -659,86 +725,41 @@ interface PnlBreakdownRow {
   note: string;
 }
 
-const pnlBreakdownRows: PnlBreakdownRow[] = [
-  {
-    category: 'Items (Product)',
-    ar_bdt: mockSummary.arItemsBdt,
-    ap_bdt: mockSummary.apItemsBdt,
-    net_bdt: mockSummary.arItemsBdt - mockSummary.apItemsBdt,
-    note: 'Includes unit_price vs web_purchase_price variance & profit %',
-  },
-  {
-    category: 'Store Extras (Shipping / Tax / Other)',
-    ar_bdt: mockSummary.arExtrasBdt,
-    ap_bdt: mockSummary.apExtrasBdt,
-    net_bdt: mockSummary.arExtrasBdt - mockSummary.apExtrasBdt,
-    note: 'Pro-rated across shipments sharing the same store AP bill',
-  },
-  {
-    category: 'Cargo Freight',
-    ar_bdt: mockSummary.arCargoBdt,
-    ap_bdt: mockSummary.apCargoBdt,
-    net_bdt: mockSummary.arCargoBdt - mockSummary.apCargoBdt,
-    note: 'Requires pp_shipment_id link on proxy_purchase_ar_cargo',
-  },
-  {
-    category: 'Loss / Damage Write-Offs',
-    ar_bdt: 0,
-    ap_bdt: mockSummary.lossDamageCostBdt,
-    net_bdt: -mockSummary.lossDamageCostBdt,
-    note: 'Unrecovered lost/damaged units after supplier refunds',
-  },
-];
+const pnlBreakdownRows = computed<PnlBreakdownRow[]>(() => {
+  const s0 = summary.value;
+  return [
+    {
+      category: 'Items (Product)',
+      ar_bdt: s0.arItemsBdt,
+      ap_bdt: s0.apItemsBdt,
+      net_bdt: s0.arItemsBdt - s0.apItemsBdt,
+      note: 'Includes unit_price vs web_purchase_price variance & profit %',
+    },
+    {
+      category: 'Store Extras (Shipping / Tax / Other)',
+      ar_bdt: s0.arExtrasBdt,
+      ap_bdt: s0.apExtrasBdt,
+      net_bdt: s0.arExtrasBdt - s0.apExtrasBdt,
+      note: 'Pro-rated across shipments sharing the same store AP bill',
+    },
+    {
+      category: 'Cargo Freight',
+      ar_bdt: s0.arCargoBdt,
+      ap_bdt: s0.apCargoBdt,
+      net_bdt: s0.arCargoBdt - s0.apCargoBdt,
+      note: 'Linked via pp_shipment.cargo_bill_id and AR cargo bills',
+    },
+    {
+      category: 'Loss / Damage Write-Offs',
+      ar_bdt: 0,
+      ap_bdt: s0.lossDamageCostBdt,
+      net_bdt: -s0.lossDamageCostBdt,
+      note: 'Unrecovered lost/damaged units after supplier refunds',
+    },
+  ];
+});
 
-interface MockOrderLineRow {
-  id: number;
-  customer: string;
-  item: string;
-  qty_split: string;
-  received_qty: number;
-  damaged_lost_qty: number;
-  ap_cost_bdt: number;
-  ar_billed_bdt: number;
-  net_bdt: number;
-}
-
-const mockOrderLines: MockOrderLineRow[] = [
-  {
-    id: 1,
-    customer: 'Dhaka Style Hub',
-    item: 'Next Kids Denim Jacket (next.co.uk)',
-    qty_split: '6 / 10 (Split)',
-    received_qty: 6,
-    damaged_lost_qty: 0,
-    ap_cost_bdt: 76000,
-    ar_billed_bdt: 94200,
-    net_bdt: 18200,
-  },
-  {
-    id: 2,
-    customer: 'Urban Closet BD',
-    item: 'ASOS Leather Chelsea Boots (asos.com)',
-    qty_split: '4 / 4',
-    received_qty: 3,
-    damaged_lost_qty: 1,
-    ap_cost_bdt: 64500,
-    ar_billed_bdt: 58000,
-    net_bdt: -6500,
-  },
-  {
-    id: 3,
-    customer: 'GulshanMart',
-    item: 'Zara Wool Blend Coat (zara.com)',
-    qty_split: '8 / 8',
-    received_qty: 8,
-    damaged_lost_qty: 0,
-    ap_cost_bdt: 115500,
-    ar_billed_bdt: 159800,
-    net_bdt: 44300,
-  },
-];
-
-interface MockBillRow {
+interface DisplayBillRow {
   id: number;
   kind: string;
   invoice_no: string;
@@ -749,71 +770,50 @@ interface MockBillRow {
   paid_due: string;
 }
 
-const mockBills: MockBillRow[] = [
-  {
-    id: 101,
-    kind: 'proxy_purchase_ap',
-    invoice_no: 'AP-NEXT-4421',
-    status: 'confirmed',
-    counterparty: 'UK Buyer Team (next.co.uk)',
-    amount_display: 'GBP 1,180.00',
-    bdt_display: '৳187,030',
-    paid_due: 'Paid 100%',
-  },
-  {
-    id: 102,
-    kind: 'proxy_purchase_ap',
-    invoice_no: 'AP-ASOS-1189',
-    status: 'draft',
-    counterparty: 'UK Buyer Team (asos.com)',
-    amount_display: 'GBP 535.14',
-    bdt_display: '৳84,820',
-    paid_due: 'Draft (Unpaid)',
-  },
-  {
-    id: 103,
-    kind: 'proxy_purchase_cargo',
-    invoice_no: 'CRG-DHL-908',
-    status: 'confirmed',
-    counterparty: 'DHL UK Cargo',
-    amount_display: 'GBP 432.18',
-    bdt_display: '৳68,500',
-    paid_due: 'Due GBP 132.18',
-  },
-  {
-    id: 104,
-    kind: 'proxy_purchase_ar',
-    invoice_no: 'AR-2026-0812',
-    status: 'confirmed',
-    counterparty: 'Dhaka Style Hub',
-    amount_display: '৳102,400',
-    bdt_display: '৳102,400',
-    paid_due: 'Paid 100%',
-  },
-  {
-    id: 105,
-    kind: 'proxy_purchase_ar_cargo',
-    invoice_no: 'ARC-2026-0309',
-    status: 'confirmed',
-    counterparty: 'Dhaka Style Hub (45 kg)',
-    amount_display: '৳81,000',
-    bdt_display: '৳81,000',
-    paid_due: 'Due ৳21,000',
-  },
-];
+const orderLines = computed<PpShipmentPnlOrderLineRow[]>(() => report.value?.lines_json ?? []);
+
+const formatBillRow = (b: PpShipmentPnlBillRow): DisplayBillRow => {
+  const amtFmt =
+    b.currency_code === 'BDT'
+      ? fmtBdt(b.total_amount)
+      : `${b.currency_code} ${b.total_amount.toFixed(2)}`;
+  const paidPct = b.total_amount > 0 ? Math.round((b.paid_amount / b.total_amount) * 100) : 0;
+  let paidDue = `${paidPct}% paid`;
+  if (b.due_amount <= 0.01 && b.total_amount > 0) {
+    paidDue = 'Paid 100%';
+  } else if (b.paid_amount <= 0) {
+    paidDue = `${b.status} (Unpaid)`;
+  } else {
+    const dueStr =
+      b.currency_code === 'BDT' ? fmtBdt(b.due_amount) : `${b.currency_code} ${b.due_amount.toFixed(2)}`;
+    paidDue = `Due ${dueStr}`;
+  }
+  return {
+    id: b.id,
+    kind: b.kind,
+    invoice_no: b.invoice_no,
+    status: b.status,
+    counterparty: b.counterparty,
+    amount_display: amtFmt,
+    bdt_display: fmtBdt(b.bdt_amount),
+    paid_due: paidDue,
+  };
+};
+
+const bills = computed<DisplayBillRow[]>(() => (report.value?.bills_json ?? []).map(formatBillRow));
 
 const filteredOrderLines = computed(() => {
   const q = ledgerSearch.value.trim().toLowerCase();
-  if (!q) return mockOrderLines;
-  return mockOrderLines.filter(
+  if (!q) return orderLines.value;
+  return orderLines.value.filter(
     (r) => r.customer.toLowerCase().includes(q) || r.item.toLowerCase().includes(q),
   );
 });
 
 const filteredBills = computed(() => {
   const q = ledgerSearch.value.trim().toLowerCase();
-  if (!q) return mockBills;
-  return mockBills.filter(
+  if (!q) return bills.value;
+  return bills.value.filter(
     (r) =>
       r.invoice_no.toLowerCase().includes(q) ||
       r.kind.toLowerCase().includes(q) ||
@@ -822,16 +822,17 @@ const filteredBills = computed(() => {
 });
 
 const ledgerTabs = computed(() => [
-  { value: 'pnl', label: 'P&L Statement' },
-  { value: 'lines', label: `Order Lines (${filteredOrderLines.value.length})` },
-  { value: 'bills', label: `Linked Bills (${filteredBills.value.length})` },
+  { name: 'pnl', label: 'P&L Statement' },
+  { name: 'lines', label: `Order Lines (${filteredOrderLines.value.length})` },
+  { name: 'bills', label: `Linked Bills (${filteredBills.value.length})` },
 ]);
 
 async function copySummary() {
+  const s0 = summary.value;
   const text = [
     `${shipmentHeader.value.name} (${shipmentHeader.value.code})`,
-    `Revenue: ${fmtBdt(mockSummary.totalRevenueBdt)} · Cost: ${fmtBdt(mockSummary.totalCostBdt)}`,
-    `Net Profit: ${fmtSignedBdt(mockSummary.netProfitBdt)} (${mockSummary.marginPct.toFixed(1)}%)`,
+    `Revenue: ${fmtBdt(s0.totalRevenueBdt)} · Cost: ${fmtBdt(s0.totalCostBdt + s0.lossDamageCostBdt)}`,
+    `Net Profit: ${fmtSignedBdt(s0.netProfitBdt)} (${s0.marginPct.toFixed(1)}%)`,
   ].join('\n');
   try {
     await navigator.clipboard.writeText(text);
@@ -849,7 +850,7 @@ function exportActiveTabCsv() {
   let lines: string[][] = [];
   if (activeTab.value === 'pnl') {
     headers = ['Category', 'AR Revenue (BDT)', 'AP Cost / Loss (BDT)', 'Net (BDT)', 'Note'];
-    lines = pnlBreakdownRows.map((r) => [
+    lines = pnlBreakdownRows.value.map((r) => [
       r.category,
       String(r.ar_bdt),
       String(r.ap_bdt),

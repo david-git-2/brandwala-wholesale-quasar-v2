@@ -7,4 +7,6 @@ export const ppShipmentQueryKeys = {
     [...ppShipmentQueryKeys.all, 'detail', tenantId, shipmentId] as const,
   lines: (tenantId: number | null, shipmentId: number | null) =>
     [...ppShipmentQueryKeys.all, 'lines', tenantId, shipmentId] as const,
+  pnlReport: (tenantId: number | null, shipmentId: number | null) =>
+    [...ppShipmentQueryKeys.all, 'pnl-report', tenantId, shipmentId] as const,
 };

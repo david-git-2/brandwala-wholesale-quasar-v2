@@ -8387,13 +8387,19 @@ GRANT EXECUTE ON FUNCTION "public"."get_pp_ar_cargo_bill"(bigint, bigint) TO aut
 
 CREATE OR REPLACE FUNCTION "public"."_pp_mark_report_snapshot_stale"("p_tenant_id" bigint)
 RETURNS void
-LANGUAGE sql
+LANGUAGE plpgsql
 SECURITY DEFINER
 SET "search_path" TO 'public', 'pg_temp'
 AS $$
+BEGIN
   UPDATE public.pp_report_snapshot_meta
   SET is_stale = true
   WHERE tenant_id = p_tenant_id;
+
+  UPDATE public.pp_report_shipment_snapshot
+  SET is_stale = true
+  WHERE tenant_id = p_tenant_id;
+END;
 $$;
 
 ALTER FUNCTION "public"."_pp_mark_report_snapshot_stale"(bigint) OWNER TO "postgres";
@@ -11652,3 +11658,44 @@ ALTER FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, int
 REVOKE ALL ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION "public"."list_pp_ar_store_order_groups_page"(bigint, bigint, integer, text, text) TO service_role;
+
+-- Per-shipment P&L snapshot refresh & read RPCs (see migration 20261227210500_pp_report_shipment_snapshot.sql)
+DROP TRIGGER IF EXISTS "trg_pp_purchase_batches_mark_report_stale" ON "public"."pp_purchase_batches";
+CREATE TRIGGER "trg_pp_purchase_batches_mark_report_stale"
+  AFTER INSERT OR UPDATE OR DELETE ON "public"."pp_purchase_batches"
+  FOR EACH ROW
+  EXECUTE FUNCTION "public"."_pp_trg_mark_report_stale"();
+
+DROP TRIGGER IF EXISTS "trg_pp_bundle_boxes_mark_report_stale" ON "public"."pp_bundle_boxes";
+CREATE TRIGGER "trg_pp_bundle_boxes_mark_report_stale"
+  AFTER INSERT OR UPDATE OR DELETE ON "public"."pp_bundle_boxes"
+  FOR EACH ROW
+  EXECUTE FUNCTION "public"."_pp_trg_mark_report_stale"();
+
+CREATE OR REPLACE FUNCTION "public"."get_pp_shipment_pnl_report"(
+  "p_tenant_id" bigint,
+  "p_shipment_id" bigint,
+  "p_force_refresh" boolean DEFAULT false
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET "search_path" TO 'public', 'money_kernel', 'pg_temp'
+AS $$
+DECLARE
+  v_snap public.pp_report_shipment_snapshot%ROWTYPE;
+BEGIN
+  IF NOT public.has_active_tenant_membership(p_tenant_id) THEN
+    RAISE EXCEPTION 'Not allowed for tenant %', p_tenant_id USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  v_snap := public._refresh_pp_shipment_snapshot_core(p_tenant_id, p_shipment_id, NOT COALESCE(p_force_refresh, false));
+
+  RETURN to_jsonb(v_snap);
+END;
+$$;
+
+ALTER FUNCTION "public"."get_pp_shipment_pnl_report"(bigint, bigint, boolean) OWNER TO "postgres";
+GRANT EXECUTE ON FUNCTION "public"."get_pp_shipment_pnl_report"(bigint, bigint, boolean) TO "authenticated", "service_role";

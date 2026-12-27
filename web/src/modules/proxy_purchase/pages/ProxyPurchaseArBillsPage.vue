@@ -912,23 +912,48 @@
                       <td class="text-right">
                         <div class="row items-center justify-end no-wrap q-gutter-xs">
                           <TfBtn
+                            variant="icon"
+                            size="sm"
+                            icon="ph ph-arrow-square-out"
+                            aria-label="Details"
+                            @click="openBillDetail(item.bill_id)"
+                          >
+                            <q-tooltip>View bill details</q-tooltip>
+                          </TfBtn>
+                          <TfBtn
                             v-if="item.status === 'draft'"
-                            variant="danger-trigger"
+                            variant="icon"
+                            color="primary"
+                            size="sm"
+                            icon="ph ph-pencil-simple"
+                            aria-label="Edit"
+                            @click="selectBillForEdit(item.bill_id)"
+                          >
+                            <q-tooltip>Edit draft bill</q-tooltip>
+                          </TfBtn>
+                          <TfBtn
+                            v-if="item.status === 'draft'"
+                            variant="icon"
+                            color="negative"
                             size="sm"
                             icon="ph ph-trash"
-                            label="Delete"
+                            aria-label="Delete"
                             :loading="deleteDraftBillMutation.isPending.value"
                             @click="deleteDraftBillMutation.mutate(item.bill_id)"
-                          />
+                          >
+                            <q-tooltip>Delete draft bill</q-tooltip>
+                          </TfBtn>
                           <TfBtn
                             v-if="bundleDetail.bundle.status === 'open'"
-                            variant="tertiary"
+                            variant="icon"
                             size="sm"
                             icon="ph ph-link-break"
-                            label="Remove"
+                            aria-label="Remove"
                             :loading="removeBillMutation.isPending.value"
                             @click="removeBillMutation.mutate(item.bill_id)"
-                          />
+                          >
+                            <q-tooltip>Remove from bundle</q-tooltip>
+                          </TfBtn>
                         </div>
                       </td>
                     </tr>
@@ -3261,6 +3286,11 @@ const updateBillMutation = useMutation({
 .tf-ar-bills__table-scroll {
   overflow-x: auto;
   max-width: 100%;
+}
+
+.tf-ar-bills__table-scroll :deep(.q-markup-table) {
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .tf-ar-bills__list-pane {

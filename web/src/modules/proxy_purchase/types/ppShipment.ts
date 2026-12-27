@@ -143,3 +143,66 @@ export function ppLineLabelFromShipmentStatus(status: PpShipmentStatus): string 
   if (status === 'cancelled') return PP_SHIPMENT_STATUS_LABELS.cancelled;
   return PP_LINE_SHIPMENT_STATUS_LABELS[status];
 }
+
+export type PpShipmentPnlOrderLineRow = {
+  id: number;
+  order_line_id: number;
+  customer: string;
+  item: string;
+  qty_split: string;
+  ship_qty: number;
+  received_qty: number;
+  damaged_lost_qty: number;
+  ap_cost_bdt: number;
+  ar_billed_bdt: number;
+  net_bdt: number;
+};
+
+export type PpShipmentPnlBillRow = {
+  id: number;
+  kind: string;
+  invoice_no: string;
+  status: string;
+  counterparty: string;
+  currency_code: string;
+  total_amount: number;
+  bdt_amount: number;
+  paid_amount: number;
+  due_amount: number;
+};
+
+export type PpShipmentPnlReport = {
+  tenant_id: number;
+  shipment_id: number;
+  shipment_code: string;
+  shipment_name: string;
+  status: PpShipmentStatus;
+  cargo_partner_name: string | null;
+  source_currency: string;
+  settlement_fx_rate: number;
+  actual_weight_kg: number;
+  boxed_weight_kg: number;
+  billed_weight_kg: number;
+  total_units: number;
+  local_received_units: number;
+  billed_units: number;
+  unbilled_units: number;
+  loss_units: number;
+  ar_items_bdt: number;
+  ar_extras_bdt: number;
+  ar_cargo_bdt: number;
+  total_revenue_bdt: number;
+  collected_bdt: number;
+  ap_items_bdt: number;
+  ap_extras_bdt: number;
+  ap_cargo_bdt: number;
+  total_cost_bdt: number;
+  loss_damage_cost_bdt: number;
+  net_profit_bdt: number;
+  margin_pct: number;
+  unbilled_potential_bdt: number;
+  lines_json: PpShipmentPnlOrderLineRow[];
+  bills_json: PpShipmentPnlBillRow[];
+  is_stale: boolean;
+  refreshed_at: string | null;
+};

@@ -557,3 +557,52 @@ CREATE POLICY "pp_bundle_box_lines_select" ON "public"."pp_bundle_box_lines"
 
 GRANT ALL ON TABLE "public"."pp_bundle_boxes" TO "anon", "authenticated", "service_role";
 GRANT ALL ON TABLE "public"."pp_bundle_box_lines" TO "anon", "authenticated", "service_role";
+
+CREATE TABLE IF NOT EXISTS "public"."pp_report_shipment_snapshot" (
+    "tenant_id" bigint NOT NULL,
+    "shipment_id" bigint NOT NULL,
+    "shipment_code" text NOT NULL,
+    "shipment_name" text NOT NULL,
+    "status" text NOT NULL,
+    "cargo_partner_name" text,
+    "source_currency" text DEFAULT 'GBP' NOT NULL,
+    "settlement_fx_rate" numeric(18,6) DEFAULT 164 NOT NULL,
+    "actual_weight_kg" numeric(12,3) DEFAULT 0 NOT NULL,
+    "boxed_weight_kg" numeric(12,3) DEFAULT 0 NOT NULL,
+    "billed_weight_kg" numeric(12,3) DEFAULT 0 NOT NULL,
+    "total_units" numeric DEFAULT 0 NOT NULL,
+    "local_received_units" numeric DEFAULT 0 NOT NULL,
+    "billed_units" numeric DEFAULT 0 NOT NULL,
+    "unbilled_units" numeric DEFAULT 0 NOT NULL,
+    "loss_units" numeric DEFAULT 0 NOT NULL,
+    "ar_items_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "ar_extras_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "ar_cargo_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "total_revenue_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "collected_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "ap_items_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "ap_extras_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "ap_cargo_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "total_cost_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "loss_damage_cost_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "net_profit_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "margin_pct" numeric(10,4) DEFAULT 0 NOT NULL,
+    "unbilled_potential_bdt" numeric(18,4) DEFAULT 0 NOT NULL,
+    "lines_json" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "bills_json" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "is_stale" boolean DEFAULT true NOT NULL,
+    "refreshed_at" timestamp with time zone,
+    "refreshed_by" uuid,
+    CONSTRAINT "pp_report_shipment_snapshot_pkey" PRIMARY KEY ("tenant_id", "shipment_id"),
+    CONSTRAINT "pp_report_shipment_snapshot_tenant_fkey" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE CASCADE,
+    CONSTRAINT "pp_report_shipment_snapshot_shipment_fkey" FOREIGN KEY ("shipment_id") REFERENCES "public"."pp_shipment"("id") ON DELETE CASCADE
+);
+
+ALTER TABLE "public"."pp_report_shipment_snapshot" OWNER TO "postgres";
+ALTER TABLE "public"."pp_report_shipment_snapshot" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "pp_report_shipment_snapshot_select" ON "public"."pp_report_shipment_snapshot"
+    FOR SELECT TO "authenticated"
+    USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+GRANT ALL ON TABLE "public"."pp_report_shipment_snapshot" TO "anon", "authenticated", "service_role";

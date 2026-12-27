@@ -549,6 +549,12 @@ const onAddItem = () => {
   max-width: 100%;
 }
 
+.tf-bundle-packing__table-scroll :deep(.q-markup-table) {
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 420px;
+}
+
 .tf-bundle-packing__muted {
   color: var(--tf-text-muted);
 }
