@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/vue-query';
+import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/vue-query';
 import { computed } from 'vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
@@ -16,6 +16,38 @@ export function usePpStaffOrderLineMutations() {
   const queryClient = useQueryClient();
   const authStore = useAuthStore();
   const tenantId = computed(() => authStore.tenantId);
+
+  const patchOrderLinesCache = (updatedLines: PpOrderLine[]) => {
+    if (updatedLines.length === 0) return;
+    const byId = new Map(updatedLines.map((line) => [line.id, line]));
+    const updater = (
+      prev: InfiniteData<{ data: PpOrderLine[]; meta: Record<string, unknown> }> | undefined,
+    ) => {
+      if (!prev) return prev;
+      let changed = false;
+      const pages = prev.pages.map((page) => {
+        let pageChanged = false;
+        const data = page.data.map((row) => {
+          const next = byId.get(row.id);
+          if (!next) return row;
+          pageChanged = true;
+          return next;
+        });
+        if (!pageChanged) return page;
+        changed = true;
+        return { ...page, data };
+      });
+      return changed ? { ...prev, pages } : prev;
+    };
+    queryClient.setQueriesData(
+      { queryKey: ['pp-purchase-staff-order-lines', tenantId.value] },
+      updater,
+    );
+    queryClient.setQueriesData(
+      { queryKey: ['pp-purchase-supplier-order-lines', tenantId.value] },
+      updater,
+    );
+  };
 
   const invalidateStaffLines = () => {
     void queryClient.invalidateQueries({
@@ -290,14 +322,20 @@ export function usePpStaffOrderLineMutations() {
   });
 
   const unreceiveParcel = useMutation({
-    mutationFn: async (parcelId: number) => {
+    mutationFn: async (input: number | { parcelId: number; batchId?: number | null }) => {
       const tid = tenantId.value;
       if (!tid) throw new Error('Tenant not ready.');
-      await ppPurchaseRequestRepository.unreceiveOriginParcel(tid, parcelId);
+      const parcelId = typeof input === 'number' ? input : input.parcelId;
+      const batchId = typeof input === 'number' ? null : (input.batchId ?? null);
+      return ppPurchaseRequestRepository.unreceiveOriginParcel(tid, parcelId, batchId);
     },
-    onSuccess: () => {
+    onSuccess: (lines) => {
       showSuccessNotification('Arrival undone.');
-      invalidateStaffLines();
+      if (lines.length > 0) {
+        patchOrderLinesCache(lines);
+      } else {
+        invalidateStaffLines();
+      }
       void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
     },
     onError: (error: unknown) => {
@@ -325,9 +363,13 @@ export function usePpStaffOrderLineMutations() {
         },
       ]);
     },
-    onSuccess: () => {
+    onSuccess: (lines) => {
       showSuccessNotification('Parcel marked as arrived.');
-      invalidateStaffLines();
+      if (lines.length > 0) {
+        patchOrderLinesCache(lines);
+      } else {
+        invalidateStaffLines();
+      }
       void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
     },
     onError: (error: unknown) => {
@@ -348,8 +390,9 @@ export function usePpStaffOrderLineMutations() {
     ) => {
       const tid = tenantId.value;
       if (!tid) throw new Error('Tenant not ready.');
+      const updatedLines = new Map<number, PpOrderLine>();
       for (const input of inputs) {
-        await ppPurchaseRequestRepository.receiveOriginParcel(tid, input.parcelId, [
+        const lines = await ppPurchaseRequestRepository.receiveOriginParcel(tid, input.parcelId, [
           {
             purchase_batch_id: input.batchId,
             received_qty: input.receivedQty,
@@ -357,14 +400,19 @@ export function usePpStaffOrderLineMutations() {
             ...(input.comment ? { comment: input.comment } : {}),
           },
         ]);
+        for (const line of lines) updatedLines.set(line.id, line);
       }
-      return inputs.length;
+      return { count: inputs.length, lines: [...updatedLines.values()] };
     },
-    onSuccess: (count) => {
+    onSuccess: ({ count, lines }) => {
       showSuccessNotification(
         count === 1 ? 'Parcel marked as arrived.' : `${count} parcels marked as arrived.`,
       );
-      invalidateStaffLines();
+      if (lines.length > 0) {
+        patchOrderLinesCache(lines);
+      } else {
+        invalidateStaffLines();
+      }
       void queryClient.invalidateQueries({ queryKey: ['pp-origin-parcels', tenantId.value] });
     },
     onError: (error: unknown) => {

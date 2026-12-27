@@ -1257,7 +1257,7 @@ export const ppPurchaseRequestRepository = {
       item_condition?: 'good' | 'damaged' | 'wrong_item';
       comment?: string;
     }>,
-  ): Promise<unknown> {
+  ): Promise<PpOrderLine[]> {
     const rpc = supabase.rpc.bind(supabase) as unknown as (
       fn: string,
       args: Record<string, unknown>,
@@ -1268,19 +1268,27 @@ export const ppPurchaseRequestRepository = {
       p_items: items,
     });
     if (error) throw error;
-    return data;
+    const raw = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+    return raw && Array.isArray(raw.lines) ? parseLines(raw.lines) : [];
   },
 
-  async unreceiveOriginParcel(tenantId: number, parcelId: number): Promise<void> {
+  async unreceiveOriginParcel(
+    tenantId: number,
+    parcelId: number,
+    purchaseBatchId?: number | null,
+  ): Promise<PpOrderLine[]> {
     const rpc = supabase.rpc.bind(supabase) as unknown as (
       fn: string,
       args: Record<string, unknown>,
     ) => Promise<{ data: unknown; error: Error | null }>;
-    const { error } = await rpc('unreceive_pp_origin_parcel', {
+    const { data, error } = await rpc('unreceive_pp_origin_parcel', {
       p_tenant_id: tenantId,
       p_parcel_id: parcelId,
+      p_purchase_batch_id: purchaseBatchId ?? null,
     });
     if (error) throw error;
+    const raw = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+    return raw && Array.isArray(raw.lines) ? parseLines(raw.lines) : [];
   },
 
   async cancelOrderLineUnplacedQty(

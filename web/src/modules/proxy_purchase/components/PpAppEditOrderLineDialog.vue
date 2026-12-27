@@ -628,17 +628,18 @@ const onMarkParcelLost = async (parcelId: number) => {
   await markParcelLost.mutateAsync(parcelId);
 };
 
-const onUnreceiveParcel = async (parcelId: number) => {
-  await unreceiveParcel.mutateAsync(parcelId);
+const onUnreceiveParcel = async (payload: { parcelId: number; batchId: number }) => {
+  await unreceiveParcel.mutateAsync(payload);
   localBatches.value = localBatches.value.map((b) => {
-    const parcel = (b.parcels ?? []).find((p) => p.id === parcelId);
+    if (b.id !== payload.batchId) return b;
+    const parcel = (b.parcels ?? []).find((p) => p.id === payload.parcelId);
     if (!parcel) return b;
     const nextGood = Math.max(0, b.uk_good_received - (parcel.received_qty ?? 0));
     return {
       ...b,
       uk_good_received: nextGood,
       parcels: (b.parcels ?? []).map((p) =>
-        p.id === parcelId
+        p.id === payload.parcelId
           ? { ...p, status: 'pending' as const, received_qty: 0, received_at: null }
           : p,
       ),

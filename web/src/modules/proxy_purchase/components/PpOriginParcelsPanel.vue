@@ -252,11 +252,22 @@
                 @click="toggleLostForm(parcel.id)"
               />
               <TfBtn
+                v-if="parcel.status === 'received'"
+                variant="primary"
+                size="sm"
+                color="amber-9"
+                label="Undo arrival"
+                :loading="isParcelUnreceiving(parcel.id)"
+                :disable="isParcelMutating(parcel.id)"
+                @click="onUnreceiveParcel(parcel.id)"
+              />
+              <TfBtn
                 v-if="parcel.batches.length > 0"
                 :variant="parcel.status === 'pending' ? 'primary' : 'secondary'"
                 size="sm"
                 :label="parcel.status === 'pending' ? 'Receive' : 'Update'"
-                :loading="isParcelMutating(parcel.id)"
+                :loading="isParcelReceiving(parcel.id)"
+                :disable="isParcelMutating(parcel.id)"
                 @click="onReceiveParcel(parcel)"
               />
             </div>
@@ -464,6 +475,7 @@ if (props.persistQuery) {
   );
 }
 const receivingParcelId = ref<number | null>(null);
+const unreceivingParcelId = ref<number | null>(null);
 const savingReturnId = ref<number | null>(null);
 
 const conditionOptions: Array<{ label: string; value: ItemCondition }> = [
@@ -658,11 +670,40 @@ const receiveMutation = useMutation({
   },
 });
 
-const isParcelMutating = (parcelId: number) =>
+const unreceiveMutation = useMutation({
+  mutationFn: async (parcelId: number) => {
+    const tid = authStore.tenantId;
+    if (tid == null) throw new Error('Tenant not ready.');
+    unreceivingParcelId.value = parcelId;
+    return ppPurchaseRequestRepository.unreceiveOriginParcel(tid, parcelId);
+  },
+  onSuccess: async () => {
+    showSuccessNotification('Arrival undone.');
+    await invalidateAll();
+  },
+  onError: (err) => {
+    showErrorNotification(err instanceof Error ? err.message : 'Could not undo arrival.');
+  },
+  onSettled: () => {
+    unreceivingParcelId.value = null;
+  },
+});
+
+const isParcelReceiving = (parcelId: number) =>
   receiveMutation.isPending.value && receivingParcelId.value === parcelId;
+
+const isParcelUnreceiving = (parcelId: number) =>
+  unreceiveMutation.isPending.value && unreceivingParcelId.value === parcelId;
+
+const isParcelMutating = (parcelId: number) =>
+  isParcelReceiving(parcelId) || isParcelUnreceiving(parcelId);
 
 const onReceiveParcel = (parcel: OriginParcel) => {
   receiveMutation.mutate(parcel);
+};
+
+const onUnreceiveParcel = (parcelId: number) => {
+  unreceiveMutation.mutate(parcelId);
 };
 
 const missingFormKey = ref<string | null>(null);

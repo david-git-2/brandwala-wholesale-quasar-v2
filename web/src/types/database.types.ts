@@ -5496,6 +5496,9 @@ isOneToOne: false
 "_pp_order_line_url_host":
 { Args: { "p_url": string }; Returns: string
                            },
+"_pp_order_lines_by_ids_json":
+{ Args: { "p_line_ids": (number)[],"p_tenant_id": number }; Returns: Json
+                           },
 "_pp_purchase_batch_uk_ready_qty":
 { Args: { "p_purchase_batch_id": number,"p_tenant_id": number }; Returns: number
                            },
@@ -10201,7 +10204,7 @@ isOneToOne: false
 { Args: { "p_invoice_id": number }; Returns: undefined
                            },
 "unreceive_pp_origin_parcel":
-{ Args: { "p_parcel_id": number,"p_tenant_id": number }; Returns: Json
+{ Args: { "p_parcel_id": number,"p_purchase_batch_id"?: number,"p_tenant_id": number }; Returns: Json
                            },
 "update_catalog_order_item_for_staff":
 { Args: { "p_item_id": number,"p_order_id": number,"p_payload": Json,"p_tenant_id": number }; Returns: Json

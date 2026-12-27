@@ -2061,7 +2061,7 @@ input[type='number'] {
   max-width: 420px;
   padding: 0 !important;
   margin: 6px 0;
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--tf-neutral-border);
   border-radius: var(--tf-radius-md);
   background: color-mix(in srgb, var(--tf-notify-accent) 10%, var(--tf-neutral-surface)) !important;

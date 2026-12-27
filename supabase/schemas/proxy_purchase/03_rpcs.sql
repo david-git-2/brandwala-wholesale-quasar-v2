@@ -2655,7 +2655,24 @@ CREATE OR REPLACE FUNCTION "public"."_pp_order_line_purchase_batches_json"(
               'id', p.id,
               'tracking_number', p.tracking_number,
               'tracking_url', p.tracking_url,
-              'status', p.status,
+              'status', CASE
+                WHEN p.status = 'lost' THEN 'lost'
+                WHEN EXISTS (
+                  SELECT 1
+                  FROM public.pp_origin_parcel_items opi
+                  WHERE opi.parcel_id = p.id
+                    AND opi.purchase_batch_id = b.id
+                    AND opi.tenant_id = p_tenant_id
+                    AND opi.received_qty > 0
+                ) THEN 'received'
+                WHEN p.status = 'received' AND NOT EXISTS (
+                  SELECT 1
+                  FROM public.pp_origin_parcel_items opi2
+                  WHERE opi2.parcel_id = p.id
+                    AND opi2.tenant_id = p_tenant_id
+                ) THEN 'received'
+                ELSE 'pending'
+              END,
               'allocated_qty', COALESCE(a.allocated_qty, 0),
               'dispatched_at', p.dispatched_at,
               'estimated_arrival_at', p.estimated_arrival_at,

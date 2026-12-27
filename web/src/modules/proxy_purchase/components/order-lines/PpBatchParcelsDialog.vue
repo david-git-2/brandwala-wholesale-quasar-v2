@@ -122,7 +122,7 @@
                 size="sm"
                 label="Undo arrival"
                 :disable="saving"
-                @click="emit('unreceive-parcel', parcel.id)"
+                @click="batch && emit('unreceive-parcel', { parcelId: parcel.id, batchId: batch.id })"
               />
               <TfBtn
                 v-if="parcel.status === 'pending'"
@@ -334,7 +334,7 @@ const emit = defineEmits<{
     }>,
   ];
   'mark-parcel-lost': [parcelId: number];
-  'unreceive-parcel': [parcelId: number];
+  'unreceive-parcel': [payload: { parcelId: number; batchId: number }];
 }>();
 
 const parcels = computed(() => props.batch?.parcels ?? []);

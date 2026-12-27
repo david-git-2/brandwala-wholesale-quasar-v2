@@ -630,8 +630,10 @@ const onReceiveParcels = (
 const onMarkParcelLost = (parcelId: number) => {
   markParcelLost.mutate(parcelId);
 };
-const onUnreceiveParcel = (parcelId: number) => {
-  unreceiveParcel.mutate(parcelId);
+const onUnreceiveParcel = (
+  payload: number | { parcelId: number; batchId?: number | null },
+) => {
+  unreceiveParcel.mutate(payload);
 };
 
 watch(

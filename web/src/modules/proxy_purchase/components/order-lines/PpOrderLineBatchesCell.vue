@@ -77,26 +77,53 @@
           <div
             v-for="parcel in batch.parcels ?? []"
             :key="parcel.id"
-            class="row items-center no-wrap q-gutter-x-xs"
+            class="row items-center justify-between no-wrap q-gutter-x-xs"
           >
-            <q-icon
-              :name="parcel.status === 'received' ? 'ph ph-check-circle' : 'ph ph-package'"
-              :color="parcel.status === 'received' ? 'positive' : 'amber-8'"
-              size="13px"
-              class="shrink-0"
-            />
-            <TfBtn
-              v-if="parcel.tracking_url?.trim() && !hideTrackingLink"
-              variant="link"
-              size="sm"
-              class="font-mono text-caption ellipsis pp-order-line-batches-cell__tracking-link"
-              :label="parcel.tracking_number"
-              @click.stop="openPpOrderLineUrl(parcel.tracking_url!)"
-            />
-            <span v-else class="font-mono text-caption ellipsis">{{ parcel.tracking_number }}</span>
-            <span v-if="parcel.estimated_arrival_at" class="text-caption text-grey-6 shrink-0">
-              · ETA {{ formatShortDate(parcel.estimated_arrival_at) }}
-            </span>
+            <div class="row items-center no-wrap q-gutter-x-xs min-width-0">
+              <q-icon
+                :name="parcel.status === 'received' ? 'ph ph-check-circle' : 'ph ph-package'"
+                :color="parcel.status === 'received' ? 'positive' : 'amber-8'"
+                size="13px"
+                class="shrink-0"
+              />
+              <TfBtn
+                v-if="parcel.tracking_url?.trim() && !hideTrackingLink"
+                variant="link"
+                size="sm"
+                class="font-mono text-caption ellipsis pp-order-line-batches-cell__tracking-link"
+                :label="parcel.tracking_number"
+                @click.stop="openPpOrderLineUrl(parcel.tracking_url!)"
+              />
+              <span v-else class="font-mono text-caption ellipsis">{{ parcel.tracking_number }}</span>
+              <span v-if="parcel.estimated_arrival_at" class="text-caption text-grey-6 shrink-0">
+                · ETA {{ formatShortDate(parcel.estimated_arrival_at) }}
+              </span>
+            </div>
+            <div
+              v-if="canReceive && !readonly && (parcel.status === 'pending' || parcel.status === 'received')"
+              class="row items-center no-wrap shrink-0"
+              @click.stop
+            >
+              <TfBtn
+                v-if="parcel.status === 'pending'"
+                variant="success"
+                size="sm"
+                label="Mark arrived"
+                class="pp-order-line-batches-cell__parcel-action"
+                :disable="disabled || saving"
+                @click="markParcelArrived(batch, parcel)"
+              />
+              <TfBtn
+                v-else
+                variant="primary"
+                size="sm"
+                color="amber-9"
+                label="Undo arrival"
+                class="pp-order-line-batches-cell__parcel-action"
+                :disable="disabled || saving"
+                @click="emit('unreceive-parcel', { parcelId: parcel.id, batchId: batch.id })"
+              />
+            </div>
           </div>
           <span
             v-if="!(batch.parcels && batch.parcels.length)"
@@ -153,7 +180,7 @@
       @delete-parcel="(id) => emit('delete-parcel', id)"
       @receive-parcel="(p) => emit('receive-parcel', p)"
       @receive-parcels="(p) => emit('receive-parcels', p)"
-      @unreceive-parcel="(id) => emit('unreceive-parcel', id)"
+      @unreceive-parcel="(payload) => emit('unreceive-parcel', payload)"
       @mark-parcel-lost="(id) => emit('mark-parcel-lost', id)"
     />
   </div>
@@ -163,7 +190,7 @@
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
-import type { PpPurchaseBatch } from '../../types/ppPurchaseRequest';
+import type { PpBatchParcel, PpPurchaseBatch } from '../../types/ppPurchaseRequest';
 import { openPpOrderLineUrl } from '../../utils/ppOrderLineUrl';
 import PpBatchParcelsDialog from './PpBatchParcelsDialog.vue';
 import PpOrderBatchDialog from './PpOrderBatchDialog.vue';
@@ -243,7 +270,7 @@ const emit = defineEmits<{
   ];
   'delete-parcel': [parcelId: number];
   'mark-parcel-lost': [parcelId: number];
-  'unreceive-parcel': [parcelId: number];
+  'unreceive-parcel': [payload: { parcelId: number; batchId: number }];
   'receive-parcel': [
     payload: {
       parcelId: number;
@@ -333,6 +360,15 @@ const onDialogDeleteBatch = (batchId: number) => {
   orderDialogOpen.value = false;
 };
 
+const markParcelArrived = (batch: PpPurchaseBatch, parcel: PpBatchParcel) => {
+  emit('receive-parcel', {
+    parcelId: parcel.id,
+    batchId: batch.id,
+    receivedQty: Math.max(1, parcel.allocated_qty || batch.placed_qty || 1),
+    itemCondition: 'good',
+  });
+};
+
 const formatShortDate = (iso: string): string => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
@@ -385,6 +421,13 @@ const formatShortDate = (iso: string): string => {
   padding-left: 4px;
   padding-right: 6px;
   min-height: 22px;
+  font-size: 11px;
+}
+
+.pp-order-line-batches-cell__parcel-action {
+  padding-left: 6px;
+  padding-right: 6px;
+  min-height: 20px;
   font-size: 11px;
 }
 </style>
