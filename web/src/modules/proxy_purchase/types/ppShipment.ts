@@ -158,12 +158,21 @@ export type PpShipmentPnlOrderLineRow = {
   net_bdt: number;
 };
 
+export type PpShipmentPnlRelatedBill = {
+  id: number;
+  invoice_no: string;
+  status: string;
+  store_host?: string | null;
+  bdt_amount: number;
+};
+
 export type PpShipmentPnlBillRow = {
   id: number;
   kind: string;
   invoice_no: string;
   status: string;
   counterparty: string;
+  store_host?: string | null;
   currency_code: string;
   total_amount: number;
   bdt_amount: number;
@@ -173,6 +182,19 @@ export type PpShipmentPnlBillRow = {
   txn_currency_code?: string | null;
   paid_amount: number;
   due_amount: number;
+  related_bills?: PpShipmentPnlRelatedBill[];
+};
+
+export type PpShipmentPnlStoreExtraRow = {
+  bill_id: number;
+  kind: string;
+  invoice_no: string;
+  store_host: string;
+  description: string;
+  currency_code: string;
+  source_amount: number;
+  fx_rate: number;
+  bdt_amount: number;
 };
 
 export type PpShipmentPnlReport = {
@@ -207,6 +229,7 @@ export type PpShipmentPnlReport = {
   unbilled_potential_bdt: number;
   lines_json: PpShipmentPnlOrderLineRow[];
   bills_json: PpShipmentPnlBillRow[];
+  store_extras_json: PpShipmentPnlStoreExtraRow[];
   is_stale: boolean;
   refreshed_at: string | null;
 };

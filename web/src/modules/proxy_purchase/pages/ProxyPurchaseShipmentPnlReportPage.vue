@@ -138,11 +138,69 @@
               </strong>
             </span>
             <span class="unit-sep" />
-            <span>
-              Store Extras Net:
-              <strong class="font-mono" :class="summary.arExtrasBdt - summary.apExtrasBdt >= 0 ? 'text-positive' : 'text-negative'">
-                {{ fmtSignedBdt(summary.arExtrasBdt - summary.apExtrasBdt) }}
-              </strong>
+            <span class="row items-center inline-flex q-gutter-xs">
+              <span>
+                Store Extras Net:
+                <strong class="font-mono" :class="summary.arExtrasBdt - summary.apExtrasBdt >= 0 ? 'text-positive' : 'text-negative'">
+                  {{ fmtSignedBdt(summary.arExtrasBdt - summary.apExtrasBdt) }}
+                </strong>
+              </span>
+              <TfBtn
+                variant="icon"
+                icon="ph ph-list-magnifying-glass"
+                size="sm"
+                aria-label="View store extras by bill"
+              >
+                <q-tooltip>See which store bills have extras</q-tooltip>
+                <q-menu anchor="bottom left" self="top left" :offset="[0, 6]">
+                  <div class="q-pa-sm" style="min-width: 340px; max-width: 440px">
+                    <div class="text-caption text-weight-bold q-mb-xs">
+                      Store Extras by Bill
+                    </div>
+                    <div
+                      v-if="storeExtrasRows.length === 0"
+                      class="text-caption text-grey-7 q-py-xs"
+                    >
+                      No store extra fee lines on linked bills.
+                    </div>
+                    <q-list v-else dense separator>
+                      <q-item
+                        v-for="(ex, idx) in storeExtrasRows"
+                        :key="`ex-${ex.bill_id}-${idx}`"
+                        clickable
+                        v-close-popup
+                        dense
+                        @click="openBill(ex.bill_id)"
+                      >
+                        <q-item-section>
+                          <q-item-label class="row items-center q-gutter-xs">
+                            <span class="font-mono text-primary text-weight-medium">
+                              {{ ex.invoice_no }}
+                            </span>
+                            <q-badge
+                              outline
+                              :color="ex.kind === 'proxy_purchase_ar' ? 'positive' : 'warning'"
+                              :label="ex.kind === 'proxy_purchase_ar' ? 'AR' : 'AP'"
+                            />
+                            <span class="text-caption text-grey-7">{{ ex.store_host }}</span>
+                          </q-item-label>
+                          <q-item-label caption>
+                            {{ ex.description }}
+                            <span v-if="ex.currency_code !== 'BDT'" class="font-mono">
+                              · {{ ex.currency_code }} {{ ex.source_amount.toFixed(2) }} @ {{ ex.fx_rate.toFixed(0) }}
+                            </span>
+                          </q-item-label>
+                        </q-item-section>
+                        <q-item-section side class="text-right font-mono text-weight-medium">
+                          <span :class="ex.kind === 'proxy_purchase_ar' ? 'text-positive' : 'text-negative'">
+                            {{ ex.kind === 'proxy_purchase_ar' ? '+' : '-' }}{{ fmtBdt(ex.bdt_amount) }}
+                          </span>
+                        </q-item-section>
+                      </q-item>
+                    </q-list>
+                  </div>
+                </q-menu>
+              </TfBtn>
             </span>
             <span class="unit-sep" />
             <span>
@@ -381,6 +439,13 @@
                 <th>Invoice #</th>
                 <th>Status</th>
                 <th>Counterparty</th>
+                <th>
+                  {{
+                    activeTab === 'ap_product_bills' || activeTab === 'cargo_ap_bills'
+                      ? 'Related AR'
+                      : 'Related AP'
+                  }}
+                </th>
                 <th v-if="activeTab === 'ar_cargo_bills'" class="num">Weight</th>
                 <th class="num">Source</th>
                 <th v-if="activeTab !== 'ar_product_bills'" class="num">
@@ -403,7 +468,29 @@
                 <td>
                   <TfStatusBadge :status="row.status" :label="billStatusLabel(row.status)" />
                 </td>
-                <td>{{ row.counterparty }}</td>
+                <td>
+                  <div>{{ row.counterparty }}</div>
+                  <div
+                    v-if="row.store_host && row.store_host !== row.counterparty"
+                    class="text-caption muted-text"
+                  >
+                    {{ row.store_host }}
+                  </div>
+                </td>
+                <td>
+                  <div v-if="row.related_bills.length" class="row items-center q-gutter-xs wrap">
+                    <q-badge
+                      v-for="rel in row.related_bills"
+                      :key="rel.id"
+                      outline
+                      color="primary"
+                      class="cursor-pointer font-mono"
+                      :label="rel.invoice_no"
+                      @click.stop="openBill(rel.id)"
+                    />
+                  </div>
+                  <span v-else class="muted-text">—</span>
+                </td>
                 <td v-if="activeTab === 'ar_cargo_bills'" class="num font-mono">
                   {{ row.weight_display }}
                 </td>
@@ -440,7 +527,11 @@ import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
-import type { PpShipmentPnlBillRow, PpShipmentStatus } from '../types/ppShipment';
+import type {
+  PpShipmentPnlBillRow,
+  PpShipmentPnlRelatedBill,
+  PpShipmentStatus,
+} from '../types/ppShipment';
 
 const route = useRoute();
 const router = useRouter();
@@ -714,12 +805,14 @@ interface DisplayBillRow {
   invoice_no: string;
   status: string;
   counterparty: string;
+  store_host: string | null;
   weight_display: string;
   amount_display: string;
   rate_display: string;
   bdt_display: string;
   paid_due: string;
   payment_badge_status: string;
+  related_bills: PpShipmentPnlRelatedBill[];
   total_bdt: number;
   paid_bdt: number;
   due_bdt: number;
@@ -785,12 +878,14 @@ const formatBillRow = (b: PpShipmentPnlBillRow): DisplayBillRow => {
     invoice_no: b.invoice_no,
     status: b.status,
     counterparty: b.counterparty,
+    store_host: b.store_host ?? null,
     weight_display: weightDisplay,
     amount_display: amtFmt,
     rate_display: rateDisplay,
     bdt_display: fmtBdt(b.bdt_amount),
     paid_due: paidDue,
     payment_badge_status: paymentBadgeStatus,
+    related_bills: b.related_bills ?? [],
     total_bdt: b.bdt_amount,
     paid_bdt: paidBdt,
     due_bdt: dueBdt,
@@ -799,6 +894,7 @@ const formatBillRow = (b: PpShipmentPnlBillRow): DisplayBillRow => {
 };
 
 const bills = computed<DisplayBillRow[]>(() => (report.value?.bills_json ?? []).map(formatBillRow));
+const storeExtrasRows = computed(() => report.value?.store_extras_json ?? []);
 
 const filterBillRows = (list: DisplayBillRow[], q: string): DisplayBillRow[] => {
   if (!q) return list;

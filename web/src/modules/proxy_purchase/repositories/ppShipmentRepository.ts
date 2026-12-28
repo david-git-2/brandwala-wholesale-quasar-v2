@@ -7,6 +7,7 @@ import type {
   PpShipmentPnlBillRow,
   PpShipmentPnlOrderLineRow,
   PpShipmentPnlReport,
+  PpShipmentPnlStoreExtraRow,
   PpShipmentStatus,
 } from '../types/ppShipment';
 
@@ -416,12 +417,41 @@ const getShipmentPnlReport = async (
       invoice_no: typeof x.invoice_no === 'string' ? x.invoice_no : '',
       status: typeof x.status === 'string' ? x.status : '',
       counterparty: typeof x.counterparty === 'string' ? x.counterparty : '',
+      store_host: typeof x.store_host === 'string' ? x.store_host : null,
       currency_code: typeof x.currency_code === 'string' ? x.currency_code : 'BDT',
       total_amount: Number(x.total_amount ?? 0),
       bdt_amount: Number(x.bdt_amount ?? 0),
       fx_rate: x.fx_rate == null ? null : Number(x.fx_rate),
+      weight_kg: x.weight_kg == null ? null : Number(x.weight_kg),
+      cargo_rate_per_kg: x.cargo_rate_per_kg == null ? null : Number(x.cargo_rate_per_kg),
+      txn_currency_code: typeof x.txn_currency_code === 'string' ? x.txn_currency_code : null,
       paid_amount: Number(x.paid_amount ?? 0),
       due_amount: Number(x.due_amount ?? 0),
+      related_bills: Array.isArray(x.related_bills)
+        ? x.related_bills
+            .filter((rb): rb is Record<string, unknown> => rb != null && typeof rb === 'object')
+            .map((rb) => ({
+              id: Number(rb.id ?? 0),
+              invoice_no: typeof rb.invoice_no === 'string' ? rb.invoice_no : '',
+              status: typeof rb.status === 'string' ? rb.status : '',
+              store_host: typeof rb.store_host === 'string' ? rb.store_host : null,
+              bdt_amount: Number(rb.bdt_amount ?? 0),
+            }))
+        : [],
+    }));
+  const storeExtrasRaw = Array.isArray(r.store_extras_json) ? r.store_extras_json : [];
+  const store_extras_json: PpShipmentPnlStoreExtraRow[] = storeExtrasRaw
+    .filter((x): x is Record<string, unknown> => x != null && typeof x === 'object')
+    .map((x) => ({
+      bill_id: Number(x.bill_id ?? 0),
+      kind: typeof x.kind === 'string' ? x.kind : '',
+      invoice_no: typeof x.invoice_no === 'string' ? x.invoice_no : '',
+      store_host: typeof x.store_host === 'string' ? x.store_host : '',
+      description: typeof x.description === 'string' ? x.description : '',
+      currency_code: typeof x.currency_code === 'string' ? x.currency_code : 'BDT',
+      source_amount: Number(x.source_amount ?? 0),
+      fx_rate: Number(x.fx_rate ?? 1),
+      bdt_amount: Number(x.bdt_amount ?? 0),
     }));
 
   return {
@@ -456,6 +486,7 @@ const getShipmentPnlReport = async (
     unbilled_potential_bdt: Number(r.unbilled_potential_bdt ?? 0),
     lines_json,
     bills_json,
+    store_extras_json,
     is_stale: Boolean(r.is_stale),
     refreshed_at: typeof r.refreshed_at === 'string' ? r.refreshed_at : null,
   };
