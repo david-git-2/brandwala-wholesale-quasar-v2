@@ -444,15 +444,6 @@
               flat
               no-caps
               align="left"
-              icon="ph ph-pencil-simple"
-              :label="$t('product_based_costing.edit_file_details')"
-              class="rounded-sq-btn action-list-btn"
-              @click="emitDrawerAction('edit-file')"
-            />
-            <q-btn
-              flat
-              no-caps
-              align="left"
               icon="ph ph-file-pdf"
               :label="$t('product_based_costing.offer_pdf_screenshot')"
               class="rounded-sq-btn action-list-btn"
@@ -518,7 +509,6 @@ import ProductBasedCostingBillsPanel from './ProductBasedCostingBillsPanel.vue';
 import type { ShopOrderBillListItem } from 'src/modules/shop_order/types/shopOrderBillList';
 
 export type PbcSettingsDrawerAction =
-  | 'edit-file'
   | 'offer-pdf'
   | 'download-excel';
 

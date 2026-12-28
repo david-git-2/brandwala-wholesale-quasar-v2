@@ -2640,6 +2640,7 @@ watch(
       allColumnNames.every((col) => saved.includes(col));
     if (isLegacyAll) {
       visibleColumns.value = getDefaultVisibleColumnsForStatus(fileStatus);
+      syncModeColumnsVisibility();
     } else if (fileStatus === 'confirmed') {
       const mustHave = ['confirmedQty', 'offerPriceBdt', 'priceGbp', 'profitRate', 'costBdt', 'status'];
       const missing = mustHave.filter((col) => !saved.includes(col));
@@ -2814,6 +2815,7 @@ async function onStatusChange(nextStatus: string) {
   });
 
   visibleColumns.value = getDefaultVisibleColumnsForStatus(nextStatus);
+  syncModeColumnsVisibility();
 
   if (nextStatus === 'confirmed') {
     const allItems = await productBasedCostingRepository.listProductBasedCostingItems(fileId.value);
@@ -3006,9 +3008,6 @@ async function onStatusOverride(payload: { status: string; reason: string }) {
 
 function onSettingsDrawerAction(action: PbcSettingsDrawerAction) {
   switch (action) {
-    case 'edit-file':
-      showFileDialog.value = true;
-      break;
     case 'download-excel':
       void handleDownloadExcel();
       break;
