@@ -88,6 +88,7 @@ export const columnSelectorOptions = [
   { label: 'Barcode / Code / Product ID', value: 'barcodeText' },
   { label: 'Website', value: 'website' },
   { label: 'Price (GBP)/Unit', value: 'priceGbp' },
+  { label: 'Net Price (GBP)/Unit', value: 'netPriceGbp' },
   { label: 'Price with VAT (GBP)/Unit', value: 'priceGbpWithVat' },
   { label: 'Total Purchase Price (GBP)', value: 'totalPurchasePriceGbp' },
   { label: 'Product Wt (g/Unit)', value: 'productWeight' },

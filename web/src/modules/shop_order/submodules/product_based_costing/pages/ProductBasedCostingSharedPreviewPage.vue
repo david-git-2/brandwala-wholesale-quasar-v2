@@ -571,6 +571,7 @@ import {
   getUnitCostBdt,
   getUnitTotalCostGbp,
   normalizeOfferPricingMode,
+  resolveEffectiveBuyPriceGbp,
   resolveEffectiveOfferPriceBdt,
   toNumberSafe,
 } from '../utils/pricing';
@@ -1343,7 +1344,7 @@ const tableRows = computed(() => {
 
   const mapItem = (item: ProductBasedCostingItem, slNum: number) => {
     const qty = toNumberSafe(item.quantity);
-    const priceGbp = toNumberSafe(item.price_gbp);
+    const priceGbp = resolveEffectiveBuyPriceGbp(item, offerPricingMode);
     const totalPurchasePriceGbp = priceGbp * qty;
     const productWeight = toNumberSafe(item.product_weight);
     const packageWeight = toNumberSafe(item.package_weight);
@@ -1458,7 +1459,7 @@ const summaryMetrics = computed<SummaryMetric[]>(() => {
 
   if (visible.has('priceGbp') || visible.has('totalPurchasePriceGbp')) {
     const totalGbp = rawItems.value.reduce(
-      (acc, item) => acc + (item.price_gbp ?? 0) * (item.quantity ?? 0),
+      (acc, item) => acc + resolveEffectiveBuyPriceGbp(item, offerPricingMode) * (item.quantity ?? 0),
       0,
     );
     metrics.push({
@@ -1491,7 +1492,7 @@ const summaryMetrics = computed<SummaryMetric[]>(() => {
     visible.has('cargoCostGbp')
   ) {
     const totalCostBdt = rawItems.value.reduce((acc, item) => {
-      const priceGbp = item.price_gbp ?? 0;
+      const priceGbp = resolveEffectiveBuyPriceGbp(item, offerPricingMode);
       const productWeight = item.product_weight ?? 0;
       const packageWeight = item.package_weight ?? 0;
       const costBdt = getUnitCostBdt({
@@ -1512,7 +1513,7 @@ const summaryMetrics = computed<SummaryMetric[]>(() => {
 
   if (visible.has('offerPriceBdt') || visible.has('totalBdt')) {
     const totalOfferBdt = rawItems.value.reduce((acc, item) => {
-      const priceGbp = item.price_gbp ?? 0;
+      const priceGbp = resolveEffectiveBuyPriceGbp(item, offerPricingMode);
       const productWeight = item.product_weight ?? 0;
       const packageWeight = item.package_weight ?? 0;
       const offerPriceBdt = resolveEffectiveOfferPriceBdt(item, {
@@ -1537,7 +1538,7 @@ const summaryMetrics = computed<SummaryMetric[]>(() => {
 
   if (visible.has('profitPerUnitBdt') || visible.has('profitRate')) {
     const totalProfitBdt = rawItems.value.reduce((acc, item) => {
-      const priceGbp = item.price_gbp ?? 0;
+      const priceGbp = resolveEffectiveBuyPriceGbp(item, offerPricingMode);
       const productWeight = item.product_weight ?? 0;
       const packageWeight = item.package_weight ?? 0;
       const costBdt = getUnitCostBdt({

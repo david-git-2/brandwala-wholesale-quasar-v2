@@ -101,3 +101,44 @@ export const computeProfitRatePercentOnCost = (
   if (costBdt <= 0) return 0;
   return (profitPerUnitBdt / costBdt) * 100;
 };
+
+/** Sum of file-level vendor shipping, tax, and other charges (buy currency). */
+export const computeTotalVendorChargesGbp = (
+  file:
+    | {
+        vendor_shipping_charge?: number | null;
+        vendor_tax_charge?: number | null;
+        vendor_other_charge?: number | null;
+      }
+    | null
+    | undefined,
+): number => {
+  if (!file) return 0;
+  return (
+    Math.max(0, toNumberSafe(file.vendor_shipping_charge)) +
+    Math.max(0, toNumberSafe(file.vendor_tax_charge)) +
+    Math.max(0, toNumberSafe(file.vendor_other_charge))
+  );
+};
+
+/** Per-unit distributed vendor charge from a stored distribution snapshot. */
+export const computeDistributedVendorChargePerUnit = (
+  distributedTotalGbp: number | null | undefined,
+  distributedQty: number | null | undefined,
+): number => {
+  const total = toNumberSafe(distributedTotalGbp);
+  const qty = toNumberSafe(distributedQty);
+  if (total <= 0 || qty <= 0) return 0;
+  return total / qty;
+};
+
+/** Effective buy price per unit: uses net_price_gbp in Cost+Profit mode, else base price_gbp. */
+export const resolveEffectiveBuyPriceGbp = (
+  item: { price_gbp?: number | null; net_price_gbp?: number | null },
+  offerPricingMode?: string | null,
+): number => {
+  if (normalizeOfferPricingMode(offerPricingMode) === 'landed_cost_plus' && item.net_price_gbp != null) {
+    return toNumberSafe(item.net_price_gbp);
+  }
+  return toNumberSafe(item.price_gbp);
+};

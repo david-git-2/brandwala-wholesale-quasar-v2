@@ -258,6 +258,111 @@
               />
             </div>
 
+            <!-- Vendor Charges (Cost + Profit mode only) -->
+            <template v-if="drawerOfferPricingMode === 'landed_cost_plus'">
+              <q-separator class="q-my-xs" />
+
+              <div class="text-subtitle2 text-weight-bold text-grey-9 row items-center q-gutter-x-xs">
+                <q-icon name="ph ph-receipt" size="18px" color="primary" />
+                <span>{{ $t('product_based_costing.vendor_charges_section', { buy: drawerBuyCurrencyCode }) }}</span>
+              </div>
+
+              <div class="row q-col-gutter-sm">
+                <div class="col-12 col-sm-4">
+                  <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+                    {{ $t('product_based_costing.vendor_shipping_charge', { buy: drawerBuyCurrencyCode }) }}
+                  </div>
+                  <q-input
+                    v-model.number="drawerVendorShipping"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    :prefix="buyMark"
+                    outlined
+                    dense
+                    class="bg-white font-mono"
+                  />
+                </div>
+                <div class="col-12 col-sm-4">
+                  <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+                    {{ $t('product_based_costing.vendor_tax_charge', { buy: drawerBuyCurrencyCode }) }}
+                  </div>
+                  <q-input
+                    v-model.number="drawerVendorTax"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    :prefix="buyMark"
+                    outlined
+                    dense
+                    class="bg-white font-mono"
+                  />
+                </div>
+                <div class="col-12 col-sm-4">
+                  <div class="text-caption text-weight-medium text-grey-7 q-mb-xs">
+                    {{ $t('product_based_costing.vendor_other_charge', { buy: drawerBuyCurrencyCode }) }}
+                  </div>
+                  <q-input
+                    v-model.number="drawerVendorOther"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    :prefix="buyMark"
+                    outlined
+                    dense
+                    class="bg-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <q-banner
+                v-if="distributedChargeReportText"
+                dense
+                rounded
+                class="bg-blue-1 text-grey-9 text-caption"
+              >
+                <template #avatar>
+                  <q-icon name="ph ph-info" color="primary" size="18px" />
+                </template>
+                {{ distributedChargeReportText }}
+              </q-banner>
+
+              <q-banner
+                v-if="vendorChargesQtyDriftText"
+                dense
+                rounded
+                class="bg-amber-1 text-grey-9 text-caption"
+              >
+                <template #avatar>
+                  <q-icon name="ph ph-warning" color="amber-9" size="18px" />
+                </template>
+                {{ vendorChargesQtyDriftText }}
+              </q-banner>
+
+              <q-banner
+                v-if="vendorChargesAmountDriftText"
+                dense
+                rounded
+                class="bg-amber-1 text-grey-9 text-caption"
+              >
+                <template #avatar>
+                  <q-icon name="ph ph-warning" color="amber-9" size="18px" />
+                </template>
+                {{ vendorChargesAmountDriftText }}
+              </q-banner>
+
+              <q-btn
+                outline
+                color="primary"
+                icon="ph ph-arrows-split"
+                :label="$t('product_based_costing.distribute_charges_btn')"
+                class="full-width rounded-sq-btn text-weight-bold"
+                style="border-radius: 8px"
+                :loading="distributingCharges"
+                @click="distributeCharges"
+              />
+            </template>
+
             <!-- Save Rates Button -->
             <div class="q-pt-sm">
               <q-btn
@@ -440,6 +545,7 @@ const props = defineProps<{
   fileId?: number;
   canCreateBill?: boolean;
   creatingBill?: boolean;
+  distributingCharges?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -453,6 +559,14 @@ const emit = defineEmits<{
     offer_pricing_mode: string;
     buy_currency_id: number;
     sell_currency_id: number;
+    vendor_shipping_charge: number;
+    vendor_tax_charge: number;
+    vendor_other_charge: number;
+  }): void;
+  (e: 'distribute-charges', payload: {
+    vendor_shipping_charge: number;
+    vendor_tax_charge: number;
+    vendor_other_charge: number;
   }): void;
   (e: 'primary-action', action: StaffPbcPrimaryAction): void;
   (e: 'cancel-file'): void;
@@ -492,6 +606,10 @@ const drawerVatRate = ref(0);
 const drawerOfferPricingMode = ref('landed_cost_plus');
 const drawerBuyCurrencyId = ref<number | null>(null);
 const drawerSellCurrencyId = ref<number | null>(null);
+const drawerVendorShipping = ref(0);
+const drawerVendorTax = ref(0);
+const drawerVendorOther = ref(0);
+const distributingCharges = computed(() => props.distributingCharges === true);
 
 const { currencies, loadingCurrencies } = useGlobalCurrencies();
 
@@ -574,10 +692,57 @@ watch(
           : 'landed_cost_plus';
       drawerBuyCurrencyId.value = newFile.buy_currency_id ?? null;
       drawerSellCurrencyId.value = newFile.sell_currency_id ?? null;
+      drawerVendorShipping.value = Number(newFile.vendor_shipping_charge ?? 0) || 0;
+      drawerVendorTax.value = Number(newFile.vendor_tax_charge ?? 0) || 0;
+      drawerVendorOther.value = Number(newFile.vendor_other_charge ?? 0) || 0;
     }
   },
   { immediate: true },
 );
+
+const currentDrawerVendorChargesTotal = computed(
+  () =>
+    Math.max(0, Number(drawerVendorShipping.value) || 0) +
+    Math.max(0, Number(drawerVendorTax.value) || 0) +
+    Math.max(0, Number(drawerVendorOther.value) || 0),
+);
+
+const distributedChargeReportText = computed(() => {
+  const qty = Number(props.file?.vendor_charges_distributed_qty ?? 0);
+  const total = Number(props.file?.vendor_charges_distributed_total ?? 0);
+  if (!(qty > 0 && total > 0)) return '';
+  return t('product_based_costing.vendor_charges_report', {
+    mark: buyMark.value,
+    total: total.toFixed(2),
+    qty: qty.toLocaleString('en-US'),
+    perUnit: (total / qty).toFixed(2),
+  });
+});
+
+const vendorChargesQtyDriftText = computed(() => {
+  const distributedQty = props.file?.vendor_charges_distributed_qty;
+  if (distributedQty == null) return '';
+  const dQty = Number(distributedQty);
+  const cQty = props.summaryMetrics.totalQuantity;
+  if (!(dQty > 0) || dQty === cQty) return '';
+  return t('product_based_costing.vendor_charges_qty_drift', {
+    distributedQty: dQty.toLocaleString('en-US'),
+    currentQty: cQty.toLocaleString('en-US'),
+  });
+});
+
+const vendorChargesAmountDriftText = computed(() => {
+  const distributedTotal = props.file?.vendor_charges_distributed_total;
+  if (distributedTotal == null) return '';
+  const dTotal = Number(distributedTotal);
+  const cTotal = currentDrawerVendorChargesTotal.value;
+  if (Math.abs(dTotal - cTotal) < 0.005) return '';
+  return t('product_based_costing.vendor_charges_amount_drift', {
+    mark: buyMark.value,
+    distributedTotal: dTotal.toFixed(2),
+    currentTotal: cTotal.toFixed(2),
+  });
+});
 
 const customerGroupOptions = computed(() => {
   const rows = (props.customers ?? []).map((row) => ({
@@ -644,6 +809,17 @@ function saveRates() {
     offer_pricing_mode: drawerOfferPricingMode.value,
     buy_currency_id: drawerBuyCurrencyId.value,
     sell_currency_id: drawerSellCurrencyId.value,
+    vendor_shipping_charge: Math.max(0, Number(drawerVendorShipping.value) || 0),
+    vendor_tax_charge: Math.max(0, Number(drawerVendorTax.value) || 0),
+    vendor_other_charge: Math.max(0, Number(drawerVendorOther.value) || 0),
+  });
+}
+
+function distributeCharges() {
+  emit('distribute-charges', {
+    vendor_shipping_charge: Math.max(0, Number(drawerVendorShipping.value) || 0),
+    vendor_tax_charge: Math.max(0, Number(drawerVendorTax.value) || 0),
+    vendor_other_charge: Math.max(0, Number(drawerVendorOther.value) || 0),
   });
 }
 

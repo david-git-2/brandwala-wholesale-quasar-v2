@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   calculateOfferPriceBdt,
+  computeDistributedVendorChargePerUnit,
   computeProfitRatePercentOnCost,
+  computeTotalVendorChargesGbp,
   getPriceGbpWithVat,
   getUnitCostBdt,
   getUnitTotalCostGbp,
   normalizeOfferPriceBdt,
   normalizeOfferPricingMode,
+  resolveEffectiveBuyPriceGbp,
   resolveEffectiveOfferPriceBdt,
   toNumberSafe,
 } from '../pricing';
@@ -216,6 +219,51 @@ describe('product_based_costing pricing & summary calculations', () => {
       expect(pbcCurrencyMark('gbp')).toBe('£');
       expect(pbcCurrencyMark('BDT')).toBe('৳');
       expect(pbcCurrencyMark('eur')).toBe('EUR ');
+    });
+  });
+
+  describe('vendor charges & net_price_gbp', () => {
+    it('sums vendor charges and computes per-unit distributed charge', () => {
+      expect(
+        computeTotalVendorChargesGbp({
+          vendor_shipping_charge: 15,
+          vendor_tax_charge: 10,
+          vendor_other_charge: 5,
+        }),
+      ).toBe(30);
+      expect(computeDistributedVendorChargePerUnit(30, 10)).toBe(3);
+      expect(computeDistributedVendorChargePerUnit(30, 0)).toBe(0);
+    });
+
+    it('uses net_price_gbp in landed_cost_plus mode and base price_gbp in gbp_vat_then_profit mode', () => {
+      const item = { price_gbp: 10, net_price_gbp: 13 };
+      expect(resolveEffectiveBuyPriceGbp(item, 'landed_cost_plus')).toBe(13);
+      expect(resolveEffectiveBuyPriceGbp(item, 'gbp_vat_then_profit')).toBe(10);
+      expect(
+        resolveEffectiveBuyPriceGbp({ price_gbp: 10, net_price_gbp: null }, 'landed_cost_plus'),
+      ).toBe(10);
+    });
+
+    it('uses net_price_gbp in computePbcFileSummaryMetrics for landed_cost_plus mode', () => {
+      const items = [
+        makePbcItem({
+          id: 1,
+          quantity: 4,
+          price_gbp: 10,
+          net_price_gbp: 13,
+          product_weight: 0,
+          package_weight: 0,
+        }),
+      ];
+      const metrics = computePbcFileSummaryMetrics(items, {
+        cargoRate: 0,
+        conversionRate: 150,
+        profitRate: 20,
+        offerPricingMode: 'landed_cost_plus',
+      });
+      expect(metrics.goodsCostGbp).toBe(52);
+      expect(metrics.totalCostBdt).toBe(4 * 1950);
+      expect(metrics.totalOfferPriceBdt).toBe(4 * 2340);
     });
   });
 });

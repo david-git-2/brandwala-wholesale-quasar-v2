@@ -1,4 +1,5 @@
 import type { ProductBasedCostingFile, ProductBasedCostingItem } from '../types';
+import { resolveEffectiveBuyPriceGbp } from './pricing';
 import {
   pbcFileBuyCurrencyCode,
   pbcFileSellCurrencyCode,
@@ -288,7 +289,7 @@ export async function buildCostingExcelWorkbook(input: BuildCostingExcelInput) {
       toWeight(item.package_weight),
       null,
       null,
-      toNum(item.price_gbp),
+      toNum(resolveEffectiveBuyPriceGbp(item, input.file.offer_pricing_mode)),
       null,
       cargoRate,
       null,

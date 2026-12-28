@@ -6,17 +6,35 @@ export type ProductBasedCostingFile =
     customer_group_id?: number | null;
     customer_group_name?: string | null;
     default_shipment_id?: number | null;
+    vendor_shipping_charge?: number | null;
+    vendor_tax_charge?: number | null;
+    vendor_other_charge?: number | null;
+    vendor_charges_distributed_total?: number | null;
+    vendor_charges_distributed_qty?: number | null;
+    vendor_charges_distributed_at?: string | null;
   };
 export type ProductBasedCostingFileCreateInput =
   Database['public']['Tables']['product_based_costing_files']['Insert'] & {
     customer_group_id?: number | null;
     default_shipment_id?: number | null;
+    vendor_shipping_charge?: number | null;
+    vendor_tax_charge?: number | null;
+    vendor_other_charge?: number | null;
+    vendor_charges_distributed_total?: number | null;
+    vendor_charges_distributed_qty?: number | null;
+    vendor_charges_distributed_at?: string | null;
   };
 export type ProductBasedCostingFileUpdateInput =
   Database['public']['Tables']['product_based_costing_files']['Update'] & {
     id: number;
     customer_group_id?: number | null;
     default_shipment_id?: number | null;
+    vendor_shipping_charge?: number | null;
+    vendor_tax_charge?: number | null;
+    vendor_other_charge?: number | null;
+    vendor_charges_distributed_total?: number | null;
+    vendor_charges_distributed_qty?: number | null;
+    vendor_charges_distributed_at?: string | null;
   };
 export type ProductBasedCostingFileDeleteInput = {
   id: number;
@@ -100,6 +118,7 @@ export interface ProductBasedCostingItem {
   market_code?: string | null;
   web_link: string | null;
   price_gbp: number | null;
+  net_price_gbp?: number | null;
   product_weight: number | null;
   package_weight: number | null;
   offer_price: number | null;
@@ -130,6 +149,7 @@ export interface ProductBasedCostingItemCreateInput {
   market_code?: string | null;
   web_link?: string | null;
   price_gbp?: number | null;
+  net_price_gbp?: number | null;
   product_weight?: number | null;
   package_weight?: number | null;
   offer_price?: number | null;

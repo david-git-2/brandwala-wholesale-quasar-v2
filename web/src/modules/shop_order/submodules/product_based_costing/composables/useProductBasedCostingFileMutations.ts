@@ -155,6 +155,12 @@ export function useCopyProductBasedCostingFileMutation() {
         sell_currency_id: source.sell_currency_id,
         buy_currency_code: pbcFileBuyCurrencyCode(source),
         sell_currency_code: pbcFileSellCurrencyCode(source),
+        vendor_shipping_charge: source.vendor_shipping_charge ?? 0,
+        vendor_tax_charge: source.vendor_tax_charge ?? 0,
+        vendor_other_charge: source.vendor_other_charge ?? 0,
+        vendor_charges_distributed_total: source.vendor_charges_distributed_total ?? null,
+        vendor_charges_distributed_qty: source.vendor_charges_distributed_qty ?? null,
+        vendor_charges_distributed_at: source.vendor_charges_distributed_at ?? null,
       });
 
       if (!fileCreateResult?.id) {
@@ -180,6 +186,7 @@ export function useCopyProductBasedCostingFileMutation() {
           market_code: sourceItem.market_code ?? null,
           web_link: sourceItem.web_link ?? null,
           price_gbp: sourceItem.price_gbp ?? null,
+          net_price_gbp: sourceItem.net_price_gbp ?? null,
           product_weight: sourceItem.product_weight ?? null,
           package_weight: sourceItem.package_weight ?? null,
           offer_price: sourceItem.offer_price ?? null,

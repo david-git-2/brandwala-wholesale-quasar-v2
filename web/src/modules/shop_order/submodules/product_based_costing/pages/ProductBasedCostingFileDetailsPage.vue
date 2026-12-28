@@ -224,6 +224,27 @@
 
 
 
+    <!-- Vendor Charges Drift Warning Banner -->
+    <div
+      v-if="vendorChargesDriftWarning"
+      class="bg-amber-1 border-bottom q-px-md q-py-xs row items-center justify-between no-wrap shrink-0"
+    >
+      <div class="row items-center q-gutter-x-xs text-caption text-grey-9">
+        <q-icon name="ph ph-warning" size="16px" color="amber-9" />
+        <span>{{ vendorChargesDriftWarning }}</span>
+      </div>
+      <q-btn
+        flat
+        dense
+        no-caps
+        size="xs"
+        color="primary"
+        :label="$t('product_based_costing.distribute_charges_btn')"
+        class="text-weight-bold"
+        @click="openSettingsDrawer('rates')"
+      />
+    </div>
+
     <!-- Active Selection Action Banner Row -->
     <div
       v-if="selectedRowIds.length > 0"
@@ -409,6 +430,15 @@
                   <q-tooltip>Bulk Paste Price</q-tooltip>
                 </q-btn>
               </div>
+            </th>
+
+            <!-- Net Price GBP (with distributed vendor charges) -->
+            <th
+              v-if="showNetPriceGbpColumn && visibleColumnMap.netPriceGbp"
+              class="text-center tf-ops-col-tint--price"
+              style="width: 60px; min-width: 60px; line-height: 1.2; padding-top: 4px; padding-bottom: 4px"
+            >
+              {{ $t('product_based_costing.table_col_netPriceGbp', currencyI18n) }}
             </th>
 
             <!-- Price with VAT (VAT-then-£ mode) -->
@@ -763,6 +793,15 @@
                 <div class="text-caption text-grey-7 text-weight-normal q-mt-2xs" style="font-size: 9px">
                   T: {{ formatMoney(row.totalPurchasePriceGbp) }}
                 </div>
+              </td>
+
+              <!-- Net Price GBP (read-only, after distributed vendor charges) -->
+              <td
+                v-if="showNetPriceGbpColumn && visibleColumnMap.netPriceGbp"
+                class="text-center tf-ops-col-tint--price font-mono text-caption text-weight-bold text-grey-9"
+                style="width: 60px; min-width: 60px"
+              >
+                {{ formatMoney(row.netPriceGbp) }}
               </td>
 
               <!-- Price with VAT GBP -->
@@ -1130,8 +1169,10 @@
         :file-id="fileId"
         :can-create-bill="canCreatePbcBill"
         :creating-bill="createPbcBillMutation.isPending.value"
+        :distributing-charges="distributeVendorChargesMutation.isPending.value"
         @update-file="handleUpdateFileDirect"
         @update-rates="handleUpdateRatesDirect"
+        @distribute-charges="handleDistributeVendorCharges"
         @primary-action="handlePbcPrimaryAction"
         @cancel-file="onCancelFile"
         @override-status="showStatusOverrideDialog = true"
@@ -1326,6 +1367,7 @@ import {
   reorderPbcItemsInCache,
   useDeleteProductBasedCostingItemMutation,
   useDeleteProductBasedCostingItemsBulkMutation,
+  useDistributePbcVendorChargesMutation,
   useUpdateProductBasedCostingItemMutation,
   updatePbcItemInCache,
   useRecalculateOfferPricesMutation,
@@ -1350,11 +1392,14 @@ import {
   type StaffPbcPrimaryAction,
 } from '../utils/pbcFileStatus';
 import {
+  computeDistributedVendorChargePerUnit,
   computeProfitRatePercentOnCost,
+  computeTotalVendorChargesGbp,
   getPriceGbpWithVat,
   getUnitCostBdt,
   normalizeOfferPriceBdt,
   normalizeOfferPricingMode,
+  resolveEffectiveBuyPriceGbp,
   resolveEffectiveOfferPriceBdt,
 } from '../utils/pricing';
 import {
@@ -1611,6 +1656,7 @@ const updateItemMutation = useUpdateProductBasedCostingItemMutation();
 const deleteItemMutation = useDeleteProductBasedCostingItemMutation();
 const deleteItemsBulkMutation = useDeleteProductBasedCostingItemsBulkMutation();
 const recalculateOfferPricesMutation = useRecalculateOfferPricesMutation();
+const distributeVendorChargesMutation = useDistributePbcVendorChargesMutation();
 
 const cargoRateValue = computed(() => file.value?.cargo_rate_kg_gbp ?? 0);
 const conversionRateValue = computed(() => file.value?.conversion_rate ?? 140);
@@ -1620,9 +1666,41 @@ const offerPricingModeValue = computed(() =>
   normalizeOfferPricingMode(file.value?.offer_pricing_mode),
 );
 
+const showNetPriceGbpColumn = computed(
+  () => offerPricingModeValue.value === 'landed_cost_plus',
+);
+
 const showPriceGbpWithVatColumn = computed(
   () => offerPricingModeValue.value === 'gbp_vat_then_profit',
 );
+
+const vendorChargesDriftWarning = computed(() => {
+  if (offerPricingModeValue.value !== 'landed_cost_plus' || !file.value) return '';
+  const distributedQty = file.value.vendor_charges_distributed_qty;
+  const distributedTotal = file.value.vendor_charges_distributed_total;
+  if (distributedQty != null && Number(distributedQty) > 0) {
+    const dQty = Number(distributedQty);
+    const cQty = summaryMetrics.value.totalQuantity;
+    if (dQty !== cQty) {
+      return t('product_based_costing.vendor_charges_qty_drift', {
+        distributedQty: dQty.toLocaleString('en-US'),
+        currentQty: cQty.toLocaleString('en-US'),
+      });
+    }
+  }
+  if (distributedTotal != null) {
+    const dTotal = Number(distributedTotal);
+    const cTotal = computeTotalVendorChargesGbp(file.value);
+    if (Math.abs(dTotal - cTotal) >= 0.005) {
+      return t('product_based_costing.vendor_charges_amount_drift', {
+        mark: buyMark.value,
+        distributedTotal: dTotal.toFixed(2),
+        currentTotal: cTotal.toFixed(2),
+      });
+    }
+  }
+  return '';
+});
 
 const fileBuyCurrencyCode = computed(() => pbcFileBuyCurrencyCode(file.value));
 const fileSellCurrencyCode = computed(() => pbcFileSellCurrencyCode(file.value));
@@ -1639,6 +1717,7 @@ function formatCostBdtUnitBreakdown(row: {
   package_weight: number;
   totalWeight: number;
   price_gbp: number;
+  netPriceGbp: number;
   cargoRate: number;
   cargoCostGbp: number;
   totalCostGbp: number;
@@ -1650,6 +1729,8 @@ function formatCostBdtUnitBreakdown(row: {
   const buy = buyMark.value;
   const buyCode = fileBuyCurrencyCode.value;
   const sellCode = fileSellCurrencyCode.value;
+  const purchaseGbp =
+    offerPricingModeValue.value === 'landed_cost_plus' ? row.netPriceGbp : row.price_gbp;
 
   return [
     'Landed cost per unit (BDT)',
@@ -1663,7 +1744,7 @@ function formatCostBdtUnitBreakdown(row: {
     `   = ${buy}${formatMoney(row.cargoCostGbp)}`,
     '',
     '3) Landed cost per unit (buy currency)',
-    `   ${buy}${formatMoney(row.price_gbp)} purchase`,
+    `   ${buy}${formatMoney(purchaseGbp)} purchase`,
     `   + ${buy}${formatMoney(row.cargoCostGbp)} cargo`,
     `   = ${buy}${formatMoney(row.totalCostGbp)}`,
     '',
@@ -1675,6 +1756,7 @@ function formatCostBdtUnitBreakdown(row: {
 
 function formatOfferPriceBdtBreakdown(row: {
   price_gbp: number;
+  netPriceGbp: number;
   product_weight: number;
   package_weight: number;
   cargoRate: number;
@@ -1687,7 +1769,7 @@ function formatOfferPriceBdtBreakdown(row: {
   const vatMode = offerPricingModeValue.value === 'gbp_vat_then_profit';
   const buy = buyMark.value;
   const sellCode = fileSellCurrencyCode.value;
-  const webGbp = row.price_gbp;
+  const webGbp = vatMode ? row.price_gbp : row.netPriceGbp;
   const pricedGbp = vatMode ? getPriceGbpWithVat(webGbp, vatRate) : webGbp;
   const cargoGbp = vatMode
     ? ((row.product_weight + row.package_weight) / 1000) * row.cargoRate
@@ -1803,7 +1885,19 @@ const filteredColumnOptions = computed(() => {
   return columnSelectorOptions.filter((opt) => opt.label.toLowerCase().includes(q));
 });
 
-function syncPriceGbpWithVatColumnVisibility() {
+function syncModeColumnsVisibility() {
+  if (showNetPriceGbpColumn.value) {
+    if (!visibleColumns.value.includes('netPriceGbp')) {
+      const keys = [...visibleColumns.value];
+      const idx = keys.indexOf('priceGbp');
+      if (idx >= 0) keys.splice(idx + 1, 0, 'netPriceGbp');
+      else keys.push('netPriceGbp');
+      visibleColumns.value = keys;
+    }
+  } else if (visibleColumns.value.includes('netPriceGbp')) {
+    visibleColumns.value = visibleColumns.value.filter((col) => col !== 'netPriceGbp');
+  }
+
   if (showPriceGbpWithVatColumn.value) {
     if (!visibleColumns.value.includes('priceGbpWithVat')) {
       const keys = [...visibleColumns.value];
@@ -1817,7 +1911,7 @@ function syncPriceGbpWithVatColumnVisibility() {
   }
 }
 
-watch(offerPricingModeValue, syncPriceGbpWithVatColumnVisibility, { immediate: true });
+watch(offerPricingModeValue, syncModeColumnsVisibility, { immediate: true });
 
 // Table computed rows with financial values
 const tableRows = computed(() => {
@@ -1829,7 +1923,8 @@ const tableRows = computed(() => {
     const qty = item.quantity ?? 1;
     const confirmedQty = item.confirmed_quantity ?? qty;
     const priceGbp = item.price_gbp ?? 0;
-    const totalPurchasePriceGbp = priceGbp * qty;
+    const netPriceGbp = resolveEffectiveBuyPriceGbp(item, offerPricingModeValue.value);
+    const totalPurchasePriceGbp = netPriceGbp * qty;
 
     const prodWt = item.product_weight ?? 0;
     const pkgWt = item.package_weight ?? 0;
@@ -1837,7 +1932,7 @@ const tableRows = computed(() => {
     const totalUnitWtKg = totalWeight / 1000;
 
     const cargoCostGbp = totalUnitWtKg * cargoRate;
-    const totalCostGbp = priceGbp + cargoCostGbp;
+    const totalCostGbp = netPriceGbp + cargoCostGbp;
     const rowTotalCostGbp = totalCostGbp * qty;
 
     const costBdt = totalCostGbp * fx;
@@ -1846,7 +1941,7 @@ const tableRows = computed(() => {
     const itemProfitRate = item.profit_rate ?? fileProfitRate;
     const isOfferPriceManual = item.is_offer_price_manual === true;
     const offerPriceBdt = resolveEffectiveOfferPriceBdt(item, {
-      priceGbp,
+      priceGbp: netPriceGbp,
       productWeight: prodWt,
       packageWeight: pkgWt,
       cargoRate,
@@ -1874,6 +1969,7 @@ const tableRows = computed(() => {
       quantity: qty,
       confirmed_quantity: confirmedQty,
       price_gbp: priceGbp,
+      netPriceGbp,
       priceGbpWithVat: getPriceGbpWithVat(priceGbp, vatRateValue.value || 0),
       totalPurchasePriceGbp,
       product_weight: prodWt,
@@ -2000,6 +2096,20 @@ async function saveDraftValue(
     id: row.id,
     [field]: parsedVal,
   };
+  if (field === 'price_gbp' && parsedVal != null) {
+    const perUnit = computeDistributedVendorChargePerUnit(
+      file.value?.vendor_charges_distributed_total,
+      file.value?.vendor_charges_distributed_qty,
+    );
+    if (perUnit > 0) {
+      const nextNet = Number((Number(parsedVal) + perUnit).toFixed(4));
+      optimisticItem.net_price_gbp = nextNet;
+      payload.net_price_gbp = nextNet;
+    } else if (row.raw.net_price_gbp != null) {
+      optimisticItem.net_price_gbp = Number(parsedVal);
+      payload.net_price_gbp = Number(parsedVal);
+    }
+  }
   if (field === 'offer_price') {
     payload.is_offer_price_manual = true;
     payload.offer_price = parsedVal != null ? Number(parsedVal) : null;
@@ -2357,6 +2467,21 @@ async function applyBulkPaste() {
         offer_price: normalized,
         is_offer_price_manual: true,
       });
+    } else if (field === 'price_gbp') {
+      const perUnit = computeDistributedVendorChargePerUnit(
+        file.value?.vendor_charges_distributed_total,
+        file.value?.vendor_charges_distributed_qty,
+      );
+      const itemUpdate: ProductBasedCostingItemUpdateInput = {
+        id: targetItem.id,
+        price_gbp: normalized,
+      };
+      if (perUnit > 0) {
+        itemUpdate.net_price_gbp = Number((normalized + perUnit).toFixed(4));
+      } else if (targetItem.net_price_gbp != null) {
+        itemUpdate.net_price_gbp = normalized;
+      }
+      updates.push(itemUpdate);
     } else {
       updates.push({
         id: targetItem.id,
@@ -2628,6 +2753,9 @@ async function handleUpdateRatesDirect(payload: {
   offer_pricing_mode: string;
   buy_currency_id: number;
   sell_currency_id: number;
+  vendor_shipping_charge: number;
+  vendor_tax_charge: number;
+  vendor_other_charge: number;
 }) {
   if (!fileId.value) return;
   await updateFileMutation.mutateAsync({
@@ -2642,9 +2770,39 @@ async function handleUpdateRatesDirect(payload: {
       | undefined,
     buy_currency_id: payload.buy_currency_id,
     sell_currency_id: payload.sell_currency_id,
+    vendor_shipping_charge: payload.vendor_shipping_charge,
+    vendor_tax_charge: payload.vendor_tax_charge,
+    vendor_other_charge: payload.vendor_other_charge,
   });
   await recalculateOfferPricesMutation.mutateAsync(fileId.value);
   $q.notify({ type: 'positive', message: 'Rates updated and prices recalculated' });
+}
+
+async function handleDistributeVendorCharges(payload: {
+  vendor_shipping_charge: number;
+  vendor_tax_charge: number;
+  vendor_other_charge: number;
+}) {
+  if (!fileId.value) return;
+  await updateFileMutation.mutateAsync({
+    id: fileId.value,
+    vendor_shipping_charge: payload.vendor_shipping_charge,
+    vendor_tax_charge: payload.vendor_tax_charge,
+    vendor_other_charge: payload.vendor_other_charge,
+  });
+  const res = await distributeVendorChargesMutation.mutateAsync(fileId.value);
+  $q.notify({
+    type: 'positive',
+    message:
+      res.total_charges > 0
+        ? t('product_based_costing.vendor_charges_report', {
+            mark: buyMark.value,
+            total: Number(res.total_charges).toFixed(2),
+            qty: Number(res.total_quantity).toLocaleString('en-US'),
+            perUnit: Number(res.charge_per_unit).toFixed(2),
+          })
+        : 'Vendor charges cleared and item net prices reset',
+  });
 }
 
 async function onStatusChange(nextStatus: string) {

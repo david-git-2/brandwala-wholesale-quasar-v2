@@ -2,6 +2,7 @@ import { computed, type Ref } from 'vue';
 import type { ProductBasedCostingItem } from '../types';
 import {
   getUnitCostBdt,
+  resolveEffectiveBuyPriceGbp,
   resolveEffectiveOfferPriceBdt,
   toNumberSafe,
 } from '../utils/pricing';
@@ -37,7 +38,7 @@ function resolveOfferPriceBdt(
   rates: RatesInput,
 ): number {
   return resolveEffectiveOfferPriceBdt(item, {
-    priceGbp: toNumberSafe(item.price_gbp),
+    priceGbp: resolveEffectiveBuyPriceGbp(item, rates.offerPricingMode),
     productWeight: toNumberSafe(item.product_weight),
     packageWeight: toNumberSafe(item.package_weight),
     cargoRate: rates.cargoRate,
@@ -73,7 +74,7 @@ export function computePbcFileSummaryMetrics(
     const qty = toNumberSafe(item.quantity);
     if (qty <= 0) continue;
 
-    const priceGbp = toNumberSafe(item.price_gbp);
+    const priceGbp = resolveEffectiveBuyPriceGbp(item, rates.offerPricingMode);
     const productWeight = toNumberSafe(item.product_weight);
     const packageWeight = toNumberSafe(item.package_weight);
     const totalWtPerUnit = productWeight + packageWeight;

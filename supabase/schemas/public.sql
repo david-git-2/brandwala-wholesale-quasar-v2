@@ -42120,7 +42120,12 @@ begin
 
   update public.product_based_costing_items
      set offer_price = public.pbc_calculated_offer_price_bdt(
-           coalesce(price_gbp, 0),
+           case
+             when coalesce(v_offer_pricing_mode, 'landed_cost_plus') = 'landed_cost_plus' then
+               coalesce(net_price_gbp, price_gbp, 0)
+             else
+               coalesce(price_gbp, 0)
+           end,
            coalesce(product_weight, 0),
            coalesce(package_weight, 0),
            coalesce(v_cargo_rate, 0),
@@ -53881,6 +53886,7 @@ CREATE TABLE IF NOT EXISTS "public"."product_based_costing_items" (
     "product_code" "text",
     "web_link" "text",
     "price_gbp" numeric(12,2),
+    "net_price_gbp" numeric(12,4),
     "product_weight" numeric(12,3),
     "package_weight" numeric(12,3),
     "offer_price" numeric(12,2),
@@ -53943,6 +53949,7 @@ begin
       market_code = case when v_elem ? 'market_code' then nullif(v_elem->>'market_code', '') else pci.market_code end,
       web_link = case when v_elem ? 'web_link' then nullif(v_elem->>'web_link', '') else pci.web_link end,
       price_gbp = case when v_elem ? 'price_gbp' then (v_elem->>'price_gbp')::numeric else pci.price_gbp end,
+      net_price_gbp = case when v_elem ? 'net_price_gbp' then (v_elem->>'net_price_gbp')::numeric else pci.net_price_gbp end,
       product_weight = case when v_elem ? 'product_weight' then (v_elem->>'product_weight')::numeric else pci.product_weight end,
       package_weight = case when v_elem ? 'package_weight' then (v_elem->>'package_weight')::numeric else pci.package_weight end,
       confirmed_quantity = case when v_elem ? 'confirmed_quantity' then (v_elem->>'confirmed_quantity')::integer else pci.confirmed_quantity end,
@@ -60259,7 +60266,14 @@ CREATE TABLE IF NOT EXISTS "public"."product_based_costing_files" (
     "buy_currency_id" bigint NOT NULL,
     "buy_currency_code" "text" NOT NULL,
     "sell_currency_id" bigint NOT NULL,
-    "sell_currency_code" "text" NOT NULL
+    "sell_currency_code" "text" NOT NULL,
+    "vendor_shipping_charge" numeric(12,2) DEFAULT 0 NOT NULL,
+    "vendor_tax_charge" numeric(12,2) DEFAULT 0 NOT NULL,
+    "vendor_other_charge" numeric(12,2) DEFAULT 0 NOT NULL,
+    "vendor_charges_distributed_total" numeric(12,2),
+    "vendor_charges_distributed_qty" numeric(12,3),
+    "vendor_charges_distributed_at" timestamp with time zone,
+    CONSTRAINT "product_based_costing_files_vendor_charges_nonnegative" CHECK ((("vendor_shipping_charge" >= (0)::numeric) AND ("vendor_tax_charge" >= (0)::numeric) AND ("vendor_other_charge" >= (0)::numeric)))
 );
 
 

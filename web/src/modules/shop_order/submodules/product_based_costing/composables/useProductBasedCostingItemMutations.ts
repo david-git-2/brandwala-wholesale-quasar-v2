@@ -442,6 +442,27 @@ export function useRecalculateOfferPricesMutation() {
   });
 }
 
+export function useDistributePbcVendorChargesMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (fileId: number) =>
+      productBasedCostingRepository.distributePbcVendorCharges(fileId),
+    onSuccess: (_, fileId) => {
+      void queryClient.invalidateQueries({
+        queryKey: productBasedCostingQueryKeys.fileDetailsPageRoot(fileId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: productBasedCostingQueryKeys.itemsRoot(fileId),
+      });
+      invalidatePbcFileSummary(queryClient, fileId);
+    },
+    onError: (error) => {
+      showMutationWarning(error, 'Failed to distribute vendor charges.');
+    },
+  });
+}
+
 export function useReorderProductBasedCostingItemsMutation() {
   const queryClient = useQueryClient();
 

@@ -75,6 +75,12 @@ const buildProductBasedCostingFileCreatePayload = (
   default_shipment_id: payload.default_shipment_id ?? null,
   buy_currency_id: payload.buy_currency_id ?? null,
   sell_currency_id: payload.sell_currency_id ?? null,
+  vendor_shipping_charge: payload.vendor_shipping_charge ?? 0,
+  vendor_tax_charge: payload.vendor_tax_charge ?? 0,
+  vendor_other_charge: payload.vendor_other_charge ?? 0,
+  vendor_charges_distributed_total: payload.vendor_charges_distributed_total ?? null,
+  vendor_charges_distributed_qty: payload.vendor_charges_distributed_qty ?? null,
+  vendor_charges_distributed_at: payload.vendor_charges_distributed_at ?? null,
 });
 
 const buildProductBasedCostingFileUpdatePayload = (
@@ -142,6 +148,30 @@ const buildProductBasedCostingFileUpdatePayload = (
     updatePayload.sell_currency_id = payload.sell_currency_id;
   }
 
+  if (payload.vendor_shipping_charge !== undefined) {
+    updatePayload.vendor_shipping_charge = payload.vendor_shipping_charge;
+  }
+
+  if (payload.vendor_tax_charge !== undefined) {
+    updatePayload.vendor_tax_charge = payload.vendor_tax_charge;
+  }
+
+  if (payload.vendor_other_charge !== undefined) {
+    updatePayload.vendor_other_charge = payload.vendor_other_charge;
+  }
+
+  if (payload.vendor_charges_distributed_total !== undefined) {
+    updatePayload.vendor_charges_distributed_total = payload.vendor_charges_distributed_total;
+  }
+
+  if (payload.vendor_charges_distributed_qty !== undefined) {
+    updatePayload.vendor_charges_distributed_qty = payload.vendor_charges_distributed_qty;
+  }
+
+  if (payload.vendor_charges_distributed_at !== undefined) {
+    updatePayload.vendor_charges_distributed_at = payload.vendor_charges_distributed_at;
+  }
+
   return updatePayload;
 };
 
@@ -160,6 +190,7 @@ const buildProductBasedCostingItemCreatePayload = (
   market_code: normalizeText(payload.market_code),
   web_link: normalizeText(payload.web_link),
   price_gbp: payload.price_gbp ?? null,
+  net_price_gbp: payload.net_price_gbp ?? null,
   product_weight: payload.product_weight ?? null,
   package_weight: payload.package_weight ?? null,
   offer_price: payload.offer_price ?? null,
@@ -226,6 +257,10 @@ const buildProductBasedCostingItemUpdatePayload = (
 
   if (payload.price_gbp !== undefined) {
     updatePayload.price_gbp = sanitizeNumeric(payload.price_gbp);
+  }
+
+  if (payload.net_price_gbp !== undefined) {
+    updatePayload.net_price_gbp = sanitizeNumeric(payload.net_price_gbp);
   }
 
   if (payload.product_weight !== undefined) {
@@ -697,6 +732,32 @@ const recalculateProductBasedCostingFileOfferPrices = async (fileId: number): Pr
   }
 };
 
+export type DistributePbcVendorChargesResult = {
+  total_charges: number;
+  total_quantity: number;
+  charge_per_unit: number;
+  distributed_at: string | null;
+};
+
+const distributePbcVendorCharges = async (
+  fileId: number,
+): Promise<DistributePbcVendorChargesResult> => {
+  const { data, error } = await supabase.rpc('distribute_pbc_vendor_charges', {
+    p_file_id: fileId,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return (data ?? {
+    total_charges: 0,
+    total_quantity: 0,
+    charge_per_unit: 0,
+    distributed_at: null,
+  }) as DistributePbcVendorChargesResult;
+};
+
 const deleteProductBasedCostingItemsBulk = async (
   ids: number[],
 ): Promise<ProductBasedCostingItem[]> => {
@@ -824,6 +885,7 @@ export const productBasedCostingRepository = {
   updateProductBasedCostingItemsOrder,
   getProductBasedCostingItemById,
   recalculateProductBasedCostingFileOfferPrices,
+  distributePbcVendorCharges,
   addCostingItemToShipment,
   markPbcReadyForShipment,
   markPbcClosed,
