@@ -87,11 +87,13 @@
       :rows="rows"
       :columns="columns"
       :loading="loading"
+      :table-row-class-fn="clickableRows ? () => 'cursor-pointer' : undefined"
       :virtual-scroll="infiniteScroll"
       :virtual-scroll-item-size="48"
       :rows-per-page-options="infiniteScroll ? [0] : [10, 25, 50]"
       :pagination="infiniteScroll ? { rowsPerPage: 0 } : { rowsPerPage: 25 }"
       :hide-bottom="infiniteScroll"
+      @row-click="(_evt, row) => emit('row-click', row as T)"
       @virtual-scroll="onVirtualScroll"
     >
       <template v-if="infiniteScroll && loadingMore" #bottom-row>
@@ -132,6 +134,7 @@ const props = withDefaults(
     search: string;
     searchPlaceholder?: string;
     loading?: boolean;
+    clickableRows?: boolean;
     infiniteScroll?: boolean;
     hasMore?: boolean;
     loadingMore?: boolean;
@@ -149,6 +152,7 @@ const props = withDefaults(
     scopeLabel: '',
     searchPlaceholder: 'Search...',
     loading: false,
+    clickableRows: false,
     infiniteScroll: false,
     hasMore: false,
     loadingMore: false,
@@ -168,6 +172,7 @@ const emit = defineEmits<{
   (e: 'update:periodMonth', value: string): void;
   (e: 'update:periodYear', value: number): void;
   (e: 'load-more'): void;
+  (e: 'row-click', row: T): void;
 }>();
 
 function onVirtualScroll(details: { to: number }) {

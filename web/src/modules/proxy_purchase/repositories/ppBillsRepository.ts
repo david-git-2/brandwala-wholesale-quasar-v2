@@ -1658,6 +1658,97 @@ export const ppBillsRepository = {
       }),
     };
   },
+
+  async getStoreReportList(
+    tenantId: number,
+    params?: {
+      periodMode?: 'month' | 'year' | null;
+      periodMonth?: string | null;
+      periodYear?: number | null;
+    },
+  ): Promise<PpStoreReportRow[]> {
+    const { data, error } = await supabase.rpc('get_pp_store_report_list' as never, {
+      p_tenant_id: tenantId,
+      p_period_mode: params?.periodMode ?? null,
+      p_period_month: params?.periodMonth ?? null,
+      p_period_year: params?.periodYear ?? null,
+    } as never);
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const rowsRaw = Array.isArray(obj.rows) ? obj.rows : [];
+    return rowsRaw.map((item) => {
+      const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      const storeHost = typeof r.store_host === 'string' ? r.store_host : 'unknown';
+      const currencyCode = typeof r.currency_code === 'string' ? r.currency_code : 'BDT';
+      return {
+        row_key: typeof r.row_key === 'string' ? r.row_key : `${storeHost}::${currencyCode}`,
+        store_host: storeHost,
+        currency_code: currencyCode,
+        bill_count: Number(r.bill_count ?? 0),
+        open_bill_count: Number(r.open_bill_count ?? 0),
+        draft_bill_count: Number(r.draft_bill_count ?? 0),
+        total_order_value: Number(r.total_order_value ?? 0),
+        items_total: Number(r.items_total ?? 0),
+        extras_total: Number(r.extras_total ?? 0),
+        total_paid: Number(r.total_paid ?? 0),
+        total_due: Number(r.total_due ?? 0),
+        paid_in_period: Number(r.paid_in_period ?? 0),
+      };
+    });
+  },
+
+  async getStoreReportDetail(tenantId: number, storeHost: string): Promise<PpStoreReportDetail> {
+    const { data, error } = await supabase.rpc('get_pp_store_report_detail' as never, {
+      p_tenant_id: tenantId,
+      p_store_host: storeHost,
+    } as never);
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const summariesRaw = Array.isArray(obj.currency_summaries) ? obj.currency_summaries : [];
+    const billsRaw = Array.isArray(obj.bills) ? obj.bills : [];
+    return {
+      store_host: typeof obj.store_host === 'string' ? obj.store_host : storeHost,
+      currency_summaries: summariesRaw.map((item) => {
+        const s = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          currency_code: typeof s.currency_code === 'string' ? s.currency_code : 'BDT',
+          bill_count: Number(s.bill_count ?? 0),
+          open_bill_count: Number(s.open_bill_count ?? 0),
+          draft_bill_count: Number(s.draft_bill_count ?? 0),
+          paid_bill_count: Number(s.paid_bill_count ?? 0),
+          total_order_value: Number(s.total_order_value ?? 0),
+          items_total: Number(s.items_total ?? 0),
+          extras_total: Number(s.extras_total ?? 0),
+          total_paid: Number(s.total_paid ?? 0),
+          total_due: Number(s.total_due ?? 0),
+        };
+      }),
+      bills: billsRaw.map((item) => {
+        const b = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+        return {
+          bill_id: Number(b.bill_id ?? 0),
+          invoice_no: typeof b.invoice_no === 'string' ? b.invoice_no : null,
+          invoice_date: typeof b.invoice_date === 'string' ? b.invoice_date : null,
+          created_at: typeof b.created_at === 'string' ? b.created_at : null,
+          status: typeof b.status === 'string' ? b.status : 'draft',
+          currency_code: typeof b.currency_code === 'string' ? b.currency_code : 'BDT',
+          pp_supplier_group_id:
+            b.pp_supplier_group_id == null ? null : Number(b.pp_supplier_group_id),
+          supplier_name: typeof b.supplier_name === 'string' ? b.supplier_name : null,
+          items_amount: Number(b.items_amount ?? 0),
+          shipping_amount: Number(b.shipping_amount ?? 0),
+          tax_amount: Number(b.tax_amount ?? 0),
+          other_amount: Number(b.other_amount ?? 0),
+          extras_amount: Number(b.extras_amount ?? 0),
+          total_amount: Number(b.total_amount ?? 0),
+          paid_amount: Number(b.paid_amount ?? 0),
+          due_amount: Number(b.due_amount ?? 0),
+          note: typeof b.note === 'string' ? b.note : null,
+          line_count: Number(b.line_count ?? 0),
+        };
+      }),
+    };
+  },
 };
 
 export type PpRefreshBillingSnapshotsResult = {
@@ -1889,4 +1980,59 @@ export type PpSupplierBillingSummary = {
     paid_amount: number;
     due_amount: number;
   }>;
+};
+
+export type PpStoreReportRow = {
+  row_key: string;
+  store_host: string;
+  currency_code: string;
+  bill_count: number;
+  open_bill_count: number;
+  draft_bill_count: number;
+  total_order_value: number;
+  items_total: number;
+  extras_total: number;
+  total_paid: number;
+  total_due: number;
+  paid_in_period: number;
+};
+
+export type PpStoreReportCurrencySummary = {
+  currency_code: string;
+  bill_count: number;
+  open_bill_count: number;
+  draft_bill_count: number;
+  paid_bill_count: number;
+  total_order_value: number;
+  items_total: number;
+  extras_total: number;
+  total_paid: number;
+  total_due: number;
+};
+
+export type PpStoreReportBill = {
+  bill_id: number;
+  invoice_no: string | null;
+  invoice_date: string | null;
+  created_at: string | null;
+  status: string;
+  currency_code: string;
+  pp_supplier_group_id: number | null;
+  supplier_name: string | null;
+  items_amount: number;
+  shipping_amount: number;
+  tax_amount: number;
+  other_amount: number;
+  extras_amount: number;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  note: string | null;
+  line_count: number;
+};
+
+export type PpStoreReportDetail = {
+  store_host: string;
+  currency_summaries: PpStoreReportCurrencySummary[];
+  bills: PpStoreReportBill[];
 };

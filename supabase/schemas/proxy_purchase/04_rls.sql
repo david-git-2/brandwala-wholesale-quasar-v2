@@ -193,3 +193,5 @@ GRANT ALL ON FUNCTION "public"."create_pp_bundle_box"(bigint, bigint) TO "anon",
 GRANT ALL ON FUNCTION "public"."save_pp_bundle_box_lines"(bigint, bigint, jsonb) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."set_pp_bundle_box_weight"(bigint, bigint, numeric) TO "anon", "authenticated", "service_role";
 GRANT ALL ON FUNCTION "public"."handover_pp_bundle_box"(bigint, bigint) TO "anon", "authenticated", "service_role";
+GRANT EXECUTE ON FUNCTION "public"."get_pp_store_report_list"(bigint, text, text, integer) TO "authenticated", "service_role";
+GRANT EXECUTE ON FUNCTION "public"."get_pp_store_report_detail"(bigint, text) TO "authenticated", "service_role";

@@ -138,6 +138,16 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'billing-report/store/:storeHost',
+        name: 'proxy-purchase-store-report-detail-page',
+        component: () => import('../pages/ProxyPurchaseStoreReportDetailPage.vue'),
+        meta: {
+          title: 'Store Report',
+          headerTitle: 'Store Report',
+          breadcrumb: 'Store Report',
+        },
+      },
+      {
         path: 'orders/:orderNumber',
         name: 'proxy-purchase-order-details-page',
         component: () => import('../pages/ProxyPurchaseOrderDetailsPage.vue'),
