@@ -95,8 +95,11 @@ export type PpArStoreExtrasInput = {
 };
 
 export type PpArBillHeader = PpApBillHeader & {
+  kind?: string | null;
   paid_amount?: number;
   profit_pct?: number | null;
+  weight_kg?: number | null;
+  cargo_rate_per_kg?: number | null;
   books_exchange_rate?: number | null;
   txn_currency_code?: string | null;
   apply_profit_on_fees?: boolean;
@@ -307,11 +310,16 @@ function parseArBillHeader(row: Record<string, unknown>): PpArBillHeader | null 
   const base = parseApBillHeader(row);
   if (!base) return null;
   const profit = row.profit_pct;
+  const weightKg = row.weight_kg;
+  const cargoRate = row.cargo_rate_per_kg;
   const rate = row.books_exchange_rate;
   const txnCcy = row.txn_currency_code;
   return {
     ...base,
+    kind: typeof row.kind === 'string' ? row.kind : null,
     profit_pct: profit == null || profit === '' ? null : Number(profit),
+    weight_kg: weightKg == null || weightKg === '' ? null : Number(weightKg),
+    cargo_rate_per_kg: cargoRate == null || cargoRate === '' ? null : Number(cargoRate),
     books_exchange_rate: rate == null || rate === '' ? null : Number(rate),
     txn_currency_code: typeof txnCcy === 'string' ? txnCcy : null,
     apply_profit_on_fees: Boolean(row.apply_profit_on_fees ?? false),

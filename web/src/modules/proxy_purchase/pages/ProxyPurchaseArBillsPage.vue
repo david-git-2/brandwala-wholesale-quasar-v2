@@ -1102,7 +1102,37 @@
                 <q-card flat bordered class="q-pa-md">
                   <div class="column q-gutter-sm">
                     <div class="row items-center q-gutter-sm wrap">
+                      <template v-if="isEditCargoBill">
+                        <q-input
+                          v-model.number="editCargoWeightKg"
+                          class="tf-ar-bills__field"
+                          type="number"
+                          dense
+                          outlined
+                          hide-bottom-space
+                          label="Weight (kg)"
+                          suffix="kg"
+                          input-class="font-mono"
+                          :disable="editBillHeader.status !== 'draft'"
+                          :min="0"
+                          step="any"
+                        />
+                        <q-input
+                          v-model.number="editCargoRatePerKg"
+                          class="tf-ar-bills__field-wide"
+                          type="number"
+                          dense
+                          outlined
+                          hide-bottom-space
+                          :label="`Cargo rate / kg (${editSourceCurrency || 'CCY'})`"
+                          input-class="font-mono"
+                          :disable="editBillHeader.status !== 'draft'"
+                          :min="0"
+                          step="any"
+                        />
+                      </template>
                       <q-input
+                        v-else
                         v-model.number="editProfitPct"
                         class="tf-ar-bills__field"
                         type="number"
@@ -1132,7 +1162,7 @@
                     </div>
 
                     <PpArStoreExtrasCard
-                      v-if="editWorkingLines.length > 0"
+                      v-if="!isEditCargoBill && editWorkingLines.length > 0"
                       :summaries="editApExtrasSummary"
                       :source-currency="editSourceCurrency"
                       :profit-pct="Number(editProfitPct || 0)"
@@ -1200,7 +1230,18 @@
                     </div>
 
                     <div class="tf-ar-bills__summary-strip row items-center justify-between q-gutter-sm q-pt-sm q-mt-xs wrap">
-                      <div class="row items-center q-gutter-md text-caption tf-ar-bills__muted wrap">
+                      <div v-if="isEditCargoBill" class="row items-center q-gutter-md text-caption tf-ar-bills__muted wrap">
+                        <span>
+                          Weight: <strong class="font-mono text-body2">{{ Number(editCargoWeightKg || 0).toFixed(2) }} kg</strong>
+                        </span>
+                        <span>
+                          Rate:
+                          <strong class="font-mono text-body2">
+                            {{ Number(editCargoRatePerKg || 0).toFixed(2) }} {{ editSourceCurrency }}/kg
+                          </strong>
+                        </span>
+                      </div>
+                      <div v-else class="row items-center q-gutter-md text-caption tf-ar-bills__muted wrap">
                         <span>
                           Items: <strong class="font-mono text-body2">{{ editWorkingLines.length }}</strong>
                         </span>
@@ -1219,13 +1260,19 @@
                       </div>
                       <div class="text-body1">
                         Bill total:
-                        <strong class="font-mono text-primary">{{ editBdtTotal.toFixed(0) }} BDT</strong>
+                        <strong class="font-mono text-primary">
+                          {{
+                            isEditCargoBill
+                              ? editCargoBdtTotal.toFixed(2)
+                              : editBdtTotal.toFixed(0)
+                          }} BDT
+                        </strong>
                       </div>
                     </div>
                   </div>
                 </q-card>
 
-              <q-card flat bordered class="tf-ar-bills__card-wrap">
+              <q-card v-if="!isEditCargoBill" flat bordered class="tf-ar-bills__card-wrap">
                   <div class="row items-center justify-between q-px-sm q-py-xs tf-ar-bills__section-header">
                     <span class="text-subtitle2">Bill Items ({{ editWorkingLines.length }})</span>
                     <span v-if="editBillHeader.status !== 'draft'" class="text-caption tf-ar-bills__muted">
@@ -1657,6 +1704,7 @@ import {
   type BundlePdfBillEntry,
 } from '../utils/buildBundleAllBillsPdf';
 import { ppPurchaseQueryKeys } from '../shared/queryKeys/ppPurchaseQueryKeys';
+import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
 import { ppPeopleQueryKeys } from '../shared/queryKeys/ppPeopleQueryKeys';
 import { gatePpArBillSelection } from '../utils/ppArBillSelection';
 import { gateCustomerFinanceProfile } from '../utils/ppArProfileGuardrail';
@@ -2355,6 +2403,9 @@ const markOffscreenArListsStale = async (tId: number | null) => {
       refetchType: 'none',
     }),
     queryClient.invalidateQueries({
+      queryKey: ppShipmentQueryKeys.all,
+    }),
+    queryClient.invalidateQueries({
       queryKey: ['pp-customer-bundles', tId],
       refetchType: 'none',
     }),
@@ -3022,6 +3073,11 @@ const editBillQuery = useQuery({
 });
 
 const editBillHeader = computed(() => editBillQuery.data.value?.bill ?? null);
+const isEditCargoBill = computed(
+  () => editBillHeader.value?.kind === 'proxy_purchase_ar_cargo',
+);
+const editCargoWeightKg = ref<number>(0);
+const editCargoRatePerKg = ref<number>(0);
 const editBillListRow = computed(() => {
   const id = selectedBillId.value;
   if (id == null) return null;
@@ -3069,6 +3125,8 @@ watch(
   (bundle) => {
     if (!bundle) return;
     editProfitPct.value = bundle.bill.profit_pct ?? 0;
+    editCargoWeightKg.value = bundle.bill.weight_kg ?? 0;
+    editCargoRatePerKg.value = bundle.bill.cargo_rate_per_kg ?? 0;
     editRate.value = bundle.bill.books_exchange_rate ?? 1;
     editNote.value = bundle.bill.note ?? '';
     editShippingFee.value = Number(bundle.bill.shipping_fee ?? 0);
@@ -3161,14 +3219,32 @@ const editBdtTotal = computed(
     ),
 );
 
-const canEditSave = computed(
+const editCargoBdtTotal = computed(
   () =>
-    editBillHeader.value?.status === 'draft' &&
+    Math.round(
+      Math.max(0, Number(editCargoWeightKg.value) || 0) *
+        Math.max(0, Number(editCargoRatePerKg.value) || 0) *
+        editEffectiveRate.value *
+        100,
+    ) / 100,
+);
+
+const canEditSave = computed(() => {
+  if (editBillHeader.value?.status !== 'draft') return false;
+  if (isEditCargoBill.value) {
+    return (
+      Number(editCargoWeightKg.value) > 0 &&
+      Number(editCargoRatePerKg.value) > 0 &&
+      editEffectiveRate.value > 0
+    );
+  }
+  return (
     editWorkingLines.value.length > 0 &&
     editWorkingLines.value.every((l) => l.ar_bill_qty > 0) &&
     editEffectiveRate.value > 0 &&
-    Number(editProfitPct.value ?? 0) >= 0,
-);
+    Number(editProfitPct.value ?? 0) >= 0
+  );
+});
 
 const updateBillMutation = useMutation({
   mutationFn: async () => {
@@ -3177,10 +3253,43 @@ const updateBillMutation = useMutation({
     if (tId == null || bId == null) throw new Error('Missing bill');
     const seq = ++latestArPageSeq;
     const custId = selectedCustomerId.value;
-    const submittedLines = editWorkingLines.value.map((l) => ({ ...l }));
-    const pct = Number(editProfitPct.value || 0);
     const rate = editEffectiveRate.value;
     const noteText = editNote.value.trim() || null;
+
+    if (isEditCargoBill.value) {
+      const weightKg = Number(editCargoWeightKg.value || 0);
+      const cargoRatePerKg = Number(editCargoRatePerKg.value || 0);
+      const result = await ppBillsRepository.updateArCargoBillDraft({
+        tenantId: tId,
+        billId: bId,
+        weightKg,
+        cargoRatePerKg,
+        txnCurrencyCode: editSourceCurrency.value || 'GBP',
+        booksExchangeRate: rate,
+        note: noteText,
+      });
+      return {
+        result,
+        tId,
+        bId,
+        custId,
+        seq,
+        isCargo: true as const,
+        weightKg,
+        cargoRatePerKg,
+        pct: 0,
+        rate,
+        noteText,
+        shipping: 0,
+        tax: 0,
+        other: 0,
+        applyOnFees: false,
+        submittedLines: [] as PpArBillWorkingLine[],
+      };
+    }
+
+    const submittedLines = editWorkingLines.value.map((l) => ({ ...l }));
+    const pct = Number(editProfitPct.value || 0);
     const shipping = Number(editShippingFee.value || 0);
     const tax = Number(editTaxFee.value || 0);
     const other = Number(editOtherFee.value || 0);
@@ -3208,6 +3317,9 @@ const updateBillMutation = useMutation({
       bId,
       custId,
       seq,
+      isCargo: false as const,
+      weightKg: 0,
+      cargoRatePerKg: 0,
       pct,
       rate,
       noteText,
@@ -3224,6 +3336,9 @@ const updateBillMutation = useMutation({
     bId,
     custId,
     seq,
+    isCargo,
+    weightKg,
+    cargoRatePerKg,
     pct,
     rate,
     noteText,
@@ -3253,15 +3368,17 @@ const updateBillMutation = useMutation({
                 bill_id: result.bill_id,
                 invoice_no: result.invoice_no ?? prev.bill.invoice_no,
                 status: result.status ?? prev.bill.status,
-                profit_pct: pct,
+                profit_pct: isCargo ? prev.bill.profit_pct : pct,
+                weight_kg: isCargo ? weightKg : prev.bill.weight_kg,
+                cargo_rate_per_kg: isCargo ? cargoRatePerKg : prev.bill.cargo_rate_per_kg,
                 books_exchange_rate: rate,
                 note: noteText,
                 total_amount: result.total_amount ?? prev.bill.total_amount,
                 due_amount: result.due_amount ?? prev.bill.due_amount,
-                shipping_fee: result.shipping_fee ?? shipping,
-                tax_fee: result.tax_fee ?? tax,
-                other_fee: result.other_fee ?? other,
-                apply_profit_on_fees: applyOnFees,
+                shipping_fee: isCargo ? prev.bill.shipping_fee : (result.shipping_fee ?? shipping),
+                tax_fee: isCargo ? prev.bill.tax_fee : (result.tax_fee ?? tax),
+                other_fee: isCargo ? prev.bill.other_fee : (result.other_fee ?? other),
+                apply_profit_on_fees: isCargo ? prev.bill.apply_profit_on_fees : applyOnFees,
               },
               lines: submittedLines,
             }

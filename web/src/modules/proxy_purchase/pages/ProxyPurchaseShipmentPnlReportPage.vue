@@ -60,10 +60,10 @@
               <TfBtn
                 variant="secondary"
                 size="sm"
-                icon="ph ph-arrows-clockwise"
-                label="Refresh"
-                :loading="isRefreshing"
-                @click="refreshReport"
+                icon="ph ph-calculator"
+                label="Recalculate"
+                :loading="isRecalculating"
+                @click="recalculateReport"
               />
               <TfBtn
                 variant="secondary"
@@ -433,7 +433,8 @@ import TfDrawerSectionTabs from 'src/components/ui/TfDrawerSectionTabs.vue';
 import TfEmptyState from 'src/components/ui/TfEmptyState.vue';
 import TfSkeletonRows from 'src/components/ui/TfSkeletonRows.vue';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
-import { formatAmountBdt } from 'src/utils/currency';
+import { formatAmountBdt, formatBdtTaka } from 'src/utils/currency';
+import { showErrorNotification, showSuccessNotification } from 'src/utils/appFeedback';
 import { usePageBreadcrumbs } from 'src/composables/useBreadcrumbs';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -460,10 +461,10 @@ const pnlQuery = useQuery({
   enabled: computed(() => tenantId.value != null && shipmentId.value != null),
 });
 
-const isRefreshing = ref(false);
-const refreshReport = async () => {
-  if (tenantId.value == null || shipmentId.value == null || isRefreshing.value) return;
-  isRefreshing.value = true;
+const isRecalculating = ref(false);
+const recalculateReport = async () => {
+  if (tenantId.value == null || shipmentId.value == null || isRecalculating.value) return;
+  isRecalculating.value = true;
   try {
     const fresh = await ppShipmentRepository.getShipmentPnlReport(
       tenantId.value,
@@ -474,8 +475,13 @@ const refreshReport = async () => {
       ppShipmentQueryKeys.pnlReport(tenantId.value, shipmentId.value),
       fresh,
     );
+    showSuccessNotification('Report recalculated.');
+  } catch (err) {
+    showErrorNotification(
+      err instanceof Error ? err.message : 'Could not recalculate report.',
+    );
   } finally {
-    isRefreshing.value = false;
+    isRecalculating.value = false;
   }
 };
 
@@ -570,11 +576,10 @@ const weightDeltaLabel = computed(() => {
   return `${delta >= 0 ? '+' : ''}${delta.toFixed(2)} kg`;
 });
 
-const fmtBdt = (val: number) =>
-  `৳${formatAmountBdt(Math.round(val), { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+const fmtBdt = (val: number) => formatBdtTaka(val);
 
 const fmtSignedBdt = (val: number) =>
-  `${val >= 0 ? '+' : '-'}৳${formatAmountBdt(Math.abs(Math.round(val)), { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  `${val >= 0 ? '+' : '-'}৳${formatAmountBdt(Math.abs(val))}`;
 
 const fmtShortBdt = (val: number) => {
   const abs = Math.abs(val);

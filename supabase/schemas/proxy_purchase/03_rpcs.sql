@@ -6721,6 +6721,7 @@ BEGIN
   RETURN jsonb_build_object(
     'bill', jsonb_build_object(
       'bill_id', v_bill.id,
+      'kind', v_bill.kind,
       'invoice_no', v_bill.invoice_no,
       'status', v_bill.status,
       'currency_code', v_bill.currency_code,
@@ -7069,7 +7070,7 @@ BEGIN
   FROM money_kernel.bills b
   WHERE b.id = p_bill_id
     AND b.tenant_id = p_tenant_id
-    AND b.kind = 'proxy_purchase_ar';
+    AND b.kind IN ('proxy_purchase_ar', 'proxy_purchase_ar_cargo');
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'not_found: proxy purchase bill %', p_bill_id USING ERRCODE = 'P0002';
@@ -7159,7 +7160,7 @@ BEGIN
     v_txn_ccy := upper(btrim(v_meta->>'txn_currency_code'));
   END IF;
 
-  IF v_customer_id IS NOT NULL AND v_txn_ccy IS NOT NULL AND btrim(v_txn_ccy) <> '' THEN
+  IF v_bill.kind = 'proxy_purchase_ar' AND v_customer_id IS NOT NULL AND v_txn_ccy IS NOT NULL AND btrim(v_txn_ccy) <> '' THEN
     SELECT COALESCE(
       jsonb_agg(
         public._pp_order_line_to_json(l, ship.shipment_id, ship.shipment_status)
@@ -7229,6 +7230,7 @@ BEGIN
   RETURN jsonb_build_object(
     'bill', jsonb_build_object(
       'bill_id', v_bill.id,
+      'kind', v_bill.kind,
       'invoice_no', v_bill.invoice_no,
       'status', v_bill.status,
       'currency_code', v_bill.currency_code,
@@ -7239,6 +7241,8 @@ BEGIN
       'paid_amount', v_bill.paid_amount,
       'due_amount', v_bill.due_amount,
       'profit_pct', (v_meta->>'profit_pct')::numeric,
+      'weight_kg', (v_meta->>'weight_kg')::numeric,
+      'cargo_rate_per_kg', (v_meta->>'cargo_rate_per_kg')::numeric,
       'books_exchange_rate', (v_meta->>'books_exchange_rate')::numeric,
       'txn_currency_code', v_meta->>'txn_currency_code',
       'shipping_fee', v_shipping_fee,
