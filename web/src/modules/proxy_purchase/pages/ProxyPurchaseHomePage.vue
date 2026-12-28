@@ -83,12 +83,14 @@
           round
           dense
           color="primary"
-          icon="ph ph-gear"
+          icon="ph ph-users-three"
           class="flex-shrink-0"
           :ripple="false"
-          aria-label="Settings"
+          aria-label="People"
           :to="{ name: 'proxy-purchase-config-page' }"
-        />
+        >
+          <q-tooltip>People</q-tooltip>
+        </q-btn>
       </div>
       <div v-if="activeTab === 'requests'" class="row items-center q-gutter-xs">
         <TfBtn

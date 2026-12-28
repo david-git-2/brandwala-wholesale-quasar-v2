@@ -32,8 +32,9 @@ const proxyPurchaseRoutes: RouteRecordRaw[] = [
         name: 'proxy-purchase-config-page',
         component: () => import('../pages/ProxyPurchaseConfigPage.vue'),
         meta: {
-          title: 'Proxy Purchase Settings',
-          headerTitle: 'Proxy Purchase Settings',
+          title: 'People',
+          headerTitle: 'People',
+          breadcrumb: 'People',
         },
       },
       {

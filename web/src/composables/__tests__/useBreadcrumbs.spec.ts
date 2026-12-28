@@ -15,6 +15,18 @@ const routeMetaByPath: Record<string, { breadcrumb?: string; headerTitle?: strin
     breadcrumb: 'Detail',
     recordPath: '/:tenantSlug/app/finance/reports/customers/:customerGroupId',
   },
+  '/app/proxy-purchase': {
+    breadcrumb: undefined,
+    headerTitle: 'Proxy Purchase',
+    title: 'Proxy Purchase',
+    recordPath: '/app/proxy-purchase',
+  },
+  '/app/proxy-purchase/config': {
+    breadcrumb: 'People',
+    headerTitle: 'People',
+    title: 'People',
+    recordPath: '/app/proxy-purchase/config',
+  },
 };
 
 const mockRouter = {
@@ -81,6 +93,18 @@ describe('useBreadcrumbs', () => {
     expect(breadcrumbs.value).toEqual([
       { label: 'Acme Corp', icon: 'ph ph-buildings', to: undefined },
       { label: 'Reports', to: undefined },
+    ]);
+  });
+
+  it('links Proxy Purchase crumb to /app/proxy-purchase on /app/proxy-purchase/config', () => {
+    mockRoute.path = '/app/proxy-purchase/config';
+    mockRoute.params = {};
+    const { breadcrumbs } = useBreadcrumbs();
+
+    expect(breadcrumbs.value).toEqual([
+      { label: 'Acme Corp', icon: 'ph ph-buildings', to: undefined },
+      { label: 'Proxy Purchase', to: '/app/proxy-purchase' },
+      { label: 'People', to: undefined },
     ]);
   });
 });

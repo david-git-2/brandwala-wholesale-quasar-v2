@@ -3,6 +3,7 @@
     :model-value="modelValue"
     side="right"
     overlay
+    persistent
     bordered
     :width="560"
     @update:model-value="$emit('update:modelValue', $event)"

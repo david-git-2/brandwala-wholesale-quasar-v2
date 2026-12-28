@@ -329,8 +329,11 @@ export function useBreadcrumbs() {
       skippedPrefixes.push(segments.shift() as string);
     }
 
+    const hasSlugPrefixInPath = scopeIndex > 0;
     const prefix =
-      (tenantSlug ? `/${tenantSlug}${scopePrefix.slice(0, -1)}` : scopePrefix.slice(0, -1)) +
+      (hasSlugPrefixInPath && tenantSlug
+        ? `/${tenantSlug}${scopePrefix.slice(0, -1)}`
+        : scopePrefix.slice(0, -1)) +
       (skippedPrefixes.length ? `/${skippedPrefixes.join('/')}` : '');
 
     if (isAppScope && segments[0] === 'access-control') {
