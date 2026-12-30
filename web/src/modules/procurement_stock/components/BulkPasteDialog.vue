@@ -22,7 +22,7 @@
           :disable="currentItems.length === 0"
           @click="copySectionProductNames"
         />
-        <q-btn icon="ph ph-x" flat round dense color="grey-7" v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense color="grey-7" v-close-popup aria-label="Close" />
       </q-card-section>
 
       <!-- Main Body -->

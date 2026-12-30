@@ -85,6 +85,7 @@
           dense
           rounded
           class="bg-negative text-white"
+          role="alert"
         >
           {{ parseError }}
         </q-banner>
@@ -94,6 +95,7 @@
           dense
           rounded
           class="bg-negative text-white"
+          role="alert"
         >
           Missing required column(s): {{ parsedResult.missingRequiredHeaders.join(', ') }}.
           Download the demo Excel file to check the expected headers.

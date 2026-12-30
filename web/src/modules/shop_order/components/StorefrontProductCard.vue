@@ -220,6 +220,7 @@
             size="xs"
             icon="ph ph-minus"
             @click="$emit('decrement', item)"
+            aria-label="Decrease"
           />
           <div class="quantity-value text-weight-bold text-center">
             {{ selectedQty || minQty }}
@@ -231,6 +232,7 @@
             size="xs"
             icon="ph ph-plus"
             @click="$emit('increment', item)"
+            aria-label="Add"
           />
         </div>
         <div v-else class="col-auto"></div>

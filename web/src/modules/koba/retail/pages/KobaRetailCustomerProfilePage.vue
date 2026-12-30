@@ -9,6 +9,7 @@
           icon="ph ph-arrow-left"
           color="grey-8"
           :to="{ name: 'app-koba-retail-customers-page' }"
+          aria-label="Go back"
         />
         <div>
           <div class="text-h5 text-weight-bold text-grey-9">Customer Profile</div>
@@ -277,6 +278,7 @@
                     icon="ph ph-eye"
                     size="sm"
                     @click.stop="viewOrderDetails(sp.row.order_id)"
+                    aria-label="View Order Details"
                   >
                     <q-tooltip>View Order Details</q-tooltip>
                   </q-btn>

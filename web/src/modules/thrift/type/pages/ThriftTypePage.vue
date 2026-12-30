@@ -68,6 +68,7 @@
               color="warning"
               size="sm"
               @click.stop="openDialog(props.row)"
+              aria-label="Edit"
             >
               <q-tooltip>Edit</q-tooltip>
             </q-btn>
@@ -80,6 +81,7 @@
               color="negative"
               size="sm"
               @click.stop="confirmDelete(props.row)"
+              aria-label="Delete"
             >
               <q-tooltip>Delete</q-tooltip>
             </q-btn>
@@ -93,7 +95,7 @@
       <q-card style="width: 420px; max-width: 95vw" class="floating-surface shadow-2 q-pa-md">
         <q-card-section class="row items-center justify-between q-pb-sm">
           <div class="text-h6 text-weight-bold">{{ editingId ? 'Edit Type' : 'New Type' }}</div>
-          <q-btn flat round dense icon="ph ph-x" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
         </q-card-section>
         <q-separator />
         <q-card-section class="q-pt-md q-gutter-md">

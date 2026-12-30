@@ -3,7 +3,7 @@
     <div class="q-gutter-y-md">
       <div class="row items-center justify-between q-col-gutter-sm">
         <div class="col-auto row items-center q-gutter-x-sm">
-          <q-btn flat round dense icon="ph ph-arrow-left" color="primary" :to="reportsListPath">
+          <q-btn flat round dense icon="ph ph-arrow-left" color="primary" :to="reportsListPath" aria-label="Back to Reports">
             <q-tooltip>Back to Reports</q-tooltip>
           </q-btn>
           <div>

@@ -9,6 +9,7 @@
             variant="icon"
             icon="ph ph-arrow-left"
             color="grey-8"
+            aria-label="Back to list"
             @click="goBackToList"
           >
             <q-tooltip :delay="400">{{ $t('product_based_costing.go_back') }}</q-tooltip>
@@ -363,6 +364,7 @@
                   color="grey-7"
                   :disable="!tableRows.length"
                   @click.stop="copyAllLineNames"
+                  aria-label="Copy all names"
                 >
                   <q-tooltip>Copy all names</q-tooltip>
                 </q-btn>
@@ -392,6 +394,7 @@
                   color="grey-7"
                   class="bulk-paste-header-btn"
                   @click.stop="openBulkPasteDialog('quantity')"
+                  aria-label="Bulk Paste Quantity"
                 >
                   <q-tooltip>Bulk Paste Quantity</q-tooltip>
                 </q-btn>
@@ -426,6 +429,7 @@
                   color="grey-7"
                   class="bulk-paste-header-btn"
                   @click.stop="openBulkPasteDialog('price_gbp')"
+                  aria-label="Bulk Paste Price"
                 >
                   <q-tooltip>Bulk Paste Price</q-tooltip>
                 </q-btn>
@@ -471,6 +475,7 @@
                   color="grey-7"
                   class="bulk-paste-header-btn"
                   @click.stop="openBulkPasteDialog('product_weight')"
+                  aria-label="Bulk Paste Product Weight"
                 >
                   <q-tooltip>Bulk Paste Product Weight</q-tooltip>
                 </q-btn>
@@ -493,6 +498,7 @@
                   color="grey-7"
                   class="bulk-paste-header-btn"
                   @click.stop="openBulkPasteDialog('package_weight')"
+                  aria-label="Bulk Paste Package Weight"
                 >
                   <q-tooltip>Bulk Paste Package Weight</q-tooltip>
                 </q-btn>
@@ -548,6 +554,7 @@
                   color="grey-7"
                   class="bulk-paste-header-btn"
                   @click.stop="openBulkPasteDialog('offer_price')"
+                  aria-label="Bulk Paste Offer Price (manual)"
                 >
                   <q-tooltip>Bulk Paste Offer Price (manual)</q-tooltip>
                 </q-btn>
@@ -733,6 +740,7 @@
                       color="grey-6"
                       class="shrink-0"
                       @click="handleCopyCode(row.product_code, $t('product_based_costing.code'))"
+                      :aria-label="$t('product_based_costing.copy_code')"
                     >
                       <q-tooltip>{{ $t('product_based_costing.copy_code') }}</q-tooltip>
                     </q-btn>
@@ -751,6 +759,7 @@
                       color="grey-6"
                       class="shrink-0"
                       @click="handleCopyCode(row.barcode, $t('product_based_costing.barcode'))"
+                      :aria-label="$t('product_based_costing.copy_barcode')"
                     >
                       <q-tooltip>{{ $t('product_based_costing.copy_barcode') }}</q-tooltip>
                     </q-btn>
@@ -864,6 +873,7 @@
                     icon="ph ph-clock-counter-clockwise"
                     color="primary"
                     @click.stop="openWeightHistory(row)"
+                    aria-label="Last 8 Shipment Line Items"
                   >
                     <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
                   </q-btn>

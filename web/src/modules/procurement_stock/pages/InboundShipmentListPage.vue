@@ -2,7 +2,7 @@
   <q-page class="q-pa-sm page-fixed-layout column no-wrap overflow-hidden">
     <div class="column no-wrap full-height q-gutter-y-xs overflow-hidden">
       <!-- Status/Error Banner -->
-      <q-banner v-if="shipmentStore.error" class="tf-status-banner bg-negative text-white flex-shrink-0" dense rounded>
+      <q-banner v-if="shipmentStore.error" class="tf-status-banner bg-negative text-white flex-shrink-0" dense rounded role="alert">
         {{ shipmentStore.error }}
       </q-banner>
 

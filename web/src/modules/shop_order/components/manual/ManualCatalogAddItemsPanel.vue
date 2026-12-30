@@ -32,7 +32,7 @@
         />
       </div>
 
-      <q-btn flat round dense icon="ph ph-x" color="grey-8" @click="emit('done')">
+      <q-btn flat round dense icon="ph ph-x" color="grey-8" @click="emit('done')" :aria-label="$t('common.close', 'Close')">
         <q-tooltip>{{ $t('common.close', 'Close') }}</q-tooltip>
       </q-btn>
     </div>
@@ -76,7 +76,7 @@
               </q-btn-dropdown>
             </template>
             <template v-if="browseSearch" #append>
-              <q-btn flat round dense size="sm" icon="ph ph-x" color="grey-6" @click="onClearSearch" />
+              <q-btn flat round dense size="sm" icon="ph ph-x" color="grey-6" @click="onClearSearch" aria-label="Close" />
             </template>
           </q-input>
         </div>

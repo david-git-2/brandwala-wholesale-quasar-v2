@@ -13,7 +13,7 @@
           </div>
         </div>
         <q-space />
-        <q-btn v-close-popup flat round dense icon="ph ph-x" :ripple="false" />
+        <q-btn v-close-popup flat round dense icon="ph ph-x" :ripple="false" aria-label="Close" />
       </q-card-section>
 
       <q-separator />

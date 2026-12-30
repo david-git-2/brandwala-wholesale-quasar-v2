@@ -18,7 +18,7 @@
         </div>
       </section>
 
-      <q-banner v-if="error" class="tf-status-banner text-white" rounded>
+      <q-banner v-if="error" class="tf-status-banner text-white" rounded role="alert">
         {{ error }}
       </q-banner>
 
@@ -45,7 +45,7 @@
                     {{ parent.description || 'No description provided yet.' }}
                   </div>
                   <div class="row justify-end q-gutter-sm q-mt-md">
-                    <q-btn flat round icon="ph ph-pencil-simple" @click.stop="onClickEditModule(parent)" />
+                    <q-btn flat round icon="ph ph-pencil-simple" @click.stop="onClickEditModule(parent)" aria-label="Edit" />
                     <q-btn
                       flat
                       round
@@ -53,6 +53,7 @@
                       color="negative"
                       :disable="isSeededModule(parent.key)"
                       @click.stop="onClickDeleteModule(parent)"
+                      aria-label="Delete"
                     />
                   </div>
                 </q-card-section>
@@ -78,7 +79,7 @@
                       {{ child.description || 'No description provided yet.' }}
                     </div>
                     <div class="row justify-end q-gutter-sm q-mt-md">
-                      <q-btn flat round icon="ph ph-pencil-simple" @click.stop="onClickEditModule(child)" />
+                      <q-btn flat round icon="ph ph-pencil-simple" @click.stop="onClickEditModule(child)" aria-label="Edit" />
                       <q-btn
                         flat
                         round
@@ -86,6 +87,7 @@
                         color="negative"
                         :disable="isSeededModule(child.key)"
                         @click.stop="onClickDeleteModule(child)"
+                        aria-label="Delete"
                       />
                     </div>
                   </q-card-section>

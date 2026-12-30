@@ -136,14 +136,17 @@ export const SYSTEM_STANDARDS: readonly SystemStandardEntry[] = [
     id: 'STD-07',
     domain: 'Accessibility',
     name: 'WCAG 2.1 / 2.2 Level AA',
-    summary: 'Automated light & dark mode contrast checks across all app themes.',
+    summary:
+      'Contrast gates, keyboard navigation, overlay focus trapping, accessible icon labels, and live error announcements.',
     svgKey: 'wcag',
-    status: 'partial',
-    statusLabel: 'In Progress',
-    progress: 65,
+    status: 'completed',
+    statusLabel: 'Compliant',
+    progress: 100,
+    lastUpdated: '2026-12-30',
     checklist: [
-      { label: 'Automated light & dark mode contrast checks passing', done: true },
-      { label: 'Full keyboard navigation and accessible button labels', done: false },
+      { label: 'Automated light & dark mode contrast checks passing (check:contrast)', done: true },
+      { label: 'Keyboard navigation, skip-to-content, focus trapping & restoration', done: true },
+      { label: '100% aria-label coverage on icon-only controls & error alert announcements (check:a11y)', done: true },
     ],
   },
   {

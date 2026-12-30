@@ -33,6 +33,7 @@
             color="grey-7"
             :loading="loading"
             @click="$emit('refresh')"
+            aria-label="Refresh"
           >
             <q-tooltip>Refresh</q-tooltip>
           </q-btn>
@@ -40,7 +41,7 @@
       </div>
     </div>
 
-    <q-banner v-if="error" class="bg-negative text-white q-px-md q-py-xs shrink-0">
+    <q-banner v-if="error" class="bg-negative text-white q-px-md q-py-xs shrink-0" role="alert">
       {{ error }}
     </q-banner>
 

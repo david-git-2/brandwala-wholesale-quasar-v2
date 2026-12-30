@@ -6,7 +6,7 @@
           <q-icon name="ph ph-file-xls" size="22px" color="positive" />
           <div class="text-subtitle1 text-weight-bold">WTS Excel Fill Report</div>
         </div>
-        <q-btn flat round dense icon="ph ph-x" @click="open = false" />
+        <q-btn flat round dense icon="ph ph-x" @click="open = false" aria-label="Close" />
       </q-card-section>
 
       <q-separator />

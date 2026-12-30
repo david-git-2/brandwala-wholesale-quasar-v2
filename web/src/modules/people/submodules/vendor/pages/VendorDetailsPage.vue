@@ -11,6 +11,7 @@
               icon="ph ph-arrow-left"
               @click="$router.back()"
               class="q-mr-sm flex-shrink-0"
+              aria-label="Go back"
             />
             <div style="min-width: 0">
               <div
@@ -55,7 +56,7 @@
       </q-card-section>
     </q-card>
 
-    <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded>
+    <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded role="alert">
       {{ error }}
     </q-banner>
 
@@ -204,6 +205,7 @@
                     color="negative"
                     icon="ph ph-trash"
                     @click="deleteBrand(brand.id)"
+                    aria-label="Delete"
                   />
                 </q-item-section>
               </q-item>
@@ -262,6 +264,7 @@
                     color="negative"
                     icon="ph ph-trash"
                     @click="deleteCategory(cat.id)"
+                    aria-label="Delete"
                   />
                 </q-item-section>
               </q-item>

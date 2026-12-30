@@ -96,7 +96,7 @@ function updateFormField<K extends keyof QuickAddForm>(key: K, val: QuickAddForm
     <q-card style="width: 480px; max-width: 95vw" class="floating-surface shadow-2 q-pa-md">
       <q-card-section class="row items-center justify-between q-pb-sm">
         <div class="text-h6 text-weight-bold">Quick Register Stock</div>
-        <q-btn flat round dense icon="ph ph-x" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
       </q-card-section>
       <q-separator />
 

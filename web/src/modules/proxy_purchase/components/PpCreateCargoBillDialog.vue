@@ -4,7 +4,7 @@
       <q-card-section class="row items-center q-pb-none">
         <div class="text-subtitle1 text-weight-bold">Cargo bill</div>
         <q-space />
-        <q-btn v-close-popup flat round dense icon="ph ph-x" :ripple="false" />
+        <q-btn v-close-popup flat round dense icon="ph ph-x" :ripple="false" aria-label="Close" />
       </q-card-section>
       <q-card-section class="q-pt-sm q-gutter-y-sm">
         <div class="text-caption text-grey-7">{{ shipmentLabel }}</div>

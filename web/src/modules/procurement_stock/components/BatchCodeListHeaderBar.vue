@@ -2,7 +2,7 @@
   <div class="batch-list-header shrink-0">
     <div class="row items-center q-col-gutter-xs no-wrap">
       <div v-if="showBack" class="col-auto">
-        <q-btn icon="ph ph-arrow-left" flat round dense size="sm" color="grey-8" @click="emit('back')">
+        <q-btn icon="ph ph-arrow-left" flat round dense size="sm" color="grey-8" @click="emit('back')" aria-label="Back">
           <q-tooltip>Back</q-tooltip>
         </q-btn>
       </div>

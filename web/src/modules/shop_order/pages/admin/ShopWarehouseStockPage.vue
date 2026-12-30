@@ -2,7 +2,7 @@
   <component :is="embedded ? 'div' : 'q-page'" :class="embedded ? '' : 'tf-page'">
     <section :class="embedded ? 'column q-gutter-y-md' : 'tf-page__stack'">
       <section v-if="!embedded" class="row items-center q-gutter-x-sm">
-        <q-btn flat round icon="ph ph-arrow-left" color="grey-7" @click="goBack" />
+        <q-btn flat round icon="ph ph-arrow-left" color="grey-7" @click="goBack" aria-label="Go back" />
         <div>
           <div class="text-overline">{{ $t('navigation.shops') }}</div>
           <h1 class="text-h5 q-my-none">{{ $t('shop_admin.shop_stock_title') }}</h1>

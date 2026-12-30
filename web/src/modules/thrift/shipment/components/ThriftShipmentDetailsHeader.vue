@@ -2,7 +2,7 @@
   <section class="row items-center justify-between q-col-gutter-md">
     <div class="col">
       <div class="row items-center q-gutter-x-sm">
-        <q-btn flat dense icon="ph ph-arrow-left" color="grey-7" @click="emit('back')" />
+        <q-btn flat dense icon="ph ph-arrow-left" color="grey-7" @click="emit('back')" aria-label="Go back" />
         <div>
           <div class="text-overline text-primary">Thrift</div>
           <h1 class="text-h5 text-weight-bold q-my-none">

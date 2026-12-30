@@ -21,7 +21,7 @@
       </div>
     </section>
 
-    <q-banner v-if="pageError" class="bg-negative text-white q-mx-sm q-mb-sm" rounded>
+    <q-banner v-if="pageError" class="bg-negative text-white q-mx-sm q-mb-sm" rounded role="alert">
       {{ pageError }}
     </q-banner>
 

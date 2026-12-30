@@ -26,7 +26,7 @@
           </div>
         </div>
         <div class="row items-center q-gutter-x-xs">
-          <q-btn flat round dense icon="ph ph-x" color="grey-7" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" color="grey-7" v-close-popup aria-label="Close" />
         </div>
       </div>
 

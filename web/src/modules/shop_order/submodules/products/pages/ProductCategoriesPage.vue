@@ -57,7 +57,7 @@
         >
           <template #body-cell-actions="props">
             <q-td :props="props" class="text-right">
-              <q-btn flat round dense icon="ph ph-dots-three-vertical">
+              <q-btn flat round dense icon="ph ph-dots-three-vertical" aria-label="More actions">
                 <q-menu auto-close>
                   <q-list dense>
                     <q-item clickable @click="openEdit(props.row)"

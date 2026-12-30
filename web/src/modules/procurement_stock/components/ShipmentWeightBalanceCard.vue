@@ -47,6 +47,7 @@
                 size="sm"
                 :loading="savingCargoInvoiceWeight"
                 @click="saveCargoInvoiceWeight"
+                aria-label="Save Weight"
               >
                 <q-tooltip>Save Weight</q-tooltip>
               </q-btn>
@@ -124,6 +125,7 @@
             flat
             round
             @click="submitBoxForm"
+            :aria-label="editingBoxId !== null ? 'Update Box' : 'Add Box'"
           >
             <q-tooltip>{{ editingBoxId !== null ? 'Update Box' : 'Add Box' }}</q-tooltip>
           </q-btn>
@@ -135,6 +137,7 @@
             flat
             round
             @click="cancelEditBox"
+            aria-label="Cancel Edit"
           >
             <q-tooltip>Cancel Edit</q-tooltip>
           </q-btn>
@@ -186,6 +189,7 @@
               icon="ph ph-pencil-simple"
               size="xs"
               @click="startEditBox(box)"
+              aria-label="Edit Box (Fill form above)"
             >
               <q-tooltip>Edit Box (Fill form above)</q-tooltip>
             </q-btn>
@@ -197,6 +201,7 @@
               icon="ph ph-x"
               size="xs"
               @click="deleteBox(box.id)"
+              aria-label="Delete Box"
             >
               <q-tooltip>Delete Box</q-tooltip>
             </q-btn>
@@ -356,7 +361,7 @@
               <span>Preview Weight Adjustments</span>
             </div>
             <q-space />
-            <q-btn icon="ph ph-x" flat round dense v-close-popup />
+            <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
           </q-card-section>
 
           <q-card-section class="q-pa-md">

@@ -23,7 +23,7 @@
           <div class="text-caption text-grey-7">{{ movementTypeLabel }}</div>
         </div>
         <q-space />
-        <q-btn icon="ph ph-x" flat round dense v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-gutter-y-md">

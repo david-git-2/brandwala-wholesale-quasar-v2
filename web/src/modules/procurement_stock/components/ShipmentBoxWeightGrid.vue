@@ -132,6 +132,7 @@
                   color="grey-7"
                   :disable="isRowSaving({ kind: 'saved', id: box.id })"
                   @click="deleteRow(box.id)"
+                  aria-label="Delete box"
                 >
                   <q-tooltip>Delete box</q-tooltip>
                 </q-btn>
@@ -164,7 +165,7 @@
         <q-card-section class="row items-center q-pb-none">
           <div class="text-h6 text-weight-bold">Add box</div>
           <q-space />
-          <q-btn v-close-popup icon="ph ph-x" flat round dense @click="closeAddDialog" />
+          <q-btn v-close-popup icon="ph ph-x" flat round dense @click="closeAddDialog" aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-gutter-md q-pt-sm">

@@ -56,6 +56,7 @@
                 size="sm"
                 :loading="savingPurchaseInvoiceTotal"
                 @click="savePurchaseInvoiceTotal"
+                aria-label="Save only"
               >
                 <q-tooltip>Save only</q-tooltip>
               </q-btn>
@@ -167,7 +168,7 @@
               <span>Preview Price Adjustments</span>
             </div>
             <q-space />
-            <q-btn icon="ph ph-x" flat round dense v-close-popup />
+            <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
           </q-card-section>
 
           <q-card-section class="q-pa-md">

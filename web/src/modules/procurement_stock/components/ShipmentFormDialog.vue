@@ -7,12 +7,12 @@
             {{ isEdit ? 'Edit Shipment Details' : 'Create New Inbound Shipment' }}
           </div>
           <q-space />
-          <q-btn icon="ph ph-x" flat round dense v-close-popup />
+          <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pa-md q-gutter-y-md">
           <!-- Error banner -->
-          <q-banner v-if="error" class="bg-negative text-white rounded-borders q-py-sm">
+          <q-banner v-if="error" class="bg-negative text-white rounded-borders q-py-sm" role="alert">
             {{ error }}
           </q-banner>
 

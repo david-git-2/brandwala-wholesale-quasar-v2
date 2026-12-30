@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="orders-header q-mb-md">
       <div class="row items-center q-gutter-sm">
-        <q-btn flat round icon="ph ph-arrow-left" color="grey-8" :to="{ name: productsRouteName }" />
+        <q-btn flat round icon="ph ph-arrow-left" color="grey-8" :to="{ name: productsRouteName }" aria-label="Go back" />
         <div>
           <div class="text-h5 text-weight-bold">Orders</div>
           <div class="text-caption text-grey-7">Manage your placed Koba retail orders</div>

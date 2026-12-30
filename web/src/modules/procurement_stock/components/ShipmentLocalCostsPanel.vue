@@ -100,6 +100,7 @@
                 color="negative"
                 :disable="!canEdit || saving"
                 @click="removeRow(row)"
+                aria-label="Remove line"
               >
                 <q-tooltip>Remove line</q-tooltip>
               </q-btn>

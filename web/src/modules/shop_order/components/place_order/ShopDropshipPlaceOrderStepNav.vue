@@ -84,7 +84,7 @@
         <q-card class="dropship-wizard-nav__sheet">
           <q-card-section class="q-pa-sm row items-center justify-between">
             <div class="text-subtitle2 text-weight-bold">{{ $t('shop.dropship_step_list') }}</div>
-            <q-btn flat round dense icon="ph ph-x" v-close-popup />
+            <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
           </q-card-section>
           <q-separator />
           <ol class="dropship-stepper q-pa-sm">

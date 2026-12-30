@@ -1,9 +1,16 @@
 <template>
   <q-dialog ref="dialogRef" persistent @hide="onDialogHide">
-    <q-card flat bordered class="tf-unsaved-leave-dialog">
+    <q-card
+      flat
+      bordered
+      class="tf-unsaved-leave-dialog"
+      role="alertdialog"
+      :aria-labelledby="titleId"
+      :aria-describedby="descId"
+    >
       <q-card-section>
-        <div class="tf-unsaved-leave-dialog__title">{{ title }}</div>
-        <p class="q-mt-xs q-mb-none tf-unsaved-leave-dialog__msg">{{ message }}</p>
+        <div :id="titleId" class="tf-unsaved-leave-dialog__title">{{ title }}</div>
+        <p :id="descId" class="q-mt-xs q-mb-none tf-unsaved-leave-dialog__msg">{{ message }}</p>
       </q-card-section>
       <q-card-actions vertical class="q-px-md q-pb-md q-gutter-y-sm">
         <TfBtn variant="primary" label="Save" class="full-width" @click="onSave" />
@@ -15,8 +22,13 @@
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue';
 import { useDialogPluginComponent } from 'quasar';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+
+const uid = useId();
+const titleId = `tf-unsaved-title-${uid}`;
+const descId = `tf-unsaved-desc-${uid}`;
 
 export type UnsavedLeaveChoice = 'save' | 'discard' | 'stay';
 

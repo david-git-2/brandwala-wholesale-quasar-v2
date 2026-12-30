@@ -749,7 +749,7 @@ body.body--dark .q-field--outlined {
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--tf-neutral-chrome) !important;
+    color: var(--tf-neutral-chrome-text) !important;
     border-bottom: 1px solid var(--tf-theme-border);
   }
 
@@ -828,7 +828,7 @@ body.body--dark .q-table {
   }
 
   &:focus-visible {
-    outline: 2px solid transparent;
+    outline: 2px solid var(--tf-theme-primary);
     outline-offset: 2px;
     box-shadow: var(--tf-focus-ring);
   }
@@ -967,9 +967,32 @@ a:focus-visible,
 .q-item:focus-visible,
 .q-tab:focus-visible,
 .q-field__native:focus-visible {
-  outline: 2px solid transparent;
+  outline: 2px solid var(--tf-theme-primary);
   outline-offset: 2px;
   box-shadow: var(--tf-focus-ring);
+}
+
+.tf-skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 10000;
+  padding: 8px 14px;
+  border-radius: var(--tf-radius-sm);
+  background: var(--tf-theme-primary);
+  color: var(--tf-theme-on-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+  transition: top var(--tf-dur-fast) var(--tf-ease);
+
+  &:focus-visible {
+    top: 8px;
+    outline: 2px solid var(--tf-theme-on-primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--tf-theme-primary);
+  }
 }
 
 /* Excel-style inline cells: ring on .q-field__control only (see page/component focus styles). */

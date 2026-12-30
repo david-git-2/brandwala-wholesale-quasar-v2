@@ -17,17 +17,24 @@
           ref="panelRef"
           class="app-resizable-overlay-panel__panel bg-white"
           :style="panelStyle"
+          role="dialog"
+          aria-modal="true"
           :aria-label="ariaLabel"
           tabindex="-1"
-          @keydown.escape="close"
+          @keydown="onPanelKeydown"
         >
           <div
             v-if="resizable"
             class="app-resizable-overlay-panel__resize"
             role="separator"
+            tabindex="0"
             aria-orientation="vertical"
             aria-label="Resize panel"
+            :aria-valuemin="minWidth"
+            :aria-valuemax="maxWidth"
+            :aria-valuenow="panelWidth"
             @mousedown.prevent="onResizePointerDown"
+            @keydown="onResizeKeydown"
           >
             <span class="app-resizable-overlay-panel__anchor" aria-hidden="true">
               <span class="app-resizable-overlay-panel__anchor-grip" />
@@ -79,6 +86,82 @@ const emit = defineEmits<{
 
 const panelRef = ref<HTMLElement | null>(null);
 const panelWidth = ref(loadInitialWidth());
+let previouslyFocusedEl: HTMLElement | null = null;
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) =>
+      !el.hasAttribute('disabled') &&
+      el.getAttribute('aria-hidden') !== 'true' &&
+      el.tabIndex >= 0 &&
+      window.getComputedStyle(el).display !== 'none' &&
+      window.getComputedStyle(el).visibility !== 'hidden',
+  );
+}
+
+function persistWidth() {
+  if (props.storageKey) {
+    try {
+      localStorage.setItem(props.storageKey, String(panelWidth.value));
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+function onPanelKeydown(ev: KeyboardEvent) {
+  if (ev.key === 'Escape') {
+    ev.stopPropagation();
+    close();
+    return;
+  }
+  if (ev.key !== 'Tab') return;
+  const panel = panelRef.value;
+  if (!panel) return;
+  const focusables = getFocusableElements(panel);
+  if (!focusables.length) {
+    ev.preventDefault();
+    panel.focus();
+    return;
+  }
+  const first = focusables[0]!;
+  const last = focusables[focusables.length - 1]!;
+  const active = document.activeElement as HTMLElement | null;
+
+  if (ev.shiftKey) {
+    if (!active || active === first || active === panel || !panel.contains(active)) {
+      ev.preventDefault();
+      last.focus();
+    }
+  } else if (!active || active === last || !panel.contains(active)) {
+    ev.preventDefault();
+    first.focus();
+  }
+}
+
+function onResizeKeydown(ev: KeyboardEvent) {
+  const step = ev.shiftKey ? 48 : 24;
+  if (ev.key === 'ArrowLeft') {
+    ev.preventDefault();
+    const delta = props.side === 'right' ? step : -step;
+    panelWidth.value = clampWidth(panelWidth.value + delta);
+    persistWidth();
+  } else if (ev.key === 'ArrowRight') {
+    ev.preventDefault();
+    const delta = props.side === 'right' ? -step : step;
+    panelWidth.value = clampWidth(panelWidth.value + delta);
+    persistWidth();
+  }
+}
 
 function loadInitialWidth(): number {
   if (props.storageKey) {
@@ -139,12 +222,14 @@ function onResizeEnd() {
   document.body.style.userSelect = '';
   document.removeEventListener('mousemove', onResizeMove);
   document.removeEventListener('mouseup', onResizeEnd);
-  if (props.storageKey) {
-    try {
-      localStorage.setItem(props.storageKey, String(panelWidth.value));
-    } catch {
-      /* ignore */
-    }
+  persistWidth();
+}
+
+function restorePreviousFocus() {
+  const target = previouslyFocusedEl;
+  previouslyFocusedEl = null;
+  if (target && target.isConnected && typeof target.focus === 'function') {
+    target.focus();
   }
 }
 
@@ -170,16 +255,24 @@ function focusPanelOnOpen() {
 
 watch(
   () => props.modelValue,
-  (open) => {
+  (open, prevOpen) => {
     if (open) {
+      if (!prevOpen && document.activeElement instanceof HTMLElement) {
+        previouslyFocusedEl = document.activeElement;
+      }
       panelWidth.value = clampWidth(panelWidth.value);
       focusPanelOnOpen();
+    } else if (prevOpen) {
+      restorePreviousFocus();
     }
   },
 );
 
 onUnmounted(() => {
   onResizeEnd();
+  if (props.modelValue) {
+    restorePreviousFocus();
+  }
 });
 </script>
 
@@ -273,8 +366,15 @@ onUnmounted(() => {
 }
 
 .app-resizable-overlay-panel__resize:hover,
-.app-resizable-overlay-panel__resize:active {
+.app-resizable-overlay-panel__resize:active,
+.app-resizable-overlay-panel__resize:focus-visible {
+  outline: none;
   border-right-color: color-mix(in srgb, var(--q-primary, #059669) 35%, var(--tf-neutral-border));
+}
+
+.app-resizable-overlay-panel__resize:focus-visible .app-resizable-overlay-panel__anchor {
+  outline: 2px solid var(--tf-theme-primary, var(--q-primary));
+  outline-offset: 2px;
 }
 
 .app-resizable-overlay-panel__resize:hover .app-resizable-overlay-panel__anchor,

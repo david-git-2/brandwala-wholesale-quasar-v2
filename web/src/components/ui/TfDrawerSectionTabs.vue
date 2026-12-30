@@ -1,6 +1,12 @@
 <template>
   <div class="tf-drawer-section-tabs__scroll" :class="scrollClass">
-    <div ref="trackRef" class="tf-drawer-section-tabs__track" role="tablist" :aria-label="ariaLabel">
+    <div
+      ref="trackRef"
+      class="tf-drawer-section-tabs__track"
+      role="tablist"
+      :aria-label="ariaLabel"
+      @keydown="onTabListKeydown"
+    >
       <span
         v-if="indicatorReady"
         class="tf-drawer-section-tabs__indicator"
@@ -23,6 +29,7 @@
         :style="activeTabTextStyle(tab)"
         :disabled="tab.disable"
         :aria-selected="model === tab.name"
+        :tabindex="model === tab.name ? 0 : -1"
         @click="model = tab.name"
       >
         <q-icon v-if="tab.icon" :name="tab.icon" size="15px" class="tf-drawer-section-tabs__icon" />
@@ -100,6 +107,30 @@ function setTabRef(name: string | number, el: Element | ComponentPublicInstance 
     tabRefs.set(key, el);
   } else {
     tabRefs.delete(key);
+  }
+}
+
+function onTabListKeydown(e: KeyboardEvent) {
+  const enabled = props.tabs.filter((t) => !t.disable);
+  if (!enabled.length) return;
+  const currentIdx = Math.max(0, enabled.findIndex((t) => t.name === model.value));
+  let nextTab: TfDrawerSectionTab | undefined;
+  if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    nextTab = enabled[(currentIdx + 1) % enabled.length];
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    nextTab = enabled[(currentIdx - 1 + enabled.length) % enabled.length];
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    nextTab = enabled[0];
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    nextTab = enabled[enabled.length - 1];
+  }
+  if (nextTab) {
+    model.value = nextTab.name;
+    tabRefs.get(String(nextTab.name))?.focus();
   }
 }
 
@@ -237,6 +268,12 @@ function showCount(tab: TfDrawerSectionTab): boolean {
 
 .tf-drawer-section-tabs__item:active:not(:disabled) {
   transform: scale(0.98);
+}
+
+.tf-drawer-section-tabs__item:focus-visible {
+  outline: 2px solid var(--tf-theme-primary, var(--q-primary));
+  outline-offset: 2px;
+  box-shadow: var(--tf-focus-ring);
 }
 
 .tf-drawer-section-tabs__item:hover {

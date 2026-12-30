@@ -1,7 +1,7 @@
 <template>
   <q-page class="tf-page q-pa-md">
     <section class="tf-page__stack">
-      <q-banner v-if="isError" class="text-white bg-negative" rounded>
+      <q-banner v-if="isError" class="text-white bg-negative" rounded role="alert">
         {{ error?.message || $t('shop_admin.shop_setup_load_failed') }}
       </q-banner>
 

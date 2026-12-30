@@ -4,7 +4,7 @@
       <q-card-section class="row items-center q-pb-none">
         <div class="text-h6 text-weight-bold">{{ isEdit ? 'Edit cargo company' : 'Add cargo company' }}</div>
         <q-space />
-        <q-btn icon="ph ph-x" flat round dense v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-form @submit.prevent="onSubmit">
@@ -64,6 +64,7 @@
             v-else-if="normalizedCode && !checkingCode && codeAvailable === false"
             rounded
             class="bg-negative text-white"
+            role="alert"
           >
             This code is already in use.
           </q-banner>

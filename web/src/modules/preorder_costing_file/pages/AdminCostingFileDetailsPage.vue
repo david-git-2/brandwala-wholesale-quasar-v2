@@ -235,6 +235,7 @@
                     color="grey-7"
                     :disable="!costingFileItems.length"
                     @click.stop="copyAllLineNames"
+                    aria-label="Copy all names"
                   >
                     <q-tooltip>Copy all names</q-tooltip>
                   </q-btn>
@@ -325,6 +326,7 @@
                     icon="ph ph-clipboard-text"
                     color="grey-7"
                     @click.stop="openBulkWeightPasteDialog('productWeight')"
+                    aria-label="Bulk Paste Product Weight"
                   >
                     <q-tooltip>Bulk Paste Product Weight</q-tooltip>
                   </q-btn>
@@ -394,6 +396,7 @@
                     icon="ph ph-clipboard-text"
                     color="grey-7"
                     @click.stop="openBulkWeightPasteDialog('packageWeight')"
+                    aria-label="Bulk Paste Package Weight"
                   >
                     <q-tooltip>Bulk Paste Package Weight</q-tooltip>
                   </q-btn>
@@ -666,6 +669,7 @@
                     color="grey-7"
                     :disable="!costingFileItems.length"
                     @click.stop="copyAllLineNames"
+                    aria-label="Copy all names"
                   >
                     <q-tooltip>Copy all names</q-tooltip>
                   </q-btn>
@@ -691,6 +695,7 @@
                     size="sm"
                     class="q-ml-sm"
                     @click="onShip(props.row)"
+                    :aria-label="shippedItemIds.includes(props.row.id) ? 'Added in shipment' : 'Add Shipment'"
                   >
                     <q-tooltip>{{
                       shippedItemIds.includes(props.row.id) ? 'Added in shipment' : 'Add Shipment'
@@ -762,6 +767,7 @@
                     icon="ph ph-clipboard-text"
                     color="grey-7"
                     @click.stop="openBulkWeightPasteDialog('productWeight')"
+                    aria-label="Bulk Paste Product Weight"
                   >
                     <q-tooltip>Bulk Paste Product Weight</q-tooltip>
                   </q-btn>
@@ -831,6 +837,7 @@
                     icon="ph ph-clipboard-text"
                     color="grey-7"
                     @click.stop="openBulkWeightPasteDialog('packageWeight')"
+                    aria-label="Bulk Paste Package Weight"
                   >
                     <q-tooltip>Bulk Paste Package Weight</q-tooltip>
                   </q-btn>

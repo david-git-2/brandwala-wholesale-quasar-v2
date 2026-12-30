@@ -163,7 +163,7 @@
               <div class="text-h6 text-weight-bold text-grey-9">
                 {{ editingCourierId ? 'Edit courier' : 'Add courier' }}
               </div>
-              <q-btn v-close-popup flat round dense icon="ph ph-x" color="grey-7" />
+              <q-btn v-close-popup flat round dense icon="ph ph-x" color="grey-7" aria-label="Close" />
             </q-card-section>
             <q-separator />
             <q-card-section class="q-gutter-y-sm">

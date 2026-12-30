@@ -25,6 +25,7 @@
           dense
           color="white"
           @click="emit('update:modelValue', false)"
+          aria-label="Close"
         />
       </div>
 
@@ -39,7 +40,7 @@
           <q-spinner color="primary" size="28px" />
         </div>
 
-        <q-banner v-else-if="errorMessage" dense class="bg-red-1 text-negative rounded-borders">
+        <q-banner v-else-if="errorMessage" dense class="bg-red-1 text-negative rounded-borders" role="alert">
           {{ errorMessage }}
         </q-banner>
 

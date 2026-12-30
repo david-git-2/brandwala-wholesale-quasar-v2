@@ -12,7 +12,7 @@
             <div class="text-caption opacity-80">{{ tenant.name }} ({{ tenant.slug }})</div>
           </div>
         </div>
-        <q-btn v-close-popup flat round dense icon="ph ph-x" color="white" />
+        <q-btn v-close-popup flat round dense icon="ph ph-x" color="white" aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-pa-md q-gutter-y-md">

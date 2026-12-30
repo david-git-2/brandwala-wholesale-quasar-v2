@@ -264,6 +264,7 @@ const statusDotColor = (status: string | null | undefined) => {
                   color="primary"
                   class="col-auto"
                   @click.stop="emit('open-barcode-preview', rowProps.row)"
+                  aria-label="Preview barcode"
                 >
                   <q-tooltip>Preview barcode</q-tooltip>
                 </q-btn>
@@ -642,6 +643,7 @@ const statusDotColor = (status: string | null | undefined) => {
                   icon="ph ph-info"
                   color="primary"
                   @click.stop="emit('open-landed-breakdown-dialog', rowProps.row)"
+                  aria-label="Landed cost breakdown"
                 >
                   <q-tooltip>Landed cost breakdown</q-tooltip>
                 </q-btn>
@@ -692,6 +694,7 @@ const statusDotColor = (status: string | null | undefined) => {
                     color="grey-7"
                     :disable="!canEdit"
                     @click.stop="emit('reset-item-markup-to-shipment', rowProps.row)"
+                    aria-label="Reset to shipment markup"
                   >
                     <q-tooltip>Reset to shipment markup</q-tooltip>
                   </q-btn>
@@ -765,6 +768,7 @@ const statusDotColor = (status: string | null | undefined) => {
                   color="grey-7"
                   :disable="!canEdit"
                   @click.stop="emit('reset-price-to-suggested', rowProps.row)"
+                  aria-label="Reset to auto price"
                 >
                   <q-tooltip>Reset to auto price</q-tooltip>
                 </q-btn>
@@ -840,6 +844,7 @@ const statusDotColor = (status: string | null | undefined) => {
                 color="secondary"
                 :disable="!canEdit"
                 @click.stop="emit('open-measurements-dialog', rowProps.row)"
+                aria-label="Garment Measurements"
               >
                 <q-tooltip>Garment Measurements</q-tooltip>
               </q-btn>
@@ -852,6 +857,7 @@ const statusDotColor = (status: string | null | undefined) => {
                 color="primary"
                 :disable="!canEdit"
                 @click.stop="emit('open-edit-dialog', rowProps.row)"
+                aria-label="Edit Details"
               >
                 <q-tooltip>Edit Details</q-tooltip>
               </q-btn>
@@ -864,6 +870,7 @@ const statusDotColor = (status: string | null | undefined) => {
                 color="negative"
                 :disable="!canDelete || normalizeStatus(rowProps.row.status) === 'SOLD'"
                 @click.stop="emit('confirm-delete', rowProps.row)"
+                :aria-label="!canDelete ? 'No delete permission' : normalizeStatus(rowProps.row.status) === 'SOLD' ? 'Cannot delete sold items' : 'Delete Stock'"
               >
                 <q-tooltip>
                   {{
@@ -885,6 +892,7 @@ const statusDotColor = (status: string | null | undefined) => {
                 color="orange-8"
                 :disable="!canEdit"
                 @click.stop="emit('open-hold-dialog', rowProps.row)"
+                aria-label="Hold for customer"
               >
                 <q-tooltip>Hold for customer</q-tooltip>
               </q-btn>
@@ -898,6 +906,7 @@ const statusDotColor = (status: string | null | undefined) => {
                 color="orange-8"
                 :disable="!canEdit"
                 @click.stop="emit('release-hold', rowProps.row)"
+                aria-label="Release hold"
               >
                 <q-tooltip>Release hold</q-tooltip>
               </q-btn>
@@ -910,6 +919,7 @@ const statusDotColor = (status: string | null | undefined) => {
                 color="warning"
                 :disable="!canEdit"
                 @click.stop="emit('update-status', { id: rowProps.row.id, status: 'DAMAGED' })"
+                aria-label="Mark Damaged"
               >
                 <q-tooltip>Mark Damaged</q-tooltip>
               </q-btn>
@@ -922,6 +932,7 @@ const statusDotColor = (status: string | null | undefined) => {
                 color="negative"
                 :disable="!canEdit"
                 @click.stop="emit('update-status', { id: rowProps.row.id, status: 'STOLEN' })"
+                aria-label="Mark Stolen"
               >
                 <q-tooltip>Mark Stolen</q-tooltip>
               </q-btn>

@@ -18,7 +18,7 @@
             {{ $t('product_based_costing.still_needed_subtitle') }}
           </div>
         </div>
-        <q-btn icon="ph ph-x" flat round dense @click="isOpen = false" />
+        <q-btn icon="ph ph-x" flat round dense @click="isOpen = false" aria-label="Close" />
       </div>
 
       <q-separator />

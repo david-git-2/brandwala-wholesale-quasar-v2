@@ -7,7 +7,7 @@
             <q-icon name="ph ph-columns" size="20px" color="primary" />
             <div class="text-subtitle1 text-weight-bold text-grey-9">Add Custom Column</div>
           </div>
-          <q-btn flat round dense icon="ph ph-x" size="sm" color="grey-7" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" size="sm" color="grey-7" v-close-popup aria-label="Close" />
         </div>
 
         <div class="q-pa-md column q-gutter-y-sm">

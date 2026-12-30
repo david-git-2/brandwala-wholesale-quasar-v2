@@ -147,6 +147,7 @@
             color="primary"
             class="rates-pill__edit"
             @click="ratesExpanded = !ratesExpanded"
+            aria-label="Edit rates (FX, Cargo, Profit)"
           >
             <q-tooltip>Edit rates (FX, Cargo, Profit)</q-tooltip>
           </q-btn>

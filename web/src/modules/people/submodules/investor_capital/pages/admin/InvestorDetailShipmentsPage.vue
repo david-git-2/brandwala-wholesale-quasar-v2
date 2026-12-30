@@ -3,7 +3,7 @@
     <div class="col overflow-auto q-pa-sm">
       <div v-if="loading" class="text-grey-7 q-pa-md">Loading allocated shipments…</div>
 
-      <q-banner v-else-if="loadError" class="bg-negative text-white q-mb-sm" rounded dense>
+      <q-banner v-else-if="loadError" class="bg-negative text-white q-mb-sm" rounded dense role="alert">
         {{ loadError }}
       </q-banner>
 

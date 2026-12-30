@@ -1,6 +1,6 @@
 <template>
   <DashboardPulseSkeleton v-if="isLoading" />
-  <q-banner v-else-if="isError" class="tf-status-banner bg-negative text-white" rounded dense>
+  <q-banner v-else-if="isError" class="tf-status-banner bg-negative text-white" rounded dense role="alert">
     Could not load capital pulse.
   </q-banner>
   <DashboardPulseCard

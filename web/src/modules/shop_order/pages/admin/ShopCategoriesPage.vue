@@ -179,7 +179,7 @@
           <div class="text-h6 text-weight-bold">
             {{ isEditing ? $t('shop_admin.edit_category') : $t('shop_admin.create_category') }}
           </div>
-          <q-btn flat round dense icon="ph ph-x" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-separator />

@@ -7,12 +7,12 @@
             {{ isEdit ? 'Edit Section' : 'Add New Section' }}
           </div>
           <q-space />
-          <q-btn icon="ph ph-x" flat round dense v-close-popup />
+          <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pa-md q-gutter-y-sm">
           <!-- Error banner -->
-          <q-banner v-if="error" class="bg-negative text-white rounded-borders q-py-xs" dense>
+          <q-banner v-if="error" class="bg-negative text-white rounded-borders q-py-xs" dense role="alert">
             {{ error }}
           </q-banner>
 

@@ -235,7 +235,7 @@
               </div>
             </div>
 
-            <q-banner v-if="dateError" dense rounded class="bg-red-1 text-negative text-caption">
+            <q-banner v-if="dateError" dense rounded class="bg-red-1 text-negative text-caption" role="alert">
               {{ dateError }}
             </q-banner>
 
@@ -961,7 +961,7 @@
         <q-card-section class="row items-center q-pb-none">
           <div class="text-h6 text-primary text-weight-bold">{{ addCostDialogTitle }}</div>
           <q-space />
-          <q-btn v-close-popup icon="ph ph-x" flat round dense @click="closeAddCostDialog" />
+          <q-btn v-close-popup icon="ph ph-x" flat round dense @click="closeAddCostDialog" aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pt-sm q-gutter-y-sm">

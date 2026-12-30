@@ -1,6 +1,6 @@
 <template>
   <q-page class="q-pa-md admin-tenant-page">
-    <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded dense>
+    <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded dense role="alert">
       {{ error }}
     </q-banner>
 

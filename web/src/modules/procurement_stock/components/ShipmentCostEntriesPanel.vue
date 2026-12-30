@@ -162,6 +162,7 @@
                 color="negative"
                 data-test="cost-entry-remove"
                 @click="removeRow(row.localKey)"
+                aria-label="Remove rate"
               >
                 <q-tooltip>Remove rate</q-tooltip>
               </q-btn>
@@ -301,6 +302,7 @@
                 color="negative"
                 data-test="cost-entry-remove"
                 @click="removeRow(row.localKey)"
+                aria-label="Remove rate"
               >
                 <q-tooltip>Remove rate</q-tooltip>
               </q-btn>
@@ -373,7 +375,7 @@
               </div>
             </div>
           </div>
-          <q-btn v-close-popup icon="ph ph-x" flat round dense color="grey-7" />
+          <q-btn v-close-popup icon="ph ph-x" flat round dense color="grey-7" aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-py-md">
@@ -471,7 +473,7 @@
               </div>
             </div>
           </div>
-          <q-btn v-close-popup icon="ph ph-x" flat round dense color="grey-7" />
+          <q-btn v-close-popup icon="ph ph-x" flat round dense color="grey-7" aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-py-md">

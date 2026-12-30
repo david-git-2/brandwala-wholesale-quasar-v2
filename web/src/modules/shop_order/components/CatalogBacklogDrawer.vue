@@ -19,7 +19,7 @@
             Unfulfilled demand for this billing profile
           </div>
         </div>
-        <q-btn icon="ph ph-x" flat round dense @click="isOpen = false" />
+        <q-btn icon="ph ph-x" flat round dense @click="isOpen = false" aria-label="Close" />
       </div>
 
       <q-separator />

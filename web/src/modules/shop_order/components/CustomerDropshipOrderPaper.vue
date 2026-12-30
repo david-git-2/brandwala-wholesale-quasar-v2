@@ -225,6 +225,7 @@ const copyDetail = (text: string | null | undefined, label: string) => {
       rounded
       class="bg-red-1 text-grey-9 q-mb-md"
       dense
+      role="alert"
     >
       <template #avatar>
         <q-icon name="ph ph-info" color="negative" />

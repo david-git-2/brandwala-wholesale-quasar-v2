@@ -61,6 +61,7 @@
                 color="grey-6"
                 class="add-product-cart-card__copy-btn"
                 @click.stop="handleCopy(product.product_code, $t('product_based_costing.code'))"
+                :aria-label="$t('product_based_costing.copy_code')"
               >
                 <q-tooltip>{{ $t('product_based_costing.copy_code') }}</q-tooltip>
               </q-btn>
@@ -79,6 +80,7 @@
                 color="grey-6"
                 class="add-product-cart-card__copy-btn"
                 @click.stop="handleCopy(product.barcode, $t('product_based_costing.barcode'))"
+                :aria-label="$t('product_based_costing.copy_barcode')"
               >
                 <q-tooltip>{{ $t('product_based_costing.copy_barcode') }}</q-tooltip>
               </q-btn>

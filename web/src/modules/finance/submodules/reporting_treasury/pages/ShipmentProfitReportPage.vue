@@ -120,6 +120,7 @@
             color="grey-7"
             :loading="isFetching"
             @click="() => refetch()"
+            aria-label="Refresh"
           >
             <q-tooltip>Refresh</q-tooltip>
           </q-btn>
@@ -128,7 +129,7 @@
     </div>
 
     <!-- Error Banner -->
-    <q-banner v-if="error" class="bg-negative text-white q-px-md q-py-xs shrink-0">
+    <q-banner v-if="error" class="bg-negative text-white q-px-md q-py-xs shrink-0" role="alert">
       {{ (error as Error).message }}
     </q-banner>
 
@@ -318,6 +319,7 @@
                 icon="ph ph-arrow-square-out"
                 color="primary"
                 @click.stop="openShipmentDetail(props.row.shipment_id)"
+                aria-label="View SKU Breakdown"
               >
                 <q-tooltip>View SKU Breakdown</q-tooltip>
               </q-btn>

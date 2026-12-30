@@ -99,6 +99,7 @@
           size="sm"
           color="grey-7"
           @click.stop="emit('location', row)"
+          aria-label="Stock location"
         >
           <q-tooltip>Stock location</q-tooltip>
         </q-btn>
@@ -110,6 +111,7 @@
           size="sm"
           color="grey-7"
           @click.stop="emit('condition', row)"
+          aria-label="Condition &amp; sell status"
         >
           <q-tooltip>Condition & sell status</q-tooltip>
         </q-btn>
@@ -122,6 +124,7 @@
           size="sm"
           color="grey-7"
           @click.stop="emit('copy-code', row.product_code!)"
+          aria-label="Copy code"
         >
           <q-tooltip>Copy code</q-tooltip>
         </q-btn>

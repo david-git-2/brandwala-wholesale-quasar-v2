@@ -56,6 +56,7 @@
         :ripple="false"
         :loading="recipientStore.loading"
         @click="loadRecipients"
+        aria-label="Refresh"
       >
         <q-tooltip>Refresh</q-tooltip>
       </q-btn>

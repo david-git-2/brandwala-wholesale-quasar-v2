@@ -3,7 +3,7 @@
     <div class="shop-home-page__inner q-gutter-y-md">
       <CustomerDashboardSkeleton v-if="dashboardQuery.isLoading.value" />
 
-      <q-banner v-else-if="dashboardError" class="tf-status-banner bg-negative text-white" rounded>
+      <q-banner v-else-if="dashboardError" class="tf-status-banner bg-negative text-white" rounded role="alert">
         {{ dashboardError }}
       </q-banner>
 

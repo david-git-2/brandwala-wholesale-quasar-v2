@@ -58,6 +58,7 @@
               icon="ph ph-x"
               class="lt-md"
               @click="customizerDrawerOpen = false"
+              aria-label="Close"
             />
           </div>
           <q-btn-toggle
@@ -83,6 +84,7 @@
                 icon="ph ph-caret-left"
                 :disable="currentPage <= 1 || !rows.length"
                 @click="goPrevPage"
+                aria-label="Previous"
               />
               <div class="text-center col">
                 <div class="text-caption text-weight-bold" style="font-size: 11px; line-height: 1.2">
@@ -106,6 +108,7 @@
                 icon="ph ph-caret-right"
                 :disable="currentPage >= totalPages || !rows.length"
                 @click="goNextPage"
+                aria-label="Next"
               />
             </div>
             <q-option-group

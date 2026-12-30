@@ -3,7 +3,7 @@
     <q-card style="width: 960px; max-width: 95vw" class="floating-surface shadow-2 q-pa-md">
       <q-card-section class="row items-center justify-between q-pb-none">
         <div class="text-h6 text-weight-bold text-primary">Add Product</div>
-        <q-btn flat round dense icon="ph ph-x" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-separator class="q-my-md" />

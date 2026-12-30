@@ -6,6 +6,7 @@
           <TfBtn
             variant="icon"
             icon="ph ph-arrow-left"
+            aria-label="Go back"
             @click="goBack"
           >
             <q-tooltip>Back to Store Report</q-tooltip>

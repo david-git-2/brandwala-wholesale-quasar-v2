@@ -105,7 +105,7 @@
                 </q-badge>
               </td>
               <td class="text-right">
-                <q-btn flat round dense icon="ph ph-dots-three-vertical" color="grey-7">
+                <q-btn flat round dense icon="ph ph-dots-three-vertical" color="grey-7" aria-label="More actions">
                   <q-menu>
                     <q-list dense style="min-width: 100px">
                       <q-item clickable v-close-popup @click="openEditDialog(row)">

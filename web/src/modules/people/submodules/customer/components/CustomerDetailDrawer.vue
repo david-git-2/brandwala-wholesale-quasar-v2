@@ -34,7 +34,7 @@
             @deposit="onCashDeposit"
             @withdraw="onCashWithdraw"
           />
-          <q-btn flat round dense icon="ph ph-x" @click="$emit('update:modelValue', false)" />
+          <q-btn flat round dense icon="ph ph-x" @click="$emit('update:modelValue', false)" aria-label="Close" />
         </div>
       </div>
 
@@ -313,6 +313,7 @@
                           size="sm"
                           color="grey-7"
                           @click="openEditMemberDialog(member)"
+                          aria-label="Edit"
                         />
                         <q-btn
                           flat
@@ -323,6 +324,7 @@
                           color="negative"
                           :loading="deletingMemberId === member.id"
                           @click="deleteMember(member)"
+                          aria-label="Delete"
                         />
                       </td>
                     </tr>
@@ -434,7 +436,7 @@
             <div class="text-subtitle1 text-weight-bold">Delete Customer Group</div>
           </div>
           <q-space />
-          <q-btn v-close-popup icon="ph ph-x" flat round dense />
+          <q-btn v-close-popup icon="ph ph-x" flat round dense aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pt-md column q-gutter-y-sm">

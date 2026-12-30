@@ -17,6 +17,7 @@
             dense
             icon="ph ph-arrow-left"
             @click="closeCreateForm"
+            aria-label="Go back"
           />
           <div class="min-width-0">
             <div class="text-subtitle1 text-weight-bold row items-center">
@@ -35,7 +36,7 @@
             </div>
           </div>
         </div>
-        <q-btn icon="ph ph-x" flat round dense @click="isOpen = false" />
+        <q-btn icon="ph ph-x" flat round dense @click="isOpen = false" aria-label="Close" />
       </div>
 
       <q-separator />
@@ -154,6 +155,7 @@
                     :disable="getProductListingStatus(product.id) === 'listed'"
                     :loading="addingProductId === product.id"
                     @click="onAddProduct(product)"
+                    :aria-label="getProductListingStatus(product.id) === 'listed' ? $t('shop_admin.storefront_search_already_in_storefront') : $t('shop_admin.storefront_add_product')"
                   >
                     <q-tooltip>
                       {{

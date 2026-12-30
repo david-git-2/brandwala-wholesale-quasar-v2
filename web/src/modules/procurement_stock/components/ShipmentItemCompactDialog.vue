@@ -3,7 +3,7 @@
     <q-card style="min-width: 420px; max-width: 90vw">
       <q-card-section class="row items-center justify-between">
         <div class="text-h6">{{ isBatch ? 'Batch Add to Shipment' : 'Add Shipment' }}</div>
-        <q-btn flat round dense icon="ph ph-x" :disable="loading || creatingShipment" @click="onCancel" />
+        <q-btn flat round dense icon="ph ph-x" :disable="loading || creatingShipment" @click="onCancel" aria-label="Close" />
       </q-card-section>
 
       <q-separator />
@@ -28,6 +28,7 @@
               color="primary"
               :loading="creatingShipment"
               @click="onCreateInlineShipment"
+              aria-label="Create new draft shipment"
             >
               <q-tooltip>Create new draft shipment</q-tooltip>
             </q-btn>

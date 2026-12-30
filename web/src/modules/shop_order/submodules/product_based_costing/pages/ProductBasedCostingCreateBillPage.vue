@@ -728,6 +728,7 @@ watch(
       dense
       rounded
       class="bg-negative-1 text-negative q-ma-md"
+      role="alert"
     >
       {{
         parseSupabaseError(

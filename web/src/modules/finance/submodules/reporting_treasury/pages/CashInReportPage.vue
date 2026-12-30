@@ -109,6 +109,7 @@
             color="grey-7"
             :loading="isLoading"
             @click="() => refetch()"
+            aria-label="Refresh"
           >
             <q-tooltip>Refresh</q-tooltip>
           </q-btn>
@@ -117,7 +118,7 @@
     </div>
 
     <!-- Error Banner -->
-    <q-banner v-if="error" class="bg-negative text-white q-px-md q-py-xs shrink-0">
+    <q-banner v-if="error" class="bg-negative text-white q-px-md q-py-xs shrink-0" role="alert">
       {{ (error as Error).message }}
     </q-banner>
 
@@ -249,6 +250,7 @@
                 icon="ph ph-arrow-square-out"
                 color="primary"
                 @click.stop="openInvoice(props.row.invoice_id)"
+                aria-label="Open Invoice"
               >
                 <q-tooltip>Open Invoice</q-tooltip>
               </q-btn>

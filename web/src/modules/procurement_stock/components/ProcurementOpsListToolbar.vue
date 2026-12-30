@@ -56,6 +56,7 @@
           icon="ph ph-funnel"
           class="text-slate-500 flex-shrink-0"
           @click="emit('open-filters')"
+          aria-label="Filter options"
         >
           <q-badge v-if="filterCount > 0" color="primary" rounded floating>
             {{ filterCount }}

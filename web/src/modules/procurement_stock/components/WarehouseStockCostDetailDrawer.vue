@@ -27,7 +27,7 @@
       <div v-if="loading" class="flex flex-center q-py-lg">
         <q-spinner color="primary" size="32px" />
       </div>
-      <q-banner v-else-if="loadError" dense rounded class="bg-red-1 text-red-10">
+      <q-banner v-else-if="loadError" dense rounded class="bg-red-1 text-red-10" role="alert">
         {{ loadError }}
       </q-banner>
 

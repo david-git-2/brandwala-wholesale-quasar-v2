@@ -4,7 +4,7 @@
       <!-- Standardized Page Header (PAGE_HEADER.md) -->
       <section class="row items-center justify-between q-col-gutter-md">
         <div class="col row items-center q-gutter-x-sm">
-          <q-btn flat dense icon="ph ph-arrow-left" color="grey-7" @click="goBack" />
+          <q-btn flat dense icon="ph ph-arrow-left" color="grey-7" @click="goBack" aria-label="Go back" />
           <div>
             <div class="text-overline text-primary">Platform Tenants</div>
             <h1 class="text-h5 text-weight-bold q-my-none">
@@ -35,7 +35,7 @@
         </div>
       </section>
 
-      <q-banner v-if="pageError" class="bg-negative text-white" rounded>
+      <q-banner v-if="pageError" class="bg-negative text-white" rounded role="alert">
         {{ pageError }}
       </q-banner>
 
@@ -206,6 +206,7 @@
                       round
                       icon="ph ph-trash"
                       @click="onClickDeleteAdmin(props.row)"
+                      aria-label="Delete"
                     />
                   </q-td>
                 </template>

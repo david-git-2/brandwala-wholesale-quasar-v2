@@ -24,7 +24,7 @@
 
       <template v-else>
         <!-- Error Alert Banner -->
-        <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded>
+        <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded role="alert">
           {{ error }}
         </q-banner>
 
@@ -173,6 +173,7 @@
                     color="primary"
                     icon="ph ph-eye"
                     @click="onPreviewBarcode(props.row)"
+                    aria-label="Preview Barcode"
                   >
                     <q-tooltip>Preview Barcode</q-tooltip>
                   </q-btn>
@@ -334,7 +335,7 @@
     <q-dialog v-model="previewDialog">
       <q-card style="min-width: 320px; text-align: center; border-radius: 14px">
         <q-card-section class="bg-grey-2 q-py-xs text-right">
-          <q-btn flat round dense icon="ph ph-x" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pa-lg">

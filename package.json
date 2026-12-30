@@ -14,6 +14,7 @@
     "e2e:test:ui": "pnpm --filter web test:e2e:ui",
     "perf-budget": "pnpm --filter web run perf-budget",
     "check:contrast": "node scripts/check-contrast.mjs",
+    "check:a11y": "node scripts/check-a11y.mjs",
     "check:ui-colors": "node scripts/check-ui-colors.mjs",
     "ui:test": "node scripts/ui-test.mjs",
     "commons": "node scripts/commons-sync.mjs",

@@ -13,6 +13,7 @@
         size="sm"
         class="info-btn"
         @click.stop="detailsOpen = true"
+        aria-label="More information"
       />
 
       <!-- Brand chip -->
@@ -68,9 +69,10 @@
               size="xs"
               :disable="qty <= step"
               @click.stop="qty = Math.max(step, qty - step)"
+              aria-label="Decrease"
             />
             <span class="qty-value">{{ qty }}</span>
-            <q-btn flat dense round icon="ph ph-plus" size="xs" @click.stop="qty += step" />
+            <q-btn flat dense round icon="ph ph-plus" size="xs" @click.stop="qty += step" aria-label="Add" />
           </div>
 
           <q-btn
@@ -100,6 +102,7 @@
             size="sm"
             :loading="removeBusy"
             @click.stop="onRemove"
+            aria-label="Delete"
           />
         </template>
       </div>
@@ -111,7 +114,7 @@
     <q-card class="details-card">
       <q-card-section class="row items-center justify-between q-py-md q-px-lg">
         <div class="text-h6 text-weight-bold text-grey-9">Product Details</div>
-        <q-btn flat round dense icon="ph ph-x" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-separator />

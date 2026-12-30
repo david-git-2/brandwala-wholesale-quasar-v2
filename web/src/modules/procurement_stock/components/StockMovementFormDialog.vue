@@ -10,7 +10,7 @@
           {{ lockFields ? dialogTitle : 'Create stock movement' }}
         </div>
         <q-space />
-        <q-btn icon="ph ph-x" flat round dense v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
       </q-card-section>
       <q-card-section class="q-pt-none">
         <div class="text-caption text-grey-7">

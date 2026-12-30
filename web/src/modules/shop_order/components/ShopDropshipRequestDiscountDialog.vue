@@ -15,7 +15,7 @@
             {{ productName }}
           </div>
         </div>
-        <q-btn flat round dense icon="ph ph-x" color="grey-7" :ripple="false" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" color="grey-7" :ripple="false" v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-pt-none q-px-md q-pb-md column q-gutter-y-sm">

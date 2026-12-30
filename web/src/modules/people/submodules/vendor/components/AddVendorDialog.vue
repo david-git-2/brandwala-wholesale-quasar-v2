@@ -47,6 +47,7 @@
           v-if="!isEdit && normalizedCode && !checkingCode && codeAvailable === false"
           rounded
           class="bg-negative text-white"
+          role="alert"
         >
           This vendor code is already in use.
         </q-banner>

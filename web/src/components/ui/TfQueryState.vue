@@ -39,6 +39,8 @@ const state = computed(() => {
   <TfSkeletonRows v-if="state === 'loading'" :rows="rows" :cols="cols" />
   <TfEmptyState
     v-else-if="state === 'offline'"
+    role="alert"
+    aria-live="assertive"
     icon="ph ph-wifi-slash"
     title="You are offline"
     message="Check your connection, then retry."
@@ -47,13 +49,20 @@ const state = computed(() => {
   </TfEmptyState>
   <TfEmptyState
     v-else-if="state === 'error'"
+    role="alert"
+    aria-live="assertive"
     icon="ph ph-warning-circle"
     title="Something went wrong"
     :message="errorMessage"
   >
     <q-btn unelevated no-caps dense label="Retry" :ripple="false" @click="emit('retry')" />
   </TfEmptyState>
-  <TfEmptyState v-else-if="state === 'empty'" :title="emptyTitle" :message="emptyMessage">
+  <TfEmptyState
+    v-else-if="state === 'empty'"
+    aria-live="polite"
+    :title="emptyTitle"
+    :message="emptyMessage"
+  >
     <slot name="empty-action" />
   </TfEmptyState>
   <slot v-else />

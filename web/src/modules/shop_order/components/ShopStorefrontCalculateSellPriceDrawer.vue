@@ -11,7 +11,7 @@
           <q-icon name="ph ph-calculator" class="q-mr-xs text-primary" size="20px" />
           <span class="ellipsis">{{ $t('shop_admin.storefront_calculate_sell_price') }}</span>
         </div>
-        <q-btn icon="ph ph-x" flat round dense @click="isOpen = false" />
+        <q-btn icon="ph ph-x" flat round dense @click="isOpen = false" aria-label="Close" />
       </q-card-section>
 
       <q-separator />

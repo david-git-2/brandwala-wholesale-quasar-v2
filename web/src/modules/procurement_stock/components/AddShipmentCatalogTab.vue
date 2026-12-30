@@ -80,6 +80,7 @@
           icon="ph ph-funnel"
           color="grey-8"
           @click="openFilterSidebar"
+          aria-label="Filter catalog"
         >
           <q-badge v-if="activeFilterCount > 0" color="dark" rounded floating>
             {{ activeFilterCount }}
@@ -93,6 +94,7 @@
           icon="ph ph-x"
           color="grey-8"
           @click="$emit('done')"
+          aria-label="Close"
         >
           <q-tooltip>Close</q-tooltip>
         </q-btn>
@@ -146,6 +148,7 @@
                 icon="ph ph-x"
                 color="grey-6"
                 @click="onClearSearch"
+                aria-label="Close"
               />
             </template>
           </q-input>

@@ -142,6 +142,7 @@
                     class="q-my-none"
                     style="height: 18px; min-height: 18px; width: 18px"
                     @click.stop="moveItem(slotProps.rowIndex, 'up')"
+                    aria-label="Move Up"
                   >
                     <q-tooltip>Move Up</q-tooltip>
                   </q-btn>
@@ -155,6 +156,7 @@
                     class="q-my-none"
                     style="height: 18px; min-height: 18px; width: 18px"
                     @click.stop="moveItem(slotProps.rowIndex, 'down')"
+                    aria-label="Move Down"
                   >
                     <q-tooltip>Move Down</q-tooltip>
                   </q-btn>
@@ -261,6 +263,7 @@
                         color="grey-6"
                         class="q-ml-xs"
                         @click="handleCopy(slotProps.row.barcode, $t('product_based_costing.barcode'))"
+                        :aria-label="$t('product_based_costing.copy_barcode')"
                       >
                         <q-tooltip>{{ $t('product_based_costing.copy_barcode') }}</q-tooltip>
                       </q-btn>
@@ -276,6 +279,7 @@
                         color="grey-6"
                         class="q-ml-xs"
                         @click="handleCopy(slotProps.row.productCode, $t('product_based_costing.code'))"
+                        :aria-label="$t('product_based_costing.copy_code')"
                       >
                         <q-tooltip>{{ $t('product_based_costing.copy_code') }}</q-tooltip>
                       </q-btn>
@@ -291,6 +295,7 @@
                         color="grey-6"
                         class="q-ml-xs"
                         @click="handleCopy(String(slotProps.row.productId), $t('product_based_costing.product_id'))"
+                        :aria-label="$t('product_based_costing.copy_product_id')"
                       >
                         <q-tooltip>{{ $t('product_based_costing.copy_product_id') }}</q-tooltip>
                       </q-btn>
@@ -629,6 +634,7 @@
                   class="q-my-none"
                   style="height: 14px; min-height: 14px"
                   @click.stop="moveItem(slotProps.rowIndex, 'up')"
+                  aria-label="Move Up"
                 >
                   <q-tooltip>Move Up</q-tooltip>
                 </q-btn>
@@ -642,6 +648,7 @@
                   class="q-my-none"
                   style="height: 14px; min-height: 14px"
                   @click.stop="moveItem(slotProps.rowIndex, 'down')"
+                  aria-label="Move Down"
                 >
                   <q-tooltip>Move Down</q-tooltip>
                 </q-btn>
@@ -769,6 +776,7 @@
                   color="grey-6"
                   class="q-ml-xs"
                   @click="handleCopy(slotProps.row.barcode, $t('product_based_costing.barcode'))"
+                  :aria-label="$t('product_based_costing.copy_barcode')"
                 >
                   <q-tooltip>{{ $t('product_based_costing.copy_barcode') }}</q-tooltip>
                 </q-btn>
@@ -786,6 +794,7 @@
                   color="grey-6"
                   class="q-ml-xs"
                   @click="handleCopy(slotProps.row.productCode, $t('product_based_costing.code'))"
+                  :aria-label="$t('product_based_costing.copy_code')"
                 >
                   <q-tooltip>{{ $t('product_based_costing.copy_code') }}</q-tooltip>
                 </q-btn>
@@ -803,6 +812,7 @@
                   color="grey-6"
                   class="q-ml-xs"
                   @click="handleCopy(String(slotProps.row.productId), $t('product_based_costing.product_id'))"
+                  :aria-label="$t('product_based_costing.copy_product_id')"
                 >
                   <q-tooltip>{{ $t('product_based_costing.copy_product_id') }}</q-tooltip>
                 </q-btn>

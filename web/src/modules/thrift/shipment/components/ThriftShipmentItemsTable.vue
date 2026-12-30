@@ -178,6 +178,7 @@
                 color="secondary"
                 class="col-auto"
                 @click="emit('edit-measurements', row)"
+                aria-label="Edit Measurements"
               >
                 <q-tooltip>Edit Measurements</q-tooltip>
               </q-btn>
@@ -266,6 +267,7 @@
                 icon="ph ph-info"
                 color="primary"
                 @click="emit('open-landed-breakdown', row)"
+                aria-label="Landed cost breakdown"
               >
                 <q-tooltip>Landed cost breakdown</q-tooltip>
               </q-btn>
@@ -300,6 +302,7 @@
                   icon="ph ph-arrows-clockwise"
                   color="grey-7"
                   @click.stop="emit('reset-item-markup', row)"
+                  aria-label="Reset to shipment markup"
                 >
                   <q-tooltip>Reset to shipment markup</q-tooltip>
                 </q-btn>
@@ -365,6 +368,7 @@
                 icon="ph ph-arrows-clockwise"
                 color="grey-7"
                 @click.stop="emit('reset-listed-price', row)"
+                aria-label="Reset to auto price"
               >
                 <q-tooltip>Reset to auto price</q-tooltip>
               </q-btn>

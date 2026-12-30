@@ -17,7 +17,7 @@ const emit = defineEmits<{
   <q-dialog :model-value="modelValue" @update:model-value="(val) => emit('update:modelValue', val)">
     <q-card style="min-width: 320px; text-align: center; border-radius: 14px">
       <q-card-section class="bg-grey-2 q-py-xs text-right">
-        <q-btn flat round dense icon="ph ph-x" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-pa-lg">

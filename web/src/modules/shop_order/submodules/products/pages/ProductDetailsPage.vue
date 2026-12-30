@@ -19,6 +19,7 @@
                 icon="ph ph-trash"
                 :loading="deleting"
                 @click="confirmDelete"
+                aria-label="Delete Product"
               >
                 <q-tooltip>Delete Product</q-tooltip>
               </q-btn>
@@ -56,7 +57,7 @@
     </q-card>
 
     <PageInitialLoader v-if="loading" />
-    <q-banner v-else-if="error" class="bg-red-1 text-negative q-mb-md">
+    <q-banner v-else-if="error" class="bg-red-1 text-negative q-mb-md" role="alert">
       {{ error }}
     </q-banner>
 

@@ -29,11 +29,11 @@
             <td class="text-grey-8">{{ brand.whatsapp || '—' }}</td>
             <td class="text-grey-8 contact-cell">{{ brand.email || '—' }}</td>
             <td class="text-right">
-              <q-btn flat dense round icon="ph ph-list-bullets" @click="openTerms(brand)">
+              <q-btn flat dense round icon="ph ph-list-bullets" @click="openTerms(brand)" aria-label="Terms &amp;amp; conditions">
                 <q-tooltip>Terms &amp; conditions</q-tooltip>
               </q-btn>
-              <q-btn flat dense round icon="ph ph-pencil-simple" @click="openEdit(brand)" />
-              <q-btn flat dense round icon="ph ph-trash" color="negative" @click="confirmDelete(brand)" />
+              <q-btn flat dense round icon="ph ph-pencil-simple" @click="openEdit(brand)" aria-label="Edit" />
+              <q-btn flat dense round icon="ph ph-trash" color="negative" @click="confirmDelete(brand)" aria-label="Delete" />
             </td>
           </tr>
           <tr v-if="!brands.length">
@@ -89,7 +89,7 @@
             {{ termsBrand.name }}
           </div>
         </div>
-        <q-btn flat dense round icon="ph ph-x" @click="closeTermsDrawer" />
+        <q-btn flat dense round icon="ph ph-x" @click="closeTermsDrawer" aria-label="Close" />
       </div>
       <q-separator />
 
@@ -149,8 +149,8 @@
                 <q-item-label caption>{{ billBrandTermKindLabel(term.kind) }}</q-item-label>
               </q-item-section>
               <q-item-section side>
-                <q-btn flat dense round icon="ph ph-pencil-simple" @click="openTermEdit(term)" />
-                <q-btn flat dense round icon="ph ph-trash" color="negative" @click="confirmDeleteTerm(term)" />
+                <q-btn flat dense round icon="ph ph-pencil-simple" @click="openTermEdit(term)" aria-label="Edit" />
+                <q-btn flat dense round icon="ph ph-trash" color="negative" @click="confirmDeleteTerm(term)" aria-label="Delete" />
               </q-item-section>
             </q-item>
             <q-item v-if="!brandTerms.length">

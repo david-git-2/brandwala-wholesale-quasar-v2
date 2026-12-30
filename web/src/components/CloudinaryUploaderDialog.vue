@@ -14,7 +14,7 @@
           <q-icon name="ph ph-cloud-arrow-up" color="primary" class="q-mr-sm" size="sm" />
           {{ deferUpload ? 'Select Image' : 'Upload Image' }}
         </div>
-        <q-btn flat round dense icon="ph ph-x" v-close-popup :disabled="uploading" />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup :disabled="uploading" aria-label="Close" />
       </q-card-section>
 
       <q-separator />
@@ -38,6 +38,7 @@
             class="absolute-top-right q-ma-md"
             @click="clearSelection"
             :disabled="uploading"
+            aria-label="Remove Image"
           >
             <q-tooltip>Remove Image</q-tooltip>
           </q-btn>

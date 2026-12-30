@@ -21,7 +21,7 @@
         </div>
       </section>
 
-      <q-banner v-if="store.error" class="tf-status-banner bg-negative text-white">
+      <q-banner v-if="store.error" class="tf-status-banner bg-negative text-white" role="alert">
         <div class="row items-center justify-between q-gutter-sm">
           <div>{{ store.error }}</div>
           <q-btn flat dense no-caps color="white" label="Retry" @click="reload" />
@@ -168,6 +168,8 @@
                     round
                     size="sm"
                     :icon="expanded.has(props.row.id) ? 'ph ph-caret-down' : 'ph ph-caret-right'"
+                    :aria-label="expanded.has(props.row.id) ? 'Collapse location' : 'Expand location'"
+                    :aria-expanded="expanded.has(props.row.id)"
                     @click="toggleExpand(props.row.id)"
                   />
                   <span v-else class="q-px-sm" style="width: 28px" />
@@ -228,6 +230,7 @@
                   icon="ph ph-plus"
                   color="primary"
                   @click="openCreate(childKindFor(props.row.kind)!, props.row.id)"
+                  aria-label="Add"
                 >
                   <q-tooltip>Add {{ childKindLabel(props.row.kind) }}</q-tooltip>
                 </q-btn>
@@ -240,6 +243,7 @@
                   color="grey-7"
                   :loading="store.saving"
                   @click="onSetDefault(props.row)"
+                  aria-label="Set as default put-away"
                 >
                   <q-tooltip>Set as default put-away</q-tooltip>
                 </q-btn>
@@ -251,6 +255,7 @@
                   icon="ph ph-pencil-simple"
                   color="grey-7"
                   @click="openEdit(props.row)"
+                  aria-label="Edit"
                 >
                   <q-tooltip>Edit</q-tooltip>
                 </q-btn>
@@ -263,6 +268,7 @@
                   color="negative"
                   :loading="store.saving"
                   @click="onDelete(props.row)"
+                  aria-label="Delete"
                 >
                   <q-tooltip>Delete</q-tooltip>
                 </q-btn>

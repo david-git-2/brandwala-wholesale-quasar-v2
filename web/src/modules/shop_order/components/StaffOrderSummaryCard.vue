@@ -275,7 +275,7 @@ const saveCharges = () => {
         <q-card-section class="row items-center border-bottom q-py-md">
           <div class="text-h6 text-weight-bold">Edit Charges</div>
           <q-space />
-          <q-btn icon="ph ph-x" flat round dense v-close-popup />
+          <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pa-lg q-gutter-y-md">

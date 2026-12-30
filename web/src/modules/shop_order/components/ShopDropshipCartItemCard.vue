@@ -241,6 +241,7 @@
               :disable="disableRemove"
               :loading="isRemoving"
               @click="$emit('remove')"
+              :aria-label="$t('shop.remove_item')"
             >
               <q-tooltip>{{ $t('shop.remove_item') }}</q-tooltip>
             </q-btn>
@@ -257,6 +258,7 @@
                   color="grey-7"
                   :disable="disableQty || quantity <= minQty"
                   @click="$emit('update:quantity', adjustQty(-minQty))"
+                  aria-label="Decrease"
                 />
                 <div class="quantity-value text-weight-bold text-center text-grey-9">
                   {{ quantity }}
@@ -270,6 +272,7 @@
                   color="grey-7"
                   :disable="disableQty || isQtyAtMax"
                   @click="$emit('update:quantity', adjustQty(minQty))"
+                  aria-label="Add"
                 />
               </div>
               <q-btn

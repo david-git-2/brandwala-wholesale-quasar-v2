@@ -204,7 +204,7 @@
                 <q-card v-else flat bordered class="rounded-borders overflow-hidden bg-white shadow-1">
                   <div class="q-pa-xs bg-blue-1 text-primary text-caption text-weight-bold row items-center justify-between q-px-sm">
                     <span>Search Results for "{{ lastSearchQuery }}" ({{ searchResults.length }})</span>
-                    <q-btn flat round dense icon="ph ph-x" size="xs" color="grey-7" @click="clearSearchResults" />
+                    <q-btn flat round dense icon="ph ph-x" size="xs" color="grey-7" @click="clearSearchResults" aria-label="Close" />
                   </div>
                   <q-list separator class="bg-white">
                     <q-item v-for="item in searchResults" :key="item.id" class="q-py-sm">
@@ -468,6 +468,7 @@
                           color="grey-6"
                           size="sm"
                           @click="removeItem(idx)"
+                          aria-label="Close"
                         />
                       </td>
                     </tr>

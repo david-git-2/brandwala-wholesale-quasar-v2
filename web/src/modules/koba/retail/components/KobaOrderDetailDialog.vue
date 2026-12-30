@@ -4,7 +4,7 @@
       <q-card-section class="row items-center q-pb-none header-section">
         <div class="text-h6 text-weight-bold">Order Details #{{ order?.id }}</div>
         <q-space />
-        <q-btn icon="ph ph-x" flat round dense v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-separator class="q-my-sm" />

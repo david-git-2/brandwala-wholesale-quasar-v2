@@ -9,7 +9,7 @@
 
     <PageInitialLoader v-if="loading" message="Loading dashboard..." />
 
-    <q-banner v-else-if="error" class="bg-negative text-white q-mb-md" rounded>
+    <q-banner v-else-if="error" class="bg-negative text-white q-mb-md" rounded role="alert">
       {{ error }}
     </q-banner>
 

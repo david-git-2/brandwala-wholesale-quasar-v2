@@ -39,7 +39,7 @@ const emit = defineEmits<{
       <q-card style="min-width: 440px; border-radius: 12px">
         <q-card-section class="row items-center justify-between q-pb-none">
           <div class="text-h6 text-weight-bold">Ready for pickup</div>
-          <q-btn flat round dense icon="ph ph-x" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
         </q-card-section>
         <q-card-section class="q-pt-sm text-body2">
           <p class="text-grey-8 q-mb-md">
@@ -103,10 +103,10 @@ const emit = defineEmits<{
       <q-card style="min-width: 440px; border-radius: 12px">
         <q-card-section class="row items-center justify-between q-pb-none">
           <div class="text-h6 text-weight-bold text-negative">Warning: Rollback Order</div>
-          <q-btn flat round dense icon="ph ph-x" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
         </q-card-section>
         <q-card-section class="q-pt-sm text-body2">
-          <q-banner class="bg-red-1 text-red-10 border-all-1 rounded-borders q-mb-md">
+          <q-banner class="bg-red-1 text-red-10 border-all-1 rounded-borders q-mb-md" role="alert">
             <template #avatar>
               <q-icon name="ph ph-warning-circle" color="red-9" />
             </template>

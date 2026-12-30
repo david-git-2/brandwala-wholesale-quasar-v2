@@ -8,9 +8,9 @@
     @refresh="() => refetch()"
   >
     <template #filters>
-      <q-btn dense outline size="sm" icon="ph ph-caret-left" class="rounded-sq-btn" @click="prevMonth" />
+      <q-btn dense outline size="sm" icon="ph ph-caret-left" class="rounded-sq-btn" @click="prevMonth" aria-label="Previous" />
       <span class="text-subtitle2 text-weight-bold">{{ monthLabel }}</span>
-      <q-btn dense outline size="sm" icon="ph ph-caret-right" class="rounded-sq-btn" @click="nextMonth" />
+      <q-btn dense outline size="sm" icon="ph ph-caret-right" class="rounded-sq-btn" @click="nextMonth" aria-label="Next" />
       <q-btn dense flat size="sm" no-caps label="This month" @click="thisMonth" />
     </template>
 

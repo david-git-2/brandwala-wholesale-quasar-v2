@@ -5,7 +5,7 @@
       <section class="row items-center justify-between q-col-gutter-md">
         <div class="col">
           <div class="row items-center q-gutter-x-sm">
-            <q-btn flat round icon="ph ph-arrow-left" color="grey-7" @click="goBack" />
+            <q-btn flat round icon="ph ph-arrow-left" color="grey-7" @click="goBack" aria-label="Go back" />
             <div>
               <div class="text-overline">Checkout</div>
               <h1 class="text-h5 text-weight-bold q-my-none">Complete Wholesale Order</h1>

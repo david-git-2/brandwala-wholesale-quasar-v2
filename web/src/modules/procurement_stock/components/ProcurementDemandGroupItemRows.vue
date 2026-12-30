@@ -234,6 +234,7 @@
             :disable="!canPickStock || !item.product_id || isRowSaving(item)"
             :loading="isRowSaving(item)"
             @click="emit('pick-stock', item)"
+            aria-label="Pick stock"
           >
             <q-tooltip>Pick stock</q-tooltip>
           </q-btn>

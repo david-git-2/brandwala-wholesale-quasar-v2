@@ -66,6 +66,7 @@
                 icon="ph ph-minus"
                 :disabled="isSaving || getItemQty(item) <= getItemMinQty(item)"
                 @click="$emit('adjust-qty-local', item, -getItemMinQty(item))"
+                aria-label="Decrease"
               />
               <div class="quantity-value text-weight-bold text-center tf-tabular">
                 {{ getItemQty(item) }}
@@ -78,6 +79,7 @@
                 icon="ph ph-plus"
                 :disabled="isSaving || isItemQtyAtMax(item)"
                 @click="$emit('adjust-qty-local', item, getItemMinQty(item))"
+                aria-label="Add"
               />
             </div>
           </div>
@@ -133,6 +135,7 @@
             color="negative"
             :disabled="isSaving"
             @click="$emit('remove-item', item)"
+            :aria-label="$t('shop.remove_item')"
           >
             <q-tooltip>{{ $t('shop.remove_item') }}</q-tooltip>
           </q-btn>

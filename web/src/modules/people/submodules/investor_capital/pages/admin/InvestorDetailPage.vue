@@ -4,7 +4,7 @@
       <q-card flat bordered class="q-pa-sm flex-shrink-0">
         <div class="row items-center q-col-gutter-sm">
           <div class="col-auto">
-            <q-btn flat round dense icon="ph ph-arrow-left" @click="goBackToList" />
+            <q-btn flat round dense icon="ph ph-arrow-left" @click="goBackToList" aria-label="Go back" />
           </div>
           <div class="col-grow">
             <div class="text-subtitle1 text-weight-bold">
@@ -34,7 +34,7 @@
         </div>
       </q-card>
 
-      <q-banner v-if="error" class="tf-status-banner bg-negative text-white flex-shrink-0" dense rounded>
+      <q-banner v-if="error" class="tf-status-banner bg-negative text-white flex-shrink-0" dense rounded role="alert">
         {{ error }}
       </q-banner>
 

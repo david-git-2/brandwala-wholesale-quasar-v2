@@ -18,7 +18,7 @@ const NEUTRALS = {
     success: '#15803d',
     warning: '#b45309',
     error: '#b91c1c',
-    info: '#0e7490',
+    info: '#4a6a8a',
   },
   dark: {
     canvas: '#131316',
@@ -31,7 +31,7 @@ const NEUTRALS = {
     success: '#4ade80',
     warning: '#fbbf24',
     error: '#f87171',
-    info: '#22d3ee',
+    info: '#8fb0d0',
   },
 };
 

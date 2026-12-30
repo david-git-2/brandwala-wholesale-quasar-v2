@@ -319,6 +319,7 @@ const onUpdateGiftCost = async (payload: {
         dense
         rounded
         class="bg-red-1 text-red-10"
+        role="alert"
       >
         Nothing to ship on this order. Cancel the order or go back and pick stock on at least one line.
         <template #action>

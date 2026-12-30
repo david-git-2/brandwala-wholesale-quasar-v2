@@ -6,7 +6,7 @@
           <q-icon name="ph ph-archive-box" size="24px" color="primary" />
           <div class="text-h6 text-weight-bold">Search Global Stock</div>
         </div>
-        <q-btn flat round dense icon="ph ph-x" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-pt-none">

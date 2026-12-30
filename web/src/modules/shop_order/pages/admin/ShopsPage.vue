@@ -182,7 +182,7 @@
 
       <!-- Content Area -->
       <div class="col column no-wrap min-height-0 overflow-hidden">
-        <q-banner v-if="isError" class="text-white bg-negative q-mb-sm flex-shrink-0" rounded>
+        <q-banner v-if="isError" class="text-white bg-negative q-mb-sm flex-shrink-0" rounded role="alert">
           {{ error?.message || 'An error occurred while fetching shops.' }}
         </q-banner>
 

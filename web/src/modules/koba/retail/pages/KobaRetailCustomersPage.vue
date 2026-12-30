@@ -15,6 +15,7 @@
         icon="ph ph-arrow-left"
         :to="{ name: 'app-koba-retail-page' }"
         hint="Back to Products"
+        aria-label="Go back"
       />
     </div>
 
@@ -122,6 +123,7 @@
                 name: 'app-koba-retail-customer-profile-page',
                 params: { phone: props.row.phone },
               }"
+              aria-label="View Profile &amp; Analytics"
             >
               <q-tooltip>View Profile & Analytics</q-tooltip>
             </q-btn>

@@ -15,7 +15,7 @@
             Brandwala owns resolutions, liability party, and Store AP credit notes
           </div>
         </div>
-        <q-btn flat round dense icon="close" @click="$emit('update:modelValue', false)" />
+        <q-btn flat round dense icon="close" @click="$emit('update:modelValue', false)" aria-label="Close" />
       </div>
 
       <q-separator />

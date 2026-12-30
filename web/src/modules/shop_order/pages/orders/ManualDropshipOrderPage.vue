@@ -2,7 +2,7 @@
   <q-page class="q-pa-sm">
     <div class="column q-gutter-y-sm" style="max-width: 960px; margin: 0 auto">
       <div class="row items-center q-gutter-x-sm">
-        <q-btn flat round dense icon="ph ph-arrow-left" @click="goBack" />
+        <q-btn flat round dense icon="ph ph-arrow-left" @click="goBack" aria-label="Go back" />
         <div class="text-subtitle1 text-weight-bold">
           {{ $t('shop_admin.manual_dropship_order_title', 'Create dropship order') }}
         </div>

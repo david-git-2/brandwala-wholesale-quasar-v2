@@ -67,7 +67,7 @@
       </div>
     </q-card>
 
-    <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded>
+    <q-banner v-if="error" class="bg-negative text-white q-mb-md" rounded role="alert">
       {{ error }}
     </q-banner>
 

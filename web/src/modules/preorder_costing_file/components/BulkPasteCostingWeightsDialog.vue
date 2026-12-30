@@ -51,6 +51,7 @@
                       color="grey-7"
                       :disable="rows.length === 0"
                       @click.stop="copyAllNames"
+                      aria-label="Copy all names"
                     >
                       <q-tooltip>Copy all names</q-tooltip>
                     </q-btn>

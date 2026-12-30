@@ -41,6 +41,7 @@
       rounded
       dense
       class="bg-negative text-white q-mb-sm"
+      role="alert"
     >
       {{ storeDataError }}
     </q-banner>

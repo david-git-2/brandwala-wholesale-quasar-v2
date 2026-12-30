@@ -105,6 +105,7 @@
                   color="primary"
                   :loading="isProcessingDropship"
                   @click.stop="emit('add-to-dropship', props.row.id)"
+                  :aria-label="$t('shop_admin.add_to_dropship_desk', 'Add to Dropship Desk')"
                 >
                   <q-tooltip>{{ $t('shop_admin.add_to_dropship_desk', 'Add to Dropship Desk') }}</q-tooltip>
                 </q-btn>
@@ -116,6 +117,7 @@
                   color="grey-7"
                   icon="ph ph-caret-right"
                   @click.stop="emit('row-click', props.row.id)"
+                  aria-label="Next"
                 />
               </div>
             </q-td>

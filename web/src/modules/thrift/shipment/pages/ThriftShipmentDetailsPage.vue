@@ -80,6 +80,7 @@
                   isLeftColumnVisible ? 'keyboard_double_arrow_left' : 'keyboard_double_arrow_right'
                 "
                 @click="isLeftColumnVisible = !isLeftColumnVisible"
+                :aria-label="isLeftColumnVisible ? 'Collapse Sidebar' : 'Expand Sidebar'"
               >
                 <q-tooltip>{{
                   isLeftColumnVisible ? 'Collapse Sidebar' : 'Expand Sidebar'

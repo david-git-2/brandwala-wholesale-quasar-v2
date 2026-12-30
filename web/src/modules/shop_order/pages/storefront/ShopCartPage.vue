@@ -25,7 +25,7 @@
       />
 
       <template v-else-if="isCartsError">
-        <q-banner class="tf-status-banner bg-negative text-white" rounded data-test="shop-cart-error">
+        <q-banner class="tf-status-banner bg-negative text-white" rounded data-test="shop-cart-error" role="alert">
           <div class="text-subtitle1 text-weight-bold">{{ $t('shop.cart_load_error') }}</div>
           <div class="q-mt-xs">{{ $t('shop.cart_load_error_desc') }}</div>
         </q-banner>

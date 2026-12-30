@@ -4,7 +4,7 @@
       <q-card-section class="row items-center q-pb-none col-auto">
         <div class="text-subtitle1 text-weight-bold">Bulk Add Report</div>
         <q-space />
-        <q-btn icon="ph ph-x" flat round dense v-close-popup :ripple="false" />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup :ripple="false" aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-pt-sm col scroll">

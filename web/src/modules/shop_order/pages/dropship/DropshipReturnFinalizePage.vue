@@ -2,7 +2,7 @@
   <q-page class="dropship-return-page page-fixed-layout bg-grey-1 column no-wrap">
     <div class="return-page-header row items-center justify-between q-px-md q-py-sm bg-white border-bottom shadow-1">
       <div class="row items-center q-gutter-x-sm">
-        <q-btn flat dense round icon="ph ph-arrow-left" color="grey-7" @click="goBack">
+        <q-btn flat dense round icon="ph ph-arrow-left" color="grey-7" @click="goBack" aria-label="Back to order">
           <q-tooltip>Back to order</q-tooltip>
         </q-btn>
         <div>
@@ -123,6 +123,7 @@
                         flat dense round size="xs" icon="ph ph-minus"
                         :disable="!row.input.selected || row.input.quantity <= 0"
                         @click="decrementQty(row.line.id)"
+                        aria-label="Decrease"
                       />
                       <q-input
                         v-model.number="row.input.quantity"
@@ -136,6 +137,7 @@
                         flat dense round size="xs" icon="ph ph-plus"
                         :disable="!row.input.selected || row.input.quantity >= row.maxReturnable"
                         @click="incrementQty(row.line.id)"
+                        aria-label="Add"
                       />
                     </div>
                   </td>

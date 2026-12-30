@@ -25,6 +25,7 @@
           icon="ph ph-magnifying-glass"
           :disable="disabled || search.trim().length < 2"
           @click="onSubmit"
+          aria-label="Search"
         />
       </template>
     </q-input>

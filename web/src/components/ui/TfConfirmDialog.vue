@@ -5,10 +5,17 @@
     :persistent="persistent"
     @hide="onHide"
   >
-    <q-card flat bordered class="tf-confirm-dialog">
+    <q-card
+      flat
+      bordered
+      class="tf-confirm-dialog"
+      :role="destructive ? 'alertdialog' : undefined"
+      :aria-labelledby="titleId"
+      :aria-describedby="descId"
+    >
       <q-card-section>
-        <div class="tf-confirm-dialog__title">{{ title }}</div>
-        <p class="q-mt-xs q-mb-none tf-confirm-dialog__msg">{{ message }}</p>
+        <div :id="titleId" class="tf-confirm-dialog__title">{{ title }}</div>
+        <p :id="descId" class="q-mt-xs q-mb-none tf-confirm-dialog__msg">{{ message }}</p>
         <slot />
       </q-card-section>
       <q-card-actions align="right" class="tf-confirm-dialog__actions row q-gutter-sm">
@@ -26,10 +33,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import { useQuasar } from 'quasar';
 
 import TfBtn from 'src/components/ui/TfBtn.vue';
+
+const uid = useId();
+const titleId = `tf-confirm-title-${uid}`;
+const descId = `tf-confirm-desc-${uid}`;
 
 const props = withDefaults(
   defineProps<{

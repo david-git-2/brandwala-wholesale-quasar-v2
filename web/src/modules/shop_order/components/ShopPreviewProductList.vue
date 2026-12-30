@@ -71,6 +71,7 @@
                 icon="ph ph-x"
                 color="amber-9"
                 @click="$emit('negotiate-price', product.id, null)"
+                aria-label="Close"
               />
             </div>
             <q-btn

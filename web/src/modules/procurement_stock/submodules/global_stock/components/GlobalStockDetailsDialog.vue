@@ -12,7 +12,7 @@
             Batch #{{ item.id }}
           </q-badge>
         </div>
-        <q-btn icon="ph ph-x" flat round dense v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
       </q-card-section>
       <q-separator />
 

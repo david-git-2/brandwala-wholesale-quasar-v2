@@ -156,6 +156,7 @@
                     icon="ph ph-trash"
                     :loading="purgingId === shipment.id"
                     @click="confirmPermanentDelete(shipment)"
+                    aria-label="Delete"
                   >
                     <q-tooltip>Permanently delete shipment, stock, and line items. Invoices stay; stock link cleared.</q-tooltip>
                   </q-btn>

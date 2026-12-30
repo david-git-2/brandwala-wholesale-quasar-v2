@@ -10,7 +10,7 @@
           <q-icon name="ph ph-arrow-u-down-left" color="warning" size="24px" class="q-mr-xs" />
           Finalize Dropship Return
         </div>
-        <q-btn flat round dense icon="ph ph-x" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-gutter-y-md">

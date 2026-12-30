@@ -20,7 +20,7 @@
         </div>
       </section>
 
-      <q-banner v-if="error" class="tf-status-banner text-white" rounded>
+      <q-banner v-if="error" class="tf-status-banner text-white" rounded role="alert">
         {{ error }}
       </q-banner>
 
@@ -73,7 +73,7 @@
         <template #body-cell-actions="props">
           <q-td :props="props">
             <div class="row items-center q-gutter-xs no-wrap">
-              <q-btn flat round dense icon="ph ph-pencil-simple" @click="onClickEditSuperadmin(props.row)" />
+              <q-btn flat round dense icon="ph ph-pencil-simple" @click="onClickEditSuperadmin(props.row)" aria-label="Edit" />
               <q-btn
                 flat
                 round
@@ -82,6 +82,7 @@
                 icon="ph ph-trash"
                 :disable="isCurrentUser(props.row.email)"
                 @click="onClickDeleteSuperadmin(props.row)"
+                aria-label="Delete"
               />
             </div>
           </q-td>

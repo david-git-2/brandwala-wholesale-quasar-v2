@@ -22,7 +22,7 @@
         </template>
       </AppPageHeader>
 
-      <q-banner v-if="error" class="tf-status-banner bg-negative text-white q-mb-md">
+      <q-banner v-if="error" class="tf-status-banner bg-negative text-white q-mb-md" role="alert">
         {{ error }}
       </q-banner>
 

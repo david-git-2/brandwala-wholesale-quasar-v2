@@ -6,7 +6,7 @@
       eyebrow="ACCESS"
     />
 
-    <q-banner v-if="errorMessage" class="bg-negative text-white q-mb-md" rounded dense>
+    <q-banner v-if="errorMessage" class="bg-negative text-white q-mb-md" rounded dense role="alert">
       {{ errorMessage }}
     </q-banner>
 

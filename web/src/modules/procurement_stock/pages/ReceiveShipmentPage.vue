@@ -70,6 +70,7 @@
         class="tf-status-banner bg-negative text-white flex-shrink-0"
         dense
         rounded
+        role="alert"
       >
         <template #avatar>
           <q-icon name="ph ph-warning-circle" />

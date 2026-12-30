@@ -73,6 +73,7 @@
               class="col-auto"
               :loading="isCustomersFetching"
               @click="refetchCustomers()"
+              aria-label="Refresh"
             >
               <q-tooltip>Refresh</q-tooltip>
             </q-btn>

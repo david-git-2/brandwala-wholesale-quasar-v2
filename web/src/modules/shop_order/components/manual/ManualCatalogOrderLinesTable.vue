@@ -90,6 +90,7 @@
                 color="grey-7"
                 :disable="disable"
                 @click="emit('remove', item.localId)"
+                aria-label="Delete"
               />
             </td>
           </tr>

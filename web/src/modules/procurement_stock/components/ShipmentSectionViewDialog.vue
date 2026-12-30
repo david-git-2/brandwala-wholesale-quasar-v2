@@ -7,7 +7,7 @@
           <q-icon name="ph ph-info" size="20px" color="primary" />
           <div class="text-subtitle1 text-weight-bold text-grey-9">Section / Invoice Details</div>
         </div>
-        <q-btn flat round dense icon="ph ph-x" size="sm" color="grey-7" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" size="sm" color="grey-7" v-close-popup aria-label="Close" />
       </div>
 
       <!-- Dialog Body -->

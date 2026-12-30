@@ -8,7 +8,7 @@
             {{ $t('shop_admin.create_shop_caption') }}
           </div>
         </div>
-        <q-btn flat round dense icon="ph ph-x" color="grey-7" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" color="grey-7" v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-px-lg q-pt-none q-pb-md">
@@ -48,7 +48,7 @@
           {{ errors.shop_type }}
         </div>
 
-        <q-banner v-if="saveError" class="text-white bg-negative q-mt-md" rounded dense>
+        <q-banner v-if="saveError" class="text-white bg-negative q-mt-md" rounded dense role="alert">
           {{ saveError }}
         </q-banner>
       </q-card-section>

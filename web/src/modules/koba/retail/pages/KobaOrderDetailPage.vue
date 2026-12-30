@@ -4,7 +4,7 @@
     <div class="detail-header q-mb-md">
       <div class="row items-center justify-between no-wrap w-full">
         <div class="row items-center q-gutter-sm">
-          <q-btn flat round icon="ph ph-arrow-left" color="grey-8" :to="{ name: ordersRouteName }" />
+          <q-btn flat round icon="ph ph-arrow-left" color="grey-8" :to="{ name: ordersRouteName }" aria-label="Go back" />
           <div>
             <div class="text-h5 text-weight-bold text-grey-9">Order details #{{ orderId }}</div>
             <div class="text-caption text-grey-7">
@@ -64,6 +64,7 @@
             color="negative"
             :loading="savingDelete"
             @click="deleteDialogOpen = true"
+            aria-label="Delete"
           />
         </div>
       </div>
@@ -131,6 +132,7 @@
                       size="xs"
                       color="grey-6"
                       @click="copyToClipboard(order.shipping_name!, 'Name copied')"
+                      aria-label="Copy"
                     />
                   </div>
                 </div>
@@ -149,6 +151,7 @@
                       size="xs"
                       color="grey-6"
                       @click="copyToClipboard(order.shipping_phone!, 'Phone copied')"
+                      aria-label="Copy"
                     />
                   </div>
                 </div>
@@ -175,6 +178,7 @@
                           'District copied',
                         )
                       "
+                      aria-label="Copy"
                     />
                   </div>
                 </div>
@@ -193,6 +197,7 @@
                       size="xs"
                       color="grey-6"
                       @click="copyToClipboard(order.shipping_address!, 'Address copied')"
+                      aria-label="Copy"
                     />
                   </div>
                 </div>
@@ -234,7 +239,7 @@
           </q-card-section>
 
           <q-card-section v-if="qtyError" class="q-pt-sm q-pb-none">
-            <q-banner rounded dense class="bg-negative-soft text-negative text-caption">
+            <q-banner rounded dense class="bg-negative-soft text-negative text-caption" role="alert">
               {{ qtyError }}
             </q-banner>
           </q-card-section>

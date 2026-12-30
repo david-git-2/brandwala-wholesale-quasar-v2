@@ -1,7 +1,7 @@
 <template>
   <q-page class="q-pa-sm page-fixed-layout column no-wrap overflow-hidden">
     <div class="column no-wrap full-height q-gutter-y-xs overflow-hidden">
-      <q-banner v-if="listErrorMessage" class="tf-status-banner bg-negative text-white flex-shrink-0" dense rounded>
+      <q-banner v-if="listErrorMessage" class="tf-status-banner bg-negative text-white flex-shrink-0" dense rounded role="alert">
         {{ listErrorMessage }}
       </q-banner>
 

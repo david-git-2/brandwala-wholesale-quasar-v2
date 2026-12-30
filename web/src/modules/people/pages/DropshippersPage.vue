@@ -159,7 +159,7 @@
         <q-card style="min-width: 450px; max-width: 90vw;" class="q-pa-sm">
           <q-card-section class="row items-center justify-between">
             <div class="text-h6 text-weight-bold">Add dropshipper profile</div>
-            <q-btn v-close-popup flat round dense icon="ph ph-x" />
+            <q-btn v-close-popup flat round dense icon="ph ph-x" aria-label="Close" />
           </q-card-section>
           <q-separator />
           <q-card-section class="q-gutter-y-md">

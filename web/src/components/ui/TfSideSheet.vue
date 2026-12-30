@@ -8,10 +8,16 @@
     transition-hide="slide-right"
     transition-duration="180"
   >
-    <q-card flat bordered class="tf-side-sheet column no-wrap" :style="{ width: width + 'px' }">
+    <q-card
+      flat
+      bordered
+      class="tf-side-sheet column no-wrap"
+      :style="{ width: width + 'px' }"
+      :aria-labelledby="titleId"
+    >
       <header class="tf-side-sheet__head row items-center no-wrap">
         <div class="col ellipsis">
-          <div class="tf-side-sheet__title ellipsis">{{ title }}</div>
+          <div :id="titleId" class="tf-side-sheet__title ellipsis">{{ title }}</div>
           <div v-if="subtitle" class="tf-side-sheet__sub ellipsis">{{ subtitle }}</div>
         </div>
         <slot name="header-actions" />
@@ -28,7 +34,10 @@
 </template>
 
 <script setup lang="ts">
+import { useId } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
+
+const titleId = `tf-side-sheet-title-${useId()}`;
 
 withDefaults(
   defineProps<{

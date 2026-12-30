@@ -9,7 +9,7 @@
 
     <PageInitialLoader v-if="loading" message="Loading shipments..." />
 
-    <q-banner v-else-if="error" class="bg-negative text-white q-mb-md" rounded>
+    <q-banner v-else-if="error" class="bg-negative text-white q-mb-md" rounded role="alert">
       {{ error }}
     </q-banner>
 
@@ -60,7 +60,7 @@
         </q-markup-table>
 
         <div class="row items-center justify-end q-mt-md q-gutter-sm">
-          <q-btn flat round dense icon="ph ph-caret-left" :disable="page === 1" @click="prevPage" />
+          <q-btn flat round dense icon="ph ph-caret-left" :disable="page === 1" @click="prevPage" aria-label="Previous" />
           <span class="text-caption">Page {{ page }} of {{ totalPages }}</span>
           <q-btn
             flat
@@ -69,6 +69,7 @@
             icon="ph ph-caret-right"
             :disable="page >= totalPages"
             @click="nextPage"
+            aria-label="Next"
           />
         </div>
       </q-card>
@@ -79,7 +80,7 @@
       <q-card style="width: 600px; max-width: 95vw">
         <q-card-section class="row items-center justify-between">
           <div class="text-h6 text-weight-bold">Allocation Details</div>
-          <q-btn flat round dense icon="ph ph-x" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pt-none" v-if="selectedAllocation">

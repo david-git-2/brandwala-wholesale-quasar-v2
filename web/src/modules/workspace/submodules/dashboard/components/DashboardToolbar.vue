@@ -72,6 +72,7 @@
         class="refresh-btn text-slate-500"
         :loading="loading"
         @click="$emit('refresh')"
+        aria-label="Refresh dashboard"
       >
         <q-tooltip>Refresh dashboard</q-tooltip>
       </q-btn>

@@ -230,6 +230,7 @@
                   color="grey-7"
                   :disable="isRowSaving({ kind: 'saved', id: item.id })"
                   @click="deleteRow(item.id)"
+                  aria-label="Delete line"
                 >
                   <q-tooltip>Delete line</q-tooltip>
                 </q-btn>

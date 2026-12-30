@@ -46,6 +46,7 @@
       size="sm"
       class="smart-image-edit-btn"
       @click.stop="openEditDialog"
+      aria-label="Update Image URL"
     >
       <q-tooltip>Update Image URL</q-tooltip>
     </q-btn>
@@ -55,7 +56,7 @@
       <q-card style="width: 400px; max-width: 90vw" class="q-pa-md">
         <q-card-section class="q-pa-none q-mb-md row items-center justify-between">
           <div class="text-subtitle1 text-weight-bold">Update Image URL</div>
-          <q-btn flat round dense icon="ph ph-x" size="sm" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" size="sm" v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pa-none q-mb-md">

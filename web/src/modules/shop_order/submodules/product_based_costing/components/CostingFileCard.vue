@@ -34,7 +34,7 @@
             :status="normalizeStatus(item.status)"
             :label="statusLabel(item.status)"
           />
-          <TfBtn variant="icon" icon="ph ph-dots-three-vertical" @click.stop>
+          <TfBtn variant="icon" icon="ph ph-dots-three-vertical" aria-label="File actions" @click.stop>
             <q-menu auto-close>
               <q-list dense style="min-width: 140px">
                 <q-item clickable v-ripple @click="handleCopy(item)">

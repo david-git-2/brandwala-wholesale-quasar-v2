@@ -4,6 +4,8 @@
     class="workspace-shell"
     :class="[...themeClasses, { 'workspace-shell--mini': isMini }]"
   >
+    <a href="#workspace-main-content" class="tf-skip-link">Skip to main content</a>
+
     <q-header :reveal="$q.screen.lt.md" class="workspace-shell__header">
       <q-toolbar class="workspace-shell__toolbar">
         <q-btn
@@ -12,11 +14,20 @@
           round
           dense
           icon="ph ph-list"
+          aria-label="Toggle navigation menu"
           class="workspace-shell__menu"
           @click="toggleDrawerOrPin"
         />
 
-        <q-btn v-else-if="!useHeaderProfile" flat round dense class="workspace-shell__menu" padding="none">
+        <q-btn
+          v-else-if="!useHeaderProfile"
+          flat
+          round
+          dense
+          aria-label="Open account menu"
+          class="workspace-shell__menu"
+          padding="none"
+        >
           <q-avatar size="26px" class="workspace-shell__avatar">
             <img
               v-if="userAvatarUrl"
@@ -177,6 +188,7 @@
             class="workspace-shell__pin-btn"
             :class="{ 'workspace-shell__pin-btn--pinned': navPinned }"
             @click="togglePin"
+            :aria-label="navPinned ? 'Collapse sidebar' : 'Pin sidebar'"
           >
             <q-tooltip>{{ navPinned ? 'Collapse sidebar' : 'Pin sidebar' }}</q-tooltip>
           </q-btn>
@@ -440,6 +452,9 @@
     </q-footer>
 
     <q-page-container
+      id="workspace-main-content"
+      role="main"
+      tabindex="-1"
       class="workspace-shell__page-container"
       :class="{ 'tf-page-full-width': isFullWidthRoute }"
     >
@@ -480,6 +495,7 @@
                 dense
                 icon="ph ph-x"
                 size="sm"
+                aria-label="Clear search"
                 @click="searchQuery = ''"
               />
               <kbd class="command-palette-esc-kbd q-ml-xs">ESC</kbd>

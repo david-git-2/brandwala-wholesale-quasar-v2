@@ -18,12 +18,11 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
 ### 2. Good to Have
 | # | Domain | Standard | Governs in TradeFlow BD |
 | :--- | :--- | :--- | :--- |
-| 2.1 | **UI / A11y** | **WCAG 2.1/2.2 AA (ISO/IEC 40500)** | Contrast (`check-contrast.mjs`), keyboard nav, focus trapping, `aria-label`s |
-| 2.2 | **API / Errors** | **RFC 9457 / Uniform RPC Errors** | Consistent `{ code, message, details }` error contract for RPCs & Edge Functions |
-| 2.3 | **Data** | **ISO 80000-1 (SI Units)** | Explicit canonical units (`kg`, `g`, `ml`) for product/package weights |
-| 2.4 | **Finance** | **IAS 2 (IFRS) — Inventory Valuation** | Consistent COGS/valuation method (Weighted Average vs. FIFO) & write-off reconciliation |
-| 2.5 | **Privacy** | **Data Protection Hygiene (GDPR-aligned)** | PII minimization in logs/outbox & customer anonymization without breaking ledger history |
-| 2.6 | **Data** | **BCP 47 (RFC 5646)** | Locale tags (`en-US`, `bn` / `bn-BD`) & consistent locale formatting |
+| 2.1 | **API / Errors** | **RFC 9457 / Uniform RPC Errors** | Consistent `{ code, message, details }` error contract for RPCs & Edge Functions |
+| 2.2 | **Data** | **ISO 80000-1 (SI Units)** | Explicit canonical units (`kg`, `g`, `ml`) for product/package weights |
+| 2.3 | **Finance** | **IAS 2 (IFRS) — Inventory Valuation** | Consistent COGS/valuation method (Weighted Average vs. FIFO) & write-off reconciliation |
+| 2.4 | **Privacy** | **Data Protection Hygiene (GDPR-aligned)** | PII minimization in logs/outbox & customer anonymization without breaking ledger history |
+| 2.5 | **Data** | **BCP 47 (RFC 5646)** | Locale tags (`en-US`, `bn` / `bn-BD`) & consistent locale formatting |
 
 ### 3. Done
 | Domain | Standard | Completed Scope |
@@ -33,6 +32,7 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
 | **Data** | **ISO 4217 — Currency Codes** | `global_currencies` ISO 4217 CHECK constraints & `minor_units` (0/2/3 decimals), SQL/JS half-away-from-zero rounding, single frontend currency registry |
 | **Data** | **ISO 3166-1 & 3166-2 — Countries & Subdivisions** | Canonical ISO 3166-1 alpha-2 country/market/origin normalizers (web + Python UK syncs), ISO-aware phone codes, and ISO 3166-2:BD codes (`BD-A`–`BD-H`, `BD-01`–`BD-64`) |
 | **Data** | **ISO 8601 / RFC 3339 — Dates & Timestamps** | Canonical `YYYY-MM-DD` / `YYYY-MM-DD HH:mm` UI formatting & RFC 3339 exports (`dateTime.ts`), `Asia/Dhaka` (+06:00) calendar-date reporting boundaries across SQL RPCs & UI date presets, timezone-aware UTC Python syncs, and Vitest/pgTAP tests |
+| **UI / A11y** | **WCAG 2.1 / 2.2 Level AA (ISO/IEC 40500)** | Contrast gate (`check:contrast`), document zoom & `lang="en"`, high-contrast `:focus-visible`, overlay focus trap & restore, keyboard tablists, skip-to-content & `main` landmark, 100% icon-only `aria-label` & error `role="alert"` coverage (`check:a11y`), and Vitest suite |
 
 ---
 
@@ -55,35 +55,29 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
 
 ## Tier 2: Good to Have
 
-### 2.1 WCAG 2.1 / 2.2 Level AA (ISO/IEC 40500)
-- **Priority:** Good to Have
-- **Applies to:** `web/src/css/app.scss`, `scripts/check-contrast.mjs`, Quasar components (`Tf*`), forms/tables/dialogs.
-- **Current state:** `check-contrast.mjs` gates `>= 4.5:1` (text) and `>= 3:1` (UI/large) across `platform`, `app`, `shop`, and `investor` scopes in light/dark modes.
-- **Deep-dive focus:** Keyboard navigation, focus trapping in dialogs, `aria-label` coverage on icon-only controls, and form error announcements.
-
-### 2.2 RFC 9457 (Problem Details) / Uniform RPC Error Contract
+### 2.1 RFC 9457 (Problem Details) / Uniform RPC Error Contract
 - **Priority:** Good to Have
 - **Applies to:** Postgres RPCs, Edge Functions, `web/src/utils/tfNotify.ts`, `web/src/utils/appFeedback.ts`.
 - **Deep-dive focus:** Standardize error codes/shapes (`code`, `message`, `details`) for idempotency conflicts, validation failures, and RLS/permission errors.
 
-### 2.3 ISO 80000-1 — Units of Measure
+### 2.2 ISO 80000-1 — Units of Measure
 - **Priority:** Good to Have
 - **Applies to:** `product_weight`, `package_weight`, `weight_kg` in shipments, proxy purchase, and UK product syncs.
 - **Current state:** Column names mix implicit and explicit units (`product_weight`, `weight_kg`); UK scrapers clean `ml` in names.
 - **Deep-dive focus:** Standardize canonical storage units (e.g., grams or kilograms) and explicit unit metadata.
 
-### 2.4 IAS 2 (IFRS) — Inventory Valuation & Landed Cost
+### 2.3 IAS 2 (IFRS) — Inventory Valuation & Landed Cost
 - **Priority:** Good to Have
 - **Applies to:** `costing`, `procurement_stock`, `thrift`.
 - **Current state:** Landed cost and proxy-purchase costing modules exist.
 - **Deep-dive focus:** Confirm and document the valuation method (Weighted Average vs. FIFO vs. specific identification) and reconcile damaged/stolen write-offs (`damaged_quantity`, `stolen_quantity`) with financial books.
 
-### 2.5 Data Protection Hygiene (GDPR-aligned)
+### 2.4 Data Protection Hygiene (GDPR-aligned)
 - **Priority:** Good to Have
 - **Applies to:** Customer/supplier PII (`people`, `shop`, `thrift`), notifications (`dispatch-notification`), outbox payloads, logs.
 - **Deep-dive focus:** PII minimization in logs/outbox, retention rules, and customer anonymization without breaking immutable ledger history.
 
-### 2.6 BCP 47 (RFC 5646) — Language & Locale Tags
+### 2.5 BCP 47 (RFC 5646) — Language & Locale Tags
 - **Priority:** Good to Have
 - **Applies to:** `web/src/i18n/index.ts` (`en-US`, `bn`), number/date formatting.
 - **Current state:** `en-US` and `bn` are configured; `currency.ts` uses `en-IN` / custom Indian grouping for lakh-crore formatting.
@@ -123,3 +117,12 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
   - **Registry Constraints & Minor Units:** Enforced `^[A-Z]{3}$` code, `minor_units BETWEEN 0 AND 4`, and non-empty symbol on `public.global_currencies`, with corrected ISO 4217 exponents (`0` for `JPY`/`KRW`/`VND`/`CLP`, `3` for `KWD`/`BHD`/`OMR`, `2` for `BDT`/`GBP`/`USD`/`EUR`) and SQL helpers `fn_currency_minor_units` / `fn_round_currency_amount`.
   - **Unified Frontend Currency Registry:** Consolidated formatting, symbol lookup, ISO 4217 validation, and float-safe half-away-from-zero minor-unit rounding in `web/src/utils/currency.ts`, hydrated from `list_global_currencies()` via `useCurrencySymbolMap.ts`.
   - **Verification:** Covered by `supabase/tests/iso4217_currency_compliance.sql` (6/6 passing) and `web/src/utils/__tests__/currency.test.ts` (10/10 passing).
+
+### WCAG 2.1 / 2.2 Level AA (ISO/IEC 40500) (`STD-07`)
+- **Completed:** `2026-12-30`
+- **Implemented:**
+  - **Document, Contrast & Focus:** Added `lang="en"` and removed zoom restrictions (`user-scalable=no` / `maximum-scale=1`) in `web/index.html`; fixed `.q-table thead th` contrast (`--tf-neutral-chrome-text`, 5.44:1), synced `--tf-info` in `scripts/check-contrast.mjs`, and strengthened `:focus-visible` outlines (`2px solid var(--tf-theme-primary)`) in `web/src/css/app.scss`.
+  - **Keyboard Navigation & Landmarks:** Added roving `tabindex`, `ArrowLeft`/`ArrowRight`/`Home`/`End` navigation, and `:focus-visible` rings to `TfCraftTabs.vue` and `TfDrawerSectionTabs.vue`; added a `Skip to main content` link and `role="main"` landmark to `WorkspaceShell.vue`.
+  - **Dialog Focus Trapping & ARIA:** Added `role="dialog"`, `aria-modal="true"`, `Tab`/`Shift+Tab` focus trap, trigger focus restoration, and keyboard-resizable separator to `AppResizableOverlayPanel.vue`; wired `aria-labelledby`/`aria-describedby`/`role="alertdialog"` across `TfConfirmDialog.vue`, `TfUnsavedLeaveDialog.vue`, and `TfSideSheet.vue`.
+  - **Accessible Labels & Error Announcements:** Added `aria-label` across all 554 icon-only `<q-btn>` and 75 `<TfBtn variant="icon">` controls; added `role="alert"` / `aria-live` to `TfQueryState.vue` and all 77 error/negative/offline `<q-banner>` elements.
+  - **Verification & Guardrails:** `pnpm run check:contrast` (34/34 pairs passing), `pnpm run check:a11y` (`scripts/check-a11y.mjs`, 0 violations across 760 Vue files), and `web/src/components/ui/__tests__/wcagAccessibility.spec.ts` (5/5 passing).

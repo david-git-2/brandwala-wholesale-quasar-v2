@@ -338,6 +338,7 @@
                 icon="ph ph-gear"
                 size="sm"
                 @click="extendedDialogOpen = true"
+                aria-label="Settings"
               >
                 <q-tooltip>Settings</q-tooltip>
               </q-btn>
@@ -493,7 +494,7 @@
                 />
               </template>
             </q-input>
-            <q-btn flat round dense icon="ph ph-arrow-clockwise" color="grey-7">
+            <q-btn flat round dense icon="ph ph-arrow-clockwise" color="grey-7" aria-label="Refresh">
               <q-tooltip>Refresh</q-tooltip>
             </q-btn>
             <q-btn
@@ -531,7 +532,7 @@
                 </q-list>
               </q-menu>
             </q-btn>
-            <q-btn flat round dense icon="ph ph-funnel" color="grey-7" @click="filterPanelOpen = true">
+            <q-btn flat round dense icon="ph ph-funnel" color="grey-7" @click="filterPanelOpen = true" aria-label="Filters">
               <q-tooltip>Filters</q-tooltip>
             </q-btn>
             <q-btn

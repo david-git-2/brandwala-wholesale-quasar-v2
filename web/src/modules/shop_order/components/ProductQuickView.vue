@@ -18,7 +18,7 @@
             <q-icon name="ph ph-eye" color="primary" size="20px" />
             <div class="text-subtitle1 text-weight-bold">{{ $t('shop.quick_view') }}</div>
           </div>
-          <q-btn flat round dense icon="ph ph-x" color="grey-7" @click="close" />
+          <q-btn flat round dense icon="ph ph-x" color="grey-7" @click="close" aria-label="Close" />
         </div>
 
         <!-- Scrollable Content -->
@@ -132,6 +132,7 @@
                   size="sm"
                   :disabled="quantity <= minQty"
                   @click="decrementQty"
+                  aria-label="Decrease"
                 />
                 <q-input
                   v-model.number="quantity"
@@ -143,7 +144,7 @@
                   :min="minQty"
                   @blur="validateQuantity"
                 />
-                <q-btn flat dense round icon="ph ph-plus" size="sm" @click="incrementQty" />
+                <q-btn flat dense round icon="ph ph-plus" size="sm" @click="incrementQty" aria-label="Add" />
               </div>
             </div>
             <div class="col">
@@ -185,7 +186,7 @@
             <div class="text-caption text-uppercase text-weight-medium text-grey-7">
               {{ product.product_brand || 'Generic' }}
             </div>
-            <q-btn flat round dense icon="ph ph-x" color="grey-7" @click="close" />
+            <q-btn flat round dense icon="ph ph-x" color="grey-7" @click="close" aria-label="Close" />
           </div>
 
           <h2 class="text-subtitle1 text-weight-bold q-my-none text-grey-9">
@@ -247,6 +248,7 @@
                   size="sm"
                   :disabled="quantity <= minQty"
                   @click="decrementQty"
+                  aria-label="Decrease"
                 />
                 <q-input
                   v-model.number="quantity"
@@ -258,7 +260,7 @@
                   :min="minQty"
                   @blur="validateQuantity"
                 />
-                <q-btn flat dense round icon="ph ph-plus" size="sm" @click="incrementQty" />
+                <q-btn flat dense round icon="ph ph-plus" size="sm" @click="incrementQty" aria-label="Add" />
               </div>
             </div>
             <div class="col">

@@ -180,6 +180,7 @@
               class="touch-stepper-btn border-green"
               :disable="quantity <= 0"
               @click="updateQuantity(quantity - minQtyStep)"
+              aria-label="Decrease"
             />
             <q-input
               v-model.number="quantity"
@@ -201,6 +202,7 @@
               size="md"
               class="touch-stepper-btn border-green"
               @click="updateQuantity(quantity + minQtyStep)"
+              aria-label="Add"
             />
           </div>
         </div>

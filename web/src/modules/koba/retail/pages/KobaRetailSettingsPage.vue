@@ -1,7 +1,7 @@
 <template>
   <q-page class="q-pa-md tf-page">
     <div class="row items-center q-mb-md q-gutter-sm">
-      <q-btn flat round icon="ph ph-arrow-left" color="grey-8" :to="{ name: 'app-koba-retail-page' }" />
+      <q-btn flat round icon="ph ph-arrow-left" color="grey-8" :to="{ name: 'app-koba-retail-page' }" aria-label="Go back" />
       <div>
         <div class="text-h5 text-weight-bold">Retail Settings</div>
         <div class="text-caption text-grey-7">Configure commission rules and charges</div>
@@ -132,6 +132,7 @@
                     size="sm"
                     :disable="key === 'default'"
                     @click="removeRate(key)"
+                    aria-label="Delete"
                   />
                 </q-item-section>
               </q-item>

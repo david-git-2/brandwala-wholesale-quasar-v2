@@ -24,7 +24,7 @@
 
       <!-- Error State -->
       <div v-else-if="error" class="text-negative">
-        <q-banner class="bg-negative text-white q-mb-md" rounded>
+        <q-banner class="bg-negative text-white q-mb-md" rounded role="alert">
           {{ error }}
         </q-banner>
       </div>

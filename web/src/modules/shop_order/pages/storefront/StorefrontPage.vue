@@ -6,6 +6,7 @@
           class="tf-status-banner bg-negative text-white"
           rounded
           data-test="storefront-access-denied"
+          role="alert"
         >
           <div class="text-subtitle1 text-weight-bold">{{ $t('shop.access_denied') }}</div>
           <div class="q-mt-xs">{{ $t('shop.access_denied_desc') }}</div>

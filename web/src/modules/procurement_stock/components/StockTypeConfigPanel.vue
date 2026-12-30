@@ -9,12 +9,12 @@
           </div>
         </div>
         <q-space />
-        <q-btn icon="ph ph-x" flat round dense v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-pa-md">
         <!-- Error Banner -->
-        <q-banner v-if="store.error" class="bg-negative text-white rounded-borders q-mb-md q-py-sm">
+        <q-banner v-if="store.error" class="bg-negative text-white rounded-borders q-mb-md q-py-sm" role="alert">
           {{ store.error }}
         </q-banner>
 
@@ -114,6 +114,7 @@
                   color="primary"
                   icon="ph ph-pencil-simple"
                   @click="onStartEdit(props.row)"
+                  aria-label="Edit"
                 />
                 <q-btn
                   flat
@@ -122,6 +123,7 @@
                   color="negative"
                   icon="ph ph-trash"
                   @click="onDelete(props.row.id)"
+                  aria-label="Delete"
                 />
               </template>
               <template v-else>

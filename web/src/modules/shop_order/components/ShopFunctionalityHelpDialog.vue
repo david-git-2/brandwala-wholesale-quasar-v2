@@ -6,7 +6,7 @@
           <q-icon name="ph ph-question" class="q-mr-sm" size="24px" />
           {{ $t('shop_admin.help_features_guide') }}
         </div>
-        <q-btn icon="ph ph-x" flat round dense v-close-popup color="white" />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup color="white" aria-label="Close" />
       </q-card-section>
 
       <q-tabs

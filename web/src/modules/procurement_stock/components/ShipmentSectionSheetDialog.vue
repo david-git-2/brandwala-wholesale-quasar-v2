@@ -11,7 +11,7 @@
               {{ isEditing ? 'Edit Section / Invoice Details' : 'New Section / Invoice Sheet' }}
             </div>
           </div>
-          <q-btn flat round dense icon="ph ph-x" size="sm" color="grey-7" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" size="sm" color="grey-7" v-close-popup aria-label="Close" />
         </div>
 
         <!-- Dialog Body -->

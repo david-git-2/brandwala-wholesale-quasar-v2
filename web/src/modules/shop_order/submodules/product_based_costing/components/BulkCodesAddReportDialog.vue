@@ -6,7 +6,7 @@
           {{ $t('product_based_costing.bulk_codes_report_title') }}
         </div>
         <q-space />
-        <q-btn icon="ph ph-x" flat round dense v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-pt-sm col scroll">

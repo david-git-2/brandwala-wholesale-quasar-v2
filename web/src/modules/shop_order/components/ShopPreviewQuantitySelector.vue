@@ -28,6 +28,7 @@
         class="control-btn minus-btn"
         :disable="modelValue <= 0"
         @click="decrement"
+        aria-label="Decrease"
       />
       <div class="quantity-value text-subtitle2 text-weight-bold text-center">
         {{ modelValue }}
@@ -42,6 +43,7 @@
         class="control-btn plus-btn"
         :disable="modelValue >= stock"
         @click="increment"
+        aria-label="Add"
       />
     </div>
   </div>

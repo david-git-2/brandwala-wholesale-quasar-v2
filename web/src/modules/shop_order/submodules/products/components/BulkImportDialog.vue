@@ -7,7 +7,7 @@
           <div class="text-h6 text-weight-bold text-primary flex items-center gap-sm no-wrap">
             <q-icon name="ph ph-folder-simple-plus" size="md" class="q-mr-xs" />
             Bulk Import Products
-            <q-btn flat round dense icon="ph ph-info" color="primary" size="sm" class="q-ml-xs">
+            <q-btn flat round dense icon="ph ph-info" color="primary" size="sm" class="q-ml-xs" aria-label="More information">
               <q-menu style="width: 480px; max-width: 90vw" class="q-pa-md border-radius-lg shadow-3">
                 <div class="text-subtitle2 text-weight-bold q-mb-xs">Import Guidelines</div>
                 <div class="text-caption text-grey-8 q-mb-md">
@@ -42,7 +42,7 @@
             Upload a CSV file or paste tabular data from Excel/Google Sheets.
           </div>
         </div>
-        <q-btn flat round dense icon="ph ph-x" v-close-popup :disable="importing" />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup :disable="importing" aria-label="Close" />
       </q-card-section>
 
       <q-separator class="q-my-md" />

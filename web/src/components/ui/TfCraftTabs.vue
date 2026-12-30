@@ -5,6 +5,7 @@
       class="tf-craft-tabs__track"
       role="tablist"
       :aria-label="ariaLabel"
+      @keydown="onTabListKeydown"
     >
       <div
         v-if="indicator.visible"
@@ -26,6 +27,7 @@
         :class="{ 'tf-craft-tabs__item--active': model === tab.name }"
         :style="{ '--tab-accent': resolveAccent(tab.color ?? color) }"
         :aria-selected="model === tab.name"
+        :tabindex="model === tab.name ? 0 : -1"
         @click="model = tab.name"
       >
         <q-icon
@@ -92,6 +94,32 @@ const indicator = ref({ left: 0, width: 0, visible: false });
 
 function setBtnRef(idx: number, el: Element | ComponentPublicInstance | null) {
   btnRefs.value[idx] = el instanceof HTMLButtonElement ? el : null;
+}
+
+function selectAndFocusIndex(idx: number) {
+  const target = props.tabs[idx];
+  if (!target) return;
+  model.value = target.name;
+  btnRefs.value[idx]?.focus();
+}
+
+function onTabListKeydown(e: KeyboardEvent) {
+  const len = props.tabs.length;
+  if (!len) return;
+  const currentIdx = Math.max(0, props.tabs.findIndex((t) => t.name === model.value));
+  if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    selectAndFocusIndex((currentIdx + 1) % len);
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    selectAndFocusIndex((currentIdx - 1 + len) % len);
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    selectAndFocusIndex(0);
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    selectAndFocusIndex(len - 1);
+  }
 }
 
 function resolveAccent(c?: string): string {
@@ -207,6 +235,12 @@ watch(
 
 .tf-craft-tabs__item:active {
   transform: scale(0.98);
+}
+
+.tf-craft-tabs__item:focus-visible {
+  outline: 2px solid var(--tf-theme-primary, var(--q-primary));
+  outline-offset: 2px;
+  box-shadow: var(--tf-focus-ring);
 }
 
 .tf-craft-tabs__item--active {

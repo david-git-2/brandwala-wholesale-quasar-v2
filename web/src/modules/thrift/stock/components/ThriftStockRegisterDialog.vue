@@ -113,7 +113,7 @@ function updateFormField<K extends keyof RegisterForm>(key: K, val: RegisterForm
         <div class="text-h6 text-weight-bold">
           {{ editingId ? 'Edit Thrift Stock' : 'Register Thrift Stock' }}
         </div>
-        <q-btn flat round dense icon="ph ph-x" v-close-popup />
+        <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
       </q-card-section>
       <q-separator />
       <q-card-section>

@@ -7,7 +7,7 @@
           <q-icon name="ph ph-pencil-simple" size="22px" />
           <div class="text-subtitle1 text-weight-bold">Edit Item Costing & Prices</div>
         </div>
-        <q-btn icon="ph ph-x" flat round dense v-close-popup color="white" />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup color="white" aria-label="Close" />
       </q-card-section>
 
       <!-- Item Preview Section -->
@@ -78,6 +78,7 @@
                     color="primary"
                     class="q-ml-xs"
                     @click.stop="weightHistoryOpen = true"
+                    aria-label="Last 8 Shipment Line Items"
                   >
                     <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
                   </q-btn>
@@ -109,6 +110,7 @@
                     color="primary"
                     class="q-ml-xs"
                     @click.stop="weightHistoryOpen = true"
+                    aria-label="Last 8 Shipment Line Items"
                   >
                     <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
                   </q-btn>
@@ -136,6 +138,7 @@
                     color="primary"
                     class="q-ml-xs"
                     @click.stop="weightHistoryOpen = true"
+                    aria-label="Last 8 Shipment Line Items"
                   >
                     <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
                   </q-btn>

@@ -130,6 +130,7 @@
               color="primary"
               :disable="!pickableContext(group)"
               @click.stop="onSelectGroup(group)"
+              aria-label="Add"
             />
           </q-item-section>
         </q-item>

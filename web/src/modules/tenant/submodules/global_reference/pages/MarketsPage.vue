@@ -11,7 +11,7 @@
         </div>
       </section>
 
-      <q-banner v-if="isError" class="tf-status-banner text-white" rounded>
+      <q-banner v-if="isError" class="tf-status-banner text-white" rounded role="alert">
         {{ error?.message || 'Failed to load markets.' }}
       </q-banner>
 

@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="cart-header q-mb-md">
       <div class="row items-center q-gutter-sm">
-        <q-btn flat round icon="ph ph-arrow-left" color="grey-8" :to="{ name: productsRouteName }" />
+        <q-btn flat round icon="ph ph-arrow-left" color="grey-8" :to="{ name: productsRouteName }" aria-label="Go back" />
         <div>
           <div class="text-h5 text-weight-bold">Cart</div>
           <div class="text-caption text-grey-7">
@@ -136,9 +136,10 @@
                       size="xs"
                       :disable="getDraftQty(item) <= item.case_size"
                       @click="bumpQty(item, -1)"
+                      aria-label="Decrease"
                     />
                     <span class="qty-value">{{ getDraftQty(item) }}</span>
-                    <q-btn flat dense round icon="ph ph-plus" size="xs" @click="bumpQty(item, 1)" />
+                    <q-btn flat dense round icon="ph ph-plus" size="xs" @click="bumpQty(item, 1)" aria-label="Add" />
                   </div>
 
                   <div class="text-right text-weight-bold text-primary q-mb-xs">
@@ -168,6 +169,7 @@
                       icon="ph ph-trash"
                       :loading="cartStore.saving"
                       @click="onRemoveItem(item)"
+                      aria-label="Remove"
                     >
                       <q-tooltip>Remove</q-tooltip>
                     </q-btn>

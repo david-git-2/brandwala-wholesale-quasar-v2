@@ -47,7 +47,7 @@
         </div>
       </div>
 
-      <q-banner v-if="shipmentStore.error" class="bg-negative text-white" rounded dense>
+      <q-banner v-if="shipmentStore.error" class="bg-negative text-white" rounded dense role="alert">
         <div class="row items-center justify-between q-gutter-sm">
           <div>{{ shipmentStore.error }}</div>
           <q-btn flat dense color="white" no-caps label="Dismiss" @click="shipmentStore.error = null" />

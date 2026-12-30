@@ -7,13 +7,13 @@
             {{ isEdit ? 'Edit Shipment Item' : 'Add Manual Shipment Item' }}
           </div>
           <q-space />
-          <q-btn icon="ph ph-x" flat round dense v-close-popup />
+          <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-separator class="q-my-sm" />
 
         <q-card-section class="q-pa-md">
-          <q-banner v-if="error" class="bg-negative text-white rounded-borders q-mb-md q-py-sm">
+          <q-banner v-if="error" class="bg-negative text-white rounded-borders q-mb-md q-py-sm" role="alert">
             {{ error }}
           </q-banner>
 
@@ -212,7 +212,7 @@
               Create New Catalog Product
             </div>
             <q-space />
-            <q-btn icon="ph ph-x" flat round dense v-close-popup />
+            <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
           </q-card-section>
 
           <q-separator />

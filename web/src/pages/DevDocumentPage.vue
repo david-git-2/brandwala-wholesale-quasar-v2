@@ -77,6 +77,7 @@
             class="lt-lg doc-icon-btn"
             title="Toggle Table of Contents"
             @click="rightDrawerOpen = !rightDrawerOpen"
+            aria-label="List view"
           />
         </div>
       </q-toolbar>

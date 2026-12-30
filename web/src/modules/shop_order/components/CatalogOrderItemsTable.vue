@@ -203,6 +203,7 @@
                   color="grey-7"
                   class="col-auto name-copy-btn"
                   @click.stop="handleCopy(row.name, 'Name')"
+                  aria-label="Copy Item Name"
                 >
                   <q-tooltip>Copy Item Name</q-tooltip>
                 </q-btn>
@@ -250,6 +251,7 @@
                     color="grey-7"
                     class="name-copy-btn"
                     @click.stop="handleCopy(row.barcode, 'Barcode')"
+                    aria-label="Copy Barcode"
                   >
                     <q-tooltip>Copy Barcode</q-tooltip>
                   </q-btn>
@@ -268,6 +270,7 @@
                     color="grey-7"
                     class="name-copy-btn"
                     @click.stop="handleCopy(row.sku, 'SKU')"
+                    aria-label="Copy SKU"
                   >
                     <q-tooltip>Copy SKU</q-tooltip>
                   </q-btn>
@@ -286,6 +289,7 @@
                     color="grey-7"
                     class="name-copy-btn"
                     @click.stop="handleCopy(String(row.product_id), 'Product ID')"
+                    aria-label="Copy Product ID"
                   >
                     <q-tooltip>Copy Product ID</q-tooltip>
                   </q-btn>
@@ -402,6 +406,7 @@
                   icon="ph ph-clock-counter-clockwise"
                   color="primary"
                   @click.stop="openWeightHistory(row)"
+                  aria-label="Last 8 Shipment Line Items"
                 >
                   <q-tooltip>Last 8 Shipment Line Items</q-tooltip>
                 </q-btn>
@@ -488,6 +493,7 @@
                   color="grey-7"
                   class="q-ml-xs"
                   @click.stop="onUnlockFirstOffer(row)"
+                  aria-label="Unlock &amp; reset to auto price"
                 >
                   <q-tooltip>Unlock & reset to auto price</q-tooltip>
                 </q-btn>
@@ -564,6 +570,7 @@
                   color="grey-7"
                   class="q-ml-xs"
                   @click.stop="onUnlockFinalOffer(row)"
+                  aria-label="Unlock &amp; reset to auto price"
                 >
                   <q-tooltip>Unlock & reset to auto price</q-tooltip>
                 </q-btn>

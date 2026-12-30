@@ -85,6 +85,7 @@ const updateField = (key: string, val: any) => {
                 size="xs"
                 color="grey-7"
                 @click.stop="emit('copy', props.form.recipient_phone, 'Phone')"
+                aria-label="Copy Phone"
               >
                 <q-tooltip>Copy Phone</q-tooltip>
               </q-btn>
@@ -222,6 +223,7 @@ const updateField = (key: string, val: any) => {
                 size="xs"
                 color="grey-7"
                 @click.stop="emit('copy', props.form.shipping_address, 'Address')"
+                aria-label="Copy Address"
               >
                 <q-tooltip>Copy Address</q-tooltip>
               </q-btn>

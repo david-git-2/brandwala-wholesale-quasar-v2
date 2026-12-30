@@ -360,7 +360,7 @@ const onDone = async () => {
           @clear="loadRows()"
         >
           <template #append>
-            <q-btn flat dense icon="ph ph-magnifying-glass" :loading="loading" @click="loadRows()" />
+            <q-btn flat dense icon="ph ph-magnifying-glass" :loading="loading" @click="loadRows()" aria-label="Search" />
           </template>
         </q-input>
 

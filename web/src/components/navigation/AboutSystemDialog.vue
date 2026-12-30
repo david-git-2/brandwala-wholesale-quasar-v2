@@ -12,7 +12,7 @@
             <q-badge color="primary" text-color="white" class="about-header__version text-weight-bold text-caption"
               >v2.0</q-badge>
           </div>
-          <q-btn flat round dense icon="ph ph-x" color="white" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" color="white" v-close-popup aria-label="Close" />
         </div>
       </div>
 

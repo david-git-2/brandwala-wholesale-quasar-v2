@@ -78,7 +78,7 @@
             <div class="text-h6 text-weight-bold text-grey-9">
               {{ editId ? 'Edit pickup location' : 'Add pickup location' }}
             </div>
-            <q-btn v-close-popup flat round dense icon="ph ph-x" />
+            <q-btn v-close-popup flat round dense icon="ph ph-x" aria-label="Close" />
           </q-card-section>
           <q-separator />
           <q-card-section class="q-gutter-y-sm">

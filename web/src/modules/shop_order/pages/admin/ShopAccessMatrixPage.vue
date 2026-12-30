@@ -24,7 +24,7 @@
         </div>
       </section>
 
-      <q-banner v-if="store.error" class="text-white bg-negative q-mb-md" rounded>
+      <q-banner v-if="store.error" class="text-white bg-negative q-mb-md" rounded role="alert">
         {{ store.error }}
         <template #action>
           <q-btn flat color="white" :label="$t('shop_admin.dismiss')" @click="store.clearError()" />
@@ -63,6 +63,7 @@
             class="col-auto"
             :loading="isLoading || accessPageQuery.isRefreshing.value"
             @click="reload"
+            aria-label="Refresh"
           >
             <q-tooltip>Refresh</q-tooltip>
           </q-btn>
@@ -264,7 +265,7 @@
           <q-card-section class="row items-center q-pb-none">
             <div class="text-h6">{{ $t('shop_admin.access_add_dialog_title') }}</div>
             <q-space />
-            <q-btn icon="ph ph-x" flat round dense v-close-popup />
+            <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
           </q-card-section>
           <q-card-section class="q-gutter-md">
             <q-select
@@ -312,7 +313,7 @@
           <q-card-section class="row items-center q-pb-none">
             <div class="text-h6">{{ $t('shop_admin.access_create_dialog_title') }}</div>
             <q-space />
-            <q-btn icon="ph ph-x" flat round dense v-close-popup />
+            <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
           </q-card-section>
           <q-form @submit.prevent="createThenGrant">
             <q-card-section class="q-gutter-md">

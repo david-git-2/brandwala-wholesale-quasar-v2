@@ -98,7 +98,7 @@
         />
       </div>
 
-      <q-banner v-if="error" class="tf-status-banner text-white" rounded>
+      <q-banner v-if="error" class="tf-status-banner text-white" rounded role="alert">
         {{ error }}
       </q-banner>
 

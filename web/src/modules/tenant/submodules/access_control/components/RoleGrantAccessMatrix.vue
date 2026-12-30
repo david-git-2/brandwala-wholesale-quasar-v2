@@ -1,6 +1,6 @@
 <template>
   <div class="role-grant-matrix">
-    <q-banner v-if="pageError" class="bg-negative text-white q-mb-sm" rounded>
+    <q-banner v-if="pageError" class="bg-negative text-white q-mb-sm" rounded role="alert">
       {{ pageError }}
     </q-banner>
 

@@ -26,7 +26,7 @@
         </div>
       </section>
 
-      <q-banner v-if="isError" class="bg-negative text-white" rounded>
+      <q-banner v-if="isError" class="bg-negative text-white" rounded role="alert">
         {{ errorMessage }}
       </q-banner>
 

@@ -18,6 +18,7 @@
           class="lightbox-btn"
           size="md"
           @click="downloadImage"
+          aria-label="Download Image"
         >
           <q-tooltip class="bg-black text-white">Download Image</q-tooltip>
         </q-btn>
@@ -30,6 +31,7 @@
           class="lightbox-btn"
           size="md"
           @click="close"
+          aria-label="Close"
         >
           <q-tooltip class="bg-black text-white">Close</q-tooltip>
         </q-btn>

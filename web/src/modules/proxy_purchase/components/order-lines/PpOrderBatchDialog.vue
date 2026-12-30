@@ -9,7 +9,7 @@
           {{ isCreateMode ? 'Add Order' : `Edit Order #${batch?.origin_order_number}` }}
         </div>
         <q-space />
-        <q-btn v-close-popup flat round dense icon="ph ph-x" :ripple="false" />
+        <q-btn v-close-popup flat round dense icon="ph ph-x" :ripple="false" aria-label="Close" />
       </q-card-section>
 
       <q-separator />

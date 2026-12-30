@@ -27,7 +27,7 @@
             <div class="text-caption text-grey-7">Recipient Details &amp; Delivery Profile</div>
           </div>
         </div>
-        <q-btn flat round dense icon="ph ph-x" @click="$emit('update:modelValue', false)" />
+        <q-btn flat round dense icon="ph ph-x" @click="$emit('update:modelValue', false)" aria-label="Close" />
       </div>
 
       <!-- 2. Scrollable Read-Only Details -->
@@ -64,6 +64,7 @@
                   icon="ph ph-copy"
                   color="grey-7"
                   @click="copyText(recipient.phone, 'Phone number copied')"
+                  aria-label="Copy phone"
                 >
                   <q-tooltip>Copy phone</q-tooltip>
                 </q-btn>
@@ -165,7 +166,7 @@
             <div class="text-subtitle1 text-weight-bold">Delete Recipient Profile</div>
           </div>
           <q-space />
-          <q-btn v-close-popup icon="ph ph-x" flat round dense />
+          <q-btn v-close-popup icon="ph ph-x" flat round dense aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pt-md column q-gutter-y-sm">

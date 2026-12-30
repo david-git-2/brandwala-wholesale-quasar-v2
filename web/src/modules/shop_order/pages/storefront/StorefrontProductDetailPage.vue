@@ -100,9 +100,10 @@
                           size="sm"
                           :disable="quantity <= moq"
                           @click="decrementQty"
+                          aria-label="Decrease"
                         />
                         <span class="text-weight-bold q-px-sm">{{ quantity }}</span>
-                        <q-btn flat dense round icon="ph ph-plus" size="sm" @click="incrementQty" />
+                        <q-btn flat dense round icon="ph ph-plus" size="sm" @click="incrementQty" aria-label="Add" />
                       </div>
                     </div>
                     <div class="col">

@@ -6,6 +6,7 @@
         class="bw-status-banner bg-negative text-white flex-shrink-0"
         dense
         rounded
+        role="alert"
       >
         {{
           $t('product_based_costing.error_prefix', {

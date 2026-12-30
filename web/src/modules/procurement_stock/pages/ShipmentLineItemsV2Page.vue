@@ -228,6 +228,7 @@
             size="sm"
             :disable="!hasShipmentLineItems"
             @click="downloadDefaultShipmentExcel"
+            aria-label="Download Excel"
           >
             <q-tooltip>Download Excel</q-tooltip>
           </q-btn>
@@ -241,6 +242,7 @@
             size="sm"
             :disable="!hasShipmentLineItems"
             @click="copyShipmentItemsMarkdown"
+            aria-label="Copy as Markdown"
           >
             <q-tooltip>Copy as Markdown</q-tooltip>
           </q-btn>

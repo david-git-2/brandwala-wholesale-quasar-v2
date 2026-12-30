@@ -36,7 +36,7 @@
             </div>
           </div>
           <!-- Cart Trigger -->
-          <q-btn flat round dense icon="ph ph-shopping-cart" size="lg" @click="showCart = true">
+          <q-btn flat round dense icon="ph ph-shopping-cart" size="lg" @click="showCart = true" aria-label="Cart">
             <q-badge color="amber text-black" floating v-if="cartTotalQuantity > 0">
               {{ cartTotalQuantity }}
             </q-badge>
@@ -128,7 +128,7 @@
         <q-card-section class="row items-center q-pb-none">
           <div class="text-h6 text-weight-bold">Simulated Shopping Cart</div>
           <q-space />
-          <q-btn icon="ph ph-x" flat round dense v-close-popup />
+          <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
         </q-card-section>
 
         <q-card-section class="q-pt-md">
@@ -163,9 +163,9 @@
                   {{ item.qty }} x ${{ (item.negotiatedPrice ?? item.unitPrice).toFixed(2) }}
                 </div>
                 <div class="flex items-center gap-xs q-mt-xs justify-end">
-                  <q-btn flat round dense size="xs" icon="ph ph-minus" color="primary" @click="updateCartQty(item.product.id, item.qty - 1)" />
+                  <q-btn flat round dense size="xs" icon="ph ph-minus" color="primary" @click="updateCartQty(item.product.id, item.qty - 1)" aria-label="Decrease" />
                   <span class="text-caption text-weight-bold">{{ item.qty }}</span>
-                  <q-btn flat round dense size="xs" icon="ph ph-plus" color="primary" @click="updateCartQty(item.product.id, item.qty + 1)" :disable="item.qty >= (item.product.available_units || 0)" />
+                  <q-btn flat round dense size="xs" icon="ph ph-plus" color="primary" @click="updateCartQty(item.product.id, item.qty + 1)" :disable="item.qty >= (item.product.available_units || 0)" aria-label="Add" />
                 </div>
               </q-item-section>
             </q-item>

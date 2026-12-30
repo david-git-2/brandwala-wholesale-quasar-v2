@@ -35,6 +35,7 @@
         :ripple="false"
         :loading="customersQuery.isFetching.value"
         @click="customersQuery.refetch()"
+        aria-label="Refresh"
       >
         <q-tooltip>Refresh</q-tooltip>
       </q-btn>

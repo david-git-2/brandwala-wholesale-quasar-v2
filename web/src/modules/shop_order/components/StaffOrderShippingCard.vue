@@ -62,6 +62,7 @@ const copyAllShippingDetails = () => {
             icon="ph ph-copy"
             color="grey-6"
             @click="copyToClipboard(order.recipient_name, 'End customer name')"
+            aria-label="Copy Name"
           >
             <q-tooltip>Copy Name</q-tooltip>
           </q-btn>
@@ -78,6 +79,7 @@ const copyAllShippingDetails = () => {
             icon="ph ph-copy"
             color="grey-6"
             @click="copyToClipboard(order.recipient_phone, 'Phone Number')"
+            aria-label="Copy Phone"
           >
             <q-tooltip>Copy Phone</q-tooltip>
           </q-btn>
@@ -96,6 +98,7 @@ const copyAllShippingDetails = () => {
               color="grey-6"
               class="q-ml-xs"
               @click="copyToClipboard(order.shipping_address, 'Shipping Address')"
+              aria-label="Copy Address"
             >
               <q-tooltip>Copy Address</q-tooltip>
             </q-btn>

@@ -11,7 +11,7 @@
           <div class="text-subtitle1 text-weight-bold">Add batch line</div>
           <div class="text-caption text-grey-7">Fill any fields you have; mfg without expire uses +36 months.</div>
         </div>
-        <q-btn icon="ph ph-x" flat round dense v-close-popup />
+        <q-btn icon="ph ph-x" flat round dense v-close-popup aria-label="Close" />
       </q-card-section>
 
       <q-form @submit.prevent="onSubmit">

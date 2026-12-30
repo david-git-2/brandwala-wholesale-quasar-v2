@@ -17,7 +17,7 @@
             <template v-else>{{ group.type }} · {{ group.member_count }} members</template>
           </div>
         </div>
-        <q-btn flat round dense icon="ph ph-x" :ripple="false" @click="$emit('update:modelValue', false)" />
+        <q-btn flat round dense icon="ph ph-x" :ripple="false" @click="$emit('update:modelValue', false)" aria-label="Close" />
       </div>
 
       <div v-if="group.type !== 'cargo'" class="q-px-md q-pt-sm q-pb-xs border-bottom">

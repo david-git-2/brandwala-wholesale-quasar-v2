@@ -2,7 +2,7 @@
   <q-page class="q-pa-sm">
     <div class="column q-gutter-y-sm" style="max-width: 960px; margin: 0 auto">
       <div class="row items-center no-wrap q-gutter-x-sm manual-catalog-header">
-        <q-btn flat round dense icon="ph ph-arrow-left" @click="goBack" />
+        <q-btn flat round dense icon="ph ph-arrow-left" @click="goBack" aria-label="Go back" />
         <div class="col text-subtitle1 text-weight-bold ellipsis min-width-0">
           {{ $t('shop_admin.manual_catalog_order_title', 'Create catalog order') }}
         </div>

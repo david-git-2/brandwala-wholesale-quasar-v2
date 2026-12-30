@@ -6,7 +6,7 @@
           {{ dialogTitle }}
         </div>
         <q-space />
-        <q-btn v-close-popup icon="ph ph-x" flat round dense />
+        <q-btn v-close-popup icon="ph ph-x" flat round dense aria-label="Close" />
       </q-card-section>
 
       <q-card-section class="q-py-md q-gutter-md">

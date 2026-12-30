@@ -60,6 +60,7 @@
                 color="secondary"
                 size="sm"
                 @click.stop="downloadShipmentImages(props.row)"
+                aria-label="Download images from Cloudinary"
               >
                 <q-tooltip>Download images from Cloudinary</q-tooltip>
               </q-btn>
@@ -72,6 +73,7 @@
                 color="warning"
                 size="sm"
                 @click.stop="openDialog(props.row)"
+                aria-label="Edit"
               >
                 <q-tooltip>Edit</q-tooltip>
               </q-btn>
@@ -84,6 +86,7 @@
                 color="negative"
                 size="sm"
                 @click.stop="confirmDelete(props.row)"
+                aria-label="Delete"
               >
                 <q-tooltip>Delete</q-tooltip>
               </q-btn>
@@ -100,7 +103,7 @@
           <div class="text-h6 text-weight-bold">
             {{ editingId ? 'Edit Shipment' : 'New Shipment' }}
           </div>
-          <q-btn flat round dense icon="ph ph-x" v-close-popup />
+          <q-btn flat round dense icon="ph ph-x" v-close-popup aria-label="Close" />
         </q-card-section>
         <q-separator />
         <q-card-section class="q-pt-md q-gutter-md scroll" style="max-height: 65vh">
