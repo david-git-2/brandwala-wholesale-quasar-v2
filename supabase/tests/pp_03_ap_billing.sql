@@ -449,6 +449,168 @@ BEGIN
     );
     PERFORM public.delete_pp_ap_bill_draft(v_tenant_id, (v_ap_res2->>'bill_id')::bigint);
   END;
+
+  -- =========================================================================
+  -- 7. Regression: Changing a batch's origin_order_number must re-sync/clean
+  --    the OLD draft AP bill and NEVER double-bill the batch across two drafts
+  --    (prevents the H&M batch #49 / Bill #8 + Bill #23 double-billing bug).
+  -- =========================================================================
+  DECLARE
+    v_req3_id bigint;
+    v_hm_a_id bigint;
+    v_hm_b_id bigint;
+    v_hm_solo_id bigint;
+    v_hm_b_batch_id bigint;
+    v_hm_solo_batch_id bigint;
+    v_old_draft_id bigint;
+    v_new_draft_id bigint;
+    v_solo_old_draft_id bigint;
+    v_solo_new_draft_id bigint;
+    v_dup_cnt integer;
+  BEGIN
+    PERFORM public._test_pp_auth_customer();
+    v_req3_id := (public.create_pp_purchase_request_draft(v_tenant_id) ->> 'id')::bigint;
+    v_hm_a_id := (public.add_pp_order_line(v_tenant_id, v_req3_id, 'https://www2.hm.com/en_gb/product/a', 1, 'HM Tee A') ->> 'id')::bigint;
+    v_hm_b_id := (public.add_pp_order_line(v_tenant_id, v_req3_id, 'https://www2.hm.com/en_gb/product/b', 1, 'HM Dress B') ->> 'id')::bigint;
+    v_hm_solo_id := (public.add_pp_order_line(v_tenant_id, v_req3_id, 'https://www2.hm.com/en_gb/product/c', 1, 'HM Solo C') ->> 'id')::bigint;
+    PERFORM public.post_pp_purchase_request(v_tenant_id, v_req3_id);
+
+    PERFORM public._test_pp_auth_staff();
+    PERFORM public.update_pp_order_line_staff(
+      p_tenant_id => v_tenant_id, p_line_id => v_hm_a_id, p_unit_price => 10,
+      p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+      p_cart_qty => 1, p_currency_code => 'GBP',
+      p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+    );
+    PERFORM public.update_pp_order_line_staff(
+      p_tenant_id => v_tenant_id, p_line_id => v_hm_b_id, p_unit_price => 18,
+      p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+      p_cart_qty => 1, p_currency_code => 'GBP',
+      p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+    );
+    PERFORM public.update_pp_order_line_staff(
+      p_tenant_id => v_tenant_id, p_line_id => v_hm_solo_id, p_unit_price => 12,
+      p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+      p_cart_qty => 1, p_currency_code => 'GBP',
+      p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+    );
+
+    -- Case 7a: Place A and B under the same origin_order_number 'HM-OLD' -> 1 draft (28 GBP)
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_hm_a_id,
+      p_origin_order_number => 'HM-OLD', p_placed_qty => 1, p_payment_ref => 'CARD-HM', p_web_purchase_price => 10
+    );
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_hm_b_id,
+      p_origin_order_number => 'HM-OLD', p_placed_qty => 1, p_payment_ref => 'CARD-HM', p_web_purchase_price => 18
+    );
+
+    SELECT b.id INTO v_hm_b_batch_id
+    FROM public.pp_purchase_batches b
+    WHERE b.tenant_id = v_tenant_id AND b.order_line_id = v_hm_b_id AND b.deleted_at IS NULL
+    LIMIT 1;
+
+    SELECT b.id INTO v_old_draft_id
+    FROM money_kernel.bills b
+    WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.status = 'draft'
+      AND b.meta->>'pp_origin_order_number' = 'HM-OLD'
+    LIMIT 1;
+
+    IF v_old_draft_id IS NULL OR (SELECT total_amount FROM money_kernel.bills WHERE id = v_old_draft_id) <> 28 THEN
+      RAISE EXCEPTION 'expected HM-OLD draft total 28 before move, got %', (SELECT total_amount FROM money_kernel.bills WHERE id = v_old_draft_id);
+    END IF;
+
+    -- Now fix B's origin_order_number to 'HM-NEW'
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_hm_b_id,
+      p_origin_order_number => 'HM-NEW', p_placed_qty => 1, p_batch_id => v_hm_b_batch_id,
+      p_payment_ref => 'CARD-HM', p_web_purchase_price => 18
+    );
+
+    -- Old draft HM-OLD must shrink to 10 GBP (only A) and must no longer reference B's batch
+    IF (SELECT total_amount FROM money_kernel.bills WHERE id = v_old_draft_id) <> 10 THEN
+      RAISE EXCEPTION 'expected HM-OLD draft to shrink to 10 after moving B to HM-NEW, got %',
+        (SELECT total_amount FROM money_kernel.bills WHERE id = v_old_draft_id);
+    END IF;
+
+    -- New draft HM-NEW must exist with 18 GBP (only B)
+    SELECT b.id INTO v_new_draft_id
+    FROM money_kernel.bills b
+    WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.status = 'draft'
+      AND b.meta->>'pp_origin_order_number' = 'HM-NEW'
+    LIMIT 1;
+
+    IF v_new_draft_id IS NULL OR (SELECT total_amount FROM money_kernel.bills WHERE id = v_new_draft_id) <> 18 THEN
+      RAISE EXCEPTION 'expected HM-NEW draft total 18, got bill_id=% total=%',
+        v_new_draft_id, (SELECT total_amount FROM money_kernel.bills WHERE id = v_new_draft_id);
+    END IF;
+
+    -- Batch B must appear on EXACTLY 1 non-voided AP bill line
+    SELECT count(*) INTO v_dup_cnt
+    FROM money_kernel.bill_lines bl
+    JOIN money_kernel.bills b ON b.id = bl.bill_id AND b.tenant_id = bl.tenant_id
+    WHERE bl.tenant_id = v_tenant_id
+      AND b.kind = 'proxy_purchase_ap'
+      AND b.status <> 'voided'
+      AND bl.source_entity = 'public.pp_purchase_batches'
+      AND bl.source_id = v_hm_b_batch_id::text;
+
+    IF v_dup_cnt <> 1 THEN
+      RAISE EXCEPTION 'expected moved batch % to appear on exactly 1 non-voided AP bill, found %', v_hm_b_batch_id, v_dup_cnt;
+    END IF;
+
+    -- Case 7b: Single-line draft 'HM-SOLO-OLD' moved to 'HM-SOLO-NEW' must remove the empty old draft
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_hm_solo_id,
+      p_origin_order_number => 'HM-SOLO-OLD', p_placed_qty => 1, p_payment_ref => 'CARD-HM', p_web_purchase_price => 12
+    );
+
+    SELECT b.id INTO v_hm_solo_batch_id
+    FROM public.pp_purchase_batches b
+    WHERE b.tenant_id = v_tenant_id AND b.order_line_id = v_hm_solo_id AND b.deleted_at IS NULL
+    LIMIT 1;
+
+    SELECT b.id INTO v_solo_old_draft_id
+    FROM money_kernel.bills b
+    WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.status = 'draft'
+      AND b.meta->>'pp_origin_order_number' = 'HM-SOLO-OLD'
+    LIMIT 1;
+
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_hm_solo_id,
+      p_origin_order_number => 'HM-SOLO-NEW', p_placed_qty => 1, p_batch_id => v_hm_solo_batch_id,
+      p_payment_ref => 'CARD-HM', p_web_purchase_price => 12
+    );
+
+    IF EXISTS (
+      SELECT 1 FROM money_kernel.bills b
+      WHERE b.id = v_solo_old_draft_id AND b.status <> 'voided'
+    ) THEN
+      RAISE EXCEPTION 'expected empty HM-SOLO-OLD draft bill % to be deleted when its sole batch moved', v_solo_old_draft_id;
+    END IF;
+
+    SELECT b.id INTO v_solo_new_draft_id
+    FROM money_kernel.bills b
+    WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.status = 'draft'
+      AND b.meta->>'pp_origin_order_number' = 'HM-SOLO-NEW'
+    LIMIT 1;
+
+    IF v_solo_new_draft_id IS NULL OR (SELECT total_amount FROM money_kernel.bills WHERE id = v_solo_new_draft_id) <> 12 THEN
+      RAISE EXCEPTION 'expected HM-SOLO-NEW draft total 12, got bill_id=% total=%',
+        v_solo_new_draft_id, (SELECT total_amount FROM money_kernel.bills WHERE id = v_solo_new_draft_id);
+    END IF;
+
+    -- Case 8: Duplicate manual create_pp_ap_bill_from_lines with fresh nonce on auto-drafted line must fail
+    BEGIN
+      PERFORM public.create_pp_ap_bill_from_lines(
+        v_tenant_id, ARRAY[v_hm_a_id], 'GBP', 'Duplicate fresh nonce', NULL, NULL, 0, 0, 0, gen_random_uuid()
+      );
+      RAISE EXCEPTION 'expected duplicate AP bill creation with fresh nonce on auto-drafted line to fail';
+    EXCEPTION
+      WHEN OTHERS THEN
+        IF SQLERRM NOT ILIKE '%has no remaining billable quantity%' THEN RAISE; END IF;
+    END;
+  END;
 END $$;
 
 SELECT ok(true, 'AP billing, cargo AP bills, and void_pp_store_ap_bill invariants passed');

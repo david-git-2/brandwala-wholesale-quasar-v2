@@ -166,6 +166,19 @@ export type PpShipmentPnlRelatedBill = {
   bdt_amount: number;
 };
 
+export type PpShipmentPnlBillAllocationItem = {
+  order_line_id: number | null;
+  sku: string | null;
+  image_url: string | null;
+  description: string;
+  in_shipment: boolean;
+  qty: number;
+  bill_qty: number;
+  source_amount: number;
+  bdt_amount: number;
+  status: string;
+};
+
 export type PpShipmentPnlBillRow = {
   id: number;
   kind: string;
@@ -176,6 +189,10 @@ export type PpShipmentPnlBillRow = {
   currency_code: string;
   total_amount: number;
   bdt_amount: number;
+  allocated_source_amount: number;
+  allocated_bdt_amount: number;
+  is_partial_shipment: boolean;
+  allocation_items: PpShipmentPnlBillAllocationItem[];
   fx_rate?: number | null;
   weight_kg?: number | null;
   cargo_rate_per_kg?: number | null;
@@ -183,6 +200,19 @@ export type PpShipmentPnlBillRow = {
   paid_amount: number;
   due_amount: number;
   related_bills?: PpShipmentPnlRelatedBill[];
+};
+
+export type PpShipmentPnlFxBreakdown = {
+  weighted_ap_fx: number;
+  store_ap_fx: number | null;
+  store_ap_source: number;
+  store_ap_bdt: number;
+  cargo_ap_fx: number | null;
+  cargo_ap_source: number;
+  cargo_ap_bdt: number;
+  total_ap_source: number;
+  total_ap_bdt: number;
+  ar_fx: number | null;
 };
 
 export type PpShipmentPnlStoreExtraRow = {
@@ -206,6 +236,7 @@ export type PpShipmentPnlReport = {
   cargo_partner_name: string | null;
   source_currency: string;
   settlement_fx_rate: number;
+  fx_breakdown: PpShipmentPnlFxBreakdown | null;
   actual_weight_kg: number;
   boxed_weight_kg: number;
   billed_weight_kg: number;

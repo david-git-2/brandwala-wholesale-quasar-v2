@@ -421,6 +421,25 @@ const getShipmentPnlReport = async (
       currency_code: typeof x.currency_code === 'string' ? x.currency_code : 'BDT',
       total_amount: Number(x.total_amount ?? 0),
       bdt_amount: Number(x.bdt_amount ?? 0),
+      allocated_source_amount: Number(x.allocated_source_amount ?? x.total_amount ?? 0),
+      allocated_bdt_amount: Number(x.allocated_bdt_amount ?? x.bdt_amount ?? 0),
+      is_partial_shipment: Boolean(x.is_partial_shipment),
+      allocation_items: Array.isArray(x.allocation_items)
+        ? x.allocation_items
+            .filter((it): it is Record<string, unknown> => it != null && typeof it === 'object')
+            .map((it) => ({
+              order_line_id: it.order_line_id == null ? null : Number(it.order_line_id),
+              sku: typeof it.sku === 'string' ? it.sku : null,
+              image_url: typeof it.image_url === 'string' ? it.image_url : null,
+              description: typeof it.description === 'string' ? it.description : 'Item',
+              in_shipment: Boolean(it.in_shipment),
+              qty: Number(it.qty ?? 0),
+              bill_qty: Number(it.bill_qty ?? 0),
+              source_amount: Number(it.source_amount ?? 0),
+              bdt_amount: Number(it.bdt_amount ?? 0),
+              status: typeof it.status === 'string' ? it.status : '',
+            }))
+        : [],
       fx_rate: x.fx_rate == null ? null : Number(x.fx_rate),
       weight_kg: x.weight_kg == null ? null : Number(x.weight_kg),
       cargo_rate_per_kg: x.cargo_rate_per_kg == null ? null : Number(x.cargo_rate_per_kg),
@@ -454,6 +473,25 @@ const getShipmentPnlReport = async (
       bdt_amount: Number(x.bdt_amount ?? 0),
     }));
 
+  const fxRaw =
+    r.fx_breakdown != null && typeof r.fx_breakdown === 'object'
+      ? (r.fx_breakdown as Record<string, unknown>)
+      : null;
+  const fx_breakdown = fxRaw
+    ? {
+        weighted_ap_fx: Number(fxRaw.weighted_ap_fx ?? r.settlement_fx_rate ?? 0),
+        store_ap_fx: fxRaw.store_ap_fx == null ? null : Number(fxRaw.store_ap_fx),
+        store_ap_source: Number(fxRaw.store_ap_source ?? 0),
+        store_ap_bdt: Number(fxRaw.store_ap_bdt ?? 0),
+        cargo_ap_fx: fxRaw.cargo_ap_fx == null ? null : Number(fxRaw.cargo_ap_fx),
+        cargo_ap_source: Number(fxRaw.cargo_ap_source ?? 0),
+        cargo_ap_bdt: Number(fxRaw.cargo_ap_bdt ?? 0),
+        total_ap_source: Number(fxRaw.total_ap_source ?? 0),
+        total_ap_bdt: Number(fxRaw.total_ap_bdt ?? 0),
+        ar_fx: fxRaw.ar_fx == null ? null : Number(fxRaw.ar_fx),
+      }
+    : null;
+
   return {
     tenant_id: Number(r.tenant_id ?? tenantId),
     shipment_id: Number(r.shipment_id ?? shipmentId),
@@ -463,6 +501,7 @@ const getShipmentPnlReport = async (
     cargo_partner_name: typeof r.cargo_partner_name === 'string' ? r.cargo_partner_name : null,
     source_currency: typeof r.source_currency === 'string' ? r.source_currency : 'GBP',
     settlement_fx_rate: Number(r.settlement_fx_rate ?? 0),
+    fx_breakdown,
     actual_weight_kg: Number(r.actual_weight_kg ?? 0),
     boxed_weight_kg: Number(r.boxed_weight_kg ?? 0),
     billed_weight_kg: Number(r.billed_weight_kg ?? 0),

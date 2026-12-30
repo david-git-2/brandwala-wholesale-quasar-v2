@@ -238,6 +238,104 @@ BEGIN
     WHEN SQLSTATE '42501' THEN NULL;
   END;
   RESET ROLE;
+
+  -- =========================================================================
+  -- 5. Shipment P&L report: weighted AP FX breakdown & partial-shipment AP allocation
+  -- =========================================================================
+  DECLARE
+    v_pnl jsonb;
+    v_ap_bill_elem jsonb;
+    v_req2_id bigint;
+    v_ship_line_a bigint;
+    v_unship_line_b bigint;
+    v_batch_a bigint;
+    v_ship2_id bigint;
+    v_split_ap_id bigint;
+    v_cargo_ap_id bigint;
+    v_cargo_group_id bigint := (v_ctx ->> 'cargo_group_id')::bigint;
+  BEGIN
+    PERFORM public._test_pp_auth_customer();
+    v_req2_id := (public.create_pp_purchase_request_draft(v_tenant_id) ->> 'id')::bigint;
+    v_ship_line_a := (public.add_pp_order_line(v_tenant_id, v_req2_id, 'https://hm.com/uk/a', 1, 'Shipped A') ->> 'id')::bigint;
+    v_unship_line_b := (public.add_pp_order_line(v_tenant_id, v_req2_id, 'https://hm.com/uk/b', 1, 'Unshipped B') ->> 'id')::bigint;
+    PERFORM public.post_pp_purchase_request(v_tenant_id, v_req2_id);
+
+    PERFORM public._test_pp_auth_staff();
+    PERFORM public.update_pp_order_line_staff(
+      p_tenant_id => v_tenant_id, p_line_id => v_ship_line_a, p_unit_price => 40,
+      p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+      p_cart_qty => 1, p_currency_code => 'GBP',
+      p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+    );
+    PERFORM public.update_pp_order_line_staff(
+      p_tenant_id => v_tenant_id, p_line_id => v_unship_line_b, p_unit_price => 20,
+      p_pp_supplier_group_id => v_supp_group_id, p_placement_status => 'added_to_cart',
+      p_cart_qty => 1, p_currency_code => 'GBP',
+      p_patch_fields => ARRAY['unit_price', 'pp_supplier_group_id', 'placement_status', 'cart_qty', 'currency_code']
+    );
+
+    -- Both lines share the same store order 'HM-SPLIT-1' -> 1 AP bill (40 + 20 = 60 GBP)
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_ship_line_a,
+      p_origin_order_number => 'HM-SPLIT-1', p_placed_qty => 1, p_payment_ref => 'CARD-S', p_web_purchase_price => 40
+    );
+    PERFORM public.upsert_pp_order_line_purchase_batch(
+      p_tenant_id => v_tenant_id, p_order_line_id => v_unship_line_b,
+      p_origin_order_number => 'HM-SPLIT-1', p_placed_qty => 1, p_payment_ref => 'CARD-S', p_web_purchase_price => 20
+    );
+
+    SELECT b.id INTO v_batch_a FROM public.pp_purchase_batches b WHERE b.order_line_id = v_ship_line_a AND b.deleted_at IS NULL LIMIT 1;
+    SELECT b.id INTO v_split_ap_id
+    FROM money_kernel.bills b
+    WHERE b.tenant_id = v_tenant_id AND b.kind = 'proxy_purchase_ap' AND b.meta->>'pp_origin_order_number' = 'HM-SPLIT-1'
+    LIMIT 1;
+
+    -- Stamp Store AP FX = 167, Cargo AP FX = 164
+    UPDATE money_kernel.bills
+    SET meta = meta || jsonb_build_object('books_exchange_rate', 167)
+    WHERE id = v_split_ap_id;
+    PERFORM public.rpc_issue_bill(v_tenant_id, v_split_ap_id);
+
+    -- Receive and ship ONLY Line A (40 GBP) in Shipment 2; Line B (20 GBP) stays unshipped
+    PERFORM public.receive_pp_origin_parcel(
+      v_tenant_id,
+      public._test_pp_parcel_id_for_batch(v_tenant_id, v_batch_a),
+      jsonb_build_array(jsonb_build_object('purchase_batch_id', v_batch_a, 'received_qty', 1, 'item_condition', 'good'))
+    );
+    v_ship2_id := (public.create_pp_shipment(v_tenant_id, 'Split Bill Flight', v_cargo_group_id) ->> 'id')::bigint;
+    PERFORM public.add_pp_shipment_lines(v_tenant_id, v_ship2_id, jsonb_build_array(jsonb_build_object('order_line_id', v_ship_line_a, 'qty', 1)));
+
+    -- Cargo AP bill = 10 GBP @ 164 -> total allocated AP = 40*167 + 10*164 = 6680 + 1640 = 8320 BDT / 50 GBP = 166.40
+    v_cargo_ap_id := (public.create_pp_cargo_bill_from_shipment(
+      v_tenant_id, v_ship2_id, 10, 'GBP', 'Split cargo', current_date, 'CWH-SPLIT'
+    ) ->> 'bill_id')::bigint;
+    UPDATE money_kernel.bills
+    SET meta = meta || jsonb_build_object('books_exchange_rate', 164)
+    WHERE id = v_cargo_ap_id;
+    PERFORM public.rpc_issue_bill(v_tenant_id, v_cargo_ap_id);
+
+    v_pnl := public.get_pp_shipment_pnl_report(v_tenant_id, v_ship2_id, true);
+
+    IF (v_pnl ->> 'settlement_fx_rate')::numeric <> 166.4 THEN
+      RAISE EXCEPTION 'expected weighted settlement_fx_rate = 166.4, got % (fx_breakdown=%)',
+        v_pnl ->> 'settlement_fx_rate', v_pnl -> 'fx_breakdown';
+    END IF;
+    IF (v_pnl #>> '{fx_breakdown,store_ap_fx}')::numeric <> 167
+       OR (v_pnl #>> '{fx_breakdown,cargo_ap_fx}')::numeric <> 164 THEN
+      RAISE EXCEPTION 'expected fx_breakdown store=167 cargo=164, got %', v_pnl -> 'fx_breakdown';
+    END IF;
+
+    SELECT elem INTO v_ap_bill_elem
+    FROM jsonb_array_elements(v_pnl -> 'bills_json') elem
+    WHERE (elem ->> 'id')::bigint = v_split_ap_id;
+
+    IF (v_ap_bill_elem ->> 'is_partial_shipment')::boolean IS DISTINCT FROM true
+       OR (v_ap_bill_elem ->> 'allocated_source_amount')::numeric <> 40
+       OR (v_ap_bill_elem ->> 'allocated_bdt_amount')::numeric <> 6680
+       OR (v_ap_bill_elem ->> 'bdt_amount')::numeric <> 10020 THEN
+      RAISE EXCEPTION 'expected partial shipment AP bill alloc=40 GBP / 6680 BDT (full 10020 BDT), got %', v_ap_bill_elem;
+    END IF;
+  END;
 END $$;
 
 SELECT ok(true, 'Billing snapshots, reconciliation report, portal summaries & RLS isolation passed');

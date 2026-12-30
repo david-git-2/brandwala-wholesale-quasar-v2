@@ -179,6 +179,20 @@
 
       <template v-else>
         <div class="column no-wrap col min-h-0">
+          <div
+            v-if="appliedLineFilters.order_line_id != null"
+            class="row items-center q-gutter-xs q-mb-xs shrink-0"
+          >
+            <q-chip
+              dense
+              removable
+              outline
+              color="primary"
+              class="font-mono"
+              :label="`Order Line PP-${appliedLineFilters.order_line_id}`"
+              @remove="clearOrderLineIdFilter"
+            />
+          </div>
           <TfSkeletonRows v-if="orderLinesQuery.isPending.value" :rows="6" :cols="1" />
           <TfEmptyState
             v-else-if="!orderLines.length"
@@ -612,7 +626,10 @@ const onImportExcelSubmit = async (items: PpOrderLineExcelImportItem[]) => {
   importExcelRequestId.value = null;
 };
 
-const orderLineListRef = ref<{ clearSelection: () => void } | null>(null);
+const orderLineListRef = ref<{
+  clearSelection: () => void;
+  selectAndScrollToLine: (lineId: number) => void | Promise<void>;
+} | null>(null);
 const showLineDialog = ref(false);
 const editingLine = ref<PpOrderLine | null>(null);
 const updatingLineId = ref<number | null>(null);
@@ -630,6 +647,34 @@ const startEditLine = (line: PpOrderLine) => {
   editingLine.value = line;
   showLineDialog.value = true;
 };
+
+const clearOrderLineIdFilter = () => {
+  appliedLineFilters.value = { ...appliedLineFilters.value, order_line_id: null };
+  draftLineFilters.value = { ...draftLineFilters.value, order_line_id: null };
+  orderLineListRef.value?.clearSelection();
+};
+
+watch(
+  [
+    () => appliedLineFilters.value.order_line_id,
+    () => orderLinesQuery.items.value,
+    () => orderLinesQuery.hasNextPage.value,
+    () => orderLinesQuery.isFetchingNextPage.value,
+  ],
+  ([targetId, items, hasNext, isFetchingNext]) => {
+    if (targetId == null) return;
+    if (activeTab.value !== 'lines') {
+      activeTab.value = 'lines';
+    }
+    const found = items.find((l) => l.id === targetId);
+    if (found) {
+      void orderLineListRef.value?.selectAndScrollToLine(found.id);
+    } else if (hasNext && !isFetchingNext) {
+      void orderLinesQuery.fetchNextPage();
+    }
+  },
+  { immediate: true },
+);
 
 const onPatchLine = async (payload: PpStaffOrderLineUpdatePayload) => {
   updatingLineId.value = payload.lineId;

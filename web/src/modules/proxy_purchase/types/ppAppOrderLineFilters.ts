@@ -51,6 +51,7 @@ export const PP_APP_ORDER_LINE_STATUS_OPTIONS: Array<{
 ];
 
 export type PpAppOrderLineListFilters = {
+  order_line_id: number | null;
   pp_customer_group_id: number | null;
   pp_supplier_group_id: number | null;
   shipment_id: number | null;
@@ -68,6 +69,7 @@ export type PpAppOrderLineListFilters = {
 };
 
 export const emptyPpAppOrderLineListFilters = (): PpAppOrderLineListFilters => ({
+  order_line_id: null,
   pp_customer_group_id: null,
   pp_supplier_group_id: null,
   shipment_id: null,
@@ -117,6 +119,7 @@ export function ppAppOrderLineRequestFilterLabel(
 
 export function countActivePpAppOrderLineFilters(filters: PpAppOrderLineListFilters): number {
   let count = 0;
+  if (filters.order_line_id != null) count += 1;
   if (filters.pp_customer_group_id != null) count += 1;
   if (filters.pp_supplier_group_id != null) count += 1;
   if (filters.shipment_id != null) count += 1;
@@ -136,13 +139,17 @@ export function filterPpOrderLines(
   lines: PpOrderLine[],
   filters: PpAppOrderLineListFilters,
 ): PpOrderLine[] {
+  const orderLineId = filters.order_line_id;
   const orderNeedle = filters.order_number.trim().toLowerCase();
   const trackingNeedle = filters.tracking_number.trim().toLowerCase();
-  if (!orderNeedle && !trackingNeedle) {
+  if (orderLineId == null && !orderNeedle && !trackingNeedle) {
     return lines;
   }
 
   return lines.filter((line) => {
+    if (orderLineId != null && line.id !== orderLineId) {
+      return false;
+    }
     if (orderNeedle) {
       const batchMatch = (line.purchase_batches ?? []).some((b) =>
         b.origin_order_number.toLowerCase().includes(orderNeedle),
@@ -167,6 +174,7 @@ export function serializePpAppOrderLineListFilters(
   filters: PpAppOrderLineListFilters,
 ): string {
   return JSON.stringify({
+    ol: filters.order_line_id,
     c: filters.pp_customer_group_id,
     s: filters.pp_supplier_group_id,
     sh: filters.shipment_id,
@@ -183,6 +191,7 @@ export function serializePpAppOrderLineListFilters(
 }
 
 export const PP_APP_ORDER_LINE_FILTER_QUERY_KEYS = [
+  'line',
   'customer',
   'supplier',
   'shipment',
@@ -250,6 +259,7 @@ export function ppAppOrderLineFiltersFromQuery(query: LocationQuery): {
   const groupRaw = queryScalar(query.group);
   return {
     filters: {
+      order_line_id: parseId(queryScalar(query.line)),
       pp_customer_group_id: parseId(queryScalar(query.customer)),
       pp_supplier_group_id: parseId(queryScalar(query.supplier)),
       shipment_id: parseId(queryScalar(query.shipment)),
@@ -272,6 +282,7 @@ export function ppAppOrderLineFiltersToQuery(
   groupBy: PpAppOrderLineGroupBy,
 ): Record<string, string | undefined> {
   return {
+    line: filters.order_line_id != null ? String(filters.order_line_id) : undefined,
     customer: filters.pp_customer_group_id != null ? String(filters.pp_customer_group_id) : undefined,
     supplier: filters.pp_supplier_group_id != null ? String(filters.pp_supplier_group_id) : undefined,
     shipment: filters.shipment_id != null ? String(filters.shipment_id) : undefined,

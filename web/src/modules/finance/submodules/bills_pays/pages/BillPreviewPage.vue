@@ -195,7 +195,7 @@
         </div>
       </template>
 
-      <template v-else-if="isApBill && !isManualComposeApBill">
+      <template v-else-if="isApBill && !isManualComposeApBill && !isProxyPurchaseApBill">
         <ApBillPaper
           :channel-meta="bill.channel_meta"
           :ap-kind="bill.source_key ?? bill.ap_kind"
@@ -265,7 +265,7 @@
               <th v-if="showLineImages" class="text-left" style="width: 56px">Image</th>
               <th class="text-left">Item</th>
               <th class="text-right">Qty</th>
-              <th class="text-right">Sell</th>
+              <th class="text-right">{{ isProxyPurchaseApBill ? 'Rate' : 'Sell' }}</th>
               <th v-if="totalLineDiscounts > 0" class="text-right">Discount</th>
               <th class="text-right">Total</th>
             </tr>
@@ -559,6 +559,11 @@ const isApBill = computed(() => bill.value?.invoice_type === 'ap');
 const isManualComposeApBill = computed(
   () => isApBill.value && bill.value?.source_type === 'compose',
 );
+const isProxyPurchaseApBill = computed(
+  () =>
+    isApBill.value &&
+    String(bill.value?.source_type ?? '').trim().toLowerCase() === 'proxy_purchase',
+);
 
 const billDocumentKind = computed(() => {
   const b = bill.value as { document_kind?: string } | undefined;
@@ -644,7 +649,12 @@ const lines = computed((): GlobalInvoiceItemRow[] => {
   const fromQuery = itemsQuery.data.value;
   if (fromQuery?.length) return fromQuery;
   const id = billId.value;
-  if (bundle?.billLines?.length && id != null && !isApBill.value && !isAdjustmentBill.value) {
+  if (
+    bundle?.billLines?.length &&
+    id != null &&
+    (!isApBill.value || isProxyPurchaseApBill.value) &&
+    !isAdjustmentBill.value
+  ) {
     return kernelBillLinesToStockRows(bundle.billLines, id);
   }
   return fromQuery ?? [];
@@ -685,7 +695,7 @@ const billTotalInWords = computed(() =>
 );
 
 function formatDeskAmount(value: number | string | null | undefined): string {
-  if (isApBill.value) return formatAmountBdt(value);
+  if (isApBill.value && !isProxyPurchaseApBill.value) return formatAmountBdt(value);
   return formatSettlementCurrencyAmount(value, billCurrencyCode.value);
 }
 

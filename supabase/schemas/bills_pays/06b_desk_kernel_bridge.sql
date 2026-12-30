@@ -502,7 +502,11 @@ BEGIN
       'product_id', coalesce(bl.product_id, gsi.product_id),
       'shipment_item_id', bl.shipment_item_id,
       'shipment_id', bl.shipment_id,
-      'image_url', coalesce(nullif(trim(gsi.image_url), ''), nullif(trim(p.image_url), '')),
+      'image_url', coalesce(
+        nullif(trim(gsi.image_url), ''),
+        nullif(trim(p.image_url), ''),
+        nullif(trim(ppol.image_url), '')
+      ),
       'sku', CASE
         WHEN bl.global_stock_id IS NOT NULL AND bl.global_stock_id > 0 THEN
           public.format_global_stock_sku(
@@ -514,6 +518,8 @@ BEGIN
             t.name,
             gs.grade_tag_id
           )
+        WHEN ppol.id IS NOT NULL THEN
+          'PP-' || ppol.id::text
         ELSE NULL
       END,
       'meta', coalesce(bl.meta, '{}'::jsonb)
@@ -526,6 +532,22 @@ BEGIN
   LEFT JOIN public.global_shipment_items gsi ON gsi.id = coalesce(bl.shipment_item_id, gs.shipment_item_id)
   LEFT JOIN public.tags t ON t.id = gs.grade_tag_id
   LEFT JOIN public.products p ON p.id = coalesce(bl.product_id, gsi.product_id)
+  LEFT JOIN public.pp_purchase_batches ppb
+    ON bl.source_entity IN ('public.pp_purchase_batches', 'pp_purchase_batches')
+   AND ppb.id = NULLIF(bl.source_id, '')::bigint
+   AND ppb.tenant_id = v_parent_id
+  LEFT JOIN public.pp_shipment_line psl
+    ON bl.source_entity IN ('public.pp_shipment_line', 'pp_shipment_line')
+   AND psl.id = NULLIF(bl.source_id, '')::bigint
+   AND psl.tenant_id = v_parent_id
+  LEFT JOIN public.pp_order_lines ppol
+    ON ppol.tenant_id = v_parent_id
+   AND ppol.id = COALESCE(
+     NULLIF(bl.meta->>'pp_order_line_id', '')::bigint,
+     ppb.order_line_id,
+     psl.order_line_id,
+     CASE WHEN bl.source_entity IN ('public.pp_order_lines', 'pp_order_lines') THEN NULLIF(bl.source_id, '')::bigint END
+   )
   WHERE bl.bill_id = p_bill_id AND bl.tenant_id = v_parent_id;
 
   SELECT COALESCE(jsonb_agg(

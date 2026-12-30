@@ -133,6 +133,7 @@
             <div
               v-for="line in block.lines"
               :key="line.id"
+              :data-order-line-id="line.id"
               class="pp-app-order-line-table__body-row"
               :class="{ 'pp-app-order-line-table__body-row--selected': selectedSet.has(line.id) }"
             >
@@ -170,7 +171,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import '../../styles/ppOrderLinePlacementTones.css';
 import ExcelTableScrollFooter from 'src/components/ui/ExcelTableScrollFooter.vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -455,6 +456,15 @@ defineExpose({
   clearSelection: () => {
     selectedIds.value = [];
     resetBulkDrafts();
+  },
+  selectAndScrollToLine: async (lineId: number) => {
+    selectedIds.value = [lineId];
+    await nextTick();
+    const container = getTableScrollContainer();
+    const rowEl =
+      container?.querySelector<HTMLElement>(`[data-order-line-id="${lineId}"]`) ??
+      document.querySelector<HTMLElement>(`[data-order-line-id="${lineId}"]`);
+    rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   },
 });
 </script>

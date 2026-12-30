@@ -37,18 +37,126 @@
                 Weight: {{ shipmentHeader.totalWeightKg.toFixed(2) }} kg
               </span>
               <span>·</span>
-              <span class="font-mono">
-                FX: {{ summary.sourceCurrency }} 1 = {{ fmtBdt(summary.settlementFxRate) }}
+              <span class="row items-center inline-flex q-gutter-xs">
+                <span class="font-mono">
+                  FX: {{ summary.sourceCurrency }} 1 = {{ fmtBdt(summary.settlementFxRate) }}
+                </span>
+                <TfBtn
+                  variant="icon"
+                  icon="ph ph-info"
+                  size="sm"
+                  aria-label="View FX rate breakdown"
+                >
+                  <q-tooltip>See weighted AP &amp; AR FX rates</q-tooltip>
+                  <q-menu anchor="bottom left" self="top left" :offset="[0, 6]">
+                    <div class="q-pa-sm" style="min-width: 320px; max-width: 400px">
+                      <div class="text-caption text-weight-bold q-mb-xs">
+                        FX Rate Breakdown ({{ summary.sourceCurrency }} → BDT)
+                      </div>
+                      <q-list dense separator>
+                        <q-item v-if="fxBreakdown && fxBreakdown.store_ap_source > 0" dense>
+                          <q-item-section>
+                            <q-item-label class="text-caption">Store AP Bills</q-item-label>
+                            <q-item-label caption class="font-mono">
+                              {{ summary.sourceCurrency }} {{ fxBreakdown.store_ap_source.toFixed(2) }}
+                              @ {{ fxBreakdown.store_ap_fx?.toFixed(2) ?? '—' }}
+                            </q-item-label>
+                          </q-item-section>
+                          <q-item-section side class="font-mono text-caption text-weight-medium">
+                            {{ fmtBdt(fxBreakdown.store_ap_bdt) }}
+                          </q-item-section>
+                        </q-item>
+                        <q-item v-if="fxBreakdown && fxBreakdown.cargo_ap_source > 0" dense>
+                          <q-item-section>
+                            <q-item-label class="text-caption">Cargo AP Bill</q-item-label>
+                            <q-item-label caption class="font-mono">
+                              {{ summary.sourceCurrency }} {{ fxBreakdown.cargo_ap_source.toFixed(2) }}
+                              @ {{ fxBreakdown.cargo_ap_fx?.toFixed(2) ?? '—' }}
+                            </q-item-label>
+                          </q-item-section>
+                          <q-item-section side class="font-mono text-caption text-weight-medium">
+                            {{ fmtBdt(fxBreakdown.cargo_ap_bdt) }}
+                          </q-item-section>
+                        </q-item>
+                        <q-item dense>
+                          <q-item-section>
+                            <q-item-label class="text-caption text-weight-medium">Weighted AP FX</q-item-label>
+                            <q-item-label v-if="fxBreakdown && fxBreakdown.total_ap_source > 0" caption class="font-mono">
+                              {{ fmtBdt(fxBreakdown.total_ap_bdt) }} ÷ {{ summary.sourceCurrency }} {{ fxBreakdown.total_ap_source.toFixed(2) }}
+                            </q-item-label>
+                          </q-item-section>
+                          <q-item-section side class="font-mono text-caption text-weight-bold text-primary">
+                            {{ summary.settlementFxRate.toFixed(2) }}
+                          </q-item-section>
+                        </q-item>
+                        <q-item v-if="fxBreakdown && fxBreakdown.ar_fx != null" dense>
+                          <q-item-section>
+                            <q-item-label class="text-caption">Customer AR FX</q-item-label>
+                            <q-item-label
+                              v-if="fxBreakdown.store_ap_fx != null && Math.abs(fxBreakdown.store_ap_fx - fxBreakdown.ar_fx) >= 0.01"
+                              caption
+                            >
+                              Store AP paid {{ (fxBreakdown.store_ap_fx - fxBreakdown.ar_fx) >= 0 ? '+' : '' }}{{ (fxBreakdown.store_ap_fx - fxBreakdown.ar_fx).toFixed(2) }} vs AR rate
+                            </q-item-label>
+                          </q-item-section>
+                          <q-item-section side class="font-mono text-caption text-weight-medium">
+                            {{ fxBreakdown.ar_fx.toFixed(2) }}
+                          </q-item-section>
+                        </q-item>
+                      </q-list>
+                    </div>
+                  </q-menu>
+                </TfBtn>
               </span>
             </div>
           </div>
 
           <div class="header-right">
             <div class="timeline-meta">
-              <div>
-                Billed AR Weight:
-                <strong class="font-mono">{{ summary.billedWeightKg.toFixed(2) }} kg</strong>
-                <span class="muted-text"> ({{ weightDeltaLabel }})</span>
+              <div class="row items-center justify-end inline-flex q-gutter-xs">
+                <span>
+                  Billed AR Weight:
+                  <strong class="font-mono">{{ summary.billedWeightKg.toFixed(2) }} kg</strong>
+                  <span class="muted-text"> ({{ weightDeltaLabel }})</span>
+                </span>
+                <TfBtn
+                  variant="icon"
+                  icon="ph ph-info"
+                  size="sm"
+                  aria-label="View weight reconciliation"
+                >
+                  <q-tooltip>Compare actual, boxed &amp; billed weights</q-tooltip>
+                  <q-menu anchor="bottom right" self="top right" :offset="[0, 6]">
+                    <div class="q-pa-sm" style="min-width: 280px; max-width: 360px">
+                      <div class="text-caption text-weight-bold q-mb-xs">
+                        Weight Reconciliation
+                      </div>
+                      <q-list dense separator>
+                        <q-item dense>
+                          <q-item-section><q-item-label class="text-caption">Actual Cargo Weight</q-item-label></q-item-section>
+                          <q-item-section side class="font-mono text-caption">{{ shipmentHeader.totalWeightKg.toFixed(2) }} kg</q-item-section>
+                        </q-item>
+                        <q-item dense>
+                          <q-item-section><q-item-label class="text-caption">Packed Boxed Weight</q-item-label></q-item-section>
+                          <q-item-section side class="font-mono text-caption">{{ summary.boxedWeightKg.toFixed(2) }} kg</q-item-section>
+                        </q-item>
+                        <q-item dense>
+                          <q-item-section><q-item-label class="text-caption">Billed AR Cargo Weight</q-item-label></q-item-section>
+                          <q-item-section side class="font-mono text-caption text-weight-bold">{{ summary.billedWeightKg.toFixed(2) }} kg</q-item-section>
+                        </q-item>
+                        <q-item dense>
+                          <q-item-section>
+                            <q-item-label class="text-caption">Delta (Actual − Billed)</q-item-label>
+                            <q-item-label v-if="Math.abs(shipmentHeader.totalWeightKg - summary.billedWeightKg) >= 0.005" caption>
+                              Billed weight differs from cargo partner weight
+                            </q-item-label>
+                          </q-item-section>
+                          <q-item-section side class="font-mono text-caption">{{ weightDeltaLabel }}</q-item-section>
+                        </q-item>
+                      </q-list>
+                    </div>
+                  </q-menu>
+                </TfBtn>
               </div>
               <div class="muted-text q-mt-xs">
                 {{ summary.billedUnits }}/{{ summary.totalUnits }} units AR-billed
@@ -88,15 +196,88 @@
       <section class="section-block hairline-b">
         <div class="kpi-grid">
           <div class="kpi-item">
-            <div class="kpi-label">Total Cost (AP + Loss)</div>
+            <div class="kpi-label row items-center q-gutter-xs">
+              <span>Total Cost (AP + Loss)</span>
+              <TfBtn variant="icon" icon="ph ph-info" size="sm" aria-label="Explain total cost">
+                <q-tooltip>See cost formula &amp; bill allocation</q-tooltip>
+                <q-menu anchor="bottom left" self="top left" :offset="[0, 6]">
+                  <div class="q-pa-sm" style="min-width: 300px; max-width: 380px">
+                    <div class="text-caption text-weight-bold q-mb-xs">Total Cost Breakdown</div>
+                    <q-list dense separator>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">AP Product Items</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtBdt(summary.apItemsBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">AP Store Extras</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtBdt(summary.apExtrasBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">AP Cargo</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtBdt(summary.apCargoBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item v-if="summary.lossDamageCostBdt > 0" dense>
+                        <q-item-section><q-item-label class="text-caption">Unrecovered Loss / Damage</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption text-negative">{{ fmtBdt(summary.lossDamageCostBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption text-weight-bold">Total Shipment Cost</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption text-weight-bold">{{ fmtBdt(summary.totalCostBdt + summary.lossDamageCostBdt) }}</q-item-section>
+                      </q-item>
+                    </q-list>
+                    <div v-if="partialApDeltaBdt > 0.05" class="text-caption text-warning q-mt-xs">
+                      Linked AP bills total {{ fmtBdt(fullLinkedApBdt) }} ({{ fmtBdt(partialApDeltaBdt) }} belongs to items outside this shipment).
+                    </div>
+                  </div>
+                </q-menu>
+              </TfBtn>
+            </div>
             <div class="kpi-value font-mono">{{ fmtBdt(summary.totalCostBdt + summary.lossDamageCostBdt) }}</div>
             <div class="kpi-sub">
-              Items {{ fmtBdt(summary.apItemsBdt) }} · Extras {{ fmtBdt(summary.apExtrasBdt) }}
+              Items {{ fmtBdt(summary.apItemsBdt) }} · Extras {{ fmtBdt(summary.apExtrasBdt) }} · Cargo {{ fmtBdt(summary.apCargoBdt) }}
             </div>
           </div>
 
           <div class="kpi-item">
-            <div class="kpi-label">Total Revenue (AR)</div>
+            <div class="kpi-label row items-center q-gutter-xs">
+              <span>Total Revenue (AR)</span>
+              <TfBtn variant="icon" icon="ph ph-info" size="sm" aria-label="Explain total revenue">
+                <q-tooltip>See AR revenue &amp; collection breakdown</q-tooltip>
+                <q-menu anchor="bottom left" self="top left" :offset="[0, 6]">
+                  <div class="q-pa-sm" style="min-width: 300px; max-width: 380px">
+                    <div class="text-caption text-weight-bold q-mb-xs">Total Revenue Breakdown</div>
+                    <q-list dense separator>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">AR Product Items</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtBdt(summary.arItemsBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">AR Store Extras</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtBdt(summary.arExtrasBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">AR Cargo</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtBdt(summary.arCargoBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption text-weight-bold">Total AR Billed</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption text-weight-bold">{{ fmtBdt(summary.totalRevenueBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption text-positive">Collected</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption text-positive">{{ fmtBdt(summary.collectedBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">Outstanding Due</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption" :class="arDueBdt > 0.01 ? 'text-warning' : ''">
+                          {{ fmtBdt(arDueBdt) }}
+                        </q-item-section>
+                      </q-item>
+                    </q-list>
+                  </div>
+                </q-menu>
+              </TfBtn>
+            </div>
             <div class="kpi-value font-mono">{{ fmtBdt(summary.totalRevenueBdt) }}</div>
             <div class="kpi-sub">
               <span class="text-positive">{{ collectedPct }}% collected</span>
@@ -105,7 +286,44 @@
           </div>
 
           <div class="kpi-item">
-            <div class="kpi-label">Net Profit / Loss</div>
+            <div class="kpi-label row items-center q-gutter-xs">
+              <span>Net Profit / Loss</span>
+              <TfBtn variant="icon" icon="ph ph-info" size="sm" aria-label="Explain net profit">
+                <q-tooltip>See profit bridge formula</q-tooltip>
+                <q-menu anchor="bottom left" self="top left" :offset="[0, 6]">
+                  <div class="q-pa-sm" style="min-width: 300px; max-width: 380px">
+                    <div class="text-caption text-weight-bold q-mb-xs">Net Profit Formula</div>
+                    <q-list dense separator>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">Items Net (AR − AP)</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtSignedBdt(summary.arItemsBdt - summary.apItemsBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">Extras Net (AR − AP)</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtSignedBdt(summary.arExtrasBdt - summary.apExtrasBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section><q-item-label class="text-caption">Cargo Net (AR − AP)</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption">{{ fmtSignedBdt(summary.arCargoBdt - summary.apCargoBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item v-if="summary.lossDamageCostBdt > 0" dense>
+                        <q-item-section><q-item-label class="text-caption">Loss / Damage</q-item-label></q-item-section>
+                        <q-item-section side class="font-mono text-caption text-negative">-{{ fmtBdt(summary.lossDamageCostBdt) }}</q-item-section>
+                      </q-item>
+                      <q-item dense>
+                        <q-item-section>
+                          <q-item-label class="text-caption text-weight-bold">Net Profit</q-item-label>
+                          <q-item-label caption>Margin = {{ summary.marginPct.toFixed(2) }}% of AR</q-item-label>
+                        </q-item-section>
+                        <q-item-section side class="font-mono text-caption text-weight-bold" :class="summary.netProfitBdt >= 0 ? 'text-positive' : 'text-negative'">
+                          {{ fmtSignedBdt(summary.netProfitBdt) }}
+                        </q-item-section>
+                      </q-item>
+                    </q-list>
+                  </div>
+                </q-menu>
+              </TfBtn>
+            </div>
             <div
               class="kpi-value font-mono"
               :class="summary.netProfitBdt >= 0 ? 'text-positive' : 'text-negative'"
@@ -113,7 +331,7 @@
               {{ fmtSignedBdt(summary.netProfitBdt) }}
             </div>
             <div class="kpi-sub">
-              Margin {{ summary.marginPct.toFixed(1) }}% · Loss {{ fmtBdt(summary.lossDamageCostBdt) }}
+              Margin {{ summary.marginPct.toFixed(2) }}% · Loss {{ fmtBdt(summary.lossDamageCostBdt) }}
             </div>
           </div>
 
@@ -421,7 +639,11 @@
           </div>
           <div class="row items-center q-gutter-md text-caption tf-num">
             <span>
-              Total: <strong class="text-weight-bold">{{ fmtBdt(activeTabSummary.totalBdt) }}</strong>
+              {{ activeTabSummary.hasPartial ? 'Shipment Share:' : 'Total:' }}
+              <strong class="text-weight-bold">{{ fmtBdt(activeTabSummary.allocatedBdt) }}</strong>
+            </span>
+            <span v-if="activeTabSummary.hasPartial" class="muted-text">
+              (Full bills: <strong class="text-weight-medium">{{ fmtBdt(activeTabSummary.totalBdt) }}</strong>)
             </span>
             <span class="text-positive">
               Paid: <strong class="text-weight-bold">{{ fmtBdt(activeTabSummary.paidBdt) }}</strong>
@@ -498,7 +720,125 @@
                 <td v-if="activeTab !== 'ar_product_bills'" class="num font-mono">
                   {{ row.rate_display }}
                 </td>
-                <td class="num">{{ row.bdt_display }}</td>
+                <td class="num">
+                  <div class="row items-center justify-end inline-flex q-gutter-xs">
+                    <span>{{ row.is_partial_shipment ? row.allocated_bdt_display : row.bdt_display }}</span>
+                    <template v-if="row.is_partial_shipment">
+                      <q-badge outline color="warning" label="Split" />
+                      <TfBtn
+                        variant="icon"
+                        icon="ph ph-info"
+                        size="sm"
+                        aria-label="Explain split bill allocation"
+                        @click.stop
+                      >
+                        <q-tooltip>Bill includes items outside this shipment</q-tooltip>
+                        <q-menu anchor="bottom right" self="top right" :offset="[0, 6]">
+                          <div class="q-pa-sm" style="min-width: 340px; max-width: 440px" @click.stop>
+                            <div class="text-caption text-weight-bold q-mb-xs">
+                              Split Bill Allocation · {{ row.invoice_no }}
+                            </div>
+                            <q-list dense separator>
+                              <q-item dense>
+                                <q-item-section><q-item-label class="text-caption">This Shipment Share</q-item-label></q-item-section>
+                                <q-item-section side class="font-mono text-caption text-weight-bold">
+                                  {{ row.allocated_source_display }} ({{ row.allocated_bdt_display }})
+                                </q-item-section>
+                              </q-item>
+                              <q-item dense>
+                                <q-item-section><q-item-label class="text-caption">Full Bill Total</q-item-label></q-item-section>
+                                <q-item-section side class="font-mono text-caption">
+                                  {{ row.amount_display }} ({{ row.bdt_display }})
+                                </q-item-section>
+                              </q-item>
+                              <q-item dense>
+                                <q-item-section><q-item-label class="text-caption text-warning">Outside This Shipment</q-item-label></q-item-section>
+                                <q-item-section side class="font-mono text-caption text-warning">
+                                  {{ row.outside_source_display }} ({{ row.outside_bdt_display }})
+                                </q-item-section>
+                              </q-item>
+                            </q-list>
+
+                            <template v-if="row.in_shipment_items.length">
+                              <div class="text-caption text-weight-bold text-positive q-mt-sm q-mb-xs">
+                                In This Shipment ({{ row.in_shipment_items.length }})
+                              </div>
+                              <q-list dense separator>
+                                <q-item
+                                  v-for="(item, idx) in row.in_shipment_items"
+                                  :key="`in-${row.id}-${idx}`"
+                                  :clickable="item.order_line_id != null"
+                                  v-close-popup
+                                  dense
+                                  @click="openOrderLine(item.order_line_id)"
+                                >
+                                  <q-item-section v-if="item.image_url" avatar style="min-width: 40px; padding-right: 8px">
+                                    <q-img
+                                      :src="item.image_url"
+                                      :alt="item.description"
+                                      fit="contain"
+                                      style="width: 32px; height: 32px; border-radius: 4px; background: #f1f5f9"
+                                    />
+                                  </q-item-section>
+                                  <q-item-section>
+                                    <q-item-label class="text-caption">
+                                      <span v-if="item.sku" class="font-mono text-grey-7 q-mr-xs">{{ item.sku }}</span>
+                                      <span>{{ item.description }}</span>
+                                    </q-item-label>
+                                    <q-item-label caption class="font-mono">
+                                      Qty {{ item.qty }} · {{ row.currency_code }} {{ item.source_amount.toFixed(2) }}
+                                    </q-item-label>
+                                  </q-item-section>
+                                  <q-item-section side class="font-mono text-caption text-weight-medium">
+                                    {{ fmtBdt(item.bdt_amount) }}
+                                  </q-item-section>
+                                </q-item>
+                              </q-list>
+                            </template>
+
+                            <template v-if="row.outside_shipment_items.length">
+                              <div class="text-caption text-weight-bold text-warning q-mt-sm q-mb-xs">
+                                Outside This Shipment ({{ row.outside_shipment_items.length }})
+                              </div>
+                              <q-list dense separator>
+                                <q-item
+                                  v-for="(item, idx) in row.outside_shipment_items"
+                                  :key="`out-${row.id}-${idx}`"
+                                  :clickable="item.order_line_id != null"
+                                  v-close-popup
+                                  dense
+                                  @click="openOrderLine(item.order_line_id)"
+                                >
+                                  <q-item-section v-if="item.image_url" avatar style="min-width: 40px; padding-right: 8px">
+                                    <q-img
+                                      :src="item.image_url"
+                                      :alt="item.description"
+                                      fit="contain"
+                                      style="width: 32px; height: 32px; border-radius: 4px; background: #f1f5f9"
+                                    />
+                                  </q-item-section>
+                                  <q-item-section>
+                                    <q-item-label class="text-caption">
+                                      <span v-if="item.sku" class="font-mono text-grey-7 q-mr-xs">{{ item.sku }}</span>
+                                      <span>{{ item.description }}</span>
+                                    </q-item-label>
+                                    <q-item-label caption class="font-mono">
+                                      Qty {{ item.qty }} · {{ row.currency_code }} {{ item.source_amount.toFixed(2) }}
+                                      <span v-if="item.status"> · {{ billStatusLabel(item.status) }}</span>
+                                    </q-item-label>
+                                  </q-item-section>
+                                  <q-item-section side class="font-mono text-caption text-warning text-weight-medium">
+                                    {{ fmtBdt(item.bdt_amount) }}
+                                  </q-item-section>
+                                </q-item>
+                              </q-list>
+                            </template>
+                          </div>
+                        </q-menu>
+                      </TfBtn>
+                    </template>
+                  </div>
+                </td>
                 <td class="num">
                   <TfStatusBadge :status="row.payment_badge_status" :label="row.paid_due" />
                 </td>
@@ -528,6 +868,7 @@ import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authS
 import { ppShipmentRepository } from '../repositories/ppShipmentRepository';
 import { ppShipmentQueryKeys } from '../shared/queryKeys/ppShipmentQueryKeys';
 import type {
+  PpShipmentPnlBillAllocationItem,
   PpShipmentPnlBillRow,
   PpShipmentPnlRelatedBill,
   PpShipmentStatus,
@@ -647,6 +988,22 @@ const collectedPct = computed(() => {
   const rev = summary.value.totalRevenueBdt;
   return rev > 0 ? Math.round((summary.value.collectedBdt / rev) * 100) : 0;
 });
+
+const fxBreakdown = computed(() => report.value?.fx_breakdown ?? null);
+
+const arDueBdt = computed(() =>
+  Math.max(0, summary.value.totalRevenueBdt - summary.value.collectedBdt),
+);
+
+const fullLinkedApBdt = computed(() =>
+  bills.value
+    .filter((r) => r.kind === 'proxy_purchase_ap' || r.kind === 'proxy_purchase_cargo')
+    .reduce((acc, r) => acc + r.total_bdt, 0),
+);
+
+const partialApDeltaBdt = computed(() =>
+  Math.max(0, fullLinkedApBdt.value - summary.value.totalCostBdt),
+);
 
 const itemsSharePct = computed(() => {
   const rev = summary.value.totalRevenueBdt;
@@ -806,14 +1163,23 @@ interface DisplayBillRow {
   status: string;
   counterparty: string;
   store_host: string | null;
+  currency_code: string;
   weight_display: string;
   amount_display: string;
   rate_display: string;
   bdt_display: string;
+  allocated_source_display: string;
+  allocated_bdt_display: string;
+  outside_source_display: string;
+  outside_bdt_display: string;
+  is_partial_shipment: boolean;
+  in_shipment_items: PpShipmentPnlBillAllocationItem[];
+  outside_shipment_items: PpShipmentPnlBillAllocationItem[];
   paid_due: string;
   payment_badge_status: string;
   related_bills: PpShipmentPnlRelatedBill[];
   total_bdt: number;
+  allocated_bdt: number;
   paid_bdt: number;
   due_bdt: number;
   is_paid: boolean;
@@ -872,6 +1238,19 @@ const formatBillRow = (b: PpShipmentPnlBillRow): DisplayBillRow => {
   const isPaid =
     b.status !== 'voided' && b.status !== 'cancelled' && b.due_amount <= 0.01 && b.total_amount > 0;
 
+  const allocatedSource = b.allocated_source_amount ?? b.total_amount;
+  const allocatedBdt = b.allocated_bdt_amount ?? b.bdt_amount;
+  const outsideSource = Math.max(0, b.total_amount - allocatedSource);
+  const outsideBdt = Math.max(0, b.bdt_amount - allocatedBdt);
+  const allocatedSourceDisplay =
+    b.currency_code === 'BDT'
+      ? fmtBdt(allocatedSource)
+      : `${b.currency_code} ${allocatedSource.toFixed(2)}`;
+  const outsideSourceDisplay =
+    b.currency_code === 'BDT'
+      ? fmtBdt(outsideSource)
+      : `${b.currency_code} ${outsideSource.toFixed(2)}`;
+
   return {
     id: b.id,
     kind: b.kind,
@@ -879,14 +1258,23 @@ const formatBillRow = (b: PpShipmentPnlBillRow): DisplayBillRow => {
     status: b.status,
     counterparty: b.counterparty,
     store_host: b.store_host ?? null,
+    currency_code: b.currency_code,
     weight_display: weightDisplay,
     amount_display: amtFmt,
     rate_display: rateDisplay,
     bdt_display: fmtBdt(b.bdt_amount),
+    allocated_source_display: allocatedSourceDisplay,
+    allocated_bdt_display: fmtBdt(allocatedBdt),
+    outside_source_display: outsideSourceDisplay,
+    outside_bdt_display: fmtBdt(outsideBdt),
+    is_partial_shipment: Boolean(b.is_partial_shipment),
+    in_shipment_items: (b.allocation_items ?? []).filter((it) => it.in_shipment),
+    outside_shipment_items: (b.allocation_items ?? []).filter((it) => !it.in_shipment),
     paid_due: paidDue,
     payment_badge_status: paymentBadgeStatus,
     related_bills: b.related_bills ?? [],
     total_bdt: b.bdt_amount,
+    allocated_bdt: allocatedBdt,
     paid_bdt: paidBdt,
     due_bdt: dueBdt,
     is_paid: isPaid,
@@ -949,11 +1337,13 @@ const activeTabSummary = computed(() => {
       acc.totalCount += 1;
       if (r.is_paid) acc.paidCount += 1;
       acc.totalBdt += r.total_bdt;
+      acc.allocatedBdt += r.allocated_bdt;
       acc.paidBdt += r.paid_bdt;
       acc.dueBdt += r.due_bdt;
+      if (r.is_partial_shipment) acc.hasPartial = true;
       return acc;
     },
-    { totalCount: 0, paidCount: 0, totalBdt: 0, paidBdt: 0, dueBdt: 0 },
+    { totalCount: 0, paidCount: 0, totalBdt: 0, allocatedBdt: 0, paidBdt: 0, dueBdt: 0, hasPartial: false },
   );
 });
 
@@ -961,6 +1351,15 @@ const openBill = (billId: number) => {
   const slug =
     typeof route.params.tenantSlug === 'string' ? route.params.tenantSlug : undefined;
   const resolved = router.resolve(billDetailRoute(billId, slug));
+  window.open(resolved.href, '_blank', 'noopener,noreferrer');
+};
+
+const openOrderLine = (orderLineId: number | null) => {
+  if (orderLineId == null || orderLineId <= 0) return;
+  const resolved = router.resolve({
+    name: 'proxy-purchase-home-page',
+    query: { tab: 'lines', line: String(orderLineId) },
+  });
   window.open(resolved.href, '_blank', 'noopener,noreferrer');
 };
 
