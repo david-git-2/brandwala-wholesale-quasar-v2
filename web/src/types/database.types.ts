@@ -2347,14 +2347,14 @@ isOneToOne: false
                   ]
                 },"product_based_costing_files": {
                   Row: {
-                    "buy_currency_code": string,"buy_currency_id": number,"cargo_rate_kg_gbp": number | null,"conversion_rate": number | null,"created_at": string,"customer_group_id": number | null,"default_shipment_id": number | null,"id": number,"invoice_id": number | null,"market_code": string | null,"name": string | null,"note": string | null,"offer_pricing_mode": Database["public"]['Enums']["pbc_offer_pricing_mode"],"profile_id": number | null,"profit_rate": number | null,"sell_currency_code": string,"sell_currency_id": number,"status": string | null,"tenant_id": number | null,"updated_at": string,"vat_rate": number | null,"vendor_code": string | null,"vendor_id": number | null
+                    "buy_currency_code": string,"buy_currency_id": number,"cargo_rate_kg_gbp": number | null,"conversion_rate": number | null,"created_at": string,"customer_group_id": number | null,"default_shipment_id": number | null,"id": number,"invoice_id": number | null,"market_code": string | null,"name": string | null,"note": string | null,"offer_pricing_mode": Database["public"]['Enums']["pbc_offer_pricing_mode"],"profile_id": number | null,"profit_rate": number | null,"sell_currency_code": string,"sell_currency_id": number,"status": string | null,"tenant_id": number | null,"updated_at": string,"vat_rate": number | null,"vendor_charges_distributed_at": string | null,"vendor_charges_distributed_qty": number | null,"vendor_charges_distributed_total": number | null,"vendor_code": string | null,"vendor_id": number | null,"vendor_other_charge": number,"vendor_shipping_charge": number,"vendor_tax_charge": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "buy_currency_code": string,"buy_currency_id": number,"cargo_rate_kg_gbp"?: number | null,"conversion_rate"?: number | null,"created_at"?: string,"customer_group_id"?: number | null,"default_shipment_id"?: number | null,"id"?: number,"invoice_id"?: number | null,"market_code"?: string | null,"name"?: string | null,"note"?: string | null,"offer_pricing_mode"?: Database["public"]['Enums']["pbc_offer_pricing_mode"],"profile_id"?: number | null,"profit_rate"?: number | null,"sell_currency_code": string,"sell_currency_id": number,"status"?: string | null,"tenant_id"?: number | null,"updated_at"?: string,"vat_rate"?: number | null,"vendor_code"?: string | null,"vendor_id"?: number | null
+                    "buy_currency_code": string,"buy_currency_id": number,"cargo_rate_kg_gbp"?: number | null,"conversion_rate"?: number | null,"created_at"?: string,"customer_group_id"?: number | null,"default_shipment_id"?: number | null,"id"?: number,"invoice_id"?: number | null,"market_code"?: string | null,"name"?: string | null,"note"?: string | null,"offer_pricing_mode"?: Database["public"]['Enums']["pbc_offer_pricing_mode"],"profile_id"?: number | null,"profit_rate"?: number | null,"sell_currency_code": string,"sell_currency_id": number,"status"?: string | null,"tenant_id"?: number | null,"updated_at"?: string,"vat_rate"?: number | null,"vendor_charges_distributed_at"?: string | null,"vendor_charges_distributed_qty"?: number | null,"vendor_charges_distributed_total"?: number | null,"vendor_code"?: string | null,"vendor_id"?: number | null,"vendor_other_charge"?: number,"vendor_shipping_charge"?: number,"vendor_tax_charge"?: number
                   }
                   Update: {
-                    "buy_currency_code"?: string,"buy_currency_id"?: number,"cargo_rate_kg_gbp"?: number | null,"conversion_rate"?: number | null,"created_at"?: string,"customer_group_id"?: number | null,"default_shipment_id"?: number | null,"id"?: number,"invoice_id"?: number | null,"market_code"?: string | null,"name"?: string | null,"note"?: string | null,"offer_pricing_mode"?: Database["public"]['Enums']["pbc_offer_pricing_mode"],"profile_id"?: number | null,"profit_rate"?: number | null,"sell_currency_code"?: string,"sell_currency_id"?: number,"status"?: string | null,"tenant_id"?: number | null,"updated_at"?: string,"vat_rate"?: number | null,"vendor_code"?: string | null,"vendor_id"?: number | null
+                    "buy_currency_code"?: string,"buy_currency_id"?: number,"cargo_rate_kg_gbp"?: number | null,"conversion_rate"?: number | null,"created_at"?: string,"customer_group_id"?: number | null,"default_shipment_id"?: number | null,"id"?: number,"invoice_id"?: number | null,"market_code"?: string | null,"name"?: string | null,"note"?: string | null,"offer_pricing_mode"?: Database["public"]['Enums']["pbc_offer_pricing_mode"],"profile_id"?: number | null,"profit_rate"?: number | null,"sell_currency_code"?: string,"sell_currency_id"?: number,"status"?: string | null,"tenant_id"?: number | null,"updated_at"?: string,"vat_rate"?: number | null,"vendor_charges_distributed_at"?: string | null,"vendor_charges_distributed_qty"?: number | null,"vendor_charges_distributed_total"?: number | null,"vendor_code"?: string | null,"vendor_id"?: number | null,"vendor_other_charge"?: number,"vendor_shipping_charge"?: number,"vendor_tax_charge"?: number
                   }
                   Relationships: [
                     {
@@ -2409,14 +2409,14 @@ isOneToOne: false
                   ]
                 },"product_based_costing_items": {
                   Row: {
-                    "assigned_shipment_id": number | null,"barcode": string | null,"brand": string | null,"confirmed_quantity": number | null,"created_at": string,"id": number,"image_url": string | null,"input_type": string | null,"is_offer_price_manual": boolean,"market_code": string | null,"name": string | null,"note": string | null,"offer_price": number | null,"package_weight": number | null,"price_gbp": number | null,"product_based_costing_file_id": number | null,"product_code": string | null,"product_id": number | null,"product_weight": number | null,"quantity": number | null,"sort_order": number,"updated_at": string,"vendor_code": string | null,"vendor_id": number | null,"web_link": string | null
+                    "assigned_shipment_id": number | null,"barcode": string | null,"brand": string | null,"confirmed_quantity": number | null,"created_at": string,"id": number,"image_url": string | null,"input_type": string | null,"is_offer_price_manual": boolean,"market_code": string | null,"name": string | null,"net_price_gbp": number | null,"note": string | null,"offer_price": number | null,"package_weight": number | null,"price_gbp": number | null,"product_based_costing_file_id": number | null,"product_code": string | null,"product_id": number | null,"product_weight": number | null,"quantity": number | null,"sort_order": number,"updated_at": string,"vendor_code": string | null,"vendor_id": number | null,"web_link": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_shipment_id"?: number | null,"barcode"?: string | null,"brand"?: string | null,"confirmed_quantity"?: number | null,"created_at"?: string,"id"?: number,"image_url"?: string | null,"input_type"?: string | null,"is_offer_price_manual"?: boolean,"market_code"?: string | null,"name"?: string | null,"note"?: string | null,"offer_price"?: number | null,"package_weight"?: number | null,"price_gbp"?: number | null,"product_based_costing_file_id"?: number | null,"product_code"?: string | null,"product_id"?: number | null,"product_weight"?: number | null,"quantity"?: number | null,"sort_order"?: number,"updated_at"?: string,"vendor_code"?: string | null,"vendor_id"?: number | null,"web_link"?: string | null
+                    "assigned_shipment_id"?: number | null,"barcode"?: string | null,"brand"?: string | null,"confirmed_quantity"?: number | null,"created_at"?: string,"id"?: number,"image_url"?: string | null,"input_type"?: string | null,"is_offer_price_manual"?: boolean,"market_code"?: string | null,"name"?: string | null,"net_price_gbp"?: number | null,"note"?: string | null,"offer_price"?: number | null,"package_weight"?: number | null,"price_gbp"?: number | null,"product_based_costing_file_id"?: number | null,"product_code"?: string | null,"product_id"?: number | null,"product_weight"?: number | null,"quantity"?: number | null,"sort_order"?: number,"updated_at"?: string,"vendor_code"?: string | null,"vendor_id"?: number | null,"web_link"?: string | null
                   }
                   Update: {
-                    "assigned_shipment_id"?: number | null,"barcode"?: string | null,"brand"?: string | null,"confirmed_quantity"?: number | null,"created_at"?: string,"id"?: number,"image_url"?: string | null,"input_type"?: string | null,"is_offer_price_manual"?: boolean,"market_code"?: string | null,"name"?: string | null,"note"?: string | null,"offer_price"?: number | null,"package_weight"?: number | null,"price_gbp"?: number | null,"product_based_costing_file_id"?: number | null,"product_code"?: string | null,"product_id"?: number | null,"product_weight"?: number | null,"quantity"?: number | null,"sort_order"?: number,"updated_at"?: string,"vendor_code"?: string | null,"vendor_id"?: number | null,"web_link"?: string | null
+                    "assigned_shipment_id"?: number | null,"barcode"?: string | null,"brand"?: string | null,"confirmed_quantity"?: number | null,"created_at"?: string,"id"?: number,"image_url"?: string | null,"input_type"?: string | null,"is_offer_price_manual"?: boolean,"market_code"?: string | null,"name"?: string | null,"net_price_gbp"?: number | null,"note"?: string | null,"offer_price"?: number | null,"package_weight"?: number | null,"price_gbp"?: number | null,"product_based_costing_file_id"?: number | null,"product_code"?: string | null,"product_id"?: number | null,"product_weight"?: number | null,"quantity"?: number | null,"sort_order"?: number,"updated_at"?: string,"vendor_code"?: string | null,"vendor_id"?: number | null,"web_link"?: string | null
                   }
                   Relationships: [
                     {
@@ -5422,6 +5422,9 @@ isOneToOne: false
 "_pp_batch_uk_good_sum":
 { Args: { "p_batch_id": number,"p_tenant_id": number }; Returns: number
                            },
+"_pp_bill_active_fx_rate":
+{ Args: { "p_bill_id": number,"p_tenant_id": number }; Returns: number
+                           },
 "_pp_bill_line_order_line_id":
 { Args: { "p_meta": Json,"p_source_entity": string,"p_source_id": string,"p_tenant_id": number }; Returns: number
                            },
@@ -6831,8 +6834,14 @@ isOneToOne: false
 "tenant_id": number | null,
 "updated_at": string,
 "vat_rate": number | null,
+"vendor_charges_distributed_at": string | null,
+"vendor_charges_distributed_qty": number | null,
+"vendor_charges_distributed_total": number | null,
 "vendor_code": string | null,
-"vendor_id": number | null
+"vendor_id": number | null,
+"vendor_other_charge": number,
+"vendor_shipping_charge": number,
+"vendor_tax_charge": number
             }
                           SetofOptions: {
         from: "*"
@@ -7200,8 +7209,14 @@ isOneToOne: false
 "tenant_id": number | null,
 "updated_at": string,
 "vat_rate": number | null,
+"vendor_charges_distributed_at": string | null,
+"vendor_charges_distributed_qty": number | null,
+"vendor_charges_distributed_total": number | null,
 "vendor_code": string | null,
-"vendor_id": number | null
+"vendor_id": number | null,
+"vendor_other_charge": number,
+"vendor_shipping_charge": number,
+"vendor_tax_charge": number
             }
                           SetofOptions: {
         from: "*"
@@ -7266,6 +7281,9 @@ isOneToOne: false
                            },
 "delete_thrift_stocks":
 { Args: { "p_stock_ids": (number)[],"p_tenant_id": number }; Returns: Json
+                           },
+"distribute_pbc_vendor_charges":
+{ Args: { "p_file_id": number }; Returns: Json
                            },
 "enqueue_notification":
 { Args: { "p_action"?: string,"p_audience": Database["public"]['Enums']["notification_audience"],"p_body"?: string,"p_entity_id"?: string,"p_entity_type"?: string,"p_event_type": string,"p_link_path"?: string,"p_module_key"?: string,"p_operating_tenant_id": number,"p_recipient_user_ids"?: (string)[],"p_tenant_id": number,"p_title": string }; Returns: Json
@@ -7601,6 +7619,12 @@ isOneToOne: false
 "get_pp_cargo_company_debit_balance":
 { Args: { "p_pp_cargo_group_id": number,"p_tenant_id": number }; Returns: number
                            },
+"get_pp_cargo_report_detail":
+{ Args: { "p_currency_code"?: string,"p_pp_cargo_group_id"?: number,"p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_cargo_report_list":
+{ Args: { "p_period_mode"?: string,"p_period_month"?: string,"p_period_year"?: number,"p_tenant_id": number }; Returns: Json
+                           },
 "get_pp_customer_billing_summary":
 { Args: { "p_tenant_id": number }; Returns: Json
                            },
@@ -7621,6 +7645,12 @@ isOneToOne: false
                            },
 "get_pp_shipment_pnl_report":
 { Args: { "p_force_refresh"?: boolean,"p_shipment_id": number,"p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_store_report_detail":
+{ Args: { "p_store_host": string,"p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_store_report_list":
+{ Args: { "p_period_mode"?: string,"p_period_month"?: string,"p_period_year"?: number,"p_tenant_id": number }; Returns: Json
                            },
 "get_pp_supplier_billing_summary":
 { Args: { "p_tenant_id": number }; Returns: Json
@@ -10430,6 +10460,7 @@ isOneToOne: false
 "is_offer_price_manual": boolean,
 "market_code": string | null,
 "name": string | null,
+"net_price_gbp": number | null,
 "note": string | null,
 "offer_price": number | null,
 "package_weight": number | null,

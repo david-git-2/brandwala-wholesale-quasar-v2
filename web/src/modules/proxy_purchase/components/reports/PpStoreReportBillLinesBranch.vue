@@ -1,20 +1,62 @@
 <template>
-  <div class="pp-tree-branch q-mt-xs q-mb-xs">
-    <!-- Bill summary / meta branch node -->
-    <div class="pp-tree-branch__item q-pb-xs">
-      <div class="pp-tree-detail-meta row items-center justify-between q-gutter-xs wrap">
-        <div class="row items-center q-gutter-x-sm wrap text-caption text-grey-7">
-          <span>Items: <strong class="font-mono">{{ fmtCcy(bill.currency_code, bill.items_amount) }}</strong></span>
+  <div class="pp-git-branch pp-git-branch--nested">
+    <!-- Loading / Error -->
+    <div v-if="linesQuery.isPending.value" class="pp-git-branch__item pp-git-line-row text-caption text-grey-6">
+      <span class="pp-git-leaf-dot" />
+      <q-skeleton type="text" width="220px" />
+    </div>
+
+    <div v-else-if="linesQuery.isError.value" class="pp-git-branch__item pp-git-line-row text-caption text-negative">
+      <span class="pp-git-leaf-dot pp-git-leaf-dot--error" />
+      Failed to load bill lines.
+    </div>
+
+    <template v-else>
+      <!-- Bill lines -->
+      <div
+        v-for="ln in lines"
+        :key="ln.id"
+        class="pp-git-branch__item pp-tree-grid pp-git-line-row"
+      >
+        <div class="pp-tree-grid__label row items-center no-wrap q-gutter-x-xs min-w-0">
+          <span class="pp-git-leaf-dot shrink-0" :class="`pp-git-leaf-dot--${lineKindTone(ln)}`" />
+          <span class="pp-kind-pill shrink-0" :class="`pp-kind-pill--${lineKindTone(ln)}`">
+            {{ lineKindLabel(ln) }}
+          </span>
+          <span class="pp-line-desc">{{ ln.name_snapshot }}</span>
+          <span class="text-caption text-grey-6 font-mono shrink-0">
+            {{ ln.quantity }} × {{ fmtNum(unitPrice(ln)) }}
+          </span>
+        </div>
+
+        <div class="pp-tree-grid__num font-mono text-weight-medium">
+          {{ fmtNum(ln.line_total_amount) }}
+        </div>
+        <div class="pp-tree-grid__num" />
+        <div class="pp-tree-grid__num" />
+        <div class="pp-tree-grid__action" />
+      </div>
+
+      <div v-if="!lines.length" class="pp-git-branch__item pp-git-line-row text-caption text-grey-6">
+        <span class="pp-git-leaf-dot" />
+        No bill lines found.
+      </div>
+
+      <!-- Summary breakdown & Open bill leaf -->
+      <div class="pp-git-branch__item pp-git-line-footer row items-center justify-between q-gutter-x-sm wrap">
+        <div class="row items-center q-gutter-x-sm text-caption text-grey-6 min-w-0 wrap">
+          <span class="pp-git-leaf-dot shrink-0" />
+          <span>Items <strong class="font-mono">{{ fmtNum(bill.items_amount) }}</strong></span>
           <span v-if="bill.shipping_amount > 0">
-            · Shipping: <strong class="font-mono">{{ fmtCcy(bill.currency_code, bill.shipping_amount) }}</strong>
+            · Shipping <strong class="font-mono">{{ fmtNum(bill.shipping_amount) }}</strong>
           </span>
           <span v-if="bill.tax_amount > 0">
-            · Tax: <strong class="font-mono">{{ fmtCcy(bill.currency_code, bill.tax_amount) }}</strong>
+            · Tax <strong class="font-mono">{{ fmtNum(bill.tax_amount) }}</strong>
           </span>
           <span v-if="bill.other_amount > 0">
-            · Other: <strong class="font-mono">{{ fmtCcy(bill.currency_code, bill.other_amount) }}</strong>
+            · Other <strong class="font-mono">{{ fmtNum(bill.other_amount) }}</strong>
           </span>
-          <span v-if="bill.note" class="text-italic">· "{{ bill.note }}"</span>
+          <span v-if="bill.note" class="text-italic ellipsis">· "{{ bill.note }}"</span>
         </div>
 
         <q-btn
@@ -24,44 +66,11 @@
           size="xs"
           color="primary"
           icon="ph ph-arrow-square-out"
-          label="Open Bill"
+          label="Open full bill"
           @click.stop="openBill"
         />
       </div>
-    </div>
-
-    <div v-if="linesQuery.isPending.value" class="pp-tree-branch__item q-py-xs">
-      <q-skeleton type="text" width="60%" />
-      <q-skeleton type="text" width="45%" />
-    </div>
-
-    <div v-else-if="linesQuery.isError.value" class="pp-tree-branch__item text-caption text-negative q-py-xs">
-      Failed to load bill lines.
-    </div>
-
-    <div v-else-if="!lines.length" class="pp-tree-branch__item text-caption text-grey-7 q-py-xs">
-      No bill lines found.
-    </div>
-
-    <div
-      v-for="ln in lines"
-      v-else
-      :key="ln.id"
-      class="pp-tree-branch__item"
-    >
-      <div class="pp-tree-line-row row items-center justify-between q-gutter-x-sm wrap">
-        <div class="row items-center q-gutter-x-xs min-w-0 col-grow">
-          <q-badge outline color="grey-7" :label="lineKindLabel(ln)" class="shrink-0" />
-          <span class="text-body2 pp-tree-line-row__desc">{{ ln.name_snapshot }}</span>
-        </div>
-
-        <div class="row items-center q-gutter-x-md text-caption font-mono no-wrap shrink-0">
-          <span class="text-grey-7">Qty {{ ln.quantity }}</span>
-          <span class="text-grey-7">× {{ fmtCcy(ln.currency_code, unitPrice(ln)) }}</span>
-          <span class="text-weight-medium">{{ fmtCcy(ln.currency_code, ln.line_total_amount) }}</span>
-        </div>
-      </div>
-    </div>
+    </template>
   </div>
 </template>
 
@@ -97,8 +106,6 @@ const fmtNum = (val: number) =>
     maximumFractionDigits: 2,
   });
 
-const fmtCcy = (ccy: string, val: number) => `${ccy} ${fmtNum(val)}`;
-
 const unitPrice = (ln: BillLineDisplayRow) => {
   if (ln.sell_price_amount && ln.sell_price_amount > 0) return ln.sell_price_amount;
   if (ln.quantity > 0) return ln.line_total_amount / ln.quantity;
@@ -115,59 +122,145 @@ const lineKindLabel = (ln: BillLineDisplayRow) => {
   return 'Item';
 };
 
+const lineKindTone = (ln: BillLineDisplayRow): 'item' | 'shipping' | 'tax' | 'other' => {
+  const metaKind = typeof ln.line_meta?.kind === 'string' ? ln.line_meta.kind : '';
+  if (metaKind === 'store_shipping_fee') return 'shipping';
+  if (metaKind === 'store_tax_fee') return 'tax';
+  if (metaKind === 'store_other_fee' || ln.line_kind === 'fee' || ln.line_kind === 'service') {
+    return 'other';
+  }
+  return 'item';
+};
+
 const openBill = () => {
   void router.push(billDetailRoute(props.bill.bill_id));
 };
 </script>
 
 <style scoped>
-.pp-tree-branch {
+.pp-git-branch--nested {
   position: relative;
-  padding-left: 22px;
+  padding-left: 34px;
+  padding-bottom: 4px;
 }
 
-.pp-tree-branch__item {
+.pp-git-branch__item {
   position: relative;
-  padding-top: 3px;
-  padding-bottom: 3px;
 }
 
-.pp-tree-branch__item::before {
+.pp-git-branch__item::before {
   content: '';
   position: absolute;
-  left: -14px;
+  left: -18px;
   top: 0;
   bottom: 0;
-  border-left: 1.5px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.35));
+  border-left: 2px solid rgba(100, 116, 139, 0.35);
 }
 
-.pp-tree-branch__item:last-child::before {
+.pp-git-branch__item:last-child::before {
   bottom: auto;
-  height: 18px;
+  height: 15px;
 }
 
-.pp-tree-branch__item::after {
+.pp-git-branch__item::after {
   content: '';
   position: absolute;
-  left: -14px;
-  top: 18px;
-  width: 12px;
-  border-top: 1.5px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.35));
+  left: -18px;
+  top: 15px;
+  width: 14px;
+  border-top: 2px solid rgba(100, 116, 139, 0.35);
 }
 
-.pp-tree-detail-meta {
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--tf-disabled-bg, rgba(128, 128, 128, 0.06));
+.pp-git-line-row {
+  min-height: 28px;
+  padding: 3px 8px 3px 2px;
+  font-size: 12.5px;
+  border-radius: 4px;
 }
 
-.pp-tree-line-row {
-  padding: 5px 8px;
-  border: 1px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.2));
-  border-radius: 6px;
+.pp-git-line-row:hover {
+  background: rgba(100, 116, 139, 0.08);
 }
 
-.pp-tree-line-row__desc {
+.pp-git-line-footer {
+  min-height: 28px;
+  padding: 3px 8px 3px 2px;
+}
+
+.pp-git-leaf-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #64748b;
+  display: inline-block;
+}
+
+.pp-git-leaf-dot--item {
+  background: #3b82f6;
+}
+
+.pp-git-leaf-dot--shipping {
+  background: #0d9488;
+}
+
+.pp-git-leaf-dot--tax {
+  background: #d97706;
+}
+
+.pp-git-leaf-dot--other {
+  background: #8b5cf6;
+}
+
+.pp-git-leaf-dot--error {
+  background: var(--q-negative);
+}
+
+.pp-kind-pill {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.pp-kind-pill--item {
+  background: rgba(59, 130, 246, 0.12);
+  color: #2563eb;
+}
+
+.pp-kind-pill--shipping {
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+}
+
+.pp-kind-pill--tax {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.pp-kind-pill--other {
+  background: rgba(139, 92, 246, 0.12);
+  color: #6d28d9;
+}
+
+:global(body.body--dark) .pp-kind-pill--item {
+  color: #93c5fd;
+}
+
+:global(body.body--dark) .pp-kind-pill--shipping {
+  color: #5eead4;
+}
+
+:global(body.body--dark) .pp-kind-pill--tax {
+  color: #fcd34d;
+}
+
+:global(body.body--dark) .pp-kind-pill--other {
+  color: #c4b5fd;
+}
+
+.pp-line-desc {
   white-space: normal;
   word-break: break-word;
 }

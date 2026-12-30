@@ -1,155 +1,104 @@
 <template>
-  <div class="pp-tree-branch q-mt-xs q-mb-xs">
-    <!-- Filter header as first branch controls -->
-    <div class="pp-tree-branch__controls row items-center justify-between q-gutter-xs wrap q-mb-xs">
-      <div class="row items-center q-gutter-xs">
-        <span class="text-caption text-grey-7">
-          Bills ({{ filteredBills.length }} of {{ bills.length }})
-        </span>
-        <q-btn
-          v-if="filteredBills.length"
-          flat
-          dense
-          no-caps
-          size="xs"
-          color="primary"
-          :label="allBillsExpanded ? 'Collapse bills' : 'Expand all bills'"
-          @click="toggleAllBills"
-        />
-      </div>
-
-      <q-btn-toggle
-        v-model="statusFilter"
-        dense
-        no-caps
-        unelevated
-        size="xs"
-        toggle-color="primary"
-        color="grey-3"
-        text-color="dark"
-        :options="[
-          { label: 'All', value: 'all' },
-          { label: 'Due', value: 'due' },
-          { label: 'Paid', value: 'paid' },
-          { label: 'Draft', value: 'draft' },
-        ]"
-        aria-label="Filter store bills by status"
-      />
+  <div class="pp-git-branch">
+    <div v-if="detailQuery.isPending.value" class="pp-git-branch__item q-py-xs q-pl-xs">
+      <q-skeleton type="text" width="55%" />
+      <q-skeleton type="text" width="40%" />
     </div>
 
-    <div v-if="detailQuery.isPending.value" class="pp-tree-branch__item q-py-xs">
-      <q-skeleton type="rect" height="34px" class="q-mb-xs" />
-      <q-skeleton type="rect" height="34px" />
-    </div>
-
-    <div v-else-if="detailQuery.isError.value" class="pp-tree-branch__item text-caption text-negative q-py-xs">
+    <div v-else-if="detailQuery.isError.value" class="pp-git-branch__item text-caption text-negative q-py-xs q-pl-xs">
       Failed to load bills for {{ storeHost }}.
     </div>
 
-    <div v-else-if="!filteredBills.length" class="pp-tree-branch__item text-caption text-grey-7 q-py-xs">
-      No bills match the current filter.
+    <div v-else-if="!filteredBills.length" class="pp-git-branch__item text-caption text-grey-6 q-py-xs q-pl-xs">
+      No {{ statusFilter === 'all' ? '' : statusFilter }} bills for {{ storeHost }}.
     </div>
 
     <div
       v-for="bill in filteredBills"
       v-else
       :key="bill.bill_id"
-      class="pp-tree-branch__item"
+      class="pp-git-branch__item"
     >
       <div
-        class="pp-tree-bill-row row items-center justify-between q-gutter-x-sm wrap cursor-pointer"
-        @click="toggleBill(bill.bill_id)"
+        class="pp-tree-grid pp-git-bill-row cursor-pointer"
+        @click="openBillInNewTab(bill.bill_id)"
       >
-        <div class="row items-center q-gutter-x-xs wrap min-w-0">
-          <q-btn
-            size="xs"
-            flat
-            round
-            dense
-            :icon="isBillExpanded(bill.bill_id) ? 'ph ph-caret-down' : 'ph ph-caret-right'"
-            :aria-label="isBillExpanded(bill.bill_id) ? 'Collapse bill details' : 'Expand bill details'"
-            @click.stop="toggleBill(bill.bill_id)"
+        <div class="pp-tree-grid__label row items-center no-wrap q-gutter-x-xs min-w-0">
+          <span
+            class="pp-git-node pp-git-node--bill shrink-0"
+            :class="`pp-git-node--${billNodeTone(bill)}`"
           />
-
-          <span class="font-mono text-weight-medium text-body2">
+          <span class="font-mono text-weight-medium">
             {{ bill.invoice_no || `Bill #${bill.bill_id}` }}
           </span>
-
-          <span class="text-caption text-grey-7">
-            {{ billDate(bill) }}
+          <span
+            class="pp-status-pill shrink-0"
+            :class="`pp-status-pill--${billNodeTone(bill)}`"
+          >
+            {{ billLabel(bill) }}
           </span>
-
-          <span v-if="bill.supplier_name" class="text-caption text-weight-medium ellipsis" style="max-width: 180px">
-            {{ bill.supplier_name }}
+          <span class="text-caption text-grey-6 ellipsis">
+            {{ billSubtitle(bill) }}
           </span>
-
-          <TfStatusBadge :status="billStatusBadge(bill)" :label="bill.status" />
-
-          <q-badge outline color="grey-7" :label="`${bill.line_count} lines`" class="font-mono" />
         </div>
 
-        <div class="row items-center q-gutter-x-md text-caption font-mono no-wrap">
-          <span class="text-grey-7">
-            Items {{ fmtNum(bill.items_amount) }}
-          </span>
-          <span v-if="bill.extras_amount > 0" class="text-grey-7">
-            Extras {{ fmtNum(bill.extras_amount) }}
-          </span>
-          <span class="text-weight-medium">
-            Total {{ fmtCcy(bill.currency_code, bill.total_amount) }}
-          </span>
-          <span class="text-positive">
-            Paid {{ fmtNum(bill.paid_amount) }}
-          </span>
-          <span :class="bill.due_amount > 0 ? 'text-negative text-weight-medium' : 'text-grey-7'">
-            Due {{ fmtNum(bill.due_amount) }}
-          </span>
+        <div class="pp-tree-grid__num font-mono text-weight-medium">
+          {{ fmtNum(bill.total_amount) }}
+        </div>
+        <div class="pp-tree-grid__num font-mono text-positive">
+          {{ fmtNum(bill.paid_amount) }}
+        </div>
+        <div
+          class="pp-tree-grid__num font-mono"
+          :class="bill.due_amount > 0 ? 'text-negative text-weight-medium' : 'text-grey-6'"
+        >
+          {{ fmtNum(bill.due_amount) }}
+        </div>
+        <div class="pp-tree-grid__action">
           <q-btn
             flat
             round
             dense
             size="xs"
             icon="ph ph-arrow-square-out"
-            aria-label="Open bill page"
-            @click.stop="openBill(bill.bill_id)"
+            class="pp-row-hover-action"
+            aria-label="Open bill in new tab"
+            @click.stop="openBillInNewTab(bill.bill_id)"
           >
-            <q-tooltip>Open bill</q-tooltip>
+            <q-tooltip>Open bill in new tab</q-tooltip>
           </q-btn>
         </div>
       </div>
-
-      <PpStoreReportBillLinesBranch
-        v-if="isBillExpanded(bill.bill_id)"
-        :bill="bill"
-      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
-import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import { billDetailRoute } from 'src/modules/finance/submodules/bills_pays/utils/billRoutes';
 import {
   ppBillsRepository,
   type PpStoreReportBill,
 } from '../../repositories/ppBillsRepository';
 import { ppPurchaseQueryKeys } from '../../shared/queryKeys/ppPurchaseQueryKeys';
-import PpStoreReportBillLinesBranch from './PpStoreReportBillLinesBranch.vue';
 
-type BillStatusFilter = 'all' | 'due' | 'paid' | 'draft';
+export type StoreBillStatusFilter = 'all' | 'due' | 'paid' | 'draft';
 
-const props = defineProps<{
-  tenantId: number;
-  storeHost: string;
-  currencyCode: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    tenantId: number;
+    storeHost: string;
+    currencyCode: string;
+    statusFilter?: StoreBillStatusFilter;
+  }>(),
+  {
+    statusFilter: 'all',
+  },
+);
 
 const router = useRouter();
-const statusFilter = ref<BillStatusFilter>('all');
-const expandedBillIds = ref<Record<number, boolean>>({});
 
 const detailQuery = useQuery({
   queryKey: computed(() =>
@@ -167,45 +116,32 @@ const bills = computed(() =>
 
 const filteredBills = computed(() =>
   bills.value.filter((bill) => {
-    if (statusFilter.value === 'draft') return bill.status === 'draft';
-    if (statusFilter.value === 'due') return bill.status !== 'draft' && bill.due_amount > 0;
-    if (statusFilter.value === 'paid') return bill.status !== 'draft' && bill.due_amount <= 0;
+    if (props.statusFilter === 'draft') return bill.status === 'draft';
+    if (props.statusFilter === 'due') return bill.status !== 'draft' && bill.due_amount > 0;
+    if (props.statusFilter === 'paid') return bill.status !== 'draft' && bill.due_amount <= 0;
     return true;
   }),
 );
 
-const isBillExpanded = (billId: number) => Boolean(expandedBillIds.value[billId]);
-
-const allBillsExpanded = computed(
-  () =>
-    filteredBills.value.length > 0 &&
-    filteredBills.value.every((b) => Boolean(expandedBillIds.value[b.bill_id])),
-);
-
-const toggleBill = (billId: number) => {
-  expandedBillIds.value = {
-    ...expandedBillIds.value,
-    [billId]: !expandedBillIds.value[billId],
-  };
-};
-
-const toggleAllBills = () => {
-  const next = !allBillsExpanded.value;
-  const updated: Record<number, boolean> = { ...expandedBillIds.value };
-  for (const bill of filteredBills.value) {
-    updated[bill.bill_id] = next;
-  }
-  expandedBillIds.value = updated;
-};
-
-const billDate = (bill: PpStoreReportBill) =>
-  bill.invoice_date ?? bill.created_at?.slice(0, 10) ?? '—';
-
-const billStatusBadge = (bill: PpStoreReportBill) => {
+const billNodeTone = (bill: PpStoreReportBill): 'draft' | 'paid' | 'due' => {
   if (bill.status === 'draft') return 'draft';
-  if (bill.due_amount <= 0 || bill.status === 'paid') return 'completed';
-  if (bill.paid_amount > 0) return 'pending';
-  return 'warning';
+  if (bill.due_amount <= 0 || bill.status === 'paid') return 'paid';
+  return 'due';
+};
+
+const billLabel = (bill: PpStoreReportBill) => {
+  if (bill.status === 'draft') return 'Draft';
+  if (bill.due_amount <= 0 || bill.status === 'paid') return 'Paid';
+  return 'Due';
+};
+
+const billSubtitle = (bill: PpStoreReportBill) => {
+  const parts: string[] = [];
+  const rawDate = bill.invoice_date ?? bill.created_at?.slice(0, 10);
+  if (rawDate) parts.push(rawDate);
+  if (bill.supplier_name) parts.push(bill.supplier_name);
+  parts.push(`${bill.line_count} ${bill.line_count === 1 ? 'item' : 'items'}`);
+  return parts.join(' · ');
 };
 
 const fmtNum = (val: number) =>
@@ -214,60 +150,125 @@ const fmtNum = (val: number) =>
     maximumFractionDigits: 2,
   });
 
-const fmtCcy = (ccy: string, val: number) => `${ccy} ${fmtNum(val)}`;
-
-const openBill = (billId: number) => {
-  void router.push(billDetailRoute(billId));
+const openBillInNewTab = (billId: number) => {
+  const resolved = router.resolve(billDetailRoute(billId));
+  window.open(resolved.href, '_blank', 'noopener,noreferrer');
 };
 </script>
 
 <style scoped>
-.pp-tree-branch {
+.pp-git-branch {
   position: relative;
-  padding-left: 24px;
-}
-
-.pp-tree-branch__controls {
-  padding-left: 2px;
-}
-
-.pp-tree-branch__item {
-  position: relative;
-  padding-top: 4px;
+  padding-left: 28px;
   padding-bottom: 4px;
 }
 
-.pp-tree-branch__item::before {
+.pp-git-branch__item {
+  position: relative;
+}
+
+.pp-git-branch__item::before {
   content: '';
   position: absolute;
   left: -15px;
   top: 0;
   bottom: 0;
-  border-left: 1.5px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.35));
+  border-left: 2px solid #93c5fd;
 }
 
-.pp-tree-branch__item:last-child::before {
+.pp-git-branch__item:last-child::before {
   bottom: auto;
-  height: 22px;
+  height: 17px;
 }
 
-.pp-tree-branch__item::after {
+.pp-git-branch__item::after {
   content: '';
   position: absolute;
   left: -15px;
-  top: 22px;
-  width: 14px;
-  border-top: 1.5px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.35));
+  top: 17px;
+  width: 13px;
+  border-top: 2px solid #93c5fd;
 }
 
-.pp-tree-bill-row {
-  padding: 6px 10px;
-  border: 1px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.25));
-  border-radius: 6px;
-  transition: background-color 0.15s ease;
+:global(body.body--dark) .pp-git-branch__item::before,
+:global(body.body--dark) .pp-git-branch__item::after {
+  border-color: #1d4ed8;
 }
 
-.pp-tree-bill-row:hover {
-  background: var(--tf-disabled-bg, rgba(128, 128, 128, 0.08));
+.pp-git-bill-row {
+  min-height: 34px;
+  padding: 4px 8px 4px 4px;
+  font-size: 13px;
+  border-radius: 5px;
+  transition: background-color 0.12s ease;
+}
+
+.pp-git-bill-row:hover {
+  background: #f8fafc;
+}
+
+:global(body.body--dark) .pp-git-bill-row:hover {
+  background: #1e293b;
+}
+
+.pp-git-bill-row:hover :deep(.pp-row-hover-action) {
+  opacity: 1;
+}
+
+.pp-git-node--bill {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.pp-git-node--paid {
+  background: #16a34a;
+}
+
+.pp-git-node--due {
+  background: #dc2626;
+}
+
+.pp-git-node--draft {
+  background: #d97706;
+}
+
+.pp-status-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  line-height: 1.4;
+}
+
+.pp-status-pill--paid {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.pp-status-pill--due {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.pp-status-pill--draft {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+:global(body.body--dark) .pp-status-pill--paid {
+  background: #14532d;
+  color: #86efac;
+}
+
+:global(body.body--dark) .pp-status-pill--due {
+  background: #7f1d1d;
+  color: #fca5a5;
+}
+
+:global(body.body--dark) .pp-status-pill--draft {
+  background: #78350f;
+  color: #fcd34d;
 }
 </style>

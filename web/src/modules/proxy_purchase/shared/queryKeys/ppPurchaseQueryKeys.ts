@@ -128,4 +128,15 @@ export const ppPurchaseQueryKeys = {
   ) => ['pp-purchase-store-report-detail', tenantId ?? 0, storeHost ?? ''] as const,
   storeReportBillLines: (billId: number | null | undefined) =>
     ['pp-purchase-store-report-bill-lines', billId ?? 0] as const,
+  cargoReportList: (
+    tenantId: number | null | undefined,
+    periodMode: string,
+    periodMonth: string,
+    periodYear: number,
+  ) => ['pp-purchase-cargo-report-list', tenantId ?? 0, periodMode, periodMonth, periodYear] as const,
+  cargoReportDetail: (
+    tenantId: number | null | undefined,
+    cargoGroupId: number | null | undefined,
+    currencyCode: string | null | undefined,
+  ) => ['pp-purchase-cargo-report-detail', tenantId ?? 0, cargoGroupId ?? 0, currencyCode ?? ''] as const,
 };

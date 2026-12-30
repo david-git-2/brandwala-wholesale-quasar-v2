@@ -195,3 +195,5 @@ GRANT ALL ON FUNCTION "public"."set_pp_bundle_box_weight"(bigint, bigint, numeri
 GRANT ALL ON FUNCTION "public"."handover_pp_bundle_box"(bigint, bigint) TO "anon", "authenticated", "service_role";
 GRANT EXECUTE ON FUNCTION "public"."get_pp_store_report_list"(bigint, text, text, integer) TO "authenticated", "service_role";
 GRANT EXECUTE ON FUNCTION "public"."get_pp_store_report_detail"(bigint, text) TO "authenticated", "service_role";
+GRANT EXECUTE ON FUNCTION "public"."get_pp_cargo_report_list"(bigint, text, text, integer) TO "authenticated", "service_role";
+GRANT EXECUTE ON FUNCTION "public"."get_pp_cargo_report_detail"(bigint, bigint, text) TO "authenticated", "service_role";

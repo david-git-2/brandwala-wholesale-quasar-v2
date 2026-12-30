@@ -1749,6 +1749,90 @@ export const ppBillsRepository = {
       }),
     };
   },
+
+  async getCargoReportList(
+    tenantId: number,
+    params?: {
+      periodMode?: 'month' | 'year' | null;
+      periodMonth?: string | null;
+      periodYear?: number | null;
+    },
+  ): Promise<PpCargoReportRow[]> {
+    const { data, error } = await supabase.rpc('get_pp_cargo_report_list', {
+      p_tenant_id: tenantId,
+      p_period_mode: params?.periodMode ?? undefined,
+      p_period_month: params?.periodMonth ?? undefined,
+      p_period_year: params?.periodYear ?? undefined,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const rowsRaw = Array.isArray(obj.rows) ? obj.rows : [];
+    return rowsRaw.map((item) => {
+      const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      const cargoGroupId = r.pp_cargo_group_id == null ? null : Number(r.pp_cargo_group_id);
+      const currencyCode = typeof r.currency_code === 'string' ? r.currency_code : 'GBP';
+      return {
+        row_key:
+          typeof r.row_key === 'string'
+            ? r.row_key
+            : `${cargoGroupId ?? 'none'}::${currencyCode}`,
+        pp_cargo_group_id: cargoGroupId,
+        cargo_partner_name:
+          typeof r.cargo_partner_name === 'string' ? r.cargo_partner_name : 'Unassigned Cargo',
+        currency_code: currencyCode,
+        bill_count: Number(r.bill_count ?? 0),
+        open_bill_count: Number(r.open_bill_count ?? 0),
+        draft_bill_count: Number(r.draft_bill_count ?? 0),
+        shipped_weight_kg: Number(r.shipped_weight_kg ?? 0),
+        billed_weight_kg: Number(r.billed_weight_kg ?? 0),
+        total_billed: Number(r.total_billed ?? 0),
+        total_paid: Number(r.total_paid ?? 0),
+        total_due: Number(r.total_due ?? 0),
+        paid_in_period: Number(r.paid_in_period ?? 0),
+        claim_debit_balance: Number(r.claim_debit_balance ?? 0),
+        ap_cargo_bdt: Number(r.ap_cargo_bdt ?? 0),
+        ar_cargo_bdt: Number(r.ar_cargo_bdt ?? 0),
+        cargo_margin_bdt: Number(r.cargo_margin_bdt ?? 0),
+      };
+    });
+  },
+
+  async getCargoReportDetail(
+    tenantId: number,
+    cargoGroupId: number | null,
+    currencyCode?: string | null,
+  ): Promise<PpCargoReportDetailBill[]> {
+    const { data, error } = await supabase.rpc('get_pp_cargo_report_detail', {
+      p_tenant_id: tenantId,
+      p_pp_cargo_group_id: cargoGroupId ?? undefined,
+      p_currency_code: currencyCode ?? undefined,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const billsRaw = Array.isArray(obj.bills) ? obj.bills : [];
+    return billsRaw.map((item) => {
+      const b = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      return {
+        ap_bill_id: Number(b.ap_bill_id ?? 0),
+        invoice_no: typeof b.invoice_no === 'string' ? b.invoice_no : null,
+        cargo_invoice_no: typeof b.cargo_invoice_no === 'string' ? b.cargo_invoice_no : null,
+        invoice_date: typeof b.invoice_date === 'string' ? b.invoice_date : null,
+        status: typeof b.status === 'string' ? b.status : 'draft',
+        shipment_id: b.shipment_id == null ? null : Number(b.shipment_id),
+        shipment_code: typeof b.shipment_code === 'string' ? b.shipment_code : null,
+        shipment_name: typeof b.shipment_name === 'string' ? b.shipment_name : null,
+        weight_kg: Number(b.weight_kg ?? 0),
+        billed_weight_kg: Number(b.billed_weight_kg ?? 0),
+        currency_code: typeof b.currency_code === 'string' ? b.currency_code : 'GBP',
+        total_amount: Number(b.total_amount ?? 0),
+        paid_amount: Number(b.paid_amount ?? 0),
+        due_amount: Number(b.due_amount ?? 0),
+        ap_cargo_bdt: Number(b.ap_cargo_bdt ?? 0),
+        ar_cargo_bdt: Number(b.ar_cargo_bdt ?? 0),
+        note: typeof b.note === 'string' ? b.note : null,
+      };
+    });
+  },
 };
 
 export type PpRefreshBillingSnapshotsResult = {
@@ -2035,4 +2119,44 @@ export type PpStoreReportDetail = {
   store_host: string;
   currency_summaries: PpStoreReportCurrencySummary[];
   bills: PpStoreReportBill[];
+};
+
+export type PpCargoReportRow = {
+  row_key: string;
+  pp_cargo_group_id: number | null;
+  cargo_partner_name: string;
+  currency_code: string;
+  bill_count: number;
+  open_bill_count: number;
+  draft_bill_count: number;
+  shipped_weight_kg: number;
+  billed_weight_kg: number;
+  total_billed: number;
+  total_paid: number;
+  total_due: number;
+  paid_in_period: number;
+  claim_debit_balance: number;
+  ap_cargo_bdt: number;
+  ar_cargo_bdt: number;
+  cargo_margin_bdt: number;
+};
+
+export type PpCargoReportDetailBill = {
+  ap_bill_id: number;
+  invoice_no: string | null;
+  cargo_invoice_no: string | null;
+  invoice_date: string | null;
+  status: string;
+  shipment_id: number | null;
+  shipment_code: string | null;
+  shipment_name: string | null;
+  weight_kg: number;
+  billed_weight_kg: number;
+  currency_code: string;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  ap_cargo_bdt: number;
+  ar_cargo_bdt: number;
+  note: string | null;
 };
