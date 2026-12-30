@@ -186,7 +186,13 @@ Deno.test('cloudinary-delete: upstream 200 ok deletes with Basic auth and public
   fetchHandler = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
     if (url.includes('/auth/v1/user')) {
-      return new Response(JSON.stringify({ id: 'user-1', aud: 'authenticated' }), {
+      return new Response(JSON.stringify({ id: 'user-1', email: 'staff@tenant.test', aud: 'authenticated' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    if (url.includes('/rest/v1/memberships')) {
+      return new Response(JSON.stringify({ id: 10 }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
@@ -224,7 +230,13 @@ Deno.test('cloudinary-delete: upstream 4xx/5xx returns 502 with details', async 
     fetchHandler = async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
       if (url.includes('/auth/v1/user')) {
-        return new Response(JSON.stringify({ id: 'user-1', aud: 'authenticated' }), {
+        return new Response(JSON.stringify({ id: 'user-1', email: 'staff@tenant.test', aud: 'authenticated' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/rest/v1/memberships')) {
+        return new Response(JSON.stringify({ id: 10 }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         })
@@ -253,7 +265,13 @@ Deno.test('cloudinary-delete: upstream network failure returns 500', async () =>
   fetchHandler = async (input) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
     if (url.includes('/auth/v1/user')) {
-      return new Response(JSON.stringify({ id: 'user-1', aud: 'authenticated' }), {
+      return new Response(JSON.stringify({ id: 'user-1', email: 'staff@tenant.test', aud: 'authenticated' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    if (url.includes('/rest/v1/memberships')) {
+      return new Response(JSON.stringify({ id: 10 }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
@@ -292,5 +310,66 @@ Deno.test('BUG-HUNT cloudinary-delete: rejects URL from mismatched cloud name wi
     }),
   )
   assertEquals(res.status, 400)
+  assertEquals(destroyCalled, false)
+})
+
+Deno.test('ASVS-L2 cloudinary-delete: returns 403 when shipment does not belong to caller tenant', async () => {
+  setEnv()
+  let destroyCalled = false
+  fetchHandler = async (input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    if (url.includes('/auth/v1/user')) {
+      return new Response(JSON.stringify({ id: 'user-1', email: 'staff@tenant-a.test', aud: 'authenticated' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    if (url.includes('/rest/v1/global_shipments')) {
+      return new Response(JSON.stringify(null), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    destroyCalled = true
+    return new Response(JSON.stringify({ result: 'ok' }), { status: 200 })
+  }
+
+  const res = await handler(
+    makeRequest({
+      imageUrl: 'https://res.cloudinary.com/demo-cloud/image/upload/v1/shipment-999/item.jpg',
+    }),
+  )
+  assertEquals(res.status, 403)
+  assertEquals(destroyCalled, false)
+})
+
+
+Deno.test('ASVS-L2 cloudinary-delete: returns 403 for thrift folder when caller has no active membership', async () => {
+  setEnv()
+  let destroyCalled = false
+  fetchHandler = async (input) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    if (url.includes('/auth/v1/user')) {
+      return new Response(JSON.stringify({ id: 'user-2', email: 'outsider@example.test', aud: 'authenticated' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    if (url.includes('/rest/v1/memberships')) {
+      return new Response(JSON.stringify(null), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    destroyCalled = true
+    return new Response(JSON.stringify({ result: 'ok' }), { status: 200 })
+  }
+
+  const res = await handler(
+    makeRequest({
+      imageUrl: 'https://res.cloudinary.com/demo-cloud/image/upload/v1/thrift_stocks/other.jpg',
+    }),
+  )
+  assertEquals(res.status, 403)
   assertEquals(destroyCalled, false)
 })

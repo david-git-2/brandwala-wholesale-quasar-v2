@@ -109,6 +109,13 @@ BEGIN
 
   IF v_tenant_id IS NOT NULL THEN
     v_claims := jsonb_set(v_claims, '{tenant_id}', to_jsonb(v_tenant_id), true);
+  ELSE
+    -- Strip any stale tenant_id from top-level claims and app_metadata so revoked users
+    -- cannot inherit a previously selected tenant via auth_tenant_id() fallback.
+    v_claims := v_claims - 'tenant_id';
+    IF v_claims ? 'app_metadata' AND jsonb_typeof(v_claims->'app_metadata') = 'object' THEN
+      v_claims := jsonb_set(v_claims, '{app_metadata}', (v_claims->'app_metadata') - 'tenant_id', true);
+    END IF;
   END IF;
 
   RETURN jsonb_build_object('claims', v_claims);

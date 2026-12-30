@@ -1551,6 +1551,7 @@ BEGIN
   UPDATE money_kernel.pays
      SET status = 'voided',
          voided_at = now(),
+         voided_by = auth.uid(),
          updated_at = now(),
          meta = COALESCE(meta, '{}'::jsonb)
                 || jsonb_build_object('void_reason', p_reason)

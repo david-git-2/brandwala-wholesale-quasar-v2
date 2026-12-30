@@ -181,9 +181,22 @@
             </q-item>
           </template>
 
-          <!-- About System -->
+          <!-- About System & Standards -->
           <template v-if="!isShopScope">
             <q-separator class="q-my-xs dropdown-sep" />
+            <q-item
+              v-if="authStore.scope === 'app' || authStore.scope === 'platform'"
+              clickable
+              v-close-popup
+              class="dropdown-item"
+              data-test="profile-system-standards"
+              @click="goSystemStandards"
+            >
+              <q-item-section avatar class="q-pr-none" style="min-width: 28px">
+                <q-icon name="ph ph-shield-check" size="xs" color="primary" />
+              </q-item-section>
+              <q-item-section>System Standards</q-item-section>
+            </q-item>
             <q-item clickable v-close-popup class="dropdown-item" @click="showAboutDialog = true">
               <q-item-section avatar class="q-pr-none" style="min-width: 28px">
                 <q-icon name="ph ph-info" size="xs" color="primary" />
@@ -212,7 +225,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { supabase } from 'src/boot/supabase';
@@ -344,6 +357,19 @@ const goNotificationPreferences = () => {
   void router.push(
     getAppRouteLocation(
       { name: 'notifications-preferences', params: {}, query: {} },
+      authStore.tenantSlug,
+    ),
+  );
+};
+
+const goSystemStandards = () => {
+  if (authStore.scope === 'platform') {
+    void router.push({ name: 'platform-system-standards' });
+    return;
+  }
+  void router.push(
+    getAppRouteLocation(
+      { name: 'app-system-standards', params: {}, query: {} },
       authStore.tenantSlug,
     ),
   );

@@ -402,3 +402,61 @@ Deno.test('BUG-HUNT dispatch-notification: omits webpush.fcmOptions.link when li
   assertEquals(fcmPayload?.message?.webpush, undefined)
   assertEquals(fcmPayload?.message?.data?.link_path, '/orders/123')
 })
+
+
+Deno.test('ASVS-L2 dispatch-notification: accepts dedicated NOTIFICATION_DISPATCH_SECRET and masks fcm_token in response', async () => {
+  setEnv({ NOTIFICATION_DISPATCH_SECRET: 'dedicated-dispatch-secret' })
+  try {
+    fetchHandler = async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      if (url.includes('/rest/v1/notifications')) {
+        return new Response(
+          JSON.stringify({ id: 'n1', title: 'Alert', body: 'Body', link_path: '/app' }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      if (url.includes('/rest/v1/user_notification_preferences')) {
+        return new Response(JSON.stringify({ channel_push: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('/rest/v1/user_push_subscriptions')) {
+        return new Response(JSON.stringify([{ id: 'sub-1', fcm_token: 'fcm-secret-token-987654' }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('oauth2/v4/token') || url.includes('oauth2.googleapis.com')) {
+        return new Response(JSON.stringify({ access_token: 'ya29.test', token_type: 'Bearer', expires_in: 3600 }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      if (url.includes('fcm.googleapis.com')) {
+        return new Response(JSON.stringify({ name: 'projects/brandwala-test-proj/messages/1' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({}), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+
+    const req = new Request('https://proj.supabase.co/functions/v1/dispatch-notification', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'X-Dispatch-Secret': 'dedicated-dispatch-secret',
+      },
+      body: JSON.stringify({ notification_id: 'n1', user_id: 'u1' }),
+    })
+
+    const res = await handler(req)
+    assertEquals(res.status, 200)
+    const json = await res.json()
+    assertEquals(json.sent_count, 1)
+    assertEquals(json.results[0].token, 'fcm-...7654')
+  } finally {
+    Deno.env.delete('NOTIFICATION_DISPATCH_SECRET')
+  }
+})

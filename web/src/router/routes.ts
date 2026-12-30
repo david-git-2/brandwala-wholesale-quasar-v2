@@ -11,6 +11,7 @@ import productRoutes from 'src/modules/shop_order/submodules/products/routes';
 import vendorRoutes from 'src/modules/people/submodules/vendor/routes';
 import kobaRoutes from 'src/modules/koba/routes';
 import notificationRoutes from 'src/modules/workspace/submodules/notifications/routes';
+import standardsRoutes from 'src/modules/workspace/submodules/standards/routes';
 import thriftRoutes from 'src/modules/thrift/routes';
 import investorPortalRoutes from 'src/modules/people/submodules/investor_portal/routes';
 import globalRoutes from 'src/modules/procurement_stock/submodules/global_stock/routes';
@@ -160,6 +161,7 @@ const routes: RouteRecordRaw[] = [
   ...membershipRoutes,
   ...kobaRoutes,
   ...notificationRoutes,
+  ...standardsRoutes,
   ...thriftRoutes,
   ...investorPortalRoutes,
   ...procurementStockRoutes,

@@ -3,6 +3,7 @@
 ALTER TABLE "public"."pp_people_group" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."pp_people_group_member" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."pp_shipment" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."pp_shipment_line" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."pp_purchase_requests" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."pp_order_lines" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."pp_stores" ENABLE ROW LEVEL SECURITY;
@@ -18,6 +19,14 @@ CREATE POLICY "pp_people_group_member_select" ON "public"."pp_people_group_membe
 CREATE POLICY "pp_shipment_select" ON "public"."pp_shipment"
     FOR SELECT TO "authenticated"
     USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+CREATE POLICY "pp_shipment_line_select" ON "public"."pp_shipment_line"
+    FOR SELECT TO "authenticated"
+    USING ("public"."has_active_tenant_membership"("tenant_id"));
+
+REVOKE ALL ON TABLE "public"."pp_shipment_line" FROM "anon";
+GRANT SELECT ON TABLE "public"."pp_shipment_line" TO "authenticated";
+GRANT ALL ON TABLE "public"."pp_shipment_line" TO "service_role";
 
 CREATE POLICY "pp_purchase_requests_select" ON "public"."pp_purchase_requests"
     FOR SELECT TO "authenticated"

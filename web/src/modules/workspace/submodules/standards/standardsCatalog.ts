@@ -1,0 +1,223 @@
+export type StandardComplianceStatus = 'completed' | 'partial';
+
+export type StandardSvgKey =
+  | 'owasp'
+  | 'fx'
+  | 'currency'
+  | 'calendar'
+  | 'phone'
+  | 'barcode'
+  | 'wcag'
+  | 'units'
+  | 'globe'
+  | 'warehouse'
+  | 'privacy'
+  | 'locale'
+  | 'semver';
+
+export interface StandardCheckItem {
+  label: string;
+  done: boolean;
+}
+
+export interface SystemStandardEntry {
+  id: string;
+  domain: string;
+  name: string;
+  summary: string;
+  svgKey: StandardSvgKey;
+  status: StandardComplianceStatus;
+  statusLabel: string;
+  progress: number;
+  checklist: StandardCheckItem[];
+  lastUpdated?: string;
+}
+
+export const SYSTEM_STANDARDS: readonly SystemStandardEntry[] = [
+  {
+    id: 'STD-01',
+    domain: 'Security',
+    name: 'OWASP ASVS Level 2',
+    summary: 'Strict company data isolation, protected APIs, and tamper-proof audit logs.',
+    svgKey: 'owasp',
+    status: 'completed',
+    statusLabel: 'Compliant',
+    progress: 100,
+    lastUpdated: '2026-12-30',
+    checklist: [
+      { label: 'Company-level access isolation verified across database tables', done: true },
+      { label: 'All server endpoints protected against unauthorized access', done: true },
+      { label: 'Tamper-proof audit trail for permissions, admin actions & voids', done: true },
+      { label: 'Automated security compliance tests passing', done: true },
+    ],
+  },
+  {
+    id: 'STD-02',
+    domain: 'Finance',
+    name: 'IAS 21 (IFRS) — Foreign Currency',
+    summary: 'Multi-currency booking & settlement rates (BDT / GBP) with immutable ledgers.',
+    svgKey: 'fx',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 60,
+    checklist: [
+      { label: 'Booking & transaction exchange rates stored per bill and payment', done: true },
+      { label: 'Realized FX gain/loss audit on settlement', done: false },
+      { label: 'Unrealized FX revaluation on open GBP balances', done: false },
+    ],
+  },
+  {
+    id: 'STD-03',
+    domain: 'Data',
+    name: 'ISO 4217 — Currency Codes',
+    summary: 'Standard 3-letter currency codes (BDT, GBP, USD) enforced by registry.',
+    svgKey: 'currency',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 75,
+    checklist: [
+      { label: 'Central currency registry enforced on financial records', done: true },
+      { label: 'Unified rounding & formatting rules per currency', done: false },
+    ],
+  },
+  {
+    id: 'STD-04',
+    domain: 'Data',
+    name: 'ISO 8601 — Dates & Timezones',
+    summary: 'Timezone-safe timestamps with Dhaka (+06:00) reporting boundaries.',
+    svgKey: 'calendar',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 70,
+    checklist: [
+      { label: 'Timezone-safe timestamps stored across all records', done: true },
+      { label: 'Consistent timezone boundaries in all reports & exports', done: false },
+    ],
+  },
+  {
+    id: 'STD-05',
+    domain: 'Data',
+    name: 'ITU-T E.164 — Phone Numbers',
+    summary: 'International phone dial codes and customer phone normalization.',
+    svgKey: 'phone',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 40,
+    checklist: [
+      { label: 'Country dial-code selector and customer phone normalization', done: true },
+      { label: 'Strict E.164 formatting & deduplication across all contacts', done: false },
+    ],
+  },
+  {
+    id: 'STD-06',
+    domain: 'Warehouse',
+    name: 'GS1 / GTIN & Code 128 Barcodes',
+    summary: 'Barcode label printing and scanner lookup across products and stock.',
+    svgKey: 'barcode',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 35,
+    checklist: [
+      { label: 'Barcode printing and scanner lookup in warehouse', done: true },
+      { label: 'Separate retail GTIN from internal lot/bin codes', done: false },
+    ],
+  },
+  {
+    id: 'STD-07',
+    domain: 'Accessibility',
+    name: 'WCAG 2.1 / 2.2 Level AA',
+    summary: 'Automated light & dark mode contrast checks across all app themes.',
+    svgKey: 'wcag',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 65,
+    checklist: [
+      { label: 'Automated light & dark mode contrast checks passing', done: true },
+      { label: 'Full keyboard navigation and accessible button labels', done: false },
+    ],
+  },
+  {
+    id: 'STD-08',
+    domain: 'Data',
+    name: 'ISO 80000-1 — Units of Measure',
+    summary: 'Protected metric units reference table for product and parcel weights.',
+    svgKey: 'units',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 25,
+    checklist: [
+      { label: 'System units reference table in place', done: true },
+      { label: 'Consistent weight unit storage across shipments & catalog', done: false },
+    ],
+  },
+  {
+    id: 'STD-09',
+    domain: 'Data',
+    name: 'ISO 3166 — Country & Region Codes',
+    summary: 'Standard ISO country codes (BD, GB) across markets and contacts.',
+    svgKey: 'globe',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 50,
+    checklist: [
+      { label: 'Country codes used in markets & phone helpers', done: true },
+      { label: 'Align Bangladesh divisions/districts with ISO 3166-2', done: false },
+    ],
+  },
+  {
+    id: 'STD-10',
+    domain: 'Finance',
+    name: 'IAS 2 (IFRS) — Inventory Valuation',
+    summary: 'Shipment landed-cost locking and proxy-purchase costing.',
+    svgKey: 'warehouse',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 50,
+    checklist: [
+      { label: 'Shipment landed cost lock & stamping active', done: true },
+      { label: 'Reconcile damaged & lost stock write-offs with books', done: false },
+    ],
+  },
+  {
+    id: 'STD-11',
+    domain: 'Privacy',
+    name: 'GDPR — Data Protection Hygiene',
+    summary: 'Token masking in server responses and minimized personal data exposure.',
+    svgKey: 'privacy',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 35,
+    checklist: [
+      { label: 'Sensitive push tokens masked in server responses', done: true },
+      { label: 'Audit log payloads & add customer anonymization flow', done: false },
+    ],
+  },
+  {
+    id: 'STD-12',
+    domain: 'Localization',
+    name: 'BCP 47 — Language & Locale Tags',
+    summary: 'Bilingual English (en-US) and Bengali (bn) interface switcher.',
+    svgKey: 'locale',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 60,
+    checklist: [
+      { label: 'English & Bengali language switcher persisted per user', done: true },
+      { label: 'Formalize bn-BD locale & formatting conventions', done: false },
+    ],
+  },
+  {
+    id: 'STD-13',
+    domain: 'Engineering',
+    name: 'SemVer — Release Versioning',
+    summary: 'Semantic versioning tracked for both API and App deployments.',
+    svgKey: 'semver',
+    status: 'partial',
+    statusLabel: 'In Progress',
+    progress: 70,
+    checklist: [
+      { label: 'Semantic versions tracked for API and App releases', done: true },
+      { label: 'Automated release notes from commits', done: false },
+    ],
+  },
+];

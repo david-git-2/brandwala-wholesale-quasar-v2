@@ -176,6 +176,36 @@ Deno.serve(async (request) => {
     return jsonResponse({ error: 'Invalid or disallowed Cloudinary image URL' }, 400)
   }
 
+  // ASVS V4.2 — Verify tenant/shipment authorization via caller's RLS-scoped JWT
+  const shipmentMatch = publicId.match(/^shipment-(\d+)\//)
+  if (shipmentMatch) {
+    const shipmentId = Number.parseInt(shipmentMatch[1], 10)
+    const { data: shipmentRow, error: shipmentErr } = await supabase
+      .from('global_shipments')
+      .select('id')
+      .eq('id', shipmentId)
+      .maybeSingle()
+
+    if (shipmentErr || !shipmentRow) {
+      return jsonResponse({ error: 'Forbidden: shipment not accessible to caller' }, 403)
+    }
+  } else {
+    const userEmail = (user.email ?? '').trim().toLowerCase()
+    if (!userEmail) {
+      return jsonResponse({ error: 'Forbidden: active tenant membership required' }, 403)
+    }
+    const { data: membershipRow, error: membershipErr } = await supabase
+      .from('memberships')
+      .select('id')
+      .eq('is_active', true)
+      .limit(1)
+      .maybeSingle()
+
+    if (membershipErr || !membershipRow) {
+      return jsonResponse({ error: 'Forbidden: active tenant membership required' }, 403)
+    }
+  }
+
   try {
     const result = await destroyCloudinaryImage(cloudName, apiKey, apiSecret, publicId)
 

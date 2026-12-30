@@ -100,6 +100,23 @@ async function sendFcmMessage(params: {
   return { ok: response.ok, status: response.status, payload }
 }
 
+function timingSafeEqualString(a: string, b: string): boolean {
+  const enc = new TextEncoder()
+  const aBytes = enc.encode(a)
+  const bBytes = enc.encode(b)
+  if (aBytes.length !== bBytes.length) return false
+  let diff = 0
+  for (let i = 0; i < aBytes.length; i++) {
+    diff |= aBytes[i] ^ bBytes[i]
+  }
+  return diff === 0
+}
+
+function maskToken(token: string): string {
+  if (token.length <= 8) return '***'
+  return `${token.slice(0, 4)}...${token.slice(-4)}`
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS })
@@ -111,6 +128,7 @@ Deno.serve(async (req) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  const dispatchSecret = Deno.env.get('NOTIFICATION_DISPATCH_SECRET') ?? ''
   const firebaseServiceAccountRaw = Deno.env.get('FIREBASE_SERVICE_ACCOUNT') ?? ''
 
   if (!supabaseUrl || !serviceRoleKey) {
@@ -118,7 +136,14 @@ Deno.serve(async (req) => {
   }
 
   const authHeader = req.headers.get('Authorization') ?? ''
-  if (authHeader !== `Bearer ${serviceRoleKey}`) {
+  const dispatchHeader = req.headers.get('X-Dispatch-Secret') ?? ''
+  const authorizedByDispatchSecret =
+    Boolean(dispatchSecret) &&
+    (timingSafeEqualString(dispatchHeader, dispatchSecret) ||
+      timingSafeEqualString(authHeader, `Bearer ${dispatchSecret}`))
+  const authorizedByServiceRole = timingSafeEqualString(authHeader, `Bearer ${serviceRoleKey}`)
+
+  if (!authorizedByDispatchSecret && !authorizedByServiceRole) {
     return jsonResponse({ success: false, error: 'Unauthorized' }, 401)
   }
 
@@ -217,7 +242,7 @@ Deno.serve(async (req) => {
         .from('user_push_subscriptions')
         .update({ last_used_at: new Date().toISOString() })
         .eq('id', subscription.id)
-      results.push({ token: subscription.fcm_token, ok: true })
+      results.push({ token: maskToken(subscription.fcm_token), ok: true })
       continue
     }
 
@@ -246,7 +271,7 @@ Deno.serve(async (req) => {
         .eq('id', subscription.id)
     }
 
-    results.push({ token: subscription.fcm_token, ok: false, status: sendResult.status, error: errorMessage })
+    results.push({ token: maskToken(subscription.fcm_token), ok: false, status: sendResult.status, error: errorMessage })
   }
 
   const sentCount = results.filter((item) => item.ok).length

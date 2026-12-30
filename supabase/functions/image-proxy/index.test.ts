@@ -169,3 +169,77 @@ Deno.test('image-proxy: falls back to http when https fetch throws TLS/connectio
     'http://wholesaletradingsupplies.com/wp-content/uploads/2020/11/Astral-Cream.jpg',
   ])
 })
+
+
+Deno.test('ASVS-L2 image-proxy: blocks 302 redirect to cloud metadata IP (SSRF)', async () => {
+  let fetchedMetadata = false
+  fetchHandler = async (input) => {
+    const url = String(input)
+    if (url.includes('169.254.169.254')) {
+      fetchedMetadata = true
+      return new Response('secret', { status: 200, headers: { 'content-type': 'image/png' } })
+    }
+    return new Response(null, {
+      status: 302,
+      headers: { location: 'http://169.254.169.254/latest/meta-data/' },
+    })
+  }
+
+  const res = await handler(makeProxyRequest('https://cdn.example.com/redirect.jpg'))
+  assertEquals(res.status, 400)
+  assertEquals(fetchedMetadata, false)
+})
+
+Deno.test('ASVS-L2 image-proxy: blocks image/svg+xml (XSS) and decimal/CGNAT IPs', async () => {
+  for (const badHost of ['http://2130706433/a.png', 'http://100.64.0.1/a.png', 'http://0x7f000001/a.png']) {
+    const res = await handler(makeProxyRequest(badHost))
+    assertEquals(res.status, 400, `Expected 400 for ${badHost}`)
+  }
+
+  fetchHandler = async () =>
+    new Response('<svg onload="alert(1)"/>', {
+      status: 200,
+      headers: { 'content-type': 'image/svg+xml' },
+    })
+  const svgRes = await handler(makeProxyRequest('https://cdn.example.com/icon.svg'))
+  assertEquals(svgRes.status, 415)
+})
+
+Deno.test('ASVS-L2 image-proxy: enforces HMAC signature when IMAGE_PROXY_HMAC_SECRET is set', async () => {
+  Deno.env.set('IMAGE_PROXY_HMAC_SECRET', 'test-proxy-secret')
+  try {
+    const resMissing = await handler(makeProxyRequest('https://cdn.example.com/a.jpg'))
+    assertEquals(resMissing.status, 401)
+  } finally {
+    Deno.env.delete('IMAGE_PROXY_HMAC_SECRET')
+  }
+})
+
+
+Deno.test('ASVS-L2 image-proxy: enforces IMAGE_PROXY_ALLOWED_HOSTS, 15MB cap, and hardening headers', async () => {
+  Deno.env.set('IMAGE_PROXY_ALLOWED_HOSTS', 'res.cloudinary.com')
+  try {
+    const blockedRes = await handler(makeProxyRequest('https://evil.example/a.jpg'))
+    assertEquals(blockedRes.status, 403)
+
+    fetchHandler = async () =>
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg', 'content-length': String(20 * 1024 * 1024) },
+      })
+    const tooLargeRes = await handler(makeProxyRequest('https://res.cloudinary.com/demo/image/upload/a.jpg'))
+    assertEquals(tooLargeRes.status, 413)
+
+    fetchHandler = async () =>
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
+      })
+    const okRes = await handler(makeProxyRequest('https://res.cloudinary.com/demo/image/upload/a.jpg'))
+    assertEquals(okRes.status, 200)
+    assertEquals(okRes.headers.get('x-content-type-options'), 'nosniff')
+    assertEquals(okRes.headers.get('content-security-policy'), "sandbox; default-src 'none'")
+  } finally {
+    Deno.env.delete('IMAGE_PROXY_ALLOWED_HOSTS')
+  }
+})
