@@ -126,4 +126,6 @@ export const ppPurchaseQueryKeys = {
     tenantId: number | null | undefined,
     storeHost: string | null | undefined,
   ) => ['pp-purchase-store-report-detail', tenantId ?? 0, storeHost ?? ''] as const,
+  storeReportBillLines: (billId: number | null | undefined) =>
+    ['pp-purchase-store-report-bill-lines', billId ?? 0] as const,
 };
