@@ -101,6 +101,7 @@ import {
   DEFAULT_PHONE_COUNTRY_DIAL,
   nationalPhoneDigits,
   phoneCountrySelectOptions,
+  toE164Phone,
 } from 'src/utils/phoneCountryCodes';
 import { customerRepository } from '../repositories/customerRepository';
 
@@ -133,7 +134,7 @@ const canSubmit = computed(() => {
     !isCheckingPhone.value &&
     !isCheckingName.value &&
     !!groupName.value.trim() &&
-    !!nationalPhoneDigits(phoneNational.value) &&
+    !!toE164Phone(phoneNational.value, countryDial.value) &&
     !phoneConflictName.value &&
     !nameConflictName.value
   );

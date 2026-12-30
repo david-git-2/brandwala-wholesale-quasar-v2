@@ -83,6 +83,18 @@
           flat
           round
           dense
+          icon="ph ph-barcode"
+          size="sm"
+          color="grey-7"
+          aria-label="Print stock label"
+          @click.stop="emit('print-label', row)"
+        >
+          <q-tooltip>Print stock label</q-tooltip>
+        </q-btn>
+        <q-btn
+          flat
+          round
+          dense
           icon="ph ph-map-pin-line"
           size="sm"
           color="grey-7"
@@ -135,15 +147,18 @@ const props = defineProps<{
   lineTotalLabel: string;
 }>();
 
-const stockSku = computed(() =>
-  formatGlobalStockSku({
-    id: props.row.id,
-    shipment_id: props.row.shipment_id,
-    product_id: props.row.product_id ?? null,
-    shipment_item_id: props.row.shipment_item_id,
-    grade_name: props.row.grade_name ?? props.gradeLabel,
-    grade_tag_id: props.row.grade_tag_id ?? null,
-  }),
+const stockSku = computed(
+  () =>
+    props.row.stock_sku?.trim() ||
+    formatGlobalStockSku({
+      id: props.row.id,
+      shipment_id: props.row.shipment_id,
+      product_id: props.row.product_id ?? null,
+      shipment_item_id: props.row.shipment_item_id,
+      grade_slug: props.row.grade_slug ?? null,
+      grade_name: props.row.grade_name ?? props.gradeLabel,
+      grade_tag_id: props.row.grade_tag_id ?? null,
+    }),
 );
 
 const holdRefLabel = computed(() => {
@@ -157,6 +172,7 @@ const emit = defineEmits<{
   condition: [row: GlobalStock];
   'copy-code': [code: string];
   'cost-detail': [row: GlobalStock];
+  'print-label': [row: GlobalStock];
 }>();
 </script>
 

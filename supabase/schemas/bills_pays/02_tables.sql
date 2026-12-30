@@ -476,6 +476,7 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "email" "text",
     "phone" "text",
     "phone_country_code" "text" DEFAULT '+880'::"text" NOT NULL,
+    "phone_e164" "text",
     "address" "text",
     "is_phone_unique" boolean DEFAULT true NOT NULL,
     "accent_color" "text",
@@ -765,6 +766,8 @@ CREATE INDEX "pays_from_profile_id_idx" ON "public"."pays" USING "btree" ("from_
 CREATE INDEX "pays_to_profile_id_idx" ON "public"."pays" USING "btree" ("to_profile_id");
 
 CREATE UNIQUE INDEX "profiles_parent_phone_uidx" ON "public"."profiles" USING "btree" ("tenant_id", "phone_country_code", "phone") WHERE (("phone" IS NOT NULL) AND ("btrim"("phone") <> ''::"text") AND "is_phone_unique");
+
+CREATE UNIQUE INDEX "profiles_tenant_phone_e164_uidx" ON "public"."profiles" USING "btree" ("tenant_id", "phone_e164") WHERE (("phone_e164" IS NOT NULL) AND "is_phone_unique");
 
 CREATE INDEX "profiles_tenant_id_idx" ON "public"."profiles" USING "btree" ("tenant_id");
 

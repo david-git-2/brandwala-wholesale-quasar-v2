@@ -1,6 +1,11 @@
 import { supabase } from 'src/boot/supabase';
 import { dropTenantSetupLookups } from 'src/modules/shop_order/utils/tenantSetupLookupCache';
 import { normalizeMarketCode } from 'src/utils/iso3166';
+import {
+  DEFAULT_PHONE_COUNTRY_DIAL,
+  getPhoneCountryByIso,
+  toE164Phone,
+} from 'src/utils/phoneCountryCodes';
 
 import type {
   Vendor,
@@ -149,8 +154,20 @@ const throwVendorCreateError = (error: { message?: string }): never => {
   throw error;
 };
 
+const normalizeVendorPhone = (
+  phone: string | null | undefined,
+  marketCode: string | null | undefined,
+): string | null => {
+  const trimmed = phone?.trim() || '';
+  if (!trimmed) return null;
+  const dial = getPhoneCountryByIso(marketCode)?.dial ?? DEFAULT_PHONE_COUNTRY_DIAL;
+  return toE164Phone(trimmed, dial) ?? trimmed;
+};
+
 const createVendor = async (payload: VendorCreateInput): Promise<Vendor> => {
   const vendorCode = normalizeVendorCode(payload.code);
+  const marketCode = normalizeVendorMarketCode(payload.market_code);
+  const normalizedPhone = normalizeVendorPhone(payload.phone, marketCode);
   if (typeof payload.tenant_id !== 'number') {
     const { data, error } = await supabase
       .from('vendors')
@@ -158,10 +175,10 @@ const createVendor = async (payload: VendorCreateInput): Promise<Vendor> => {
         {
           name: payload.name.trim(),
           code: vendorCode,
-          market_code: normalizeVendorMarketCode(payload.market_code),
+          market_code: marketCode,
           tenant_id: payload.tenant_id,
           email: payload.email?.trim() || null,
-          phone: payload.phone?.trim() || null,
+          phone: normalizedPhone,
           address: payload.address?.trim() || null,
           website: payload.website?.trim() || null,
         },
@@ -178,9 +195,9 @@ const createVendor = async (payload: VendorCreateInput): Promise<Vendor> => {
     p_tenant_id: payload.tenant_id,
     p_name: payload.name.trim(),
     p_code: vendorCode,
-    p_market_code: normalizeVendorMarketCode(payload.market_code),
+    p_market_code: marketCode,
     p_email: payload.email?.trim() || undefined,
-    p_phone: payload.phone?.trim() || undefined,
+    p_phone: normalizedPhone ?? undefined,
     p_address: payload.address?.trim() || undefined,
     p_website: payload.website?.trim() || undefined,
     p_currency_code: 'BDT',
@@ -197,15 +214,17 @@ const createVendor = async (payload: VendorCreateInput): Promise<Vendor> => {
 
 const updateVendor = async (payload: VendorUpdateInput): Promise<Vendor> => {
   const vendorCode = normalizeVendorCode(payload.code);
+  const marketCode = normalizeVendorMarketCode(payload.market_code);
+  const normalizedPhone = normalizeVendorPhone(payload.phone, marketCode);
   let query = supabase
     .from('vendors')
     .update({
       name: payload.name.trim(),
       code: vendorCode,
-      market_code: normalizeVendorMarketCode(payload.market_code),
+      market_code: marketCode,
       tenant_id: payload.tenant_id,
       email: payload.email?.trim() || null,
-      phone: payload.phone?.trim() || null,
+      phone: normalizedPhone,
       address: payload.address?.trim() || null,
       website: payload.website?.trim() || null,
     })

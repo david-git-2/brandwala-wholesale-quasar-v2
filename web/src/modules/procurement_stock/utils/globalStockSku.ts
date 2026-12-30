@@ -97,3 +97,47 @@ export function formatGlobalStockSku(input: GlobalStockSkuInput): string {
 
   return `${shipmentPart}-${itemPart}-${conditionPart}-${stockPart}`;
 }
+
+export interface ParsedGlobalStockSku {
+  shipmentId: number | null;
+  itemKind: 'P' | 'I' | 'X';
+  itemId: number | null;
+  conditionCode: string;
+  stockId: number;
+  normalized: string;
+}
+
+const GLOBAL_STOCK_SKU_RE = /^S(\d+)-([PIX])(\d+)-([A-Z0-9]{1,8})-(\d+)$/;
+
+/**
+ * Parse a scanned or typed Option 1 Stock Lot SKU (e.g. `S104-P552-BDM-891`).
+ * Mirrors `public.parse_global_stock_sku_id(...)` in Postgres.
+ */
+export function parseGlobalStockSku(raw: string | null | undefined): ParsedGlobalStockSku | null {
+  const cleaned = raw?.trim().toUpperCase() ?? '';
+  if (!cleaned) return null;
+
+  const match = GLOBAL_STOCK_SKU_RE.exec(cleaned);
+  if (!match) return null;
+
+  const shipmentNum = Number(match[1]);
+  const itemKind = match[2] as 'P' | 'I' | 'X';
+  const itemNum = Number(match[3]);
+  const conditionCode = match[4]!;
+  const stockId = Number(match[5]);
+
+  if (!Number.isSafeInteger(stockId) || stockId <= 0) return null;
+
+  return {
+    shipmentId: shipmentNum > 0 ? shipmentNum : null,
+    itemKind,
+    itemId: itemKind !== 'X' && itemNum > 0 ? itemNum : null,
+    conditionCode,
+    stockId,
+    normalized: cleaned,
+  };
+}
+
+export function isGlobalStockSku(raw: string | null | undefined): boolean {
+  return parseGlobalStockSku(raw) !== null;
+}

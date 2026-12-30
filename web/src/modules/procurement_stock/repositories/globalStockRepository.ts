@@ -69,8 +69,11 @@ export interface GlobalStock {
   availability?: Database['public']['Enums']['stock_availability'] | null;
   location_id?: number | null;
   location_name?: string | null;
+  location_code?: string | null;
   grade_tag_id?: number | null;
   grade_name?: string | null;
+  grade_slug?: string | null;
+  stock_sku?: string | null;
   outcome_id?: number | null;
   outcome_kind?: string | null;
   outcome_reason?: string | null;

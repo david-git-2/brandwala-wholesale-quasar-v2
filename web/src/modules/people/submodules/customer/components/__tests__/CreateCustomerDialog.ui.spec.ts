@@ -96,6 +96,16 @@ describe('CreateCustomerDialog', () => {
     expect(wrapper.emitted('create')).toBeUndefined();
   });
 
+  it('blocks submit when phone number does not satisfy ITU-T E.164 minimum digit length', async () => {
+    const wrapper = mountDialog();
+    await wrapper.find('[data-test="create-customer-phone"]').setValue('123');
+    await wrapper.find('[data-test="create-customer-name"]').setValue('Short Phone Corp');
+    await wrapper.find('[data-test="create-customer-submit"]').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.emitted('create')).toBeUndefined();
+  });
+
   it('handles duplicate-check RPC rejection gracefully without throwing unhandled rejection', async () => {
     findCreateConflictMock.mockRejectedValueOnce(new Error('Network timeout'));
 

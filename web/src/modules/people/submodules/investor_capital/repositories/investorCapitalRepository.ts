@@ -1,4 +1,5 @@
 import { supabase } from 'src/boot/supabase';
+import { toE164Phone } from 'src/utils/phoneCountryCodes';
 import type {
   InvestorBalance,
   Investor,
@@ -124,7 +125,7 @@ const upsertInvestorProfile = async (
     p_id: isEdit ? (payload as any).id : null,
     p_tenant_id: payload.tenant_id,
     p_name: payload.name.trim(),
-    p_phone: payload.phone?.trim() || null,
+    p_phone: payload.phone?.trim() ? (toE164Phone(payload.phone) ?? payload.phone.trim()) : null,
     p_email: payload.email?.trim() || null,
     p_address: payload.address?.trim() || null,
     p_is_active: payload.is_active ?? true,

@@ -2,7 +2,7 @@
 
 CREATE OR REPLACE TRIGGER "trg_customer_profiles_admin_email_unique_per_tenant" BEFORE INSERT OR UPDATE ON "public"."profiles" FOR EACH ROW WHEN (("new"."profile_type" = 'customer'::"public"."profile_party_type")) EXECUTE FUNCTION "public"."enforce_customer_profile_admin_email_unique_per_tenant"();
 
-CREATE OR REPLACE TRIGGER "trg_customer_profiles_normalize_phone" BEFORE INSERT OR UPDATE OF "phone" ON "public"."profiles" FOR EACH ROW WHEN (("new"."profile_type" = 'customer'::"public"."profile_party_type")) EXECUTE FUNCTION "public"."trg_customer_profiles_normalize_phone"();
+CREATE OR REPLACE TRIGGER "trg_profiles_normalize_phone_e164" BEFORE INSERT OR UPDATE OF "phone", "phone_country_code", "phone_e164" ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."trg_profiles_normalize_phone_e164"();
 
 CREATE OR REPLACE TRIGGER "trg_customer_profiles_sync_operating_tenant" BEFORE INSERT OR UPDATE OF "operating_tenant_id", "tenant_id" ON "public"."profiles" FOR EACH ROW WHEN (("new"."profile_type" = 'customer'::"public"."profile_party_type")) EXECUTE FUNCTION "public"."trg_customer_profiles_sync_operating_tenant"();
 

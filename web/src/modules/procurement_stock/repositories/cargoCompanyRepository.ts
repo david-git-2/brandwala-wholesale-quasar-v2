@@ -1,4 +1,5 @@
 import { supabase } from 'src/boot/supabase';
+import { toE164Phone } from 'src/utils/phoneCountryCodes';
 import type {
   CargoCompany,
   CargoCompanyCreateInput,
@@ -49,13 +50,19 @@ const isCodeAvailable = async (
   return (count ?? 0) === 0;
 };
 
+const normalizePhone = (phone: string | null | undefined): string | null => {
+  const trimmed = phone?.trim() || '';
+  if (!trimmed) return null;
+  return toE164Phone(trimmed) ?? trimmed;
+};
+
 const createCargoCompany = async (payload: CargoCompanyCreateInput): Promise<CargoCompany> => {
   const { data, error } = await db.rpc('create_cargo_company_with_wallet', {
     p_tenant_id: payload.tenant_id,
     p_name: payload.name.trim(),
     p_code: normalizeCode(payload.code),
     p_email: payload.email?.trim() || null,
-    p_phone: payload.phone?.trim() || null,
+    p_phone: normalizePhone(payload.phone),
     p_address: payload.address?.trim() || null,
     p_notes: payload.notes?.trim() || null,
   });
@@ -72,7 +79,7 @@ const updateCargoCompany = async (payload: CargoCompanyUpdateInput): Promise<Car
       name: payload.name.trim(),
       code: normalizeCode(payload.code),
       email: payload.email?.trim() || null,
-      phone: payload.phone?.trim() || null,
+      phone: normalizePhone(payload.phone),
       address: payload.address?.trim() || null,
       notes: payload.notes?.trim() || null,
       ...(typeof payload.is_active === 'boolean' ? { is_active: payload.is_active } : {}),

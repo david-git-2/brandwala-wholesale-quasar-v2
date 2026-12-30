@@ -493,6 +493,7 @@ import { customerRepository } from '../repositories/customerRepository';
 import {
   DEFAULT_PHONE_COUNTRY_DIAL,
   nationalPhoneDigits,
+  parseE164Phone,
   phoneCountrySelectOptions,
 } from 'src/utils/phoneCountryCodes';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -642,20 +643,7 @@ const form = reactive({
 
 const filteredCountries = ref(phoneCountrySelectOptions);
 
-const parseListedPhone = (raw?: string | null) => {
-  const value = (raw || '').trim();
-  const match = value.match(/^(\+\d+)\s+(.*)$/);
-  if (match?.[1] && match[2] !== undefined) {
-    return {
-      phone_country_code: match[1],
-      phone: nationalPhoneDigits(match[2]),
-    };
-  }
-  return {
-    phone_country_code: DEFAULT_PHONE_COUNTRY_DIAL,
-    phone: nationalPhoneDigits(value),
-  };
-};
+const parseListedPhone = (raw?: string | null) => parseE164Phone(raw, DEFAULT_PHONE_COUNTRY_DIAL);
 
 const invalidatePhoneCheck = () => {
   phoneVerified.value = false;

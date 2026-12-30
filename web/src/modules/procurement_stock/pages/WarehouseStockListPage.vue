@@ -7,12 +7,28 @@
 
       <ProcurementOpsListToolbar
         :search="searchText"
-        search-placeholder="Search product, code, barcode, shipment..."
+        search-placeholder="Search product, SKU, code, barcode, bin, shipment..."
         :filter-count="activeFilterCount"
         icon-search
         @update:search="onSearchInput"
         @open-filters="openFilterDrawer"
       >
+        <template #trailing>
+          <q-btn
+            v-if="!isWarehouseReadOnly && !groupBy"
+            flat
+            round
+            dense
+            :ripple="false"
+            icon="ph ph-barcode"
+            class="text-slate-500 flex-shrink-0"
+            aria-label="Print labels for loaded stock"
+            :disable="stockRows.length === 0"
+            @click="openBatchLabelPrint"
+          >
+            <q-tooltip>Print labels for loaded stock ({{ stockRows.length }})</q-tooltip>
+          </q-btn>
+        </template>
         <template #chips>
           <q-chip
             v-if="groupByChipLabel"
@@ -279,6 +295,7 @@
               @condition="openMoveGradeDialog"
               @copy-code="(code) => copyText(code, 'SKU')"
               @cost-detail="openCostDetailDrawer"
+              @print-label="openSingleLabelPrint"
             />
           </template>
           <template v-else>
@@ -317,6 +334,7 @@
                 @condition="openMoveGradeDialog"
                 @copy-code="(code) => copyText(code, 'SKU')"
                 @cost-detail="openCostDetailDrawer"
+                @print-label="openSingleLabelPrint"
               />
             </div>
           </template>
@@ -364,6 +382,13 @@
       :unit-cost="costDetailUnitCost"
       :get-shipment-items-sync="(id) => costingCache.getSync(id)"
     />
+
+    <StockLabelPrintDialog
+      v-if="!isWarehouseReadOnly"
+      v-model="labelPrintDialogOpen"
+      :items="labelPrintItems"
+      :grade-label="gradeLabel"
+    />
   </q-page>
 </template>
 
@@ -397,6 +422,7 @@ import WarehouseStockListSkeleton from '../components/WarehouseStockListSkeleton
 import WarehouseStockGroupLotsPanel from '../components/WarehouseStockGroupLotsPanel.vue';
 import StockMoveGradeDialog from '../components/StockMoveGradeDialog.vue';
 import StockMoveLocationDialog from '../components/StockMoveLocationDialog.vue';
+import StockLabelPrintDialog from '../components/StockLabelPrintDialog.vue';
 import WarehouseStockCostDetailDrawer from '../components/WarehouseStockCostDetailDrawer.vue';
 import { getSharedShipmentItemsCostingCache } from 'src/modules/procurement_stock/submodules/global_stock/composables/useShipmentItemsCostingCache';
 import {
@@ -505,10 +531,23 @@ const listErrorMessage = computed(() =>
 const moveGradeDialogOpen = ref(false);
 const locationDialogOpen = ref(false);
 const costDetailDrawerOpen = ref(false);
+const labelPrintDialogOpen = ref(false);
+const labelPrintItems = ref<GlobalStock[]>([]);
 const costDetailStockRow = ref<GlobalStock | null>(null);
 const costDetailUnitCost = ref(0);
 const selectedStockRow = ref<GlobalStock | null>(null);
 const gradeTags = ref<Tag[]>([]);
+
+const openSingleLabelPrint = (row: GlobalStock) => {
+  labelPrintItems.value = [row];
+  labelPrintDialogOpen.value = true;
+};
+
+const openBatchLabelPrint = () => {
+  if (!stockRows.value.length) return;
+  labelPrintItems.value = [...stockRows.value];
+  labelPrintDialogOpen.value = true;
+};
 
 const gradeNameById = computed(() => {
   const map = new Map<number, string>();

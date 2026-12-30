@@ -15,6 +15,7 @@
       @condition="emit('condition', $event)"
       @copy-code="emit('copy-code', $event)"
       @cost-detail="emit('cost-detail', $event)"
+      @print-label="emit('print-label', $event)"
     />
     <div v-if="isFetching && !stockRows.length" class="row justify-center q-py-sm">
       <q-spinner color="primary" size="20px" />
@@ -64,6 +65,7 @@ const emit = defineEmits<{
   condition: [row: GlobalStock];
   'copy-code': [code: string];
   'cost-detail': [row: GlobalStock];
+  'print-label': [row: GlobalStock];
 }>();
 
 const sentinelRef = ref<HTMLElement | null>(null);

@@ -165,6 +165,39 @@ describe('vendorRepository.isVendorCodeAvailable', () => {
     );
   });
 
+  it('normalizes vendor phone to ITU-T E.164 using market_code country calling code', async () => {
+    rpcMock.mockResolvedValue({
+      data: {
+        vendor: {
+          id: 9,
+          name: 'London Supply',
+          code: 'LON2',
+          market_code: 'GB',
+          phone: '+447904246157',
+          tenant_id: 3,
+        },
+        wallet: { entity_type: 'vendor' },
+      },
+      error: null,
+    });
+
+    await vendorRepository.createVendor({
+      name: 'London Supply',
+      code: 'lon2',
+      market_code: 'uk',
+      phone: '07904 246157',
+      tenant_id: 3,
+    });
+
+    expect(rpcMock).toHaveBeenCalledWith(
+      'create_vendor_with_wallet',
+      expect.objectContaining({
+        p_market_code: 'GB',
+        p_phone: '+447904246157',
+      }),
+    );
+  });
+
   it('explains a reserved vendor code', async () => {
     rpcMock.mockResolvedValue({
       data: null,

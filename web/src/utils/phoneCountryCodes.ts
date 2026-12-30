@@ -140,7 +140,13 @@ export const PHONE_COUNTRY_CODES: PhoneCountryCode[] = [
 export const DEFAULT_PHONE_COUNTRY_ISO = 'BD';
 export const DEFAULT_PHONE_COUNTRY_DIAL = '+880';
 
-/** Digits only, drop a leading 0 (country code is stored separately). */
+/** Strict ITU-T E.164 structural pattern: '+' followed by 7–15 digits, first digit 1–9. */
+export const E164_PHONE_REGEX = /^\+[1-9]\d{6,14}$/;
+
+/** ITU-T E.164 country calling code pattern: '+' followed by 1–3 digits, first digit 1–9. */
+export const E164_COUNTRY_CODE_REGEX = /^\+[1-9]\d{0,2}$/;
+
+/** Digits only, drop leading 0s (country code is stored separately). */
 export const nationalPhoneDigits = (raw: string): string =>
   String(raw ?? '')
     .replace(/\D/g, '')
@@ -153,6 +159,137 @@ export const getPhoneCountryByIso = (
   const canonical = toIso3166Alpha2(isoOrAlias);
   if (!canonical) return undefined;
   return PHONE_COUNTRY_CODES.find((row) => row.iso === canonical);
+};
+
+/** Normalize a country calling code to '+<1-3 digits>' (e.g. '880', '00880', ' +44 '). */
+export const normalizePhoneCountryCode = (
+  raw: string | null | undefined,
+  fallback = DEFAULT_PHONE_COUNTRY_DIAL,
+): string => {
+  let trimmed = String(raw ?? '').trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('+')) {
+    trimmed = trimmed.slice(1);
+  } else if (trimmed.startsWith('00')) {
+    trimmed = trimmed.slice(2);
+  }
+  const digits = trimmed.replace(/\D/g, '').replace(/^0+/, '');
+  if (!/^[1-9]\d{0,2}$/.test(digits)) {
+    return fallback;
+  }
+  return `+${digits}`;
+};
+
+/** Returns true if the value is a strictly formatted ITU-T E.164 phone number (+8801XXXXXXXXX). */
+export const isValidE164Phone = (value: string | null | undefined): boolean => {
+  if (!value) return false;
+  return E164_PHONE_REGEX.test(value.trim());
+};
+
+/**
+ * Normalize a phone number (local, spaced, 00-prefixed, or +prefixed) to strict ITU-T E.164.
+ * Mirrors SQL `public.normalize_e164_phone(p_phone, p_default_country_code)`.
+ * Returns `null` for empty or invalid/unparseable numbers.
+ */
+export const toE164Phone = (
+  rawPhone: string | null | undefined,
+  defaultCountryDial = DEFAULT_PHONE_COUNTRY_DIAL,
+): string | null => {
+  let raw = String(rawPhone ?? '').trim();
+  if (!raw) return null;
+
+  // Strip optional trunk-prefix notation like "(0)" in "+44 (0) 7904 246157"
+  raw = raw.replace(/\(\s*0\s*\)/g, '');
+
+  let candidate: string;
+  const allDigits = raw.replace(/\D/g, '');
+  if (!allDigits) return null;
+
+  if (raw.startsWith('+')) {
+    let digits = raw.slice(1).replace(/\D/g, '');
+    if (/^8800[1-9]\d{9}$/.test(digits)) {
+      digits = `880${digits.slice(4)}`;
+    }
+    candidate = `+${digits}`;
+  } else if (raw.startsWith('00') && allDigits.length >= 9) {
+    let digits = raw.slice(2).replace(/\D/g, '');
+    if (/^8800[1-9]\d{9}$/.test(digits)) {
+      digits = `880${digits.slice(4)}`;
+    }
+    candidate = `+${digits}`;
+  } else {
+    const cc = normalizePhoneCountryCode(defaultCountryDial);
+    const ccDigits = cc.slice(1);
+    let national: string;
+    if (
+      allDigits.startsWith(ccDigits)
+      && allDigits.length >= ccDigits.length + 6
+      && (ccDigits !== '880' || /^8800?[1-9]\d{8,9}$/.test(allDigits))
+    ) {
+      national = allDigits.slice(ccDigits.length).replace(/^0+/, '');
+    } else {
+      national = allDigits.replace(/^0+/, '');
+    }
+    candidate = `${cc}${national}`;
+  }
+
+  return E164_PHONE_REGEX.test(candidate) ? candidate : null;
+};
+
+/** Distinct dial codes sorted longest-first for unambiguous E.164 prefix splitting. */
+const DIAL_CODES_DESC: string[] = Array.from(
+  new Set(PHONE_COUNTRY_CODES.map((row) => row.dial)),
+).sort((a, b) => b.length - a.length);
+
+export type ParsedE164Phone = {
+  phone_country_code: string;
+  phone: string;
+  e164: string | null;
+};
+
+/**
+ * Split a stored or displayed phone ('+880 1712345678', '+8801712345678', or '01712345678')
+ * into its country calling code, national subscriber digits, and canonical E.164 string.
+ */
+export const parseE164Phone = (
+  raw: string | null | undefined,
+  defaultCountryDial = DEFAULT_PHONE_COUNTRY_DIAL,
+): ParsedE164Phone => {
+  const fallbackDial = normalizePhoneCountryCode(defaultCountryDial);
+  const value = String(raw ?? '').trim();
+  if (!value) {
+    return { phone_country_code: fallbackDial, phone: '', e164: null };
+  }
+
+  // Spaced format e.g. '+880 1712345678'
+  const spacedMatch = value.match(/^(\+\d{1,3})\s+(.*)$/);
+  if (spacedMatch?.[1] && spacedMatch[2] !== undefined) {
+    const cc = normalizePhoneCountryCode(spacedMatch[1], fallbackDial);
+    const e164 = toE164Phone(spacedMatch[2], cc);
+    const national = e164 && e164.startsWith(cc)
+      ? e164.slice(cc.length)
+      : nationalPhoneDigits(spacedMatch[2]);
+    return { phone_country_code: cc, phone: national, e164 };
+  }
+
+  // Compact E.164 or 00-prefixed format e.g. '+8801712345678' or '+447904246157'
+  const e164 = toE164Phone(value, fallbackDial);
+  if (e164) {
+    const matchedDial = DIAL_CODES_DESC.find((dial) => e164.startsWith(dial));
+    if (matchedDial) {
+      return {
+        phone_country_code: matchedDial,
+        phone: e164.slice(matchedDial.length),
+        e164,
+      };
+    }
+  }
+
+  return {
+    phone_country_code: fallbackDial,
+    phone: nationalPhoneDigits(value),
+    e164,
+  };
 };
 
 export type PhoneCountrySelectOption = {

@@ -202,6 +202,9 @@ DECLARE
   v_profile_id bigint;
   v_phone_unique boolean;
   v_cashbook_enabled boolean;
+  v_clean_code text;
+  v_e164 text;
+  v_clean_phone text;
 BEGIN
   IF p_tenant_id IS NULL OR p_subject_id IS NULL THEN
     RETURN NULL;
@@ -211,8 +214,19 @@ BEGIN
     RAISE EXCEPTION 'profile name is required';
   END IF;
 
+  v_clean_code := public.normalize_phone_country_code(p_phone_country_code);
+  v_e164 := public.normalize_e164_phone(p_phone, v_clean_code);
+
+  IF v_e164 IS NULL THEN
+    v_clean_phone := NULL;
+  ELSIF left(v_e164, length(v_clean_code)) = v_clean_code THEN
+    v_clean_phone := substr(v_e164, length(v_clean_code) + 1);
+  ELSE
+    v_clean_phone := v_e164;
+  END IF;
+
   v_phone_unique := coalesce(p_is_phone_unique, true);
-  IF p_phone IS NULL OR btrim(p_phone) = '' THEN
+  IF v_e164 IS NULL THEN
     v_phone_unique := false;
   END IF;
 
@@ -233,6 +247,7 @@ BEGIN
     email,
     phone,
     phone_country_code,
+    phone_e164,
     address,
     is_phone_unique,
     accent_color,
@@ -246,8 +261,9 @@ BEGIN
     p_subject_id,
     btrim(p_name),
     nullif(btrim(coalesce(p_email, '')), ''),
-    nullif(btrim(coalesce(p_phone, '')), ''),
-    coalesce(nullif(btrim(coalesce(p_phone_country_code, '')), ''), '+880'),
+    v_clean_phone,
+    v_clean_code,
+    v_e164,
     nullif(btrim(coalesce(p_address, '')), ''),
     v_phone_unique,
     nullif(btrim(coalesce(p_accent_color, '')), ''),
@@ -260,6 +276,7 @@ BEGIN
     email = excluded.email,
     phone = excluded.phone,
     phone_country_code = excluded.phone_country_code,
+    phone_e164 = excluded.phone_e164,
     address = excluded.address,
     is_phone_unique = excluded.is_phone_unique,
     accent_color = coalesce(excluded.accent_color, profiles.accent_color),
