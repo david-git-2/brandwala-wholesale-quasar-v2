@@ -334,7 +334,8 @@ CREATE OR REPLACE FUNCTION money_kernel.fn_resolve_books_rate(
   p_tenant_id     bigint,
   p_currency_code text,
   p_allow_override boolean DEFAULT false,
-  p_override_rate  numeric DEFAULT NULL
+  p_override_rate  numeric DEFAULT NULL,
+  p_as_of_date     date DEFAULT NULL
 ) RETURNS numeric
 LANGUAGE plpgsql
 STABLE
@@ -344,6 +345,7 @@ AS $$
 DECLARE
   v_rate numeric(15, 6);
   v_code text := upper(btrim(p_currency_code));
+  v_as_of date := COALESCE(p_as_of_date, CURRENT_DATE);
 BEGIN
   IF v_code = 'BDT' THEN
     RETURN 1;
@@ -361,11 +363,12 @@ BEGIN
    WHERE r.tenant_id = p_tenant_id
      AND upper(r.quote_currency_code) = v_code
      AND upper(r.base_currency_code) = 'BDT'
+     AND (r.rate_date IS NULL OR r.rate_date <= v_as_of)
    ORDER BY r.rate_date DESC NULLS LAST, r.id DESC
    LIMIT 1;
 
   IF v_rate IS NULL OR v_rate <= 0 THEN
-    RAISE EXCEPTION 'not_found: books rate for %', v_code;
+    RAISE EXCEPTION 'not_found: books rate for % as of %', v_code, v_as_of;
   END IF;
   RETURN v_rate;
 END;

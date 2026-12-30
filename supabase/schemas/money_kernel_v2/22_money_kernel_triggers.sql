@@ -210,6 +210,12 @@ BEGIN
       'issued bill % — structural columns are immutable (void and recreate if needed)', OLD.id;
   END IF;
 
+  IF (OLD.meta ? 'booking_exchange_rate')
+     AND (NEW.meta ->> 'booking_exchange_rate') IS DISTINCT FROM (OLD.meta ->> 'booking_exchange_rate') THEN
+    RAISE EXCEPTION
+      'issued bill % — booking_exchange_rate is immutable once set (IAS 21.21)', OLD.id;
+  END IF;
+
   IF NEW.total_amount IS DISTINCT FROM OLD.total_amount THEN
     SELECT EXISTS (
       SELECT 1 FROM money_kernel.bill_settlements

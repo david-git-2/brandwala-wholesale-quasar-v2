@@ -12,6 +12,7 @@ DECLARE
   v_pay money_kernel.pays;
   v_credit_amt numeric(18, 4);
   v_credit_books numeric(18, 4);
+  v_to_books_rate numeric(15, 6);
 BEGIN
   SELECT * INTO v_pay
     FROM money_kernel.pays
@@ -37,17 +38,25 @@ BEGIN
        SELECT 1 FROM money_kernel.pay_bundle_lines pll
         WHERE pll.tenant_id = p_tenant_id AND pll.pay_id = p_pay_id AND pll.direction = 'credit'
      ) THEN
+    SELECT COALESCE(NULLIF(cb.books_rate, 0), 1::numeric(15, 6))
+      INTO v_to_books_rate
+      FROM money_kernel.cash_bundles cb
+     WHERE cb.id = v_pay.to_cash_bundle_id;
+    v_to_books_rate := COALESCE(v_to_books_rate, v_pay.books_rate, 1);
+
     v_credit_amt := CASE
       WHEN v_pay.kind = 'transfer' THEN round(v_pay.amount * v_pay.exchange_rate, 4)
       ELSE v_pay.amount
     END;
     v_credit_books := CASE
-      WHEN v_pay.kind = 'transfer' THEN round(v_credit_amt * v_pay.books_rate, 4)
+      WHEN v_pay.kind = 'transfer' THEN round(v_credit_amt * v_to_books_rate, 4)
       ELSE v_pay.books_amount
     END;
     PERFORM money_kernel.fn_insert_pay_bundle_line(
       p_tenant_id, p_pay_id, 'credit', v_pay.to_cash_bundle_id,
-      v_credit_amt, v_pay.books_rate, v_credit_books
+      v_credit_amt,
+      CASE WHEN v_pay.kind = 'transfer' THEN v_to_books_rate ELSE v_pay.books_rate END,
+      v_credit_books
     );
   END IF;
 END;

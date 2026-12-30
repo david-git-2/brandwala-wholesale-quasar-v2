@@ -170,7 +170,7 @@ begin
     v_pay_rate := 1.000000;
   else
     if p_pay.id is not null
-       and upper(btrim(coalesce(p_pay.settlement_currency_code, 'BDT'))) <> v_books_ccy
+       and upper(btrim(coalesce(p_pay.settlement_currency_code, 'BDT'))) = v_txn_ccy
        and coalesce(p_pay.exchange_rate, 0) > 0
     then
       v_txn := round(v_books / p_pay.exchange_rate, 2);

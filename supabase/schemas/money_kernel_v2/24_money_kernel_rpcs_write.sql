@@ -465,9 +465,10 @@ BEGIN
       p_from_pot_id, v_from_lot.amount, p_amount;
   END IF;
 
-  v_to_amount := round(p_amount * v_exchange_rate, 4);
-  v_books     := round(p_amount * COALESCE(NULLIF(v_from_lot.books_rate, 0), v_books_rate), 4);
-  v_meta      := COALESCE(p_meta, '{}'::jsonb);
+  v_to_amount  := round(p_amount * v_exchange_rate, 4);
+  v_books_rate := COALESCE(NULLIF(v_from_lot.books_rate, 0), v_books_rate);
+  v_books      := round(p_amount * v_books_rate, 4);
+  v_meta       := COALESCE(p_meta, '{}'::jsonb);
 
   IF v_from_lot.currency_code = v_to_lot.currency_code
      AND COALESCE(v_from_lot.books_rate, 0) > 0
@@ -485,11 +486,11 @@ BEGIN
   BEGIN
     INSERT INTO money_kernel.pays (
       tenant_id, kind, from_cash_bundle_id, to_cash_bundle_id,
-      amount, currency_code, books_amount, exchange_rate,
+      amount, currency_code, books_amount, books_rate, exchange_rate,
       payment_date, status, idempotency_key, refs, meta, created_by
     ) VALUES (
       p_tenant_id, 'transfer', p_from_pot_id, p_to_pot_id,
-      p_amount, v_from_lot.currency_code, v_books, v_exchange_rate,
+      p_amount, v_from_lot.currency_code, v_books, v_books_rate, v_exchange_rate,
       money_kernel.fn_tenant_payment_date(p_tenant_id), 'posted', p_idempotency_key, '{}'::jsonb, v_meta, auth.uid()
     ) RETURNING * INTO v_pays;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
@@ -638,9 +639,10 @@ BEGIN
       p_from_pot_id, v_from_lot.amount, p_amount;
   END IF;
 
-  v_to_amount := round(p_amount * v_exchange_rate, 4);
-  v_books     := round(p_amount * COALESCE(NULLIF(v_from_lot.books_rate, 0), v_books_rate), 4);
-  v_meta      := COALESCE(p_meta, '{}'::jsonb);
+  v_to_amount  := round(p_amount * v_exchange_rate, 4);
+  v_books_rate := COALESCE(NULLIF(v_from_lot.books_rate, 0), v_books_rate);
+  v_books      := round(p_amount * v_books_rate, 4);
+  v_meta       := COALESCE(p_meta, '{}'::jsonb);
 
   IF v_from_lot.currency_code = v_to_lot.currency_code
      AND COALESCE(v_from_lot.books_rate, 0) > 0
@@ -658,11 +660,11 @@ BEGIN
   BEGIN
     INSERT INTO money_kernel.pays (
       tenant_id, kind, from_cash_bundle_id, to_cash_bundle_id,
-      amount, currency_code, books_amount, exchange_rate,
+      amount, currency_code, books_amount, books_rate, exchange_rate,
       payment_date, status, idempotency_key, refs, meta, created_by
     ) VALUES (
       p_tenant_id, 'transfer', p_from_pot_id, p_to_pot_id,
-      p_amount, v_from_lot.currency_code, v_books, v_exchange_rate,
+      p_amount, v_from_lot.currency_code, v_books, v_books_rate, v_exchange_rate,
       money_kernel.fn_tenant_payment_date(p_tenant_id), 'posted', p_idempotency_key, '{}'::jsonb, v_meta, auth.uid()
     ) RETURNING * INTO v_pays;
   PERFORM money_kernel.fn_ensure_header_pay_bundle_lines(p_tenant_id, v_pays.id);
@@ -759,6 +761,12 @@ v_pays money_kernel.pays;
   v_expected_books numeric(18,4);
   v_from_ccy text;
   v_bill_ccy text;
+  v_booking_rate numeric(15,6);
+  v_settle_rate  numeric(15,6);
+  v_booking_books numeric(18,4);
+  v_fx_delta      numeric(18,4);
+  v_is_ar_bill    boolean;
+  v_base_ccy      text := 'BDT';
 BEGIN
 
   v_exchange_rate := 1;
@@ -1043,7 +1051,7 @@ BEGIN
        OR v_pays.amount <> p_amount
        OR v_pays.from_cash_bundle_id IS DISTINCT FROM p_from_pot_id
        OR v_pays.to_cash_bundle_id IS DISTINCT FROM v_to_lot_id
-       OR v_pays.books_amount <> round(p_amount * v_books_rate, 4)
+       OR v_pays.books_amount <> v_books
        OR COALESCE(v_pays.refs->'allocations', 'null'::jsonb)
           IS DISTINCT FROM COALESCE(p_allocations, 'null'::jsonb)
     THEN
@@ -1080,17 +1088,68 @@ BEGIN
       v_line_books := round(v_settle_books * (v_alloc_amt / v_sum_alloc), 4);
       v_books_left := v_books_left - v_line_books;
     END IF;
+    SELECT * INTO v_bill
+      FROM money_kernel.bills
+     WHERE id = v_bill_id AND tenant_id = p_tenant_id;
+
+    IF upper(btrim(coalesce(v_bill.currency_code, v_base_ccy))) = v_base_ccy THEN
+      v_booking_rate := 1;
+      v_settle_rate  := 1;
+      v_fx_delta     := 0;
+    ELSE
+      v_booking_rate := COALESCE(
+        NULLIF(v_bill.meta->>'booking_exchange_rate', '')::numeric,
+        NULLIF(v_bill.meta->>'books_exchange_rate', '')::numeric
+      );
+      IF v_booking_rate IS NULL OR v_booking_rate <= 0 THEN
+        BEGIN
+          v_booking_rate := money_kernel.fn_resolve_books_rate(
+            p_tenant_id, v_bill.currency_code, false, NULL, v_bill.invoice_date
+          );
+        EXCEPTION WHEN OTHERS THEN
+          v_booking_rate := v_books_rate;
+        END;
+      END IF;
+      v_settle_rate := CASE
+        WHEN v_alloc_amt > 0 THEN round(v_line_books / v_alloc_amt, 6)
+        ELSE v_books_rate
+      END;
+      v_booking_books := round(v_alloc_amt * v_booking_rate, 4);
+      SELECT EXISTS (
+        SELECT 1
+          FROM public.profiles pr
+         WHERE pr.id = v_bill.to_profile_id
+           AND pr.tenant_id = p_tenant_id
+           AND pr.profile_type = 'tenant'::public.profile_party_type
+      ) INTO v_is_ar_bill;
+      IF v_is_ar_bill THEN
+        -- AR (Receivable): higher settlement rate = more BDT received = FX Gain (+)
+        v_fx_delta := v_line_books - v_booking_books;
+      ELSE
+        -- AP (Payable): higher settlement rate = more BDT paid = FX Loss (-)
+        v_fx_delta := v_booking_books - v_line_books;
+      END IF;
+    END IF;
+
     INSERT INTO money_kernel.bill_settlements (
       tenant_id, bill_id, settlement_kind, pays_id, source_bill_id,
-      allocated_amount, allocated_books_amount
+      allocated_amount, allocated_books_amount,
+      booking_books_rate, settlement_books_rate, fx_realized_gain_loss_bdt
     ) VALUES (
       p_tenant_id, v_bill_id, 'pay', v_pays.id, NULL,
-      v_alloc_amt, v_line_books
+      v_alloc_amt, v_line_books,
+      v_booking_rate, v_settle_rate, v_fx_delta
     ) RETURNING * INTO v_settlement;
 
     IF v_alloc_amt > 0 AND v_line_books > 0 THEN
       UPDATE money_kernel.bills b
-      SET meta = COALESCE(b.meta, '{}'::jsonb) || jsonb_build_object(
+      SET meta = COALESCE(b.meta, '{}'::jsonb)
+        || CASE
+             WHEN NOT (COALESCE(b.meta, '{}'::jsonb) ? 'booking_exchange_rate') AND v_booking_rate IS NOT NULL
+               THEN jsonb_build_object('booking_exchange_rate', v_booking_rate)
+             ELSE '{}'::jsonb
+           END
+        || jsonb_build_object(
         'books_exchange_rate',
         (
           SELECT round(SUM(bs2.allocated_books_amount) / NULLIF(SUM(bs2.allocated_amount), 0), 6)
@@ -2577,8 +2636,37 @@ BEGIN
 
   PERFORM public.release_draft_sales_bill_stock(p_bill_id);
 
+  -- IAS 21.21: Stamp immutable booking_exchange_rate at initial recognition for foreign-currency bills
+  IF upper(btrim(coalesce(v_bill.currency_code, 'BDT'))) <> 'BDT' THEN
+    v_books_rate := COALESCE(
+      NULLIF(v_bill.meta->>'booking_exchange_rate', '')::numeric,
+      NULLIF(v_bill.meta->>'books_exchange_rate', '')::numeric
+    );
+    IF v_books_rate IS NULL OR v_books_rate <= 0 THEN
+      BEGIN
+        v_books_rate := money_kernel.fn_resolve_books_rate(
+          p_tenant_id, v_bill.currency_code, false, NULL, v_bill.invoice_date
+        );
+      EXCEPTION WHEN OTHERS THEN
+        v_books_rate := NULL;
+      END;
+    END IF;
+  END IF;
+
   UPDATE money_kernel.bills
-     SET status = 'issued', updated_at = now()
+     SET status = 'issued',
+         meta = CASE
+                  WHEN v_books_rate IS NOT NULL AND v_books_rate > 0 THEN
+                    COALESCE(meta, '{}'::jsonb)
+                    || jsonb_build_object('booking_exchange_rate', v_books_rate)
+                    || CASE
+                         WHEN NULLIF(meta->>'books_exchange_rate', '') IS NULL
+                           THEN jsonb_build_object('books_exchange_rate', v_books_rate)
+                         ELSE '{}'::jsonb
+                       END
+                  ELSE meta
+                END,
+         updated_at = now()
    WHERE id = p_bill_id;
 
   RETURN jsonb_build_object(

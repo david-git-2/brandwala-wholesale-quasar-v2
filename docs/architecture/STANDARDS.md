@@ -12,7 +12,6 @@ Reference map of ISO and industry standards for **TradeFlow BD** (`brandwala-who
 ### 1. Needed Now
 | Domain | Standard | Governs in TradeFlow BD |
 | :--- | :--- | :--- |
-| **Security** | **OWASP ASVS (Level 2) — Technical Controls** | Multi-tenant RLS, Edge Function auth (`verify_jwt` / HMAC), immutable audit logs |
 | **Finance** | **IAS 21 (IFRS) — FX Concepts** | Multi-currency rates (`currency_code` vs `txn_currency_code`) & realized FX gain/loss |
 | **Data** | **ISO 4217** | Currency codes (`BDT`, `GBP`, `USD`) & decimal/rounding precision |
 | **Data** | **ISO 8601 / RFC 3339** | Timezone-safe `timestamptz` / `date` storage & API/export boundaries |
@@ -40,17 +39,14 @@ Reference map of ISO and industry standards for **TradeFlow BD** (`brandwala-who
 | **Payments** | **ISO 20022 (Full Messaging / Concepts)** | Full XML only for direct bank APIs; lightweight `pays.refs` keys only if automating bank/MFS reconciliation |
 | **Compliance** | **Formal ISO/IEC 27001 Certification** | Required only when enterprise customers or regulators demand formal certification paperwork |
 
+### 4. Done
+| Domain | Standard | Completed Scope |
+| :--- | :--- | :--- |
+| **Security** | **OWASP ASVS (Level 2) — Technical Controls** | Multi-tenant RLS, Edge Function auth/SSRF/IDOR hardening, immutable audit trails, CI guardrail & pgTAP/Deno test suites |
+
 ---
 
 ## Tier 1: Needed Now
-
-### 1.1 OWASP ASVS (Level 2) — Technical Controls
-- **Applies to:** Supabase RLS, `custom_access_token_hook`, Edge Functions (`supabase/functions/`), `permissions` schema, `check:tenant-naming`.
-- **Current state:** Multi-tenant isolation via `tenant_id` and RLS; `supabase/config.toml` has `verify_jwt = false` on `image-proxy`, `dispatch-notification`, and `process-money-outbox`.
-- **Deep-dive focus:**
-  - Audit RLS policies for cross-tenant leakage.
-  - Verify auth/HMAC/secret checks on all Edge Functions with `verify_jwt = false`.
-  - Ensure immutable audit trails for financial voids, permission changes, and admin actions.
 
 ### 1.2 IAS 21 (IFRS) — Foreign Currency & FX Gain/Loss
 - **Applies to:** `supabase/schemas/money_kernel_v2/`, `proxy_purchase`, `bills_pays`.
@@ -143,4 +139,16 @@ Reference map of ISO and industry standards for **TradeFlow BD** (`brandwala-who
 
 ### 3.5 Formal ISO/IEC 27001 Certification
 - **Applies to:** Organization-wide security policies, vendor reviews, compliance audits.
-- **When to adopt:** Only if enterprise clients, banks, or regulators require formal ISO 27001 certification (technical controls are already covered under Tier 1 OWASP ASVS).
+- **When to adopt:** Only if enterprise clients, banks, or regulators require formal ISO 27001 certification (technical controls are already covered under Done — OWASP ASVS).
+
+---
+
+## Done
+
+### OWASP ASVS (Level 2) — Technical Controls (`STD-01`)
+- **Completed:** `2026-12-30`
+- **Implemented:**
+  - **RLS & Auth Hardening:** Tenant-scoped RLS policies (`pp_shipment_line`, `cashbook_*`, `books_exchange_rates`, `product_*`, `tenant_permission_versions`, `shop_product_offers`), `anon` least-privilege revocations on legacy void RPCs, and `custom_access_token_hook` stale `tenant_id` stripping (`supabase/migrations/20261230120000_asvs_l2_phase1_rls_and_auth_hardening.sql`).
+  - **Edge Function Security:** Auth/secret checks, SSRF/redirect/MIME/size guards, and IDOR checks across `process-money-outbox`, `image-proxy`, `dispatch-notification`, and `cloudinary-delete` with Deno test suites (`supabase/functions/*/index.test.ts`).
+  - **Immutable Audit Trails:** Append-only `security_audit_logs` & `tenant_data_purge_logs` (`FORCE ROW LEVEL SECURITY`), membership/permission change triggers, and `money_kernel` void triggers (`supabase/migrations/20261230121500_asvs_l2_phase3_immutable_audit_trails.sql`).
+  - **Verification & Guardrails:** pgTAP compliance suite (`supabase/tests/asvs_l2_compliance.sql`), test cases (`docs/test-cases/owasp-asvs-l2-test-cases.md`), and `pnpm run check:tenant-naming` (`scripts/check-no-parent-tenant-id.sh`).

@@ -2645,6 +2645,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"security_audit_logs": {
+                  Row: {
+                    "action": string,"actor_email": string | null,"actor_user_id": string | null,"after_state": Json | null,"before_state": Json | null,"created_at": string,"event_category": string,"id": number,"reason": string | null,"target_id": string | null,"target_table": string,"tenant_id": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_email"?: string | null,"actor_user_id"?: string | null,"after_state"?: Json | null,"before_state"?: Json | null,"created_at"?: string,"event_category": string,"id"?: never,"reason"?: string | null,"target_id"?: string | null,"target_table": string,"tenant_id"?: number | null
+                  }
+                  Update: {
+                    "action"?: string,"actor_email"?: string | null,"actor_user_id"?: string | null,"after_state"?: Json | null,"before_state"?: Json | null,"created_at"?: string,"event_category"?: string,"id"?: never,"reason"?: string | null,"target_id"?: string | null,"target_table"?: string,"tenant_id"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "security_audit_logs_tenant_id_fkey"
+      columns: ["tenant_id"]
+isOneToOne: false
+      referencedRelation: "tenants"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"shipment_investments": {
                   Row: {
                     "actual_profit": number,"allocated_cost": number,"computed_profit": number,"cost_share_pct": number | null,"created_at": string,"global_shipment_id": number,"id": number,"invested_amount": number,"investor_id": number,"profit_status": string,"status": Database["public"]['Enums']["shipment_investment_status"],"tenant_id": number,"updated_at": string
@@ -5794,6 +5814,9 @@ isOneToOne: false
                            },
 "_validate_stock_location_nesting":
 { Args: { "p_kind": Database["public"]['Enums']["stock_location_kind"],"p_parent_location_id": number,"p_tenant_id": number }; Returns: undefined
+                           },
+"_write_security_audit_log":
+{ Args: { "p_action": string,"p_after_state"?: Json,"p_before_state"?: Json,"p_event_category": string,"p_reason"?: string,"p_target_id": string,"p_target_table": string,"p_tenant_id": number }; Returns: undefined
                            },
 "add_child_line_to_parent_shipment":
 { Args: { "p_parent_shipment_id": number,"p_source_id": number,"p_source_type": string }; Returns: {
@@ -9857,6 +9880,12 @@ isOneToOne: false
                            },
 "rpc_ensure_external_profile":
 { Args: { "p_tenant_id": number }; Returns: number
+                           },
+"rpc_fx_realized_summary":
+{ Args: { "p_from_date"?: string,"p_tenant_id": number,"p_to_date"?: string }; Returns: Json
+                           },
+"rpc_fx_unrealized_revaluation":
+{ Args: { "p_as_of_date"?: string,"p_tenant_id": number }; Returns: Json
                            },
 "rpc_get_bill":
 { Args: { "p_bill_id": number,"p_include"?: (string)[],"p_tenant_id": number }; Returns: Json

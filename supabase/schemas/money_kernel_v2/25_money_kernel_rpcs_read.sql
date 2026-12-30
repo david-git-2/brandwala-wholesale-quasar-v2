@@ -1065,3 +1065,282 @@ LEFT JOIN (
   JOIN money_kernel.cash_bundles pp2 ON pp2.cash_location_id = pt2.id
   GROUP BY pt2.cashbook_id
 ) cnt ON cnt.cashbook_id = a.id;
+
+-- ---------------------------------------------------------------------------
+-- IAS 21.23(a) & 21.28: Unrealized FX Revaluation on Open Foreign-Currency
+-- Monetary Items (Open AR/AP Bills + Open Foreign-Currency Cash Bundles)
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.rpc_fx_unrealized_revaluation(
+  p_tenant_id  bigint,
+  p_as_of_date date DEFAULT CURRENT_DATE
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = money_kernel, public, pg_temp
+AS $$
+DECLARE
+  v_as_of          date := COALESCE(p_as_of_date, CURRENT_DATE);
+  v_base_ccy       text;
+  v_open_bills     jsonb := '[]'::jsonb;
+  v_open_bundles   jsonb := '[]'::jsonb;
+  v_ar_unr         numeric(18, 4) := 0;
+  v_ap_unr         numeric(18, 4) := 0;
+  v_cash_unr       numeric(18, 4) := 0;
+BEGIN
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  v_base_ccy := upper(COALESCE(NULLIF(btrim(public.resolve_tenant_base_currency_code(p_tenant_id)), ''), 'BDT'));
+
+  WITH bill_positions AS (
+    SELECT
+      b.id AS bill_id,
+      b.invoice_no,
+      b.kind,
+      b.status,
+      b.invoice_date,
+      upper(btrim(b.currency_code)) AS currency_code,
+      b.due_amount AS open_txn_amount,
+      CASE
+        WHEN pr_to.profile_type = 'tenant'::public.profile_party_type THEN 'ar'
+        ELSE 'ap'
+      END AS position_type,
+      COALESCE(
+        NULLIF(b.meta->>'booking_exchange_rate', '')::numeric,
+        NULLIF(b.meta->>'books_exchange_rate', '')::numeric,
+        (
+          SELECT r.rate
+            FROM public.books_exchange_rates r
+           WHERE r.tenant_id = p_tenant_id
+             AND upper(r.quote_currency_code) = upper(btrim(b.currency_code))
+             AND upper(r.base_currency_code) = v_base_ccy
+             AND (r.rate_date IS NULL OR r.rate_date <= b.invoice_date)
+           ORDER BY r.rate_date DESC NULLS LAST, r.id DESC
+           LIMIT 1
+        )
+      ) AS booking_rate,
+      (
+        SELECT r.rate
+          FROM public.books_exchange_rates r
+         WHERE r.tenant_id = p_tenant_id
+           AND upper(r.quote_currency_code) = upper(btrim(b.currency_code))
+           AND upper(r.base_currency_code) = v_base_ccy
+           AND (r.rate_date IS NULL OR r.rate_date <= v_as_of)
+         ORDER BY r.rate_date DESC NULLS LAST, r.id DESC
+         LIMIT 1
+      ) AS closing_rate
+    FROM money_kernel.bills b
+    LEFT JOIN public.profiles pr_to
+      ON pr_to.id = b.to_profile_id AND pr_to.tenant_id = b.tenant_id
+    WHERE b.tenant_id = p_tenant_id
+      AND b.status IN ('issued', 'partial')
+      AND b.due_amount > 0
+      AND upper(btrim(b.currency_code)) <> v_base_ccy
+  ),
+  bill_calc AS (
+    SELECT
+      bp.*,
+      round(bp.open_txn_amount * bp.booking_rate, 4) AS carrying_books_amount,
+      round(bp.open_txn_amount * bp.closing_rate, 4) AS revalued_books_amount,
+      CASE
+        WHEN bp.booking_rate IS NULL OR bp.closing_rate IS NULL THEN NULL
+        WHEN bp.position_type = 'ar'
+          THEN round(bp.open_txn_amount * bp.closing_rate, 4) - round(bp.open_txn_amount * bp.booking_rate, 4)
+        ELSE
+          round(bp.open_txn_amount * bp.booking_rate, 4) - round(bp.open_txn_amount * bp.closing_rate, 4)
+      END AS unrealized_fx_gain_loss_bdt
+    FROM bill_positions bp
+  )
+  SELECT
+    COALESCE(
+      jsonb_agg(
+        jsonb_build_object(
+          'bill_id', bill_id,
+          'invoice_no', invoice_no,
+          'kind', kind,
+          'status', status,
+          'invoice_date', invoice_date,
+          'position_type', position_type,
+          'currency_code', currency_code,
+          'open_txn_amount', open_txn_amount,
+          'booking_rate', booking_rate,
+          'closing_rate', closing_rate,
+          'carrying_books_amount', carrying_books_amount,
+          'revalued_books_amount', revalued_books_amount,
+          'unrealized_fx_gain_loss_bdt', unrealized_fx_gain_loss_bdt
+        )
+        ORDER BY bill_id
+      ),
+      '[]'::jsonb
+    ),
+    COALESCE(SUM(unrealized_fx_gain_loss_bdt) FILTER (WHERE position_type = 'ar'), 0),
+    COALESCE(SUM(unrealized_fx_gain_loss_bdt) FILTER (WHERE position_type = 'ap'), 0)
+  INTO v_open_bills, v_ar_unr, v_ap_unr
+  FROM bill_calc;
+
+  WITH cash_positions AS (
+    SELECT
+      cb.id AS cash_bundle_id,
+      a.profile_id,
+      upper(btrim(cb.currency_code)) AS currency_code,
+      cb.amount AS open_txn_amount,
+      cb.books_rate AS booking_rate,
+      (
+        SELECT r.rate
+          FROM public.books_exchange_rates r
+         WHERE r.tenant_id = p_tenant_id
+           AND upper(r.quote_currency_code) = upper(btrim(cb.currency_code))
+           AND upper(r.base_currency_code) = v_base_ccy
+           AND (r.rate_date IS NULL OR r.rate_date <= v_as_of)
+         ORDER BY r.rate_date DESC NULLS LAST, r.id DESC
+         LIMIT 1
+      ) AS closing_rate
+    FROM money_kernel.cash_bundles cb
+    JOIN money_kernel.cash_locations loc ON loc.id = cb.cash_location_id
+    JOIN money_kernel.cashbooks a ON a.id = loc.cashbook_id
+    JOIN public.profiles pr
+      ON pr.id = a.profile_id
+     AND pr.tenant_id = a.tenant_id
+     AND pr.profile_type = 'tenant'::public.profile_party_type
+    WHERE cb.tenant_id = p_tenant_id
+      AND cb.closed_at IS NULL
+      AND cb.amount > 0
+      AND upper(btrim(cb.currency_code)) <> v_base_ccy
+  ),
+  cash_calc AS (
+    SELECT
+      cp.*,
+      round(cp.open_txn_amount * cp.booking_rate, 4) AS carrying_books_amount,
+      round(cp.open_txn_amount * cp.closing_rate, 4) AS revalued_books_amount,
+      CASE
+        WHEN cp.closing_rate IS NULL THEN NULL
+        ELSE round(cp.open_txn_amount * cp.closing_rate, 4) - round(cp.open_txn_amount * cp.booking_rate, 4)
+      END AS unrealized_fx_gain_loss_bdt
+    FROM cash_positions cp
+  )
+  SELECT
+    COALESCE(
+      jsonb_agg(
+        jsonb_build_object(
+          'cash_bundle_id', cash_bundle_id,
+          'profile_id', profile_id,
+          'currency_code', currency_code,
+          'open_txn_amount', open_txn_amount,
+          'booking_rate', booking_rate,
+          'closing_rate', closing_rate,
+          'carrying_books_amount', carrying_books_amount,
+          'revalued_books_amount', revalued_books_amount,
+          'unrealized_fx_gain_loss_bdt', unrealized_fx_gain_loss_bdt
+        )
+        ORDER BY cash_bundle_id
+      ),
+      '[]'::jsonb
+    ),
+    COALESCE(SUM(unrealized_fx_gain_loss_bdt), 0)
+  INTO v_open_bundles, v_cash_unr
+  FROM cash_calc;
+
+  RETURN jsonb_build_object(
+    'as_of_date', v_as_of,
+    'base_currency_code', v_base_ccy,
+    'open_bills', v_open_bills,
+    'open_cash_bundles', v_open_bundles,
+    'total_ar_unrealized_bdt', v_ar_unr,
+    'total_ap_unrealized_bdt', v_ap_unr,
+    'total_cash_unrealized_bdt', v_cash_unr,
+    'net_unrealized_fx_gain_loss_bdt', v_ar_unr + v_ap_unr + v_cash_unr
+  );
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- IAS 21.28: Realized FX Gain/Loss Summary across Settled Foreign-Currency Bills
+-- ---------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.rpc_fx_realized_summary(
+  p_tenant_id bigint,
+  p_from_date date DEFAULT NULL,
+  p_to_date   date DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = money_kernel, public, pg_temp
+AS $$
+DECLARE
+  v_count      int := 0;
+  v_gain       numeric(18, 4) := 0;
+  v_loss       numeric(18, 4) := 0;
+  v_net        numeric(18, 4) := 0;
+  v_by_ccy     jsonb := '[]'::jsonb;
+BEGIN
+  PERFORM public.assert_kernel_money_access(p_tenant_id, 'bills');
+
+  WITH settled AS (
+    SELECT
+      bs.id AS settlement_id,
+      upper(btrim(b.currency_code)) AS currency_code,
+      bs.fx_realized_gain_loss_bdt AS fx_bdt
+    FROM money_kernel.bill_settlements bs
+    JOIN money_kernel.bills b
+      ON b.id = bs.bill_id AND b.tenant_id = bs.tenant_id
+    JOIN money_kernel.pays p
+      ON p.id = bs.pays_id AND p.tenant_id = bs.tenant_id
+    WHERE bs.tenant_id = p_tenant_id
+      AND bs.settlement_kind = 'pay'
+      AND p.status = 'posted'
+      AND (p_from_date IS NULL OR p.payment_date >= p_from_date)
+      AND (p_to_date IS NULL OR p.payment_date <= p_to_date)
+  )
+  SELECT
+    COUNT(*)::int,
+    COALESCE(SUM(fx_bdt) FILTER (WHERE fx_bdt > 0), 0),
+    COALESCE(SUM(fx_bdt) FILTER (WHERE fx_bdt < 0), 0),
+    COALESCE(SUM(fx_bdt), 0)
+  INTO v_count, v_gain, v_loss, v_net
+  FROM settled;
+
+  SELECT COALESCE(
+    jsonb_agg(
+      jsonb_build_object(
+        'currency_code', currency_code,
+        'settlement_count', cnt,
+        'realized_gain_bdt', gain_bdt,
+        'realized_loss_bdt', loss_bdt,
+        'net_realized_fx_bdt', net_bdt
+      )
+      ORDER BY currency_code
+    ),
+    '[]'::jsonb
+  )
+  INTO v_by_ccy
+  FROM (
+    SELECT
+      upper(btrim(b.currency_code)) AS currency_code,
+      COUNT(*)::int AS cnt,
+      COALESCE(SUM(bs.fx_realized_gain_loss_bdt) FILTER (WHERE bs.fx_realized_gain_loss_bdt > 0), 0) AS gain_bdt,
+      COALESCE(SUM(bs.fx_realized_gain_loss_bdt) FILTER (WHERE bs.fx_realized_gain_loss_bdt < 0), 0) AS loss_bdt,
+      COALESCE(SUM(bs.fx_realized_gain_loss_bdt), 0) AS net_bdt
+    FROM money_kernel.bill_settlements bs
+    JOIN money_kernel.bills b
+      ON b.id = bs.bill_id AND b.tenant_id = bs.tenant_id
+    JOIN money_kernel.pays p
+      ON p.id = bs.pays_id AND p.tenant_id = bs.tenant_id
+    WHERE bs.tenant_id = p_tenant_id
+      AND bs.settlement_kind = 'pay'
+      AND p.status = 'posted'
+      AND (p_from_date IS NULL OR p.payment_date >= p_from_date)
+      AND (p_to_date IS NULL OR p.payment_date <= p_to_date)
+    GROUP BY upper(btrim(b.currency_code))
+  ) sub;
+
+  RETURN jsonb_build_object(
+    'from_date', p_from_date,
+    'to_date', p_to_date,
+    'settlement_count', v_count,
+    'total_realized_gain_bdt', v_gain,
+    'total_realized_loss_bdt', v_loss,
+    'net_realized_fx_gain_loss_bdt', v_net,
+    'by_currency', v_by_ccy
+  );
+END;
+$$;
