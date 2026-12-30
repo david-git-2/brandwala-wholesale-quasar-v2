@@ -12,10 +12,13 @@
 --   IAS21-09: Rounding tolerances & zero-drift 3-way split allocation across GBP bills
 --   IAS21-10: Legacy bills_pays._kernel_settlement_amounts_from_pay_alloc cross-currency guard
 --   IAS21-11: books_exchange_rates RLS tenant isolation
+--   IAS21-12: Credit note document settlement uses booking_exchange_rate & records IAS 21 FX columns
+--   IAS21-13: Multi-lot AR collection auto-provisions payee bundle at weighted settlement rate
+--   IAS21-14: Partially allocated foreign-currency payment records proportional books & realized FX
 
 BEGIN;
 
-SELECT plan(11);
+SELECT plan(14);
 
 CREATE TEMP TABLE ias21_ctx (
   tenant_id       bigint,
@@ -474,6 +477,30 @@ BEGIN
   IF COALESCE((v_meta ->> 'booking_exchange_rate')::numeric, 0) <> 150 THEN
     RAISE EXCEPTION 'booking_exchange_rate after void expected 150, got %', v_meta ->> 'booking_exchange_rate';
   END IF;
+  IF COALESCE((v_meta ->> 'books_exchange_rate')::numeric, 0) <> 150 THEN
+    RAISE EXCEPTION 'books_exchange_rate after void expected 150 (reverted from stale 155.6), got %', v_meta ->> 'books_exchange_rate';
+  END IF;
+
+  -- Partial void: two separate payments (£40 @152, £60 @158 -> weighted 155.6), void second -> reverts to 152
+  PERFORM public.rpc_pay_bills(
+    c.tenant_id, c.tenant_prof_id, v_lot_a, 40,
+    jsonb_build_array(jsonb_build_object('bill_id', v_bill_id, 'amount', 40)),
+    NULL, NULL, '{}'::jsonb, 'ias21-05-part1'
+  );
+  v_res := public.rpc_pay_bills(
+    c.tenant_id, c.tenant_prof_id, v_lot_b, 60,
+    jsonb_build_array(jsonb_build_object('bill_id', v_bill_id, 'amount', 60)),
+    NULL, NULL, '{}'::jsonb, 'ias21-05-part2'
+  );
+  PERFORM public.rpc_void_pays(c.tenant_id, (v_res ->> 'pays_id')::bigint, 'IAS21 partial void test');
+
+  SELECT meta INTO v_meta FROM money_kernel.bills WHERE id = v_bill_id;
+  IF COALESCE((v_meta ->> 'booking_exchange_rate')::numeric, 0) <> 150 THEN
+    RAISE EXCEPTION 'booking_exchange_rate after partial void expected 150, got %', v_meta ->> 'booking_exchange_rate';
+  END IF;
+  IF COALESCE((v_meta ->> 'books_exchange_rate')::numeric, 0) <> 152 THEN
+    RAISE EXCEPTION 'books_exchange_rate after partial void expected 152, got %', v_meta ->> 'books_exchange_rate';
+  END IF;
 
   PERFORM pg_temp._ias21_rec('IAS21-05', true);
 EXCEPTION WHEN OTHERS THEN
@@ -622,13 +649,17 @@ DECLARE
   v_res         jsonb;
   v_ap_open     bigint;
   v_ar_partial  bigint;
+  v_future_ap   bigint;
   v_cust_lot    bigint;
   v_reval       jsonb;
   v_realized    jsonb;
+  v_realized_empty jsonb;
   v_ap_row      jsonb;
   v_ar_row      jsonb;
+  v_future_row  jsonb;
   v_ap_unr      numeric;
   v_ar_unr      numeric;
+  v_exp_net     numeric;
 BEGIN
   SELECT * INTO c FROM ias21_ctx;
 
@@ -642,6 +673,16 @@ BEGIN
     'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'Open AP', 'quantity', 1, 'unit_price', 100, 'line_total', 100))
   ));
   v_ap_open := (v_res ->> 'bill_id')::bigint;
+
+  -- Future-dated GBP AP bill (2027-01-10): MUST be excluded from as_of_date = 2026-12-30 revaluation
+  v_res := public.rpc_create_bill(jsonb_build_object(
+    'tenant_id', c.tenant_id, 'kind', 'proxy_purchase_ap', 'currency_code', 'GBP',
+    'invoice_date', '2027-01-10', 'from_profile_id', c.tenant_prof_id,
+    'to_profile_id', c.supplier_prof, 'counterparty_profile_id', c.supplier_prof,
+    'auto_issue', true,
+    'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'Future AP', 'quantity', 1, 'unit_price', 200, 'line_total', 200))
+  ));
+  v_future_ap := (v_res ->> 'bill_id')::bigint;
 
   -- Partially-paid GBP AR bill: £100 booked @150, £40 paid @152 => £60 open at closing rate 156
   -- Carrying open = 9,000; Revalued open = 9,360 => Unrealized FX Gain = +360.0000
@@ -674,11 +715,18 @@ BEGIN
     FROM jsonb_array_elements(v_reval -> 'open_bills') elem
    WHERE (elem ->> 'bill_id')::bigint = v_ar_partial;
 
+  SELECT elem INTO v_future_row
+    FROM jsonb_array_elements(v_reval -> 'open_bills') elem
+   WHERE (elem ->> 'bill_id')::bigint = v_future_ap;
+
   IF v_ap_row IS NULL THEN
     RAISE EXCEPTION 'open AP bill % missing from rpc_fx_unrealized_revaluation', v_ap_open;
   END IF;
   IF v_ar_row IS NULL THEN
     RAISE EXCEPTION 'partial AR bill % missing from rpc_fx_unrealized_revaluation', v_ar_partial;
+  END IF;
+  IF v_future_row IS NOT NULL THEN
+    RAISE EXCEPTION 'future-dated bill % (2027-01-10) erroneously included in 2026-12-30 revaluation', v_future_ap;
   END IF;
 
   v_ap_unr := (v_ap_row ->> 'unrealized_fx_gain_loss_bdt')::numeric;
@@ -693,11 +741,37 @@ BEGIN
   IF (v_ap_row ->> 'closing_rate')::numeric <> 156 THEN
     RAISE EXCEPTION 'expected closing_rate=156 on 2026-12-30, got %', v_ap_row ->> 'closing_rate';
   END IF;
+  IF (v_reval ->> 'net_unrealized_fx_gain_loss_bdt')::numeric <>
+     (v_reval ->> 'total_ar_unrealized_bdt')::numeric
+     + (v_reval ->> 'total_ap_unrealized_bdt')::numeric
+     + (v_reval ->> 'total_cash_unrealized_bdt')::numeric THEN
+    RAISE EXCEPTION 'net_unrealized_fx_gain_loss_bdt does not equal AR + AP + Cash totals: %', v_reval;
+  END IF;
+  IF jsonb_array_length(v_reval -> 'open_cash_bundles') < 1 THEN
+    RAISE EXCEPTION 'expected at least 1 open foreign cash bundle in revaluation payload';
+  END IF;
 
-  -- Check realized FX summary RPC returns non-null totals including the £40 AR partial settlement (+80 BDT)
+  -- Check realized FX summary RPC reconciles exactly with posted bill_settlements and honors date filters
   v_realized := public.rpc_fx_realized_summary(c.tenant_id, date '2026-01-01', date '2027-12-31');
-  IF (v_realized ->> 'settlement_count')::int < 1 OR (v_realized -> 'net_realized_fx_gain_loss_bdt') IS NULL THEN
-    RAISE EXCEPTION 'rpc_fx_realized_summary returned invalid payload: %', v_realized;
+  SELECT COALESCE(SUM(bs.fx_realized_gain_loss_bdt), 0)
+    INTO v_exp_net
+    FROM money_kernel.bill_settlements bs
+    JOIN money_kernel.pays p ON p.id = bs.pays_id AND p.tenant_id = bs.tenant_id
+   WHERE bs.tenant_id = c.tenant_id
+     AND bs.settlement_kind = 'pay'
+     AND p.status = 'posted';
+
+  IF (v_realized ->> 'net_realized_fx_gain_loss_bdt')::numeric <> v_exp_net THEN
+    RAISE EXCEPTION 'rpc_fx_realized_summary net % <> actual posted settlements sum %',
+      v_realized ->> 'net_realized_fx_gain_loss_bdt', v_exp_net;
+  END IF;
+  IF (v_realized ->> 'total_realized_gain_bdt')::numeric + (v_realized ->> 'total_realized_loss_bdt')::numeric <> v_exp_net THEN
+    RAISE EXCEPTION 'rpc_fx_realized_summary gain + loss <> net: %', v_realized;
+  END IF;
+
+  v_realized_empty := public.rpc_fx_realized_summary(c.tenant_id, date '2020-01-01', date '2020-12-31');
+  IF (v_realized_empty ->> 'settlement_count')::int <> 0 OR (v_realized_empty ->> 'net_realized_fx_gain_loss_bdt')::numeric <> 0 THEN
+    RAISE EXCEPTION 'out-of-range realized summary expected 0, got %', v_realized_empty;
   END IF;
 
   PERFORM pg_temp._ias21_rec('IAS21-08', true);
@@ -894,9 +968,21 @@ BEGIN
   END;
 
   PERFORM set_config('role', 'postgres', true);
+  PERFORM set_config('request.jwt.claim.role', '', true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claim.email', '', true);
+  PERFORM set_config('request.jwt.claim.tenant_id', '', true);
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(c.tenant_id);
   PERFORM pg_temp._ias21_rec('IAS21-11', true);
 EXCEPTION WHEN OTHERS THEN
   PERFORM set_config('role', 'postgres', true);
+  PERFORM set_config('request.jwt.claim.role', '', true);
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claim.email', '', true);
+  PERFORM set_config('request.jwt.claim.tenant_id', '', true);
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(c.tenant_id);
   PERFORM pg_temp._ias21_rec('IAS21-11', false, SQLERRM);
 END;
 $$;
@@ -904,6 +990,219 @@ SELECT ok(
   (SELECT passed FROM ias21_results WHERE test_id = 'IAS21-11'),
   'IAS21-11: books_exchange_rates enforces tenant isolation under RLS (blocks cross-tenant read/write)' ||
   COALESCE(' [' || (SELECT detail FROM ias21_results WHERE test_id = 'IAS21-11') || ']', '')
+);
+
+-- ============================================================================
+-- IAS21-12: Credit note document settlement uses booking_exchange_rate & records IAS 21 FX columns
+-- ============================================================================
+DO $$
+DECLARE
+  c           ias21_ctx;
+  v_res       jsonb;
+  v_ap_bill   bigint;
+  v_lot_160   bigint;
+  v_cn_same   bigint;
+  v_cn_diff   bigint;
+  v_s1        record;
+  v_s2        record;
+BEGIN
+  SELECT * INTO c FROM ias21_ctx;
+
+  -- GBP AP bill £100 dated 2026-12-01 (booked @150)
+  v_res := public.rpc_create_bill(jsonb_build_object(
+    'tenant_id', c.tenant_id, 'kind', 'proxy_purchase_ap', 'currency_code', 'GBP',
+    'invoice_date', '2026-12-01', 'from_profile_id', c.tenant_prof_id,
+    'to_profile_id', c.supplier_prof, 'counterparty_profile_id', c.supplier_prof,
+    'auto_issue', true,
+    'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'CN Target AP', 'quantity', 1, 'unit_price', 100, 'line_total', 100))
+  ));
+  v_ap_bill := (v_res ->> 'bill_id')::bigint;
+
+  -- Partially pay £40 @160 -> overwrites meta->>'books_exchange_rate' to 160 while booking_exchange_rate remains 150
+  v_res := public.rpc_deposit(c.tenant_id, c.tenant_prof_id, 40, 'GBP', NULL, '{}'::jsonb, 'ias21-12-dep160', 160);
+  v_lot_160 := (v_res ->> 'cash_bundle_id')::bigint;
+  PERFORM public.rpc_pay_bills(
+    c.tenant_id, c.tenant_prof_id, v_lot_160, 40,
+    jsonb_build_array(jsonb_build_object('bill_id', v_ap_bill, 'amount', 40)),
+    NULL, NULL, '{}'::jsonb, 'ias21-12-pay40'
+  );
+
+  -- Supplier CN #1: £30 dated 2026-12-01 (spot @150) -> 0 FX delta, must NOT pick up overwritten 160
+  v_res := public.rpc_create_bill(jsonb_build_object(
+    'tenant_id', c.tenant_id, 'kind', 'credit_note', 'parent_bill_id', v_ap_bill,
+    'invoice_date', '2026-12-01', 'auto_issue', true,
+    'meta', jsonb_build_object('reason', 'damaged goods'),
+    'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'CN Same Rate', 'quantity', 1, 'unit_price', 30, 'line_total', 30))
+  ));
+  v_cn_same := (v_res ->> 'bill_id')::bigint;
+
+  v_res := public.rpc_apply_document_settlement(c.tenant_id, v_cn_same, v_ap_bill, 30, 'ias21-12-cn1');
+  SELECT allocated_books_amount, booking_books_rate, settlement_books_rate, fx_realized_gain_loss_bdt
+    INTO v_s1
+    FROM money_kernel.bill_settlements
+   WHERE id = (v_res ->> 'settlement_id')::bigint;
+
+  IF v_s1.booking_books_rate <> 150 OR v_s1.settlement_books_rate <> 150
+     OR v_s1.allocated_books_amount <> 4500 OR v_s1.fx_realized_gain_loss_bdt <> 0 THEN
+    RAISE EXCEPTION 'CN same-rate mismatch: books=%, book_rate=%, settle_rate=%, fx=% (expected 4500, 150, 150, 0)',
+      v_s1.allocated_books_amount, v_s1.booking_books_rate, v_s1.settlement_books_rate, v_s1.fx_realized_gain_loss_bdt;
+  END IF;
+
+  -- Supplier CN #2: £30 dated 2026-12-30 (spot @156) -> booking 4500 vs CN 4680 => AP FX delta = -180
+  v_res := public.rpc_create_bill(jsonb_build_object(
+    'tenant_id', c.tenant_id, 'kind', 'credit_note', 'parent_bill_id', v_ap_bill,
+    'invoice_date', '2026-12-30', 'auto_issue', true,
+    'meta', jsonb_build_object('reason', 'later price adjustment'),
+    'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'CN Diff Rate', 'quantity', 1, 'unit_price', 30, 'line_total', 30))
+  ));
+  v_cn_diff := (v_res ->> 'bill_id')::bigint;
+
+  v_res := public.rpc_apply_document_settlement(c.tenant_id, v_cn_diff, v_ap_bill, 30, 'ias21-12-cn2');
+  SELECT allocated_books_amount, booking_books_rate, settlement_books_rate, fx_realized_gain_loss_bdt
+    INTO v_s2
+    FROM money_kernel.bill_settlements
+   WHERE id = (v_res ->> 'settlement_id')::bigint;
+
+  IF v_s2.booking_books_rate <> 150 OR v_s2.settlement_books_rate <> 156
+     OR v_s2.allocated_books_amount <> 4680 OR v_s2.fx_realized_gain_loss_bdt <> -180 THEN
+    RAISE EXCEPTION 'CN diff-rate mismatch: books=%, book_rate=%, settle_rate=%, fx=% (expected 4680, 150, 156, -180)',
+      v_s2.allocated_books_amount, v_s2.booking_books_rate, v_s2.settlement_books_rate, v_s2.fx_realized_gain_loss_bdt;
+  END IF;
+
+  PERFORM pg_temp._ias21_rec('IAS21-12', true);
+EXCEPTION WHEN OTHERS THEN
+  PERFORM pg_temp._ias21_rec('IAS21-12', false, SQLERRM);
+END;
+$$;
+SELECT ok(
+  (SELECT passed FROM ias21_results WHERE test_id = 'IAS21-12'),
+  'IAS21-12: credit note settlement uses immutable booking_exchange_rate and records IAS 21 FX columns' ||
+  COALESCE(' [' || (SELECT detail FROM ias21_results WHERE test_id = 'IAS21-12') || ']', '')
+);
+
+-- ============================================================================
+-- IAS21-13: Multi-lot AR collection auto-provisions payee bundle at weighted rate
+-- ============================================================================
+DO $$
+DECLARE
+  c           ias21_ctx;
+  v_res       jsonb;
+  v_ar_eur    bigint;
+  v_lot_132   bigint;
+  v_lot_138   bigint;
+  v_to_bundle bigint;
+  v_to_rate   numeric;
+  v_s         record;
+BEGIN
+  SELECT * INTO c FROM ias21_ctx;
+
+  -- EUR AR bill: €100 dated 2026-12-01 (booked @130)
+  v_res := public.rpc_create_bill(jsonb_build_object(
+    'tenant_id', c.tenant_id, 'kind', 'manual_ar', 'currency_code', 'EUR',
+    'invoice_date', '2026-12-01', 'from_profile_id', c.customer_prof,
+    'to_profile_id', c.tenant_prof_id, 'counterparty_profile_id', c.customer_prof,
+    'auto_issue', true,
+    'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'EUR AR Multi-lot', 'quantity', 1, 'unit_price', 100, 'line_total', 100))
+  ));
+  v_ar_eur := (v_res ->> 'bill_id')::bigint;
+
+  -- Customer EUR lots: €40 @132 (= 5,280) + €60 @138 (= 8,280) => total 13,560, weighted = 135.600000
+  v_res := public.rpc_deposit(c.tenant_id, c.customer_prof, 40, 'EUR', NULL, '{}'::jsonb, 'ias21-13-eur1', 132);
+  v_lot_132 := (v_res ->> 'cash_bundle_id')::bigint;
+  v_res := public.rpc_deposit(c.tenant_id, c.customer_prof, 60, 'EUR', NULL, '{}'::jsonb, 'ias21-13-eur2', 138);
+  v_lot_138 := (v_res ->> 'cash_bundle_id')::bigint;
+
+  v_res := public.rpc_pay_bills(
+    c.tenant_id, c.customer_prof, v_lot_132, 100,
+    jsonb_build_array(jsonb_build_object('bill_id', v_ar_eur, 'amount', 100)),
+    NULL,
+    jsonb_build_array(
+      jsonb_build_object('cash_bundle_id', v_lot_132, 'amount', 40),
+      jsonb_build_object('cash_bundle_id', v_lot_138, 'amount', 60)
+    ),
+    '{}'::jsonb, 'ias21-13-pay'
+  );
+  v_to_bundle := (v_res ->> 'to_cash_bundle_id')::bigint;
+
+  SELECT books_rate INTO v_to_rate FROM money_kernel.cash_bundles WHERE id = v_to_bundle;
+  IF v_to_rate <> 135.600000 THEN
+    RAISE EXCEPTION 'auto-provisioned tenant EUR bundle expected weighted rate 135.6, got %', v_to_rate;
+  END IF;
+
+  SELECT booking_books_rate, settlement_books_rate, fx_realized_gain_loss_bdt
+    INTO v_s
+    FROM money_kernel.bill_settlements
+   WHERE bill_id = v_ar_eur AND settlement_kind = 'pay';
+
+  IF v_s.booking_books_rate <> 130 OR v_s.settlement_books_rate <> 135.6
+     OR v_s.fx_realized_gain_loss_bdt <> 560 THEN
+    RAISE EXCEPTION 'multi-lot AR settlement mismatch: book=%, settle=%, fx=% (expected 130, 135.6, +560)',
+      v_s.booking_books_rate, v_s.settlement_books_rate, v_s.fx_realized_gain_loss_bdt;
+  END IF;
+
+  PERFORM pg_temp._ias21_rec('IAS21-13', true);
+EXCEPTION WHEN OTHERS THEN
+  PERFORM pg_temp._ias21_rec('IAS21-13', false, SQLERRM);
+END;
+$$;
+SELECT ok(
+  (SELECT passed FROM ias21_results WHERE test_id = 'IAS21-13'),
+  'IAS21-13: multi-lot AR collection auto-provisions tenant payee bundle at weighted rate (135.6) & records +560 FX gain' ||
+  COALESCE(' [' || (SELECT detail FROM ias21_results WHERE test_id = 'IAS21-13') || ']', '')
+);
+
+-- ============================================================================
+-- IAS21-14: Partially allocated FX payment records proportional books & realized FX
+-- ============================================================================
+DO $$
+DECLARE
+  c         ias21_ctx;
+  v_res     jsonb;
+  v_ap_bill bigint;
+  v_lot_154 bigint;
+  v_s       record;
+BEGIN
+  SELECT * INTO c FROM ias21_ctx;
+
+  v_res := public.rpc_create_bill(jsonb_build_object(
+    'tenant_id', c.tenant_id, 'kind', 'proxy_purchase_ap', 'currency_code', 'GBP',
+    'invoice_date', '2026-12-01', 'from_profile_id', c.tenant_prof_id,
+    'to_profile_id', c.supplier_prof, 'counterparty_profile_id', c.supplier_prof,
+    'auto_issue', true,
+    'lines', jsonb_build_array(jsonb_build_object('item_kind', 'charge', 'description', 'Partial Alloc AP', 'quantity', 1, 'unit_price', 60, 'line_total', 60))
+  ));
+  v_ap_bill := (v_res ->> 'bill_id')::bigint;
+
+  -- Pay £100 @154 (= 15,400) but allocate only £60 -> proportional books = 9,240 vs booking 9,000 => FX Loss = -240
+  v_res := public.rpc_deposit(c.tenant_id, c.tenant_prof_id, 100, 'GBP', NULL, '{}'::jsonb, 'ias21-14-dep154', 154);
+  v_lot_154 := (v_res ->> 'cash_bundle_id')::bigint;
+
+  PERFORM public.rpc_pay_bills(
+    c.tenant_id, c.tenant_prof_id, v_lot_154, 100,
+    jsonb_build_array(jsonb_build_object('bill_id', v_ap_bill, 'amount', 60)),
+    NULL, NULL, '{}'::jsonb, 'ias21-14-pay'
+  );
+
+  SELECT allocated_books_amount, booking_books_rate, settlement_books_rate, fx_realized_gain_loss_bdt
+    INTO v_s
+    FROM money_kernel.bill_settlements
+   WHERE bill_id = v_ap_bill AND settlement_kind = 'pay';
+
+  IF v_s.allocated_books_amount <> 9240 OR v_s.booking_books_rate <> 150
+     OR v_s.settlement_books_rate <> 154 OR v_s.fx_realized_gain_loss_bdt <> -240 THEN
+    RAISE EXCEPTION 'partial-alloc FX mismatch: books=%, book_rate=%, settle_rate=%, fx=% (expected 9240, 150, 154, -240)',
+      v_s.allocated_books_amount, v_s.booking_books_rate, v_s.settlement_books_rate, v_s.fx_realized_gain_loss_bdt;
+  END IF;
+
+  PERFORM pg_temp._ias21_rec('IAS21-14', true);
+EXCEPTION WHEN OTHERS THEN
+  PERFORM pg_temp._ias21_rec('IAS21-14', false, SQLERRM);
+END;
+$$;
+SELECT ok(
+  (SELECT passed FROM ias21_results WHERE test_id = 'IAS21-14'),
+  'IAS21-14: partially allocated FX payment computes proportional books (9240) & exact realized FX loss (-240)' ||
+  COALESCE(' [' || (SELECT detail FROM ias21_results WHERE test_id = 'IAS21-14') || ']', '')
 );
 
 SELECT * FROM finish();

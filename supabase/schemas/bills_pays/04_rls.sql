@@ -358,7 +358,16 @@ CREATE POLICY "cashbook_points_authenticated_policy" ON "public"."cashbook_point
 
 CREATE POLICY "cashbook_point_pots_authenticated_policy" ON "public"."cashbook_point_pots" TO "authenticated" USING (true) WITH CHECK (true);
 
-CREATE POLICY "books_exchange_rates_authenticated_policy" ON "public"."books_exchange_rates" TO "authenticated" USING (true) WITH CHECK (true);
+CREATE POLICY "books_exchange_rates_authenticated_policy" ON "public"."books_exchange_rates"
+  TO "authenticated"
+  USING (
+    "public"."has_active_tenant_membership"("tenant_id")
+    OR "public"."user_can_manage_books_tenant"("tenant_id")
+  )
+  WITH CHECK (
+    "public"."has_active_tenant_membership"("tenant_id")
+    OR "public"."user_can_manage_books_tenant"("tenant_id")
+  );
 
 GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."cashbook_entries" TO "authenticated";
 REVOKE UPDATE, DELETE ON TABLE "public"."cashbook_entries" FROM "authenticated";

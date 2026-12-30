@@ -184,6 +184,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { settlementCurrencyDisplayLabel } from 'src/utils/currency';
 import TfBtn from 'src/components/ui/TfBtn.vue';
 import BdBankSelect from './BdBankSelect.vue';
 import { paymentMethodFieldFlags } from '../utils/paymentInstrumentFields';
@@ -213,11 +214,7 @@ const emit = defineEmits<{
   'remove-line': [id: string];
 }>();
 
-const amountPrefix = computed(() => {
-  const c = props.currencyCode.trim().toUpperCase();
-  if (c === 'BDT') return '৳';
-  return c;
-});
+const amountPrefix = computed(() => settlementCurrencyDisplayLabel(props.currencyCode));
 
 const methodFlags = (line: ProfileDepositLineDraft) => {
   const code = line.methodCode?.toLowerCase();

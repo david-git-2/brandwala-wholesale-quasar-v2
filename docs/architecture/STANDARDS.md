@@ -12,11 +12,9 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
 ### 1. Needed
 | # | Domain | Standard | Governs in TradeFlow BD |
 | :--- | :--- | :--- | :--- |
-| 1.1 | **Finance** | **IAS 21 (IFRS) — FX Concepts** | Multi-currency rates (`currency_code` vs `txn_currency_code`) & realized FX gain/loss |
-| 1.2 | **Data** | **ISO 4217** | Currency codes (`BDT`, `GBP`, `USD`) & decimal/rounding precision |
-| 1.3 | **Data** | **ISO 8601 / RFC 3339** | Timezone-safe `timestamptz` / `date` storage & `+06:00` vs UTC reporting boundaries |
-| 1.4 | **Data** | **ITU-T E.164** | Normalized international phone numbers (`+880...`, `+44...`) to prevent duplicates |
-| 1.5 | **WMS** | **GS1 / GTIN vs. Code 128** | Separating external retail barcodes (EAN-13/UPC-A) from internal warehouse/lot labels |
+| 1.1 | **Data** | **ISO 8601 / RFC 3339** | Timezone-safe `timestamptz` / `date` storage & `+06:00` vs UTC reporting boundaries |
+| 1.2 | **Data** | **ITU-T E.164** | Normalized international phone numbers (`+880...`, `+44...`) to prevent duplicates |
+| 1.3 | **WMS** | **GS1 / GTIN vs. Code 128** | Separating external retail barcodes (EAN-13/UPC-A) from internal warehouse/lot labels |
 
 ### 2. Good to Have
 | # | Domain | Standard | Governs in TradeFlow BD |
@@ -32,37 +30,27 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
 | Domain | Standard | Completed Scope |
 | :--- | :--- | :--- |
 | **Security** | **OWASP ASVS (Level 2) — Technical Controls** | Multi-tenant RLS, Edge Function auth/SSRF/IDOR hardening, immutable audit trails, CI guardrail & pgTAP/Deno test suites |
+| **Finance** | **IAS 21 (IFRS) — Foreign Currency & FX Gain/Loss** | Immutable `booking_exchange_rate`, date-effective spot rates, realized FX gain/loss on cash & CN settlements, unrealized FX revaluation (`rpc_fx_unrealized_revaluation`) |
+| **Data** | **ISO 4217 — Currency Codes** | `global_currencies` ISO 4217 CHECK constraints & `minor_units` (0/2/3 decimals), SQL/JS half-away-from-zero rounding, single frontend currency registry |
 | **Data** | **ISO 3166-1 & 3166-2 — Countries & Subdivisions** | Canonical ISO 3166-1 alpha-2 country/market/origin normalizers (web + Python UK syncs), ISO-aware phone codes, and ISO 3166-2:BD codes (`BD-A`–`BD-H`, `BD-01`–`BD-64`) |
 
 ---
 
 ## Tier 1: Needed
 
-### 1.1 IAS 21 (IFRS) — Foreign Currency & FX Gain/Loss
-- **Priority:** Needed
-- **Applies to:** `supabase/schemas/money_kernel_v2/`, `proxy_purchase`, `bills_pays`.
-- **Current state:** `bills` and `pays` track `currency_code` (books currency, default `BDT`), `txn_currency_code`, `books_exchange_rate`, and `books_amount`, with immutability triggers (`22_money_kernel_triggers.sql`) and idempotency keys.
-- **Deep-dive focus:** Audit settlement FX differences (bill booking rate vs. payment settlement rate), unrealized FX revaluation on open `GBP` AR/AP, and rounding tolerances.
-
-### 1.2 ISO 4217 — Currency Codes
-- **Priority:** Needed
-- **Applies to:** `public.global_currencies`, `money_kernel.bills`, `money_kernel.pays`, `web/src/utils/currency.ts`.
-- **Current state:** `BDT` and `GBP` 3-letter codes are used via `global_currencies` FK and `currency_code`; `pays.amount` uses `numeric(18, 4)`.
-- **Deep-dive focus:** Verify minor-unit rounding rules per currency and keep all currency symbols/formatting driven by a single registry.
-
-### 1.3 ISO 8601 / RFC 3339 — Dates & Timestamps
+### 1.1 ISO 8601 / RFC 3339 — Dates & Timestamps
 - **Priority:** Needed
 - **Applies to:** All Postgres `timestamptz` / `date` columns, Supabase RPCs, Python scrapers/syncs, `web/src/utils/dateTime.ts`.
 - **Current state:** DB stores `timestamptz` / `date`; UI formats to `DD/MM/YYYY hh:mm A`.
 - **Deep-dive focus:** Audit date-only vs. timestamp boundaries (`payment_date`, reporting ranges in `+06:00` Asia/Dhaka vs. UTC) and ensure CSV/Excel/API exports emit ISO 8601 strings or explicit timezone metadata.
 
-### 1.4 ITU-T E.164 — Phone Numbers
+### 1.2 ITU-T E.164 — Phone Numbers
 - **Priority:** Needed
 - **Applies to:** Customer, supplier, tenant, and profile phone fields; `web/src/utils/phoneCountryCodes.ts`.
 - **Current state:** Country dial codes exist in the UI helper, but DB-level normalization/uniqueness needs verification.
 - **Deep-dive focus:** Enforce E.164 normalization (`+8801XXXXXXXXX`) on write and deduplication rules.
 
-### 1.5 GS1 / GTIN vs. Code 128 — Barcodes
+### 1.3 GS1 / GTIN vs. Code 128 — Barcodes
 - **Priority:** Needed
 - **Standards:** ISO/IEC 15420 (EAN-13 / UPC-A) for external supplier/retail barcodes; ISO/IEC 15417 (Code 128) & ISO/IEC 18004 (QR) for internal warehouse/lot/shipment labels (`jsbarcode`).
 - **Applies to:** Product catalog, `shipment_items`, WMS physical counts, barcode search/scanning.
@@ -119,10 +107,25 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
   - **Immutable Audit Trails:** Append-only `security_audit_logs` & `tenant_data_purge_logs` (`FORCE ROW LEVEL SECURITY`), membership/permission change triggers, and `money_kernel` void triggers (`supabase/migrations/20261230121500_asvs_l2_phase3_immutable_audit_trails.sql`).
   - **Verification & Guardrails:** pgTAP compliance suite (`supabase/tests/asvs_l2_compliance.sql`), test cases (`docs/test-cases/owasp-asvs-l2-test-cases.md`), and `pnpm run check:tenant-naming` (`scripts/check-no-parent-tenant-id.sh`).
 
-### ISO 3166-1 & 3166-2 — Countries & Subdivisions (`STD-02`)
+### ISO 3166-1 & 3166-2 — Countries & Subdivisions (`STD-09`)
 - **Completed:** `2026-12-30`
 - **Implemented:**
   - **ISO 3166-1 Alpha-2 Normalization:** Added canonical 249-country registry and alias/name normalizers (`UK` → `GB`, `South Korea` → `KR`, etc.) in `web/src/utils/iso3166.ts` and `python/scripts/uk/product_sync_lib.py`, applied across `productRepository.ts`, `vendorRepository.ts`, and UK supplier sync scripts (`sync_bf_*`, `sync_pc_*`, `sync_wts_*`).
   - **Phone Country Codes:** Exposed `iso` and `DEFAULT_PHONE_COUNTRY_ISO` in `web/src/utils/phoneCountryCodes.ts` and enabled ISO-code filtering in customer phone dropdowns.
   - **ISO 3166-2:BD Subdivisions:** Added official `BD-A`–`BD-H` division codes and `BD-01`–`BD-64` district codes to `web/src/data/bd_address/{divisions,districts}.json`, with lookup/resolution helpers and spelling-alias support in `web/src/utils/bdAddressService.ts`.
   - **Verification:** Covered by `web/src/utils/__tests__/iso3166.spec.ts`, updated product/vendor/costing Vitest suites, and `python/scripts/uk/tests/test_iso3166_normalization.py`.
+
+### IAS 21 (IFRS) — Foreign Currency & FX Gain/Loss (`STD-02`)
+- **Completed:** `2026-12-30`
+- **Implemented:**
+  - **Immutable Initial Recognition:** `rpc_issue_bill` stamps `booking_exchange_rate` from date-effective `fn_resolve_books_rate(..., p_as_of_date => invoice_date)`, guarded by `trg_bills_guard_financial_spine`.
+  - **Realized FX Gain/Loss:** `money_kernel.bill_settlements` records `booking_books_rate`, `settlement_books_rate`, and `fx_realized_gain_loss_bdt` on `rpc_pay_bills` (multi-lot weighted rates, zero-drift allocation) and `rpc_apply_document_settlement`; `rpc_void_pays` recalculates `books_exchange_rate` from remaining active settlements.
+  - **Unrealized FX Revaluation & Reporting:** `rpc_fx_unrealized_revaluation(p_tenant_id, p_as_of_date)` revalues open foreign AR/AP bills (excluding future-dated bills) and open foreign cash bundles at closing spot rate; `rpc_fx_realized_summary` aggregates realized FX gain/loss.
+  - **Verification:** Covered by `supabase/tests/ias21_fx_compliance.sql` (14/14 passing).
+
+### ISO 4217 — Currency Codes (`STD-03`)
+- **Completed:** `2026-12-30`
+- **Implemented:**
+  - **Registry Constraints & Minor Units:** Enforced `^[A-Z]{3}$` code, `minor_units BETWEEN 0 AND 4`, and non-empty symbol on `public.global_currencies`, with corrected ISO 4217 exponents (`0` for `JPY`/`KRW`/`VND`/`CLP`, `3` for `KWD`/`BHD`/`OMR`, `2` for `BDT`/`GBP`/`USD`/`EUR`) and SQL helpers `fn_currency_minor_units` / `fn_round_currency_amount`.
+  - **Unified Frontend Currency Registry:** Consolidated formatting, symbol lookup, ISO 4217 validation, and float-safe half-away-from-zero minor-unit rounding in `web/src/utils/currency.ts`, hydrated from `list_global_currencies()` via `useCurrencySymbolMap.ts`.
+  - **Verification:** Covered by `supabase/tests/iso4217_currency_compliance.sql` (6/6 passing) and `web/src/utils/__tests__/currency.test.ts` (10/10 passing).

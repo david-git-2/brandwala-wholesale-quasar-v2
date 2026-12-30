@@ -28854,6 +28854,39 @@ $$;
 ALTER FUNCTION "public"."list_global_currencies"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."fn_currency_minor_units"("p_currency_code" "text") RETURNS smallint
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT COALESCE(
+    (
+      SELECT gc.minor_units
+        FROM public.global_currencies gc
+       WHERE gc.code = upper(btrim(COALESCE(p_currency_code, 'BDT')))
+       LIMIT 1
+    ),
+    2::smallint
+  );
+$$;
+
+
+ALTER FUNCTION "public"."fn_currency_minor_units"("p_currency_code" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."fn_round_currency_amount"("p_amount" numeric, "p_currency_code" "text") RETURNS numeric
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO 'public'
+    AS $$
+  SELECT CASE
+    WHEN p_amount IS NULL THEN NULL
+    ELSE round(p_amount, public.fn_currency_minor_units(p_currency_code)::int)
+  END;
+$$;
+
+
+ALTER FUNCTION "public"."fn_round_currency_amount"("p_amount" numeric, "p_currency_code" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."list_global_inventory_items_with_stock"("p_page" integer DEFAULT 1, "p_page_size" integer DEFAULT 20, "p_sort_by" "text" DEFAULT 'id'::"text", "p_sort_order" "text" DEFAULT 'desc'::"text", "p_filters" "jsonb" DEFAULT '{}'::"jsonb") RETURNS "jsonb"
     LANGUAGE "sql" STABLE
     SET "search_path" TO 'public'
@@ -59070,7 +59103,10 @@ CREATE TABLE IF NOT EXISTS "public"."global_currencies" (
     "is_active" boolean DEFAULT true NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "is_system" boolean DEFAULT false NOT NULL
+    "is_system" boolean DEFAULT false NOT NULL,
+    CONSTRAINT "chk_global_currencies_iso4217_code" CHECK (("code" ~ '^[A-Z]{3}$'::"text")),
+    CONSTRAINT "chk_global_currencies_minor_units" CHECK ((("minor_units" >= 0) AND ("minor_units" <= 4))),
+    CONSTRAINT "chk_global_currencies_symbol_nonempty" CHECK (("btrim"("symbol") <> ''::"text"))
 );
 
 

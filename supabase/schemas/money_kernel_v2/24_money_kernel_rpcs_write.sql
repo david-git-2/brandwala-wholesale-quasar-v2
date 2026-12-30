@@ -868,7 +868,15 @@ BEGIN
         v_payee_profile_id,
         v_bill_ccy,
         'main',
-        CASE WHEN v_bill_ccy = v_from_ccy THEN v_books_rate ELSE NULL END
+        CASE
+          WHEN v_bill_ccy = v_from_ccy THEN
+            CASE
+              WHEN v_has_debits AND v_expected_books > 0 AND round(p_amount, 4) > 0
+                THEN round(v_expected_books / round(p_amount, 4), 6)
+              ELSE v_books_rate
+            END
+          ELSE NULL
+        END
       );
       IF v_to_lot_id IS NULL THEN
         RAISE EXCEPTION 'not_found: payee bundle for profile %', v_payee_profile_id;
@@ -1331,8 +1339,13 @@ DECLARE
   v_amt    numeric(18,4);
   v_first       bigint;
   v_second      bigint;
-  v_alloc_books numeric(18,4);
-  v_base_ccy    text;
+  v_alloc_books   numeric(18,4);
+  v_base_ccy      text;
+  v_booking_rate  numeric(15,6);
+  v_cn_rate       numeric(15,6);
+  v_booking_books numeric(18,4);
+  v_fx_delta      numeric(18,4) := 0;
+  v_is_ar_bill    boolean := false;
 BEGIN
   PERFORM public.assert_kernel_money_access(p_tenant_id);
 
@@ -1406,24 +1419,59 @@ BEGIN
 
   v_base_ccy := upper(coalesce(nullif(btrim(public.resolve_tenant_base_currency_code(p_tenant_id)), ''), 'BDT'));
   IF upper(btrim(v_target.currency_code)) = v_base_ccy THEN
-    v_books_rate := 1;
+    v_booking_rate := 1;
+    v_cn_rate      := 1;
+    v_alloc_books  := v_amt;
+    v_fx_delta     := 0;
   ELSE
-    v_books_rate := coalesce(
-      nullif((v_target.meta->>'books_exchange_rate')::numeric, 0),
-      nullif((v_source.meta->>'books_exchange_rate')::numeric, 0),
-      money_kernel.fn_resolve_books_rate(p_tenant_id, v_target.currency_code),
-      1
+    v_booking_rate := coalesce(
+      nullif(v_target.meta->>'booking_exchange_rate', '')::numeric,
+      nullif(v_target.meta->>'books_exchange_rate', '')::numeric
     );
+    IF v_booking_rate IS NULL OR v_booking_rate <= 0 THEN
+      BEGIN
+        v_booking_rate := money_kernel.fn_resolve_books_rate(
+          p_tenant_id, v_target.currency_code, false, NULL, v_target.invoice_date
+        );
+      EXCEPTION WHEN OTHERS THEN
+        v_booking_rate := 1;
+      END;
+    END IF;
+    v_cn_rate := coalesce(
+      nullif(v_source.meta->>'booking_exchange_rate', '')::numeric,
+      nullif(v_source.meta->>'books_exchange_rate', '')::numeric,
+      v_booking_rate
+    );
+    IF v_cn_rate IS NULL OR v_cn_rate <= 0 THEN
+      v_cn_rate := v_booking_rate;
+    END IF;
+    v_alloc_books   := round(v_amt * v_cn_rate, 4);
+    v_booking_books := round(v_amt * v_booking_rate, 4);
+    SELECT EXISTS (
+      SELECT 1
+        FROM public.profiles pr
+       WHERE pr.id = v_target.to_profile_id
+         AND pr.tenant_id = p_tenant_id
+         AND pr.profile_type = 'tenant'::public.profile_party_type
+    ) INTO v_is_ar_bill;
+    IF v_is_ar_bill THEN
+      v_fx_delta := v_alloc_books - v_booking_books;
+    ELSE
+      v_fx_delta := v_booking_books - v_alloc_books;
+    END IF;
   END IF;
-  v_alloc_books := round(v_amt * v_books_rate, 4);
 
   BEGIN
     INSERT INTO money_kernel.bill_settlements (
       tenant_id, bill_id, settlement_kind, pays_id, source_bill_id,
-      allocated_amount, allocated_books_amount, idempotency_key
+      allocated_amount, allocated_books_amount,
+      booking_books_rate, settlement_books_rate, fx_realized_gain_loss_bdt,
+      idempotency_key
     ) VALUES (
       p_tenant_id, p_target_bill_id, 'document', NULL, p_source_bill_id,
-      v_amt, v_alloc_books, p_idempotency_key
+      v_amt, v_alloc_books,
+      v_booking_rate, v_cn_rate, v_fx_delta,
+      p_idempotency_key
     ) RETURNING * INTO v_settle;
   EXCEPTION WHEN unique_violation THEN
     SELECT * INTO v_settle FROM money_kernel.bill_settlements
@@ -1606,6 +1654,36 @@ BEGIN
   PERFORM money_kernel.fn_kernel_settlement_delete_allowed();
   DELETE FROM money_kernel.bill_settlements
    WHERE pays_id = p_pays_id AND settlement_kind = 'pay';
+
+  -- IAS 21: Recompute books_exchange_rate on affected foreign bills from remaining active
+  -- settlements, or revert to immutable booking_exchange_rate when no settlements remain.
+  IF cardinality(v_bill_ids) > 0 THEN
+    UPDATE money_kernel.bills b
+       SET meta = COALESCE(b.meta, '{}'::jsonb) || jsonb_build_object(
+             'books_exchange_rate',
+             COALESCE(
+               (
+                 SELECT round(SUM(bs2.allocated_books_amount) / NULLIF(SUM(bs2.allocated_amount), 0), 6)
+                   FROM money_kernel.bill_settlements bs2
+                   LEFT JOIN money_kernel.pays p2 ON p2.id = bs2.pays_id
+                  WHERE bs2.bill_id = b.id
+                    AND bs2.tenant_id = b.tenant_id
+                    AND (bs2.pays_id IS NULL OR p2.status <> 'voided')
+                    AND bs2.allocated_books_amount > 0
+                    AND bs2.allocated_amount > 0
+               ),
+               NULLIF(b.meta->>'booking_exchange_rate', '')::numeric,
+               NULLIF(b.meta->>'books_exchange_rate', '')::numeric
+             )
+           )
+     WHERE b.id = ANY(v_bill_ids)
+       AND b.tenant_id = p_tenant_id
+       AND upper(btrim(coalesce(b.currency_code, 'BDT'))) <> 'BDT'
+       AND (
+         (b.meta ? 'booking_exchange_rate')
+         OR (b.meta ? 'books_exchange_rate')
+       );
+  END IF;
 
   UPDATE money_kernel.pays
      SET status = 'voided',

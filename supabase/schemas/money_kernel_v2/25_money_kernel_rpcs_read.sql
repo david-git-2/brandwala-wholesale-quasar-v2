@@ -1135,6 +1135,7 @@ BEGIN
     WHERE b.tenant_id = p_tenant_id
       AND b.status IN ('issued', 'partial')
       AND b.due_amount > 0
+      AND (b.invoice_date IS NULL OR b.invoice_date <= v_as_of)
       AND upper(btrim(b.currency_code)) <> v_base_ccy
   ),
   bill_calc AS (
