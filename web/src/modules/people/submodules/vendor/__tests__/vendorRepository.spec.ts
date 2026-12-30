@@ -135,7 +135,32 @@ describe('vendorRepository.isVendorCodeAvailable', () => {
       expect.objectContaining({
         p_tenant_id: 3,
         p_code: 'ACME',
+        p_market_code: 'GB',
         p_currency_code: 'BDT',
+      }),
+    );
+  });
+
+  it('normalizes legacy UK market_code to ISO 3166-1 alpha-2 GB on vendor creation', async () => {
+    rpcMock.mockResolvedValue({
+      data: {
+        vendor: { id: 8, name: 'London Supply', code: 'LON', market_code: 'GB', tenant_id: 3 },
+        wallet: { entity_type: 'vendor' },
+      },
+      error: null,
+    });
+
+    await vendorRepository.createVendor({
+      name: 'London Supply',
+      code: 'lon',
+      market_code: 'uk',
+      tenant_id: 3,
+    });
+
+    expect(rpcMock).toHaveBeenCalledWith(
+      'create_vendor_with_wallet',
+      expect.objectContaining({
+        p_market_code: 'GB',
       }),
     );
   });

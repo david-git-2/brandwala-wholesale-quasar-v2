@@ -1,4 +1,5 @@
 import { supabase } from 'src/boot/supabase';
+import { normalizeCountryOfOrigin, normalizeMarketCode } from 'src/utils/iso3166';
 
 import type {
   ProductBrand,
@@ -61,7 +62,7 @@ const buildProductPayload = (payload: ProductCreateInput) => ({
   list_price_currency_id: payload.list_price_currency_id ?? null,
   reference_cost_amount: payload.reference_cost_amount ?? null,
   reference_cost_currency_id: payload.reference_cost_currency_id ?? null,
-  country_of_origin: normalizeText(payload.country_of_origin),
+  country_of_origin: normalizeCountryOfOrigin(payload.country_of_origin),
   brand: normalizeText(payload.brand),
   category: normalizeText(payload.category),
   available_units: payload.available_units ?? null,
@@ -74,7 +75,7 @@ const buildProductPayload = (payload: ProductCreateInput) => ({
   package_weight: payload.package_weight ?? null,
   vendor_code: normalizeText(payload.vendor_code)?.toUpperCase() ?? null,
   vendor_id: payload.vendor_id ?? null,
-  market_code: normalizeText(payload.market_code)?.toUpperCase() ?? null,
+  market_code: normalizeMarketCode(payload.market_code),
   is_available: payload.is_available ?? null,
 });
 
@@ -118,7 +119,7 @@ const buildProductUpdatePayload = (payload: Omit<ProductUpdateInput, 'id'>) => {
   }
 
   if ('country_of_origin' in payload) {
-    updateData.country_of_origin = normalizeText(payload.country_of_origin);
+    updateData.country_of_origin = normalizeCountryOfOrigin(payload.country_of_origin);
   }
 
   if ('brand' in payload) {
@@ -170,7 +171,7 @@ const buildProductUpdatePayload = (payload: Omit<ProductUpdateInput, 'id'>) => {
   }
 
   if ('market_code' in payload) {
-    updateData.market_code = normalizeText(payload.market_code)?.toUpperCase() ?? null;
+    updateData.market_code = normalizeMarketCode(payload.market_code);
   }
 
   if ('is_available' in payload) {

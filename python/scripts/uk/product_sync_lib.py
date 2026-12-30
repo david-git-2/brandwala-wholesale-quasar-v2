@@ -105,6 +105,136 @@ def normalize_nullable_text(value: Any) -> str | None:
     return text or None
 
 
+# ISO 3166-1 alpha-2 country names and common supplier-feed aliases.
+_ISO_3166_1_ALPHA2_CODES: frozenset[str] = frozenset({
+    "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT",
+    "AU", "AW", "AX", "AZ", "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI",
+    "BJ", "BL", "BM", "BN", "BO", "BQ", "BR", "BS", "BT", "BV", "BW", "BY",
+    "BZ", "CA", "CC", "CD", "CF", "CG", "CH", "CI", "CK", "CL", "CM", "CN",
+    "CO", "CR", "CU", "CV", "CW", "CX", "CY", "CZ", "DE", "DJ", "DK", "DM",
+    "DO", "DZ", "EC", "EE", "EG", "EH", "ER", "ES", "ET", "FI", "FJ", "FK",
+    "FM", "FO", "FR", "GA", "GB", "GD", "GE", "GF", "GG", "GH", "GI", "GL",
+    "GM", "GN", "GP", "GQ", "GR", "GS", "GT", "GU", "GW", "GY", "HK", "HM",
+    "HN", "HR", "HT", "HU", "ID", "IE", "IL", "IM", "IN", "IO", "IQ", "IR",
+    "IS", "IT", "JE", "JM", "JO", "JP", "KE", "KG", "KH", "KI", "KM", "KN",
+    "KP", "KR", "KW", "KY", "KZ", "LA", "LB", "LC", "LI", "LK", "LR", "LS",
+    "LT", "LU", "LV", "LY", "MA", "MC", "MD", "ME", "MF", "MG", "MH", "MK",
+    "ML", "MM", "MN", "MO", "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW",
+    "MX", "MY", "MZ", "NA", "NC", "NE", "NF", "NG", "NI", "NL", "NO", "NP",
+    "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG", "PH", "PK", "PL", "PM",
+    "PN", "PR", "PS", "PT", "PW", "PY", "QA", "RE", "RO", "RS", "RU", "RW",
+    "SA", "SB", "SC", "SD", "SE", "SG", "SH", "SI", "SJ", "SK", "SL", "SM",
+    "SN", "SO", "SR", "SS", "ST", "SV", "SX", "SY", "SZ", "TC", "TD", "TF",
+    "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO", "TR", "TT", "TV", "TW",
+    "TZ", "UA", "UG", "UM", "US", "UY", "UZ", "VA", "VC", "VE", "VG", "VI",
+    "VN", "VU", "WF", "WS", "YE", "YT", "ZA", "ZM", "ZW",
+})
+
+_ISO_3166_1_NAME_OR_ALIAS: dict[str, str] = {
+    "UK": "GB",
+    "U.K.": "GB",
+    "UNITED KINGDOM": "GB",
+    "GREAT BRITAIN": "GB",
+    "BRITAIN": "GB",
+    "ENGLAND": "GB",
+    "SCOTLAND": "GB",
+    "WALES": "GB",
+    "NORTHERN IRELAND": "GB",
+    "BANGLADESH": "BD",
+    "USA": "US",
+    "U.S.A.": "US",
+    "U.S.": "US",
+    "UNITED STATES": "US",
+    "UNITED STATES OF AMERICA": "US",
+    "UAE": "AE",
+    "U.A.E.": "AE",
+    "UNITED ARAB EMIRATES": "AE",
+    "CHINA": "CN",
+    "PRC": "CN",
+    "P.R.C.": "CN",
+    "PEOPLE'S REPUBLIC OF CHINA": "CN",
+    "KOREA": "KR",
+    "SOUTH KOREA": "KR",
+    "REPUBLIC OF KOREA": "KR",
+    "KOREA, REPUBLIC OF": "KR",
+    "JAPAN": "JP",
+    "FRANCE": "FR",
+    "GERMANY": "DE",
+    "ITALY": "IT",
+    "SPAIN": "ES",
+    "POLAND": "PL",
+    "NETHERLANDS": "NL",
+    "HOLLAND": "NL",
+    "BELGIUM": "BE",
+    "SWITZERLAND": "CH",
+    "SWEDEN": "SE",
+    "NORWAY": "NO",
+    "DENMARK": "DK",
+    "FINLAND": "FI",
+    "IRELAND": "IE",
+    "REPUBLIC OF IRELAND": "IE",
+    "PORTUGAL": "PT",
+    "AUSTRIA": "AT",
+    "GREECE": "GR",
+    "CZECHIA": "CZ",
+    "CZECH REPUBLIC": "CZ",
+    "HUNGARY": "HU",
+    "ROMANIA": "RO",
+    "BULGARIA": "BG",
+    "TURKEY": "TR",
+    "TURKIYE": "TR",
+    "TÜRKIYE": "TR",
+    "INDIA": "IN",
+    "PAKISTAN": "PK",
+    "SRI LANKA": "LK",
+    "NEPAL": "NP",
+    "THAILAND": "TH",
+    "VIETNAM": "VN",
+    "VIET NAM": "VN",
+    "MALAYSIA": "MY",
+    "INDONESIA": "ID",
+    "SINGAPORE": "SG",
+    "PHILIPPINES": "PH",
+    "TAIWAN": "TW",
+    "HONG KONG": "HK",
+    "AUSTRALIA": "AU",
+    "NEW ZEALAND": "NZ",
+    "CANADA": "CA",
+    "MEXICO": "MX",
+    "BRAZIL": "BR",
+    "ISRAEL": "IL",
+    "MOROCCO": "MA",
+    "EGYPT": "EG",
+    "SOUTH AFRICA": "ZA",
+    "RUSSIA": "RU",
+    "RUSSIAN FEDERATION": "RU",
+    "UKRAINE": "UA",
+}
+
+
+def normalize_iso_country_code(value: Any, *, allow_fallback: bool = True) -> str | None:
+    """Normalize a country_of_origin value to ISO 3166-1 alpha-2 when recognized."""
+    text = " ".join(to_text(value).split())
+    if not text:
+        return None
+    upper = text.upper()
+    if len(upper) == 2 and upper in _ISO_3166_1_ALPHA2_CODES:
+        return upper
+    mapped = _ISO_3166_1_NAME_OR_ALIAS.get(upper)
+    if mapped:
+        return mapped
+    return text if allow_fallback else None
+
+
+def normalize_market_code(value: Any, default: str = "GB") -> str:
+    """Normalize a market_code (e.g. 'UK' -> 'GB', 'bd' -> 'BD') to ISO 3166-1 alpha-2."""
+    text = to_text(value)
+    if not text:
+        return default
+    resolved = normalize_iso_country_code(text, allow_fallback=False)
+    return resolved or text.upper()
+
+
 def load_products(input_path: Path) -> list[dict[str, Any]]:
     with input_path.open("r", encoding="utf-8") as handle:
         payload = json.load(handle)

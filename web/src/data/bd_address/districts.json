@@ -2,6 +2,8 @@
   {
     "id": "1",
     "division_id": "3",
+    "iso_code": "BD-13",
+    "division_iso_code": "BD-C",
     "name": "Dhaka",
     "bn_name": "ঢাকা",
     "lat": "23.7115253",
@@ -10,6 +12,8 @@
   {
     "id": "2",
     "division_id": "3",
+    "iso_code": "BD-15",
+    "division_iso_code": "BD-C",
     "name": "Faridpur",
     "bn_name": "ফরিদপুর",
     "lat": "23.6070822",
@@ -18,6 +22,8 @@
   {
     "id": "3",
     "division_id": "3",
+    "iso_code": "BD-18",
+    "division_iso_code": "BD-C",
     "name": "Gazipur",
     "bn_name": "গাজীপুর",
     "lat": "24.0022858",
@@ -26,6 +32,8 @@
   {
     "id": "4",
     "division_id": "3",
+    "iso_code": "BD-17",
+    "division_iso_code": "BD-C",
     "name": "Gopalganj",
     "bn_name": "গোপালগঞ্জ",
     "lat": "23.0050857",
@@ -34,6 +42,8 @@
   {
     "id": "5",
     "division_id": "8",
+    "iso_code": "BD-21",
+    "division_iso_code": "BD-H",
     "name": "Jamalpur",
     "bn_name": "জামালপুর",
     "lat": "24.937533",
@@ -42,6 +52,8 @@
   {
     "id": "6",
     "division_id": "3",
+    "iso_code": "BD-26",
+    "division_iso_code": "BD-C",
     "name": "Kishoreganj",
     "bn_name": "কিশোরগঞ্জ",
     "lat": "24.444937",
@@ -50,6 +62,8 @@
   {
     "id": "7",
     "division_id": "3",
+    "iso_code": "BD-36",
+    "division_iso_code": "BD-C",
     "name": "Madaripur",
     "bn_name": "মাদারীপুর",
     "lat": "23.164102",
@@ -58,6 +72,8 @@
   {
     "id": "8",
     "division_id": "3",
+    "iso_code": "BD-33",
+    "division_iso_code": "BD-C",
     "name": "Manikganj",
     "bn_name": "মানিকগঞ্জ",
     "lat": "23.8644",
@@ -66,6 +82,8 @@
   {
     "id": "9",
     "division_id": "3",
+    "iso_code": "BD-35",
+    "division_iso_code": "BD-C",
     "name": "Munshiganj",
     "bn_name": "মুন্সিগঞ্জ",
     "lat": "23.5422",
@@ -74,6 +92,8 @@
   {
     "id": "10",
     "division_id": "8",
+    "iso_code": "BD-34",
+    "division_iso_code": "BD-H",
     "name": "Mymensingh",
     "bn_name": "ময়মনসিংহ",
     "lat": "24.7471",
@@ -82,6 +102,8 @@
   {
     "id": "11",
     "division_id": "3",
+    "iso_code": "BD-40",
+    "division_iso_code": "BD-C",
     "name": "Narayanganj",
     "bn_name": "নারায়াণগঞ্জ",
     "lat": "23.63366",
@@ -90,6 +112,8 @@
   {
     "id": "12",
     "division_id": "3",
+    "iso_code": "BD-42",
+    "division_iso_code": "BD-C",
     "name": "Narsingdi",
     "bn_name": "নরসিংদী",
     "lat": "23.932233",
@@ -98,6 +122,8 @@
   {
     "id": "13",
     "division_id": "8",
+    "iso_code": "BD-41",
+    "division_iso_code": "BD-H",
     "name": "Netrokona",
     "bn_name": "নেত্রকোণা",
     "lat": "24.870955",
@@ -106,6 +132,8 @@
   {
     "id": "14",
     "division_id": "3",
+    "iso_code": "BD-53",
+    "division_iso_code": "BD-C",
     "name": "Rajbari",
     "bn_name": "রাজবাড়ি",
     "lat": "23.7574305",
@@ -114,6 +142,8 @@
   {
     "id": "15",
     "division_id": "3",
+    "iso_code": "BD-62",
+    "division_iso_code": "BD-C",
     "name": "Shariatpur",
     "bn_name": "শরীয়তপুর",
     "lat": "23.2423",
@@ -122,6 +152,8 @@
   {
     "id": "16",
     "division_id": "8",
+    "iso_code": "BD-57",
+    "division_iso_code": "BD-H",
     "name": "Sherpur",
     "bn_name": "শেরপুর",
     "lat": "25.0204933",
@@ -130,6 +162,8 @@
   {
     "id": "17",
     "division_id": "3",
+    "iso_code": "BD-63",
+    "division_iso_code": "BD-C",
     "name": "Tangail",
     "bn_name": "টাঙ্গাইল",
     "lat": "24.2513",
@@ -138,6 +172,8 @@
   {
     "id": "18",
     "division_id": "5",
+    "iso_code": "BD-03",
+    "division_iso_code": "BD-E",
     "name": "Bogura",
     "bn_name": "বগুড়া",
     "lat": "24.8465228",
@@ -146,6 +182,8 @@
   {
     "id": "19",
     "division_id": "5",
+    "iso_code": "BD-24",
+    "division_iso_code": "BD-E",
     "name": "Joypurhat",
     "bn_name": "জয়পুরহাট",
     "lat": "25.0968",
@@ -154,6 +192,8 @@
   {
     "id": "20",
     "division_id": "5",
+    "iso_code": "BD-48",
+    "division_iso_code": "BD-E",
     "name": "Naogaon",
     "bn_name": "নওগাঁ",
     "lat": "24.7936",
@@ -162,6 +202,8 @@
   {
     "id": "21",
     "division_id": "5",
+    "iso_code": "BD-44",
+    "division_iso_code": "BD-E",
     "name": "Natore",
     "bn_name": "নাটোর",
     "lat": "24.420556",
@@ -170,6 +212,8 @@
   {
     "id": "22",
     "division_id": "5",
+    "iso_code": "BD-45",
+    "division_iso_code": "BD-E",
     "name": "Nawabganj",
     "bn_name": "নবাবগঞ্জ",
     "lat": "24.5965034",
@@ -178,6 +222,8 @@
   {
     "id": "23",
     "division_id": "5",
+    "iso_code": "BD-49",
+    "division_iso_code": "BD-E",
     "name": "Pabna",
     "bn_name": "পাবনা",
     "lat": "23.998524",
@@ -186,6 +232,8 @@
   {
     "id": "24",
     "division_id": "5",
+    "iso_code": "BD-54",
+    "division_iso_code": "BD-E",
     "name": "Rajshahi",
     "bn_name": "রাজশাহী",
     "lat": "24.3745",
@@ -194,6 +242,8 @@
   {
     "id": "25",
     "division_id": "5",
+    "iso_code": "BD-59",
+    "division_iso_code": "BD-E",
     "name": "Sirajgonj",
     "bn_name": "সিরাজগঞ্জ",
     "lat": "24.4533978",
@@ -202,6 +252,8 @@
   {
     "id": "26",
     "division_id": "6",
+    "iso_code": "BD-14",
+    "division_iso_code": "BD-F",
     "name": "Dinajpur",
     "bn_name": "দিনাজপুর",
     "lat": "25.6217061",
@@ -210,6 +262,8 @@
   {
     "id": "27",
     "division_id": "6",
+    "iso_code": "BD-19",
+    "division_iso_code": "BD-F",
     "name": "Gaibandha",
     "bn_name": "গাইবান্ধা",
     "lat": "25.328751",
@@ -218,6 +272,8 @@
   {
     "id": "28",
     "division_id": "6",
+    "iso_code": "BD-28",
+    "division_iso_code": "BD-F",
     "name": "Kurigram",
     "bn_name": "কুড়িগ্রাম",
     "lat": "25.805445",
@@ -226,6 +282,8 @@
   {
     "id": "29",
     "division_id": "6",
+    "iso_code": "BD-32",
+    "division_iso_code": "BD-F",
     "name": "Lalmonirhat",
     "bn_name": "লালমনিরহাট",
     "lat": "25.9923",
@@ -234,6 +292,8 @@
   {
     "id": "30",
     "division_id": "6",
+    "iso_code": "BD-46",
+    "division_iso_code": "BD-F",
     "name": "Nilphamari",
     "bn_name": "নীলফামারী",
     "lat": "25.931794",
@@ -242,6 +302,8 @@
   {
     "id": "31",
     "division_id": "6",
+    "iso_code": "BD-52",
+    "division_iso_code": "BD-F",
     "name": "Panchagarh",
     "bn_name": "পঞ্চগড়",
     "lat": "26.3411",
@@ -250,6 +312,8 @@
   {
     "id": "32",
     "division_id": "6",
+    "iso_code": "BD-55",
+    "division_iso_code": "BD-F",
     "name": "Rangpur",
     "bn_name": "রংপুর",
     "lat": "25.7558096",
@@ -258,6 +322,8 @@
   {
     "id": "33",
     "division_id": "6",
+    "iso_code": "BD-64",
+    "division_iso_code": "BD-F",
     "name": "Thakurgaon",
     "bn_name": "ঠাকুরগাঁও",
     "lat": "26.0336945",
@@ -266,6 +332,8 @@
   {
     "id": "34",
     "division_id": "1",
+    "iso_code": "BD-02",
+    "division_iso_code": "BD-A",
     "name": "Barguna",
     "bn_name": "বরগুনা",
     "lat": "22.0953",
@@ -274,6 +342,8 @@
   {
     "id": "35",
     "division_id": "1",
+    "iso_code": "BD-06",
+    "division_iso_code": "BD-A",
     "name": "Barishal",
     "bn_name": "বরিশাল",
     "lat": "22.7010",
@@ -282,6 +352,8 @@
   {
     "id": "36",
     "division_id": "1",
+    "iso_code": "BD-07",
+    "division_iso_code": "BD-A",
     "name": "Bhola",
     "bn_name": "ভোলা",
     "lat": "22.685923",
@@ -290,6 +362,8 @@
   {
     "id": "37",
     "division_id": "1",
+    "iso_code": "BD-25",
+    "division_iso_code": "BD-A",
     "name": "Jhalokati",
     "bn_name": "ঝালকাঠি",
     "lat": "22.6406",
@@ -298,6 +372,8 @@
   {
     "id": "38",
     "division_id": "1",
+    "iso_code": "BD-51",
+    "division_iso_code": "BD-A",
     "name": "Patuakhali",
     "bn_name": "পটুয়াখালী",
     "lat": "22.3596316",
@@ -306,6 +382,8 @@
   {
     "id": "39",
     "division_id": "1",
+    "iso_code": "BD-50",
+    "division_iso_code": "BD-A",
     "name": "Pirojpur",
     "bn_name": "পিরোজপুর",
     "lat": "22.5841",
@@ -314,6 +392,8 @@
   {
     "id": "40",
     "division_id": "2",
+    "iso_code": "BD-01",
+    "division_iso_code": "BD-B",
     "name": "Bandarban",
     "bn_name": "বান্দরবান",
     "lat": "22.1953275",
@@ -322,6 +402,8 @@
   {
     "id": "41",
     "division_id": "2",
+    "iso_code": "BD-04",
+    "division_iso_code": "BD-B",
     "name": "Brahmanbaria",
     "bn_name": "ব্রাহ্মণবাড়িয়া",
     "lat": "23.9570904",
@@ -330,6 +412,8 @@
   {
     "id": "42",
     "division_id": "2",
+    "iso_code": "BD-09",
+    "division_iso_code": "BD-B",
     "name": "Chandpur",
     "bn_name": "চাঁদপুর",
     "lat": "23.2332585",
@@ -338,6 +422,8 @@
   {
     "id": "43",
     "division_id": "2",
+    "iso_code": "BD-10",
+    "division_iso_code": "BD-B",
     "name": "Chattogram",
     "bn_name": "চট্টগ্রাম",
     "lat": "22.335109",
@@ -346,6 +432,8 @@
   {
     "id": "44",
     "division_id": "2",
+    "iso_code": "BD-08",
+    "division_iso_code": "BD-B",
     "name": "Cumilla",
     "bn_name": "কুমিল্লা",
     "lat": "23.4682747",
@@ -354,6 +442,8 @@
   {
     "id": "45",
     "division_id": "2",
+    "iso_code": "BD-11",
+    "division_iso_code": "BD-B",
     "name": "Cox's Bazar",
     "bn_name": "কক্স বাজার",
     "lat": "21.4272",
@@ -362,6 +452,8 @@
   {
     "id": "46",
     "division_id": "2",
+    "iso_code": "BD-16",
+    "division_iso_code": "BD-B",
     "name": "Feni",
     "bn_name": "ফেনী",
     "lat": "23.0159",
@@ -370,6 +462,8 @@
   {
     "id": "47",
     "division_id": "2",
+    "iso_code": "BD-29",
+    "division_iso_code": "BD-B",
     "name": "Khagrachari",
     "bn_name": "খাগড়াছড়ি",
     "lat": "23.119285",
@@ -378,6 +472,8 @@
   {
     "id": "48",
     "division_id": "2",
+    "iso_code": "BD-31",
+    "division_iso_code": "BD-B",
     "name": "Lakshmipur",
     "bn_name": "লক্ষ্মীপুর",
     "lat": "22.942477",
@@ -386,6 +482,8 @@
   {
     "id": "49",
     "division_id": "2",
+    "iso_code": "BD-47",
+    "division_iso_code": "BD-B",
     "name": "Noakhali",
     "bn_name": "নোয়াখালী",
     "lat": "22.869563",
@@ -394,6 +492,8 @@
   {
     "id": "50",
     "division_id": "2",
+    "iso_code": "BD-56",
+    "division_iso_code": "BD-B",
     "name": "Rangamati",
     "bn_name": "রাঙ্গামাটি",
     "lat": "22.7324",
@@ -402,6 +502,8 @@
   {
     "id": "51",
     "division_id": "7",
+    "iso_code": "BD-20",
+    "division_iso_code": "BD-G",
     "name": "Habiganj",
     "bn_name": "হবিগঞ্জ",
     "lat": "24.374945",
@@ -410,6 +512,8 @@
   {
     "id": "52",
     "division_id": "7",
+    "iso_code": "BD-38",
+    "division_iso_code": "BD-G",
     "name": "Maulvibazar",
     "bn_name": "মৌলভীবাজার",
     "lat": "24.482934",
@@ -418,6 +522,8 @@
   {
     "id": "53",
     "division_id": "7",
+    "iso_code": "BD-61",
+    "division_iso_code": "BD-G",
     "name": "Sunamganj",
     "bn_name": "সুনামগঞ্জ",
     "lat": "25.0658042",
@@ -426,6 +532,8 @@
   {
     "id": "54",
     "division_id": "7",
+    "iso_code": "BD-60",
+    "division_iso_code": "BD-G",
     "name": "Sylhet",
     "bn_name": "সিলেট",
     "lat": "24.8897956",
@@ -434,6 +542,8 @@
   {
     "id": "55",
     "division_id": "4",
+    "iso_code": "BD-05",
+    "division_iso_code": "BD-D",
     "name": "Bagerhat",
     "bn_name": "বাগেরহাট",
     "lat": "22.651568",
@@ -442,6 +552,8 @@
   {
     "id": "56",
     "division_id": "4",
+    "iso_code": "BD-12",
+    "division_iso_code": "BD-D",
     "name": "Chuadanga",
     "bn_name": "চুয়াডাঙ্গা",
     "lat": "23.6401961",
@@ -450,6 +562,8 @@
   {
     "id": "57",
     "division_id": "4",
+    "iso_code": "BD-22",
+    "division_iso_code": "BD-D",
     "name": "Jashore",
     "bn_name": "যশোর",
     "lat": "23.16643",
@@ -458,6 +572,8 @@
   {
     "id": "58",
     "division_id": "4",
+    "iso_code": "BD-23",
+    "division_iso_code": "BD-D",
     "name": "Jhenaidah",
     "bn_name": "ঝিনাইদহ",
     "lat": "23.5448176",
@@ -466,6 +582,8 @@
   {
     "id": "59",
     "division_id": "4",
+    "iso_code": "BD-27",
+    "division_iso_code": "BD-D",
     "name": "Khulna",
     "bn_name": "খুলনা",
     "lat": "22.815774",
@@ -474,6 +592,8 @@
   {
     "id": "60",
     "division_id": "4",
+    "iso_code": "BD-30",
+    "division_iso_code": "BD-D",
     "name": "Kushtia",
     "bn_name": "কুষ্টিয়া",
     "lat": "23.901258",
@@ -482,6 +602,8 @@
   {
     "id": "61",
     "division_id": "4",
+    "iso_code": "BD-37",
+    "division_iso_code": "BD-D",
     "name": "Magura",
     "bn_name": "মাগুরা",
     "lat": "23.487337",
@@ -490,6 +612,8 @@
   {
     "id": "62",
     "division_id": "4",
+    "iso_code": "BD-39",
+    "division_iso_code": "BD-D",
     "name": "Meherpur",
     "bn_name": "মেহেরপুর",
     "lat": "23.762213",
@@ -498,6 +622,8 @@
   {
     "id": "63",
     "division_id": "4",
+    "iso_code": "BD-43",
+    "division_iso_code": "BD-D",
     "name": "Narail",
     "bn_name": "নড়াইল",
     "lat": "23.172534",
@@ -506,6 +632,8 @@
   {
     "id": "64",
     "division_id": "4",
+    "iso_code": "BD-58",
+    "division_iso_code": "BD-D",
     "name": "Satkhira",
     "bn_name": "সাতক্ষীরা",
     "lat": "22.7185",

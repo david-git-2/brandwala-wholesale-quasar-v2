@@ -30,6 +30,8 @@ from product_sync_lib import (
     load_env_file,
     missing_scoped_product_ids,
     load_products,
+    normalize_iso_country_code,
+    normalize_market_code,
     normalize_nullable_text,
     print_progress,
     resolve_gbp_currency_id,
@@ -227,7 +229,7 @@ def build_sync_payloads(
         "name": normalize_nullable_text(mapped.get("name")),
         "list_price_amount": price,
         "list_price_currency_id": gbp_currency_id if price is not None else None,
-        "country_of_origin": normalize_nullable_text(mapped.get("country_of_origin")),
+        "country_of_origin": normalize_iso_country_code(mapped.get("country_of_origin")),
         "brand": normalize_nullable_text(mapped.get("brand")),
         "category": normalize_nullable_text(mapped.get("category")),
         "available_units": None,
@@ -292,7 +294,7 @@ def main() -> int:
         raise FileNotFoundError(f"Input JSON not found: {input_path}")
 
     vendor_code = to_text(args.vendor_code).upper() or BF_VENDOR_CODE
-    market_code = to_text(args.market_code).upper() or "GB"
+    market_code = normalize_market_code(args.market_code, default="GB")
     resolved_vendor_id = int(args.vendor_id or BF_VENDOR_ID)
 
     supabase_url = to_text(os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL"))

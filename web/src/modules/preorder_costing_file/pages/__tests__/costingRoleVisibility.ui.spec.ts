@@ -125,7 +125,7 @@ const makeFile = (id: number, status: string, name = `File ${id}`) => ({
   tenant_id: 10,
   customer_group_id: 5,
   name,
-  market: 'UK',
+  market: 'GB',
   status,
   created_by_email: 'user@example.com',
   created_by_label: 'User',

@@ -1,4 +1,7 @@
+import { toIso3166Alpha2 } from './iso3166';
+
 export type PhoneCountryCode = {
+  /** ISO 3166-1 alpha-2 country code (e.g. 'BD', 'GB', 'US'). */
   iso: string;
   name: string;
   dial: string;
@@ -134,6 +137,7 @@ export const PHONE_COUNTRY_CODES: PhoneCountryCode[] = [
   { iso: 'ZW', name: 'Zimbabwe', dial: '+263' },
 ];
 
+export const DEFAULT_PHONE_COUNTRY_ISO = 'BD';
 export const DEFAULT_PHONE_COUNTRY_DIAL = '+880';
 
 /** Digits only, drop a leading 0 (country code is stored separately). */
@@ -142,19 +146,31 @@ export const nationalPhoneDigits = (raw: string): string =>
     .replace(/\D/g, '')
     .replace(/^0+/, '');
 
+/** Lookup a calling-code entry by ISO 3166-1 alpha-2 code (or common alias like 'UK'). */
+export const getPhoneCountryByIso = (
+  isoOrAlias: string | null | undefined,
+): PhoneCountryCode | undefined => {
+  const canonical = toIso3166Alpha2(isoOrAlias);
+  if (!canonical) return undefined;
+  return PHONE_COUNTRY_CODES.find((row) => row.iso === canonical);
+};
+
 export type PhoneCountrySelectOption = {
   label: string;
   value: string;
   dial: string;
   name: string;
+  /** ISO 3166-1 alpha-2 country code. */
+  iso: string;
 };
 
-/** Closed select shows dial only; search/filter uses country name too. */
+/** Closed select shows dial only; search/filter uses country name and ISO code too. */
 export const phoneCountrySelectOptions: PhoneCountrySelectOption[] = PHONE_COUNTRY_CODES.map(
   (row) => ({
     label: row.dial,
     value: row.dial,
     dial: row.dial,
     name: row.name,
+    iso: row.iso,
   }),
 );

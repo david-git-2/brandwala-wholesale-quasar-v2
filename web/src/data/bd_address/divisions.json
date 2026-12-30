@@ -1,6 +1,7 @@
 [
   {
     "id": "1",
+    "iso_code": "BD-A",
     "name": "Barishal",
     "bn_name": "বরিশাল",
     "lat": "22.701002",
@@ -8,6 +9,7 @@
   },
   {
     "id": "2",
+    "iso_code": "BD-B",
     "name": "Chattogram",
     "bn_name": "চট্টগ্রাম",
     "lat": "22.356851",
@@ -15,6 +17,7 @@
   },
   {
     "id": "3",
+    "iso_code": "BD-C",
     "name": "Dhaka",
     "bn_name": "ঢাকা",
     "lat": "23.810332",
@@ -22,6 +25,7 @@
   },
   {
     "id": "4",
+    "iso_code": "BD-D",
     "name": "Khulna",
     "bn_name": "খুলনা",
     "lat": "22.845641",
@@ -29,6 +33,7 @@
   },
   {
     "id": "5",
+    "iso_code": "BD-E",
     "name": "Rajshahi",
     "bn_name": "রাজশাহী",
     "lat": "24.363589",
@@ -36,6 +41,7 @@
   },
   {
     "id": "6",
+    "iso_code": "BD-F",
     "name": "Rangpur",
     "bn_name": "রংপুর",
     "lat": "25.743892",
@@ -43,6 +49,7 @@
   },
   {
     "id": "7",
+    "iso_code": "BD-G",
     "name": "Sylhet",
     "bn_name": "সিলেট",
     "lat": "24.894929",
@@ -50,6 +57,7 @@
   },
   {
     "id": "8",
+    "iso_code": "BD-H",
     "name": "Mymensingh",
     "bn_name": "ময়মনসিংহ",
     "lat": "24.747149",

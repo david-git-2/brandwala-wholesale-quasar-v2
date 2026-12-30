@@ -173,7 +173,8 @@ const filterCountries: QSelectProps['onFilter'] = (val, update) => {
     filteredCountries.value = phoneCountrySelectOptions.filter(
       (row) =>
         row.dial.toLowerCase().includes(needle) ||
-        row.name.toLowerCase().includes(needle),
+        row.name.toLowerCase().includes(needle) ||
+        row.iso.toLowerCase().includes(needle),
     );
   });
 };

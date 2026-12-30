@@ -264,6 +264,7 @@
                   <q-input
                     v-model="form.country_of_origin"
                     label="Country Of Origin"
+                    placeholder="ISO 3166-1 alpha-2 (e.g. GB, BD, KR)"
                     outlined
                     dense
                     class="soft-input"

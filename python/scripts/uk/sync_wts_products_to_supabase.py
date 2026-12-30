@@ -29,6 +29,8 @@ from product_sync_lib import (
     hide_missing_after_sync,
     load_products,
     missing_scoped_product_ids,
+    normalize_iso_country_code,
+    normalize_market_code,
     normalize_nullable_text,
     print_progress,
     resolve_gbp_currency_id,
@@ -162,7 +164,7 @@ def build_wts_sync_payloads(
         "image_url": image_url,
         "list_price_amount": price,
         "list_price_currency_id": gbp_currency_id if price is not None else None,
-        "country_of_origin": normalize_nullable_text(row.get("country_of_origin")),
+        "country_of_origin": normalize_iso_country_code(row.get("country_of_origin")),
         "brand": normalize_nullable_text(row.get("brand")),
         "category": normalize_nullable_text(row.get("category")),
         "available_units": available_units,
@@ -302,7 +304,7 @@ def main() -> int:
     if not input_path.exists():
         raise FileNotFoundError(f"Input JSON not found: {input_path}")
 
-    market_code = to_text(args.market_code).upper()
+    market_code = normalize_market_code(args.market_code, default="")
     if not market_code:
         raise ValueError("Market code cannot be empty.")
 

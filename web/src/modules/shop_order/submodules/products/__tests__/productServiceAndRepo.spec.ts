@@ -47,6 +47,7 @@ describe('productRepository & productService', () => {
       barcode: ' 12345 ',
       vendor_code: ' vnd ',
       market_code: ' bd ',
+      country_of_origin: ' United Kingdom ',
       list_price_amount: 0,
       available_units: 0,
     });
@@ -61,10 +62,31 @@ describe('productRepository & productService', () => {
         vendor_code: 'VND',
         vendor_id: 42,
         market_code: 'BD',
+        country_of_origin: 'GB',
         list_price_amount: 0,
         available_units: 0,
       }),
     ]);
+  });
+
+  it('normalizes legacy UK market_code and supplier country_of_origin names to ISO 3166-1 alpha-2 on update', async () => {
+    const chain = makeQueryChain({
+      data: { id: 42, market_code: 'GB', country_of_origin: 'KR' },
+      error: null,
+    });
+    fromMock.mockReturnValue(chain);
+
+    const res = await productService.updateProduct({
+      id: 42,
+      market_code: 'uk',
+      country_of_origin: 'South Korea',
+    });
+
+    expect(res.success).toBe(true);
+    expect(chain.update).toHaveBeenCalledWith({
+      market_code: 'GB',
+      country_of_origin: 'KR',
+    });
   });
 
   it('updateProduct only includes provided fields and normalizes empty strings to null', async () => {

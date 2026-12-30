@@ -66,7 +66,8 @@ export function useBDAddressOptions() {
         districtOptions.value = rawDistricts.value.filter(
           (d) =>
             d.name.toLowerCase().includes(needle) ||
-            d.bnName.toLowerCase().includes(needle),
+            d.bnName.toLowerCase().includes(needle) ||
+            (d.isoCode?.toLowerCase().includes(needle) ?? false),
         );
       }
     });

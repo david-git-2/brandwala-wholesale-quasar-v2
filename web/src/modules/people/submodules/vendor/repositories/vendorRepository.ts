@@ -1,5 +1,6 @@
 import { supabase } from 'src/boot/supabase';
 import { dropTenantSetupLookups } from 'src/modules/shop_order/utils/tenantSetupLookupCache';
+import { normalizeMarketCode } from 'src/utils/iso3166';
 
 import type {
   Vendor,
@@ -10,6 +11,8 @@ import type {
 } from '../types';
 
 const normalizeVendorCode = (code: string) => code.trim().toUpperCase();
+const normalizeVendorMarketCode = (code: string) =>
+  normalizeMarketCode(code) ?? code.trim().toUpperCase();
 
 const VENDORS_CACHE_TTL_MS = 20 * 60 * 1000;
 const vendorsByTenantCache = new Map<number, { fetchedAt: number; rows: Vendor[] }>();
@@ -155,7 +158,7 @@ const createVendor = async (payload: VendorCreateInput): Promise<Vendor> => {
         {
           name: payload.name.trim(),
           code: vendorCode,
-          market_code: payload.market_code.trim().toUpperCase(),
+          market_code: normalizeVendorMarketCode(payload.market_code),
           tenant_id: payload.tenant_id,
           email: payload.email?.trim() || null,
           phone: payload.phone?.trim() || null,
@@ -175,7 +178,7 @@ const createVendor = async (payload: VendorCreateInput): Promise<Vendor> => {
     p_tenant_id: payload.tenant_id,
     p_name: payload.name.trim(),
     p_code: vendorCode,
-    p_market_code: payload.market_code.trim().toUpperCase(),
+    p_market_code: normalizeVendorMarketCode(payload.market_code),
     p_email: payload.email?.trim() || undefined,
     p_phone: payload.phone?.trim() || undefined,
     p_address: payload.address?.trim() || undefined,
@@ -199,7 +202,7 @@ const updateVendor = async (payload: VendorUpdateInput): Promise<Vendor> => {
     .update({
       name: payload.name.trim(),
       code: vendorCode,
-      market_code: payload.market_code.trim().toUpperCase(),
+      market_code: normalizeVendorMarketCode(payload.market_code),
       tenant_id: payload.tenant_id,
       email: payload.email?.trim() || null,
       phone: payload.phone?.trim() || null,
