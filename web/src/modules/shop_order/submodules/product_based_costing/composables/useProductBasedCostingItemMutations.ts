@@ -449,9 +449,7 @@ export function useDistributePbcVendorChargesMutation() {
     mutationFn: (fileId: number) =>
       productBasedCostingRepository.distributePbcVendorCharges(fileId),
     onSuccess: (_, fileId) => {
-      void queryClient.invalidateQueries({
-        queryKey: productBasedCostingQueryKeys.fileDetailsPageRoot(fileId),
-      });
+      // bandwidth-ok: distributing vendor charges updates active costing file items
       void queryClient.invalidateQueries({
         queryKey: productBasedCostingQueryKeys.itemsRoot(fileId),
       });

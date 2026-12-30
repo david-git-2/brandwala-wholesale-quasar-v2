@@ -631,16 +631,6 @@ describe('Group F1 — useOAuthLogin Session Hydration, Missing/Expired Token & 
       ],
       error: null,
     });
-    rpcMock.mockResolvedValueOnce({
-      data: {
-        has_match: true,
-        matched_role: 'admin',
-        active_module_keys: ['orders'],
-        tenant: { id: 10, name: 'Acme', slug: 'acme', is_active: true },
-        user: { id: 1, name: 'Proxy User', email: 'proxy@acme.test', is_active: true },
-      },
-      error: null,
-    });
 
     mockRoute.query = { redirect: '/shop/acme/catalog/orders' };
     const { processLoginResult } = useOAuthLogin('shop', {
@@ -818,11 +808,24 @@ describe('Group F1 — useOAuthLogin Session Hydration, Missing/Expired Token & 
     });
     rpcMock.mockResolvedValueOnce({
       data: {
-        has_match: true,
-        matched_role: 'admin',
-        active_module_keys: ['orders'],
-        tenant: { id: 10, name: 'Acme', slug: 'acme', is_active: true },
-        user: { id: 1, name: 'Proxy User', email: 'proxy@acme.test', is_active: true },
+        member_id: 201,
+        member_name: 'Proxy User',
+        member_email: 'proxy@acme.test',
+        member_role: 'admin',
+        member_is_active: true,
+        people_group_id: 11,
+        people_group_name: 'Cust Group',
+        people_group_type: 'customer',
+        people_group_is_active: true,
+        tenant_id: 10,
+        tenant_name: 'Acme',
+        tenant_slug: 'acme',
+        tenant_is_active: true,
+        active_module_keys: ['proxy_purchase'],
+        effective_grants: [],
+        tenant_role_id: null,
+        is_admin: false,
+        permission_version: 1,
       },
       error: null,
     });

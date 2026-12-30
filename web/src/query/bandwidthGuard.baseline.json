@@ -185,14 +185,6 @@
       "files": [
         "src/modules/comments/composables/useCommentMutations.ts"
       ]
-    },
-    {
-      "commons_module_id": 68,
-      "area": "Proxy billing report",
-      "hits": 1,
-      "files": [
-        "src/modules/proxy_purchase/components/ProxyPurchaseBillingReportPanel.vue"
-      ]
     }
   ],
   "hits": [
@@ -302,10 +294,9 @@
     "src/modules/proxy_purchase/components/PpOriginParcelsPanel.vue#0 invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines'] })",
     "src/modules/proxy_purchase/components/PpOriginParcelsPanel.vue#0 invalidateQueries({ queryKey: ['pp-purchase-supplier-order-lines'] })",
     "src/modules/proxy_purchase/components/PpOriginParcelsPanel.vue#0 invalidateQueries({ queryKey: ['pp-uk-complaints'] })",
-    "src/modules/proxy_purchase/components/ProxyPurchaseBillingReportPanel.vue#0 invalidateQueries({ queryKey: ppPurchaseQueryKeys.billingReport(tenantId.value), })",
     "src/modules/proxy_purchase/components/order-lines/PpOrderOverviewDialog.vue#0 invalidateQueries({ queryKey: ['pp-purchase-staff-order-lines', authStore.tenantId] })",
     "src/modules/proxy_purchase/components/order-lines/PpOrderOverviewDialog.vue#0 invalidateQueries({ queryKey: ['pp-purchase-supplier-order-lines', authStore.tenantId] })",
-    "src/modules/proxy_purchase/composables/usePpPeopleMutations.ts#0 invalidateQueries({ queryKey: ppPeopleQueryKeys.groups(tenantId.value, peopleTab.value), })",
+    "src/modules/proxy_purchase/composables/usePpPeopleMutations.ts#0 invalidateQueries({ queryKey: ppPeopleQueryKeys.groups(tenantId.value, type ?? peopleTab.value), })",
     "src/modules/proxy_purchase/composables/usePpPeopleMutations.ts#0 invalidateQueries({ queryKey: ppPeopleQueryKeys.members(tenantId.value, selectedGroupId.value), })",
     "src/modules/proxy_purchase/composables/usePpPurchaseRequestMutations.ts#0 invalidateQueries({ queryKey: ppPurchaseQueryKeys.customerOrderLines(tenantId.value), })",
     "src/modules/proxy_purchase/composables/usePpPurchaseRequestMutations.ts#0 invalidateQueries({ queryKey: ppPurchaseQueryKeys.customerRequests(tenantId.value), })",

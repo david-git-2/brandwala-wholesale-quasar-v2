@@ -2404,6 +2404,7 @@ const markOffscreenArListsStale = async (tId: number | null) => {
     }),
     queryClient.invalidateQueries({
       queryKey: ppShipmentQueryKeys.all,
+      refetchType: 'none',
     }),
     queryClient.invalidateQueries({
       queryKey: ['pp-customer-bundles', tId],

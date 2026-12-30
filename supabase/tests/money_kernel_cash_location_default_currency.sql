@@ -1,6 +1,6 @@
 -- Default currency on money_kernel.cash_locations:
 --   - 'main' and 'courier_bdt' default to 'BDT'
---   - Custom locations can declare default_currency_code (e.g. 'CNY')
+--   - Custom locations can declare default_currency_code (e.g. 'USD')
 --   - _desk_profile_cashbook_leg_json exposes default_currency_code and picks the
 --     location matching bill currency (preferring 'main' over 'courier_bdt' for BDT)
 
@@ -58,7 +58,7 @@ SELECT is(
   'default location courier_bdt has default_currency_code = BDT'
 );
 
--- 3. Creating a custom location with default_currency_code = 'CNY' persists it
+-- 3. Creating a custom location with default_currency_code = 'USD' persists it
 DO $$
 DECLARE
   c cl_dc_ctx;
@@ -67,9 +67,9 @@ BEGIN
   PERFORM public.rpc_create_cash_location(
     c.tenant_id,
     c.cust_prof_id,
-    'China Bank',
-    'china_bank',
-    'CNY'
+    'US Bank',
+    'usd_bank',
+    'USD'
   );
 END;
 $$;
@@ -80,40 +80,40 @@ SELECT is(
       FROM cl_dc_ctx c
       JOIN money_kernel.cash_locations cl
         ON cl.cashbook_id = c.cashbook_id
-       AND cl.location_code = 'china_bank'
+       AND cl.location_code = 'usd_bank'
   ),
-  'CNY',
-  'custom location china_bank stores default_currency_code = CNY'
+  'USD',
+  'custom location usd_bank stores default_currency_code = USD'
 );
 
--- 4. _desk_profile_cashbook_leg_json picks china_bank CNY bundle over main CNY bundle
+-- 4. _desk_profile_cashbook_leg_json picks usd_bank USD bundle over main USD bundle
 DO $$
 DECLARE
   c cl_dc_ctx;
-  v_main_cny bigint;
-  v_china_cny bigint;
+  v_main_usd bigint;
+  v_usd_bank bigint;
   v_leg jsonb;
   v_default_pot bigint;
 BEGIN
   SELECT * INTO c FROM cl_dc_ctx;
-  v_main_cny := public.fn_provision_kernel_cashbook_currency(
-    c.tenant_id, c.cust_prof_id, 'CNY', 'main', 17
+  v_main_usd := public.fn_provision_kernel_cashbook_currency(
+    c.tenant_id, c.cust_prof_id, 'USD', 'main', 120
   );
-  v_china_cny := public.fn_provision_kernel_cashbook_currency(
-    c.tenant_id, c.cust_prof_id, 'CNY', 'china_bank', 17
+  v_usd_bank := public.fn_provision_kernel_cashbook_currency(
+    c.tenant_id, c.cust_prof_id, 'USD', 'usd_bank', 120
   );
 
-  v_leg := public._desk_profile_cashbook_leg_json(c.tenant_id, c.cust_prof_id, 'CNY');
+  v_leg := public._desk_profile_cashbook_leg_json(c.tenant_id, c.cust_prof_id, 'USD');
   v_default_pot := (v_leg ->> 'default_pot_id')::bigint;
 
-  IF v_default_pot IS DISTINCT FROM v_china_cny THEN
-    RAISE EXCEPTION 'expected CNY default_pot_id=% (china_bank), got % (main_cny=%)',
-      v_china_cny, v_default_pot, v_main_cny;
+  IF v_default_pot IS DISTINCT FROM v_usd_bank THEN
+    RAISE EXCEPTION 'expected USD default_pot_id=% (usd_bank), got % (main_usd=%)',
+      v_usd_bank, v_default_pot, v_main_usd;
   END IF;
 END;
 $$;
 
-SELECT pass('_desk_profile_cashbook_leg_json picks china_bank bundle for CNY bill');
+SELECT pass('_desk_profile_cashbook_leg_json picks usd_bank bundle for USD bill');
 
 -- 5. _desk_profile_cashbook_leg_json prefers main over courier_bdt for BDT bill
 DO $$

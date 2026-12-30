@@ -392,7 +392,9 @@ const voidPayMutation = useMutation({
     showSuccessNotification(
       hadPairedDeposit ? 'Payment voided and paired deposit reverted.' : 'Payment voided.',
     );
+    // bandwidth-ok: voiding a payment updates active cashbook view
     void queryClient.invalidateQueries({ queryKey: cashbookQueryKeys.root });
+    // bandwidth-ok: voiding a payment updates active bills view
     void queryClient.invalidateQueries({ queryKey: billsQueryKeys.root });
     close();
   },
