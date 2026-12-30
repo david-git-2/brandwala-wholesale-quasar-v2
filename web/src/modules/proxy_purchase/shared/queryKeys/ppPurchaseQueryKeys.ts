@@ -156,4 +156,21 @@ export const ppPurchaseQueryKeys = {
       supplierGroupId ?? 0,
       currencyCode ?? '',
     ] as const,
+  customerReportList: (
+    tenantId: number | null | undefined,
+    periodMode: string,
+    periodMonth: string,
+    periodYear: number,
+  ) => ['pp-purchase-customer-report-list', tenantId ?? 0, periodMode, periodMonth, periodYear] as const,
+  customerReportDetail: (
+    tenantId: number | null | undefined,
+    customerGroupId: number | null | undefined,
+    currencyCode: string | null | undefined,
+  ) =>
+    [
+      'pp-purchase-customer-report-detail',
+      tenantId ?? 0,
+      customerGroupId ?? 0,
+      currencyCode ?? '',
+    ] as const,
 };

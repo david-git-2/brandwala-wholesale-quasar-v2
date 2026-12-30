@@ -55,7 +55,7 @@
         v-else
         class="col column no-wrap overflow-hidden report-panel"
       >
-        <ProxyPurchaseBillingReportPanel />
+        <PpCustomerDuePaidReportPanel />
       </section>
     </div>
   </q-page>
@@ -64,13 +64,13 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import ProxyPurchaseBillingReportPanel from '../components/ProxyPurchaseBillingReportPanel.vue';
 import PpCargoDuePaidReportPanel from '../components/reports/PpCargoDuePaidReportPanel.vue';
+import PpCustomerDuePaidReportPanel from '../components/reports/PpCustomerDuePaidReportPanel.vue';
 import PpShipmentPnlReportPanel from '../components/reports/PpShipmentPnlReportPanel.vue';
 import PpStoreReportPanel from '../components/reports/PpStoreReportPanel.vue';
 import PpSupplierDuePaidReportPanel from '../components/reports/PpSupplierDuePaidReportPanel.vue';
 
-type ReportKey = 'shipment-pnl' | 'store' | 'cargo' | 'supplier' | 'billing';
+type ReportKey = 'shipment-pnl' | 'store' | 'cargo' | 'supplier' | 'customer';
 
 interface ReportNavItem {
   key: ReportKey;
@@ -105,10 +105,10 @@ const REPORT_ITEMS: readonly ReportNavItem[] = [
     icon: 'ph ph-buildings',
   },
   {
-    key: 'billing',
-    label: 'Customer & AP Billing',
-    scope: 'Customer & AP snapshot',
-    icon: 'ph ph-chart-bar',
+    key: 'customer',
+    label: 'Customer & AR Bills',
+    scope: 'Total due · Month/Year paid',
+    icon: 'ph ph-users',
   },
 ];
 

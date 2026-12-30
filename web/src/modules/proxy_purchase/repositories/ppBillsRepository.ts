@@ -1911,6 +1911,86 @@ export const ppBillsRepository = {
       };
     });
   },
+
+  async getCustomerReportList(
+    tenantId: number,
+    params?: {
+      periodMode?: 'month' | 'year' | null;
+      periodMonth?: string | null;
+      periodYear?: number | null;
+    },
+  ): Promise<PpCustomerReportRow[]> {
+    const { data, error } = await supabase.rpc('get_pp_customer_report_list', {
+      p_tenant_id: tenantId,
+      p_period_mode: params?.periodMode ?? undefined,
+      p_period_month: params?.periodMonth ?? undefined,
+      p_period_year: params?.periodYear ?? undefined,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const rowsRaw = Array.isArray(obj.rows) ? obj.rows : [];
+    return rowsRaw.map((item) => {
+      const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      const customerGroupId =
+        r.pp_customer_group_id == null ? null : Number(r.pp_customer_group_id);
+      const currencyCode = typeof r.currency_code === 'string' ? r.currency_code : 'BDT';
+      return {
+        row_key:
+          typeof r.row_key === 'string'
+            ? r.row_key
+            : `${customerGroupId ?? 'none'}::${currencyCode}`,
+        pp_customer_group_id: customerGroupId,
+        customer_name:
+          typeof r.customer_name === 'string' ? r.customer_name : 'Unassigned Customer',
+        currency_code: currencyCode,
+        bill_count: Number(r.bill_count ?? 0),
+        open_bill_count: Number(r.open_bill_count ?? 0),
+        draft_bill_count: Number(r.draft_bill_count ?? 0),
+        items_total: Number(r.items_total ?? 0),
+        store_charges_total: Number(r.store_charges_total ?? 0),
+        cargo_total: Number(r.cargo_total ?? 0),
+        total_billed: Number(r.total_billed ?? 0),
+        draft_amount: Number(r.draft_amount ?? 0),
+        total_paid: Number(r.total_paid ?? 0),
+        total_due: Number(r.total_due ?? 0),
+        paid_in_period: Number(r.paid_in_period ?? 0),
+      };
+    });
+  },
+
+  async getCustomerReportDetail(
+    tenantId: number,
+    customerGroupId: number | null,
+    currencyCode?: string | null,
+  ): Promise<PpCustomerReportBill[]> {
+    const { data, error } = await supabase.rpc('get_pp_customer_report_detail', {
+      p_tenant_id: tenantId,
+      p_pp_customer_group_id: customerGroupId ?? undefined,
+      p_currency_code: currencyCode ?? undefined,
+    });
+    if (error) throw error;
+    const obj = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    const billsRaw = Array.isArray(obj.bills) ? obj.bills : [];
+    return billsRaw.map((item) => {
+      const b = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      return {
+        bill_id: Number(b.bill_id ?? 0),
+        invoice_no: typeof b.invoice_no === 'string' ? b.invoice_no : null,
+        invoice_date: typeof b.invoice_date === 'string' ? b.invoice_date : null,
+        kind: typeof b.kind === 'string' ? b.kind : 'proxy_purchase_ar',
+        status: typeof b.status === 'string' ? b.status : 'draft',
+        store_host: typeof b.store_host === 'string' ? b.store_host : null,
+        currency_code: typeof b.currency_code === 'string' ? b.currency_code : 'BDT',
+        items_amount: Number(b.items_amount ?? 0),
+        extras_amount: Number(b.extras_amount ?? 0),
+        total_amount: Number(b.total_amount ?? 0),
+        paid_amount: Number(b.paid_amount ?? 0),
+        due_amount: Number(b.due_amount ?? 0),
+        note: typeof b.note === 'string' ? b.note : null,
+        line_count: Number(b.line_count ?? 0),
+      };
+    });
+  },
 };
 
 export type PpRefreshBillingSnapshotsResult = {
@@ -2262,6 +2342,41 @@ export type PpSupplierReportBill = {
   invoice_date: string | null;
   status: string;
   store_host: string;
+  currency_code: string;
+  items_amount: number;
+  extras_amount: number;
+  total_amount: number;
+  paid_amount: number;
+  due_amount: number;
+  note: string | null;
+  line_count: number;
+};
+
+export type PpCustomerReportRow = {
+  row_key: string;
+  pp_customer_group_id: number | null;
+  customer_name: string;
+  currency_code: string;
+  bill_count: number;
+  open_bill_count: number;
+  draft_bill_count: number;
+  items_total: number;
+  store_charges_total: number;
+  cargo_total: number;
+  total_billed: number;
+  draft_amount: number;
+  total_paid: number;
+  total_due: number;
+  paid_in_period: number;
+};
+
+export type PpCustomerReportBill = {
+  bill_id: number;
+  invoice_no: string | null;
+  invoice_date: string | null;
+  kind: string;
+  status: string;
+  store_host: string | null;
   currency_code: string;
   items_amount: number;
   extras_amount: number;

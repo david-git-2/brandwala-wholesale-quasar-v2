@@ -165,12 +165,12 @@
         >
           <!-- Level 1: Cargo Partner Root -->
           <div
-            class="pp-tree-grid pp-partner-root cursor-pointer"
-            :class="{ 'pp-partner-root--expanded': isExpanded(partner.row_key) }"
+            class="pp-tree-grid pp-tree-root cursor-pointer"
+            :class="{ 'pp-tree-root--expanded': isExpanded(partner.row_key) }"
             @click="togglePartner(partner.row_key)"
           >
             <div class="pp-tree-grid__label row items-center no-wrap q-gutter-x-xs min-w-0">
-              <span class="pp-git-node pp-git-node--partner shrink-0" />
+              <span class="pp-git-node pp-git-node--root shrink-0" />
               <q-icon
                 :name="isExpanded(partner.row_key) ? 'ph ph-caret-down' : 'ph ph-caret-right'"
                 size="14px"
@@ -249,6 +249,7 @@
 </template>
 
 <script setup lang="ts">
+import '../../styles/ppReportTree.css';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -397,109 +398,6 @@ const notifyPartnerMargin = (partner: PpCargoReportRow) => {
   min-height: 0;
 }
 
-:deep(.pp-muted) {
-  color: var(--tf-neutral-500, #64748b);
-}
-
-:deep(.pp-pill) {
-  font-size: 11px;
-  font-weight: 500;
-  padding: 2px 7px;
-  border-radius: var(--tf-radius-sm, 6px);
-  background: var(--tf-neutral-100, #f1f5f9);
-  color: var(--tf-neutral-700, #334155);
-}
-
-:global(body.body--dark) :deep(.pp-pill) {
-  background: var(--tf-neutral-800, #1e293b);
-  color: var(--tf-neutral-300, #cbd5e1);
-}
-
-.pp-summary-strip {
-  padding: 2px 8px;
-  border-radius: var(--tf-radius-sm, 6px);
-  border: 1px solid var(--tf-neutral-200, #e2e8f0);
-}
-
-:global(body.body--dark) .pp-summary-strip {
-  border-color: var(--tf-neutral-700, #334155);
-}
-
-.pp-ccy-pill {
-  font-size: 10.5px;
-  font-weight: 600;
-  font-family: var(--tf-font-mono, monospace);
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--tf-info-soft, #dbeafe);
-  color: var(--tf-info, #1d4ed8);
-}
-
-.pp-claim-pill {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--tf-warning-soft, #fef3c7);
-  color: var(--tf-warning, #b45309);
-}
-
-.pp-segmented {
-  display: inline-flex;
-  border: 1px solid var(--tf-neutral-300, #cbd5e1);
-  border-radius: var(--tf-radius-sm, 6px);
-  overflow: hidden;
-}
-
-:global(body.body--dark) .pp-segmented {
-  border-color: var(--tf-neutral-700, #334155);
-}
-
-.pp-segmented__btn {
-  border: none;
-  background: transparent;
-  padding: 4px 10px;
-  font-size: 12px;
-  cursor: pointer;
-  color: var(--tf-neutral-600, #475569);
-}
-
-:global(body.body--dark) .pp-segmented__btn {
-  color: var(--tf-neutral-300, #cbd5e1);
-}
-
-.pp-segmented__btn--active {
-  font-weight: 600;
-  background: var(--q-primary);
-  color: #ffffff;
-}
-
-.pp-tree-container {
-  border: 1px solid var(--tf-neutral-200, #e2e8f0);
-  border-radius: var(--tf-radius-sm, 6px);
-}
-
-:global(body.body--dark) .pp-tree-container {
-  border-color: var(--tf-neutral-700, #334155);
-}
-
-.pp-tree-body {
-  padding: 4px 8px 8px;
-}
-
-.pp-branch {
-  border-bottom: 1px solid var(--tf-neutral-100, #f1f5f9);
-  padding: 2px 0;
-}
-
-:global(body.body--dark) .pp-branch {
-  border-bottom-color: var(--tf-neutral-800, #1e293b);
-}
-
-.pp-branch:last-child {
-  border-bottom: none;
-}
-
 :deep(.pp-tree-grid) {
   display: grid;
   grid-template-columns: minmax(260px, 1fr) 118px 104px 100px 100px 32px;
@@ -520,106 +418,5 @@ const notifyPartnerMargin = (partner: PpCargoReportRow) => {
 :deep(.pp-tree-grid__action) {
   display: flex;
   justify-content: flex-end;
-}
-
-.pp-tree-header {
-  padding: 7px 16px 7px 14px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--tf-neutral-500, #64748b);
-  background: var(--tf-neutral-50, #f8fafc);
-  border-bottom: 1px solid var(--tf-neutral-200, #e2e8f0);
-}
-
-:global(body.body--dark) .pp-tree-header {
-  color: var(--tf-neutral-400, #94a3b8);
-  background: var(--tf-neutral-800, #1e293b);
-  border-bottom-color: var(--tf-neutral-700, #334155);
-}
-
-.pp-partner-root {
-  min-height: 40px;
-  padding: 5px 8px 5px 6px;
-  border-radius: 5px;
-  transition: background-color 0.12s ease;
-}
-
-.pp-partner-root:hover {
-  background: var(--tf-neutral-50, #f8fafc);
-}
-
-:global(body.body--dark) .pp-partner-root:hover {
-  background: var(--tf-neutral-800, #1e293b);
-}
-
-.pp-partner-root--expanded {
-  background: var(--tf-info-soft, #eff6ff);
-}
-
-:global(body.body--dark) .pp-partner-root--expanded {
-  background: rgba(37, 99, 235, 0.16);
-}
-
-:deep(.pp-git-branch) {
-  margin-left: 16px;
-  padding-left: 12px;
-  border-left: 2px solid var(--tf-neutral-200, #e2e8f0);
-}
-
-:global(body.body--dark) :deep(.pp-git-branch) {
-  border-left-color: var(--tf-neutral-700, #334155);
-}
-
-:deep(.pp-git-bill-row) {
-  min-height: 34px;
-  padding: 3px 8px;
-  border-radius: 4px;
-}
-
-:deep(.pp-git-bill-row:hover) {
-  background: var(--tf-neutral-50, #f8fafc);
-}
-
-:global(body.body--dark) :deep(.pp-git-bill-row:hover) {
-  background: var(--tf-neutral-800, #1e293b);
-}
-
-:deep(.pp-row-hover-action) {
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-:deep(.pp-git-bill-row:hover .pp-row-hover-action) {
-  opacity: 1;
-}
-
-:deep(.pp-git-node) {
-  display: inline-block;
-  border-radius: 50%;
-}
-
-.pp-git-node--partner {
-  width: 10px;
-  height: 10px;
-  background: var(--q-primary);
-}
-
-:deep(.pp-git-node--bill) {
-  width: 8px;
-  height: 8px;
-}
-
-:deep(.pp-git-node--paid) {
-  background: var(--tf-success, #16a34a);
-}
-
-:deep(.pp-git-node--due) {
-  background: var(--tf-error, #dc2626);
-}
-
-:deep(.pp-git-node--draft) {
-  background: var(--tf-neutral-400, #94a3b8);
 }
 </style>

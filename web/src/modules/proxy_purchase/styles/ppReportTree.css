@@ -1,0 +1,218 @@
+/* Shared styles for cardless git-tree Proxy Purchase reports (Store, Cargo, Supplier, Customer).
+   Uses TradeFlow BD semantic tokens from app.scss so light/dark and tenant themes stay consistent. */
+
+.pp-report-shell {
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.pp-muted {
+  color: var(--tf-neutral-muted);
+}
+
+.pp-muted-faint {
+  color: color-mix(in srgb, var(--tf-neutral-muted) 65%, transparent);
+}
+
+.pp-nowrap {
+  white-space: nowrap;
+}
+
+.pp-extras-hint {
+  display: block;
+  font-size: 11px;
+  line-height: 1.1;
+  color: var(--tf-neutral-muted);
+}
+
+.pp-pill,
+.pp-scope-pill {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: var(--tf-radius-sm, 6px);
+  background: var(--tf-neutral-canvas);
+  border: 1px solid var(--tf-neutral-border);
+  color: var(--tf-neutral-muted);
+}
+
+.pp-summary-strip,
+.pp-inline-summary {
+  padding: 3px 10px;
+  border-radius: var(--tf-radius-sm, 6px);
+  background: var(--tf-neutral-canvas);
+  border: 1px solid var(--tf-neutral-border);
+}
+
+.pp-ccy-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: var(--tf-font-mono, monospace);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--tf-theme-primary-soft);
+  color: var(--tf-theme-primary);
+}
+
+.pp-draft-pill,
+.pp-claim-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--tf-warning-soft);
+  color: var(--tf-warning);
+}
+
+.pp-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--tf-neutral-border);
+  border-radius: var(--tf-radius-sm, 6px);
+  background: var(--tf-neutral-canvas);
+}
+
+.pp-segmented__btn {
+  border: none;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--tf-neutral-muted);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.pp-segmented__btn:hover {
+  color: var(--tf-neutral-ink);
+}
+
+.pp-segmented__btn--active {
+  font-weight: 600;
+  background: var(--tf-theme-primary);
+  color: var(--tf-theme-on-primary);
+}
+
+.pp-segmented__btn--active:hover {
+  color: var(--tf-theme-on-primary);
+}
+
+.pp-tree-container,
+.pp-store-tree-container {
+  background: var(--tf-neutral-surface);
+  border: 1px solid var(--tf-neutral-border);
+  border-radius: var(--tf-radius-sm, 6px);
+}
+
+.pp-tree-body,
+.pp-store-tree-body {
+  padding: 4px 8px 8px;
+}
+
+.pp-branch,
+.pp-store-branch {
+  border-bottom: 1px solid var(--tf-neutral-border);
+  padding: 2px 0;
+}
+
+.pp-branch:last-child,
+.pp-store-branch:last-child {
+  border-bottom: none;
+}
+
+.pp-tree-header {
+  padding: 7px 16px 7px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tf-neutral-muted);
+  background: var(--tf-neutral-canvas);
+  border-bottom: 1px solid var(--tf-neutral-border);
+}
+
+.pp-tree-root,
+.pp-store-root {
+  min-height: 40px;
+  padding: 5px 8px 5px 6px;
+  border-radius: 5px;
+  transition: background-color 0.12s ease;
+}
+
+.pp-tree-root:hover,
+.pp-store-root:hover {
+  background: var(--tf-neutral-canvas);
+}
+
+.pp-tree-root--expanded,
+.pp-store-root--expanded {
+  background: var(--tf-theme-primary-soft);
+}
+
+.pp-tree-root:hover .pp-row-hover-action,
+.pp-store-root:hover .pp-row-hover-action {
+  opacity: 1;
+}
+
+.pp-git-branch {
+  margin-left: 16px;
+  padding-left: 12px;
+  border-left: 2px solid color-mix(in srgb, var(--tf-theme-primary) 28%, var(--tf-neutral-border));
+}
+
+.pp-git-bill-row {
+  min-height: 38px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background-color 0.12s ease;
+}
+
+.pp-git-branch__item:nth-child(even) .pp-git-bill-row {
+  background: color-mix(in srgb, var(--tf-neutral-canvas) 65%, transparent);
+}
+
+.pp-git-bill-row:hover {
+  background: var(--tf-theme-primary-soft);
+}
+
+.pp-row-hover-action {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.pp-git-bill-row:hover .pp-row-hover-action {
+  opacity: 1;
+}
+
+.pp-git-node {
+  display: inline-block;
+  border-radius: 50%;
+}
+
+.pp-git-node--root,
+.pp-git-node--store {
+  width: 10px;
+  height: 10px;
+  background: var(--tf-theme-primary);
+}
+
+.pp-git-node--bill {
+  width: 8px;
+  height: 8px;
+}
+
+.pp-git-node--paid {
+  background: var(--tf-success);
+}
+
+.pp-git-node--due {
+  background: var(--tf-error);
+}
+
+.pp-git-node--draft {
+  background: var(--tf-neutral-muted);
+}

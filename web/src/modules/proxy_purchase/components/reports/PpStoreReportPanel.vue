@@ -219,6 +219,7 @@
 </template>
 
 <script setup lang="ts">
+import '../../styles/ppReportTree.css';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -363,109 +364,6 @@ const openStoreDetail = (row: PpStoreReportRow) => {
   min-height: 0;
 }
 
-.pp-scope-pill {
-  font-size: 11px;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  color: #475569;
-}
-
-:global(body.body--dark) .pp-scope-pill {
-  background: #1e293b;
-  border-color: #334155;
-  color: #cbd5e1;
-}
-
-.pp-inline-summary {
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-}
-
-:global(body.body--dark) .pp-inline-summary {
-  background: #1e293b;
-  border-color: #334155;
-}
-
-.pp-segmented {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  border-radius: 6px;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  gap: 2px;
-}
-
-:global(body.body--dark) .pp-segmented {
-  background: #0f172a;
-  border-color: #334155;
-}
-
-.pp-segmented__btn {
-  border: none;
-  background: transparent;
-  color: #475569;
-  font-size: 12px;
-  font-weight: 500;
-  padding: 4px 10px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-
-:global(body.body--dark) .pp-segmented__btn {
-  color: #94a3b8;
-}
-
-.pp-segmented__btn:hover {
-  color: #0f172a;
-}
-
-:global(body.body--dark) .pp-segmented__btn:hover {
-  color: #f8fafc;
-}
-
-.pp-segmented__btn--active {
-  font-weight: 600;
-  background: #2563eb;
-  color: #ffffff;
-}
-
-.pp-segmented__btn--active:hover {
-  color: #ffffff;
-}
-
-.pp-store-tree-container {
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-}
-
-:global(body.body--dark) .pp-store-tree-container {
-  border-color: #334155;
-}
-
-.pp-store-tree-body {
-  padding: 4px 8px 8px;
-}
-
-.pp-store-branch {
-  border-bottom: 1px solid #f1f5f9;
-  padding: 2px 0;
-}
-
-:global(body.body--dark) .pp-store-branch {
-  border-bottom-color: #1e293b;
-}
-
-.pp-store-branch:last-child {
-  border-bottom: none;
-}
-
 :deep(.pp-tree-grid) {
   display: grid;
   grid-template-columns: minmax(260px, 1fr) 108px 104px 104px 30px;
@@ -486,77 +384,5 @@ const openStoreDetail = (row: PpStoreReportRow) => {
 :deep(.pp-tree-grid__action) {
   display: flex;
   justify-content: flex-end;
-}
-
-:deep(.pp-row-hover-action) {
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.pp-tree-header {
-  padding: 7px 16px 7px 14px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #64748b;
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-:global(body.body--dark) .pp-tree-header {
-  color: #94a3b8;
-  background: #1e293b;
-  border-bottom-color: #334155;
-}
-
-.pp-store-root {
-  min-height: 40px;
-  padding: 5px 8px 5px 6px;
-  border-radius: 5px;
-  transition: background-color 0.12s ease;
-}
-
-.pp-store-root:hover {
-  background: #f8fafc;
-}
-
-:global(body.body--dark) .pp-store-root:hover {
-  background: #1e293b;
-}
-
-.pp-store-root:hover :deep(.pp-row-hover-action) {
-  opacity: 1;
-}
-
-.pp-store-root--expanded {
-  background: #eff6ff;
-}
-
-:global(body.body--dark) .pp-store-root--expanded {
-  background: #172554;
-}
-
-.pp-git-node--store {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #2563eb;
-  display: inline-block;
-}
-
-.pp-ccy-pill {
-  font-size: 10.5px;
-  font-weight: 600;
-  font-family: monospace;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: #dbeafe;
-  color: #1d4ed8;
-}
-
-:global(body.body--dark) .pp-ccy-pill {
-  background: #1e3a8a;
-  color: #bfdbfe;
 }
 </style>

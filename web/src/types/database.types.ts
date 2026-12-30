@@ -7628,6 +7628,12 @@ isOneToOne: false
 "get_pp_customer_billing_summary":
 { Args: { "p_tenant_id": number }; Returns: Json
                            },
+"get_pp_customer_report_detail":
+{ Args: { "p_currency_code"?: string,"p_pp_customer_group_id"?: number,"p_tenant_id": number }; Returns: Json
+                           },
+"get_pp_customer_report_list":
+{ Args: { "p_period_mode"?: string,"p_period_month"?: string,"p_period_year"?: number,"p_tenant_id": number }; Returns: Json
+                           },
 "get_pp_order_line_stage_breakdown":
 { Args: { "p_order_line_id": number,"p_tenant_id": number }; Returns: Json
                            },
