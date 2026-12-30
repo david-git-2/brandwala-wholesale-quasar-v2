@@ -1524,11 +1524,13 @@ const markOffscreenArListsStale = async (tId: number | null) => {
       queryKey: ['pp-bundle-boxes', tId],
       refetchType: 'none',
     }),
+    // bandwidth-ok: customer total due and draft bill list are displayed in page header
     queryClient.invalidateQueries({
       queryKey: ['pp-ar-customer-total-due', tId],
     }),
     ...(tId != null && customerProfileId.value != null
       ? [
+          // bandwidth-ok: customer available balance is displayed in page header
           queryClient.invalidateQueries({
             queryKey: profileCashbookBundlesQueryKey(tId, customerProfileId.value),
           }),
@@ -1971,12 +1973,16 @@ const issueArBillsMutation = useMutation({
     await Promise.all([
       markOffscreenArListsStale(tId),
       ...issuedIds.map((billId) =>
+        // bandwidth-ok: issued bill detail pane needs refreshed status and server fields
         queryClient.invalidateQueries({
           queryKey: ppPurchaseQueryKeys.editArBill(tId, billId),
         }),
       ),
       ...(bndId != null
-        ? [queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tId, bndId] })]
+        ? [
+            // bandwidth-ok: issuing bills updates active bundle bill statuses and totals
+            queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tId, bndId] }),
+          ]
         : []),
       queryClient.invalidateQueries({
         queryKey: ['pp-purchase-staff-order-lines'],
@@ -1989,6 +1995,7 @@ const issueArBillsMutation = useMutation({
     if (partial?.issuedIds?.length && partial.tId != null) {
       await markOffscreenArListsStale(partial.tId);
       if (partial.bndId != null) {
+        // bandwidth-ok: partial issue failure requires resyncing active bundle detail
         await queryClient.invalidateQueries({
           queryKey: ['pp-bundle-detail', partial.tId, partial.bndId],
         });
@@ -2073,18 +2080,23 @@ const applyBalanceToBillsMutation = useMutation({
     );
     await Promise.all([
       markOffscreenArListsStale(tId),
+      // bandwidth-ok: applying balance updates customer cashbook balance shown in header
       queryClient.invalidateQueries({ queryKey: profileCashbookBundlesQueryKey(tId, profId) }),
       ...(custId != null
         ? [
+            // bandwidth-ok: applying balance updates bill paid/due amounts in store order groups
             queryClient.invalidateQueries({
               queryKey: ppPurchaseQueryKeys.arStoreOrderGroupsPage(tId, custId),
             }),
           ]
         : []),
       ...(bndId != null
-        ? [queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tId, bndId] })]
+        ? [
+            // bandwidth-ok: applying balance updates bill paid/due amounts in active bundle
+            queryClient.invalidateQueries({ queryKey: ['pp-bundle-detail', tId, bndId] }),
+          ]
         : []),
-      queryClient.invalidateQueries({ queryKey: ['pp-customer-bundles', tId] }),
+      // bandwidth-ok: applying balance updates open bill detail paid/due amounts
       queryClient.invalidateQueries({ queryKey: ['pp-purchase-edit-ar-bill', tId] }),
     ]);
   },
