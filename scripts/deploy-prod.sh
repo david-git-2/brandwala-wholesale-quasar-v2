@@ -16,6 +16,10 @@ fi
 
 COMMIT_MSG="${*:-chore: release to prod $(date '+%Y-%m-%d %H:%M')}"
 
+echo "==> [0/5] Checking migration immutability against origin/main..."
+git fetch origin main --quiet
+bash "${ROOT_DIR}/scripts/check-migrations-immutable.sh" --base origin/main --include-worktree
+
 echo "==> [1/5] Committing and pushing current branch (${START_BRANCH})..."
 git add -A
 if ! git diff --cached --quiet; then

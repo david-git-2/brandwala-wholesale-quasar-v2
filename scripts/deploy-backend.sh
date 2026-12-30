@@ -45,7 +45,26 @@ generate_prod_types() {
   supabase_cmd gen types typescript --linked --schema public > web/src/types/database.types.ts
 }
 
-deploy_progress_init 6 "Backend Production Deploy"
+run_post_push_drift_audit() {
+  if [[ "${SKIP_DRIFT_CHECK:-0}" == "1" ]]; then
+    echo "DRIFT_STATUS=skipped (SKIP_DRIFT_CHECK=1)"
+    return 0
+  fi
+  if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+    echo "DRIFT_STATUS=skipped (Docker not running)"
+    return 0
+  fi
+  local drift_args=(--save)
+  if [[ "${DRIFT_FAIL_ON_PROD:-0}" == "1" ]]; then
+    drift_args+=(--fail-on-drift)
+  fi
+  SUPABASE_SKIP_LINK=1 bash "${ROOT_DIR}/scripts/check-prod-drift.sh" "${drift_args[@]}"
+}
+
+deploy_progress_init 8 "Backend Production Deploy"
+
+deploy_step "Verify migrations are immutable" bash "${ROOT_DIR}/scripts/check-migrations-immutable.sh"
+TEMP_LOGS+=("${DEPLOY_LAST_LOG}")
 
 deploy_step "Run backend tests" node "${ROOT_DIR}/scripts/test-backend.mjs"
 TEMP_LOGS+=("${DEPLOY_LAST_LOG}")
@@ -77,6 +96,20 @@ if [[ -n "${PUSH_LOG}" && -f "${PUSH_LOG}" ]]; then
   PUSHED_MIGRATIONS="$(grep -E 'Applying migration |Remote database is up to date' "${PUSH_LOG}" || true)"
 fi
 
+deploy_step "Audit production schema drift" run_post_push_drift_audit
+DRIFT_LOG="${DEPLOY_LAST_LOG}"
+TEMP_LOGS+=("${DRIFT_LOG}")
+
+DRIFT_SUMMARY="clean (no DDL drift)"
+if [[ -n "${DRIFT_LOG}" && -f "${DRIFT_LOG}" ]]; then
+  if grep -q '^DRIFT_STATUS=' "${DRIFT_LOG}"; then
+    DRIFT_SUMMARY="$(grep -m1 '^DRIFT_STATUS=' "${DRIFT_LOG}" | cut -d= -f2-)"
+  elif grep -q 'DRIFT DETECTED' "${DRIFT_LOG}"; then
+    DRIFT_FILE="$(grep -m1 '^Saved review SQL to:' "${DRIFT_LOG}" | sed 's/^Saved review SQL to: *//' || true)"
+    DRIFT_SUMMARY="WARNING: drift detected (${DRIFT_FILE:-see log})"
+  fi
+fi
+
 deploy_step "Regenerate TypeScript types" generate_prod_types
 TEMP_LOGS+=("${DEPLOY_LAST_LOG}")
 
@@ -90,6 +123,7 @@ echo "  Backend deploy succeeded"
 echo "══════════════════════════════════════════════════════════════"
 echo "  Release version    ${DEPLOY_VERSION}"
 echo "  Supabase project   ${PROJECT_REF_DISPLAY}"
+echo "  Drift audit        ${DRIFT_SUMMARY}"
 if [[ -n "${PUSHED_MIGRATIONS}" ]]; then
   while IFS= read -r line; do
     echo "  Migration          ${line}"

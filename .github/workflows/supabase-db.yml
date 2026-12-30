@@ -19,6 +19,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check migration immutability against main
+        run: |
+          git fetch origin main --depth=1 || true
+          bash scripts/check-migrations-immutable.sh --base origin/main
       - uses: pnpm/action-setup@v4
         with:
           version: 9

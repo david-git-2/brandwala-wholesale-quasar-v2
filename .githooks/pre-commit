@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+if [[ -x "${ROOT_DIR}/scripts/check-migrations-immutable.sh" ]]; then
+  bash "${ROOT_DIR}/scripts/check-migrations-immutable.sh" --staged
+fi
