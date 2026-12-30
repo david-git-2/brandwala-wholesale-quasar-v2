@@ -60,15 +60,16 @@
           </button>
         </div>
 
-        <q-select
+        <q-input
           v-if="periodMode === 'month'"
-          v-model="periodMonth"
-          :options="monthOptions"
+          :model-value="periodMonth"
+          :type="'month' as never"
           dense
           outlined
           hide-bottom-space
           aria-label="Select month"
-          style="width: 124px"
+          style="width: 150px"
+          @update:model-value="periodMonth = String($event ?? '')"
         />
         <q-select
           v-else
@@ -273,16 +274,6 @@ const periodMode = ref<ReportPeriodMode>('month');
 const periodMonth = ref(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`);
 const periodYear = ref(now.getFullYear());
 const expandedPartners = ref<Record<string, boolean>>({});
-
-const monthOptions = computed(() => {
-  const opts: string[] = [];
-  const d = new Date(now.getFullYear(), now.getMonth(), 1);
-  for (let i = 0; i < 18; i += 1) {
-    opts.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-    d.setMonth(d.getMonth() - 1);
-  }
-  return opts;
-});
 
 const yearOptions = computed(() => {
   const current = now.getFullYear();

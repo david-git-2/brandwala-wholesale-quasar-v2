@@ -197,3 +197,5 @@ GRANT EXECUTE ON FUNCTION "public"."get_pp_store_report_list"(bigint, text, text
 GRANT EXECUTE ON FUNCTION "public"."get_pp_store_report_detail"(bigint, text) TO "authenticated", "service_role";
 GRANT EXECUTE ON FUNCTION "public"."get_pp_cargo_report_list"(bigint, text, text, integer) TO "authenticated", "service_role";
 GRANT EXECUTE ON FUNCTION "public"."get_pp_cargo_report_detail"(bigint, bigint, text) TO "authenticated", "service_role";
+GRANT EXECUTE ON FUNCTION "public"."get_pp_supplier_report_list"(bigint, text, text, integer) TO "authenticated", "service_role";
+GRANT EXECUTE ON FUNCTION "public"."get_pp_supplier_report_detail"(bigint, bigint, text) TO "authenticated", "service_role";
