@@ -17,6 +17,9 @@ const {
   voidArBillMock,
   createArBillFromLinesMock,
   deleteDraftBillMock,
+  issueBillMock,
+  listProfileCashbookBundlesMock,
+  payBillsMock,
   addBillsToBundleMock,
   createBundleMock,
   updateBundleMock,
@@ -51,6 +54,9 @@ const {
     voidArBillMock: vi.fn(),
     createArBillFromLinesMock: vi.fn(),
     deleteDraftBillMock: vi.fn(),
+    issueBillMock: vi.fn(),
+    listProfileCashbookBundlesMock: vi.fn(),
+    payBillsMock: vi.fn(),
     addBillsToBundleMock: vi.fn(),
     createBundleMock: vi.fn(),
     updateBundleMock: vi.fn(),
@@ -88,7 +94,7 @@ vi.mock('src/utils/appFeedback', () => ({
 vi.mock('../../repositories/ppPeopleRepository', () => ({
   ppPeopleRepository: {
     listCustomerGroups: listCustomerGroupsMock,
-    listGroups: vi.fn().mockResolvedValue([]),
+    listGroups: listCustomerGroupsMock,
   },
 }));
 
@@ -109,6 +115,14 @@ vi.mock('../../repositories/ppBillsRepository', () => ({
 vi.mock('src/modules/finance/submodules/bills_pays/repositories/billsRepository', () => ({
   billsRepository: {
     deleteDraftBill: deleteDraftBillMock,
+    issueBill: issueBillMock,
+  },
+}));
+
+vi.mock('src/modules/finance/submodules/bills_pays/repositories/moneyKernelRepository', () => ({
+  moneyKernelRepository: {
+    listProfileCashbookBundles: listProfileCashbookBundlesMock,
+    payBills: payBillsMock,
   },
 }));
 
@@ -241,6 +255,7 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
     });
     listArCreditNotesMock.mockResolvedValue([]);
     getCustomerReportDetailMock.mockResolvedValue([]);
+    listProfileCashbookBundlesMock.mockResolvedValue({ bundles: [] });
     getBundleMock.mockResolvedValue(makeBundleDetail('open', [101]));
   });
 
@@ -491,7 +506,7 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
     });
   });
 
-  it('displays the selected customer total due excluding draft bills', async () => {
+  it('displays the selected customer total due and balance with BDT commas excluding draft bills', async () => {
     const authStore = useAuthStore();
     authStore.saveAccess(buildSnapshot());
 
@@ -504,11 +519,11 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
         status: 'issued',
         store_host: 'sephora.com',
         currency_code: 'BDT',
-        items_amount: 500,
+        items_amount: 100500,
         extras_amount: 0,
-        total_amount: 500,
+        total_amount: 100500,
         paid_amount: 100,
-        due_amount: 400,
+        due_amount: 100400,
         note: null,
         line_count: 1,
       },
@@ -522,9 +537,9 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
         currency_code: 'BDT',
         items_amount: 0,
         extras_amount: 0,
-        total_amount: 300,
+        total_amount: 24850,
         paid_amount: 50,
-        due_amount: 250,
+        due_amount: 24800,
         note: null,
         line_count: 1,
       },
@@ -545,14 +560,308 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
         line_count: 1,
       },
     ]);
+    listProfileCashbookBundlesMock.mockResolvedValue({
+      bundles: [
+        { bundle_id: 1, currency_code: 'BDT', amount: 150000 },
+        { bundle_id: 2, currency_code: 'BDT', amount: 25500 },
+      ],
+    });
 
     const { wrapper } = mountPage();
     await flushPromises();
 
     expect(getCustomerReportDetailMock).toHaveBeenCalledWith(10, 5);
+    expect(listProfileCashbookBundlesMock).toHaveBeenCalledWith(10, 55);
     const dueEl = wrapper.find('[data-test="selected-customer-total-due"]');
     expect(dueEl.exists()).toBe(true);
-    expect(dueEl.text()).toContain('Total Due BDT 650.00');
+    expect(dueEl.text()).toContain('Total Due BDT 1,25,200.00');
+    const balEl = wrapper.find('[data-test="selected-customer-balance"]');
+    expect(balEl.exists()).toBe(true);
+    expect(balEl.text()).toContain('Balance BDT 1,75,500.00');
+  });
+
+  it('supports issuing individual draft bills and issuing all draft bills at once', async () => {
+    const authStore = useAuthStore();
+    authStore.saveAccess(buildSnapshot());
+
+    issueBillMock.mockResolvedValue(undefined);
+    getBundleMock.mockResolvedValue({
+      ...makeBundleDetail('open', [201, 202]),
+      bills: [
+        {
+          bill_id: 201,
+          invoice_no: 'AR-201',
+          kind: 'proxy_purchase_ar',
+          status: 'draft',
+          total_amount: 500,
+          paid_amount: 0,
+          due_amount: 500,
+          written_off_amount: 0,
+          store_host: 'sephora.com',
+          origin_order_number: 'ORD-1',
+        },
+        {
+          bill_id: 202,
+          invoice_no: 'AR-202',
+          kind: 'proxy_purchase_ar_cargo',
+          status: 'draft',
+          total_amount: 300,
+          paid_amount: 0,
+          due_amount: 300,
+          written_off_amount: 0,
+          store_host: null,
+          origin_order_number: null,
+        },
+      ],
+    });
+    getCustomerReportDetailMock.mockResolvedValue([
+      {
+        bill_id: 201,
+        invoice_no: 'AR-201',
+        invoice_date: '2026-01-10',
+        kind: 'proxy_purchase_ar',
+        status: 'draft',
+        store_host: 'sephora.com',
+        currency_code: 'BDT',
+        items_amount: 500,
+        extras_amount: 0,
+        total_amount: 500,
+        paid_amount: 0,
+        due_amount: 500,
+        note: null,
+        line_count: 1,
+      },
+      {
+        bill_id: 202,
+        invoice_no: 'AR-202',
+        invoice_date: '2026-01-11',
+        kind: 'proxy_purchase_ar_cargo',
+        status: 'draft',
+        store_host: null,
+        currency_code: 'BDT',
+        items_amount: 0,
+        extras_amount: 0,
+        total_amount: 300,
+        paid_amount: 0,
+        due_amount: 300,
+        note: null,
+        line_count: 1,
+      },
+    ]);
+
+    const { wrapper } = mountPage();
+    await flushPromises();
+
+    // Individual issue from bundle row opens confirmation dialog first
+    const individualBtns = wrapper.findAll('[data-test="bundle-issue-bill-btn"]');
+    expect(individualBtns.length).toBe(2);
+    await individualBtns[0]!.trigger('click');
+    await flushPromises();
+    expect(issueBillMock).not.toHaveBeenCalled();
+
+    const confirmBtn = document.body.querySelector('[data-test="issue-ar-confirm-btn"]') as HTMLElement | null;
+    expect(confirmBtn).not.toBeNull();
+    confirmBtn!.click();
+    await flushPromises();
+    expect(issueBillMock).toHaveBeenCalledWith(202, { tenantId: 10 });
+
+    issueBillMock.mockClear();
+
+    // Issue all drafts at once from customer header opens confirmation dialog
+    const issueAllBtn = wrapper.find('[data-test="customer-issue-all-drafts-btn"]');
+    expect(issueAllBtn.exists()).toBe(true);
+    await issueAllBtn.trigger('click');
+    await flushPromises();
+    expect(issueBillMock).not.toHaveBeenCalled();
+
+    const confirmAllBtn = document.body.querySelector('[data-test="issue-ar-confirm-btn"]') as HTMLElement | null;
+    expect(confirmAllBtn).not.toBeNull();
+    confirmAllBtn!.click();
+    await flushPromises();
+    expect(issueBillMock).toHaveBeenCalledWith(201, { tenantId: 10 });
+    expect(issueBillMock).toHaveBeenCalledWith(202, { tenantId: 10 });
+  });
+
+  it('pays open AR bills from available customer balance into tenant Main bundle after confirmation', async () => {
+    const authStore = useAuthStore();
+    authStore.saveAccess(buildSnapshot());
+
+    payBillsMock.mockResolvedValue({ pays_id: 901 });
+    getCustomerReportDetailMock.mockResolvedValue([
+      {
+        bill_id: 301,
+        invoice_no: 'AR-301',
+        invoice_date: '2026-12-27',
+        kind: 'proxy_purchase_ar',
+        status: 'issued',
+        store_host: 'sephora.com',
+        currency_code: 'BDT',
+        items_amount: 100000,
+        extras_amount: 0,
+        total_amount: 100000,
+        paid_amount: 0,
+        due_amount: 100000,
+        note: null,
+        line_count: 1,
+      },
+      {
+        bill_id: 302,
+        invoice_no: 'AR-302',
+        invoice_date: '2026-12-27',
+        kind: 'proxy_purchase_ar_cargo',
+        status: 'issued',
+        store_host: null,
+        currency_code: 'BDT',
+        items_amount: 0,
+        extras_amount: 0,
+        total_amount: 43614.81,
+        paid_amount: 0,
+        due_amount: 43614.81,
+        note: null,
+        line_count: 1,
+      },
+    ]);
+    listProfileCashbookBundlesMock.mockResolvedValue({
+      bundles: [{ bundle_id: 58, currency_code: 'BDT', amount: 143565 }],
+    });
+
+    const { wrapper } = mountPage();
+    await flushPromises();
+
+    const payBtn = wrapper.find('[data-test="customer-pay-from-balance-btn"]');
+    expect(payBtn.exists()).toBe(true);
+    await payBtn.trigger('click');
+    await flushPromises();
+    expect(payBillsMock).not.toHaveBeenCalled();
+
+    const confirmBtn = document.body.querySelector(
+      '[data-test="apply-balance-confirm-btn"]',
+    ) as HTMLElement | null;
+    expect(confirmBtn).not.toBeNull();
+    confirmBtn!.click();
+    await flushPromises();
+
+    expect(payBillsMock).toHaveBeenCalledTimes(1);
+    expect(payBillsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 10,
+        payerProfileId: 55,
+        fromPotId: 58,
+        amount: 143565,
+        toPotId: undefined,
+        bundleDebits: null,
+        allocations: [
+          { bill_id: 301, amount: 100000 },
+          { bill_id: 302, amount: 43565 },
+        ],
+      }),
+    );
+  });
+
+  it('renders a read-only summary, hides Void on paid bills, and shows the Store/Order breadcrumb', async () => {
+    mockRoute.query = { customer: '5', view: 'bill', bill: '201' };
+    listArStoreOrderGroupsPageMock.mockResolvedValue({
+      data: [
+        {
+          key: 'adidas.co.uk::AUK9CR63549',
+          store_host: 'adidas.co.uk',
+          order_no: 'AUK9CR63549',
+          order_lines: [],
+          billable_lines: [],
+          bills: [
+            {
+              bill_id: 201,
+              kind: 'proxy_purchase_ar',
+              invoice_no: 'AR-PP-20261227-00001',
+              status: 'paid',
+              currency_code: 'BDT',
+              invoice_date: '2026-12-27',
+              note: null,
+              total_amount: 7530,
+              paid_amount: 7530,
+              due_amount: 0,
+              written_off_amount: 0,
+              created_at: '2026-12-27T00:00:00Z',
+              updated_at: '2026-12-27T00:00:00Z',
+              meta: {},
+              counterparty_profile_id: 55,
+              pp_customer_group_id: 5,
+              customer_group_name: 'Akash',
+              pp_store_host: 'adidas.co.uk',
+              pp_origin_order_number: 'AUK9CR63549',
+              pp_ar_bill_group_key: 'adidas.co.uk::AUK9CR63549',
+              pp_is_group_charges_bill: false,
+              bundles: [{ bundle_id: 1, bundle_no: 'BND-000001', title: null, status: 'open' }],
+            },
+          ],
+          has_charges_bill: false,
+        },
+      ],
+      meta: { has_more: false, next_cursor: null },
+    });
+    getArBillMock.mockResolvedValue({
+      bill: {
+        bill_id: 201,
+        kind: 'proxy_purchase_ar',
+        invoice_no: 'AR-PP-20261227-00001',
+        status: 'paid',
+        currency_code: 'BDT',
+        txn_currency_code: 'GBP',
+        profit_pct: 8,
+        books_exchange_rate: 166,
+        total_amount: 7530,
+        due_amount: 0,
+        shipping_fee: 0,
+        tax_fee: 0,
+        other_fee: 0,
+        apply_profit_on_fees: false,
+        note: null,
+      },
+      lines: [],
+    });
+
+    const { wrapper } = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="ar-bill-readonly-summary"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="ar-bill-draft-editor"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="edit-void-bill-btn"]').exists()).toBe(false);
+
+    const breadcrumb = wrapper.find('[data-test="bill-back-to-order-btn"]');
+    expect(breadcrumb.exists()).toBe(true);
+    expect(breadcrumb.text()).toContain('adidas.co.uk');
+    expect(breadcrumb.text()).toContain('#AUK9CR63549');
+  });
+
+  it('renders the draft editor and shows Void on unpaid draft bills', async () => {
+    mockRoute.query = { customer: '5', view: 'bill', bill: '202' };
+    getArBillMock.mockResolvedValue({
+      bill: {
+        bill_id: 202,
+        kind: 'proxy_purchase_ar',
+        invoice_no: 'AR-PP-20261227-00002',
+        status: 'draft',
+        currency_code: 'BDT',
+        txn_currency_code: 'GBP',
+        profit_pct: 8,
+        books_exchange_rate: 166,
+        total_amount: 1000,
+        due_amount: 1000,
+        shipping_fee: 0,
+        tax_fee: 0,
+        other_fee: 0,
+        apply_profit_on_fees: false,
+        note: null,
+      },
+      lines: [],
+    });
+
+    const { wrapper } = mountPage();
+    await flushPromises();
+
+    expect(wrapper.find('[data-test="ar-bill-draft-editor"]').exists()).toBe(true);
+    expect(wrapper.find('[data-test="ar-bill-readonly-summary"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test="edit-void-bill-btn"]').exists()).toBe(true);
   });
 });
 
