@@ -1,7 +1,17 @@
+import { problemResponse, statusToProblemCode, type ProblemCode } from '../_shared/problemDetails.ts'
+
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, OPTIONS',
   'access-control-allow-headers': '*',
+}
+
+function errorResponse(code: ProblemCode, message: string, details?: Record<string, unknown>) {
+  return problemResponse(code, message, {
+    details,
+    headers: CORS_HEADERS,
+    instance: '/functions/v1/image-proxy',
+  })
 }
 
 const MAX_REDIRECTS = 3
@@ -187,10 +197,7 @@ Deno.serve(async (request) => {
   }
 
   if (request.method !== 'GET') {
-    return new Response('Method not allowed', {
-      status: 405,
-      headers: CORS_HEADERS,
-    })
+    return errorResponse('METHOD_NOT_ALLOWED', 'Method not allowed')
   }
 
   try {
@@ -198,9 +205,8 @@ Deno.serve(async (request) => {
     const rawTarget = requestUrl.searchParams.get('url')
 
     if (!rawTarget) {
-      return new Response('Missing url query parameter', {
-        status: 400,
-        headers: CORS_HEADERS,
+      return errorResponse('VALIDATION_FAILED', 'Missing url query parameter', {
+        field: 'url',
       })
     }
 
@@ -213,20 +219,14 @@ Deno.serve(async (request) => {
         hmacSecret,
       )
       if (!valid) {
-        return new Response('Invalid or expired image proxy signature', {
-          status: 401,
-          headers: CORS_HEADERS,
-        })
+        return errorResponse('UNAUTHORIZED', 'Invalid or expired image proxy signature')
       }
     }
 
     const allowlistRaw = Deno.env.get('IMAGE_PROXY_ALLOWED_HOSTS') ?? ''
     const check = validateTargetUrl(rawTarget, allowlistRaw)
     if (!check.ok) {
-      return new Response(check.message, {
-        status: check.status,
-        headers: CORS_HEADERS,
-      })
+      return errorResponse(statusToProblemCode(check.status), check.message, { field: 'url' })
     }
 
     const targetUrl = check.url
@@ -234,10 +234,7 @@ Deno.serve(async (request) => {
     try {
       const result = await fetchWithValidatedRedirects(targetUrl, allowlistRaw)
       if (!(result instanceof Response)) {
-        return new Response(result.errorMessage, {
-          status: result.errorStatus,
-          headers: CORS_HEADERS,
-        })
+        return errorResponse(statusToProblemCode(result.errorStatus), result.errorMessage)
       }
       upstream = result
     } catch (err) {
@@ -249,10 +246,7 @@ Deno.serve(async (request) => {
         httpUrl.protocol = 'http:'
         const result = await fetchWithValidatedRedirects(httpUrl, allowlistRaw)
         if (!(result instanceof Response)) {
-          return new Response(result.errorMessage, {
-            status: result.errorStatus,
-            headers: CORS_HEADERS,
-          })
+          return errorResponse(statusToProblemCode(result.errorStatus), result.errorMessage)
         }
         upstream = result
       } else {
@@ -261,9 +255,8 @@ Deno.serve(async (request) => {
     }
 
     if (!upstream.ok || !upstream.body) {
-      return new Response(`Upstream request failed: ${upstream.status}`, {
-        status: 502,
-        headers: CORS_HEADERS,
+      return errorResponse('UPSTREAM_ERROR', `Upstream request failed: ${upstream.status}`, {
+        upstream_status: upstream.status,
       })
     }
 
@@ -272,9 +265,9 @@ Deno.serve(async (request) => {
       const contentLength = Number.parseInt(contentLengthHeader, 10)
       if (Number.isFinite(contentLength) && contentLength > MAX_CONTENT_BYTES) {
         await upstream.body.cancel()
-        return new Response('Upstream image exceeds size limit', {
-          status: 413,
-          headers: CORS_HEADERS,
+        return errorResponse('PAYLOAD_TOO_LARGE', 'Upstream image exceeds size limit', {
+          max_bytes: MAX_CONTENT_BYTES,
+          content_length: contentLength,
         })
       }
     }
@@ -283,9 +276,8 @@ Deno.serve(async (request) => {
     const normalizedType = contentType.toLowerCase().split(';')[0].trim()
     if (!normalizedType.startsWith('image/') || normalizedType === 'image/svg+xml') {
       await upstream.body.cancel()
-      return new Response('Unsupported upstream content type', {
-        status: 415,
-        headers: CORS_HEADERS,
+      return errorResponse('UNSUPPORTED_MEDIA_TYPE', 'Unsupported upstream content type', {
+        content_type: normalizedType || 'unknown',
       })
     }
 
@@ -300,9 +292,6 @@ Deno.serve(async (request) => {
       },
     })
   } catch {
-    return new Response('Unexpected proxy error', {
-      status: 500,
-      headers: CORS_HEADERS,
-    })
+    return errorResponse('INTERNAL_ERROR', 'Unexpected proxy error')
   }
 })

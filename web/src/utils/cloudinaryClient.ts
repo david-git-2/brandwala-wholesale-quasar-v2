@@ -251,10 +251,22 @@ export async function deleteCloudinaryImageStrict(imageUrl: string): Promise<voi
     body: { imageUrl: trimmed },
   });
 
-  const payload = (data ?? {}) as { error?: string; details?: string; publicId?: string };
-  if (error || payload.error) {
+  const payload = (data ?? {}) as {
+    error?: string;
+    detail?: string;
+    message?: string;
+    details?: string | { upstream_message?: string };
+    publicId?: string;
+  };
+  if (error || payload.error || payload.detail) {
+    const detailsText =
+      typeof payload.details === 'string'
+        ? payload.details.trim()
+        : payload.details?.upstream_message?.trim();
     const message =
-      payload.details?.trim() ||
+      detailsText ||
+      payload.detail?.trim() ||
+      payload.message?.trim() ||
       payload.error?.trim() ||
       error?.message ||
       'Cloudinary image delete failed';

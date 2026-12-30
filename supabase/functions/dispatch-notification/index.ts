@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { JWT } from 'https://esm.sh/google-auth-library@9.15.1'
+import { problemResponse, type ProblemCode } from '../_shared/problemDetails.ts'
 
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
@@ -22,6 +23,19 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
+  })
+}
+
+function errorResponse(
+  code: ProblemCode,
+  message: string,
+  details?: Record<string, unknown>,
+) {
+  return problemResponse(code, message, {
+    details,
+    headers: CORS_HEADERS,
+    includeSuccessFalse: true,
+    instance: '/functions/v1/dispatch-notification',
   })
 }
 
@@ -123,7 +137,7 @@ Deno.serve(async (req) => {
   }
 
   if (req.method !== 'POST') {
-    return jsonResponse({ success: false, error: 'Method not allowed' }, 405)
+    return errorResponse('METHOD_NOT_ALLOWED', 'Method not allowed')
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
@@ -132,7 +146,7 @@ Deno.serve(async (req) => {
   const firebaseServiceAccountRaw = Deno.env.get('FIREBASE_SERVICE_ACCOUNT') ?? ''
 
   if (!supabaseUrl || !serviceRoleKey) {
-    return jsonResponse({ success: false, error: 'Missing Supabase env' }, 500)
+    return errorResponse('INTERNAL_ERROR', 'Missing Supabase env')
   }
 
   const authHeader = req.headers.get('Authorization') ?? ''
@@ -144,26 +158,31 @@ Deno.serve(async (req) => {
   const authorizedByServiceRole = timingSafeEqualString(authHeader, `Bearer ${serviceRoleKey}`)
 
   if (!authorizedByDispatchSecret && !authorizedByServiceRole) {
-    return jsonResponse({ success: false, error: 'Unauthorized' }, 401)
+    return errorResponse('UNAUTHORIZED', 'Unauthorized')
   }
 
   let payload: DispatchPayload
   try {
     payload = (await req.json()) as DispatchPayload
   } catch {
-    return jsonResponse({ success: false, error: 'Invalid JSON body' }, 400)
+    return errorResponse('VALIDATION_FAILED', 'Invalid JSON body')
   }
 
   const notificationId = payload.notification_id
   const userId = payload.user_id
 
   if (!notificationId || !userId) {
-    return jsonResponse({ success: false, error: 'notification_id and user_id are required' }, 400)
+    return errorResponse('VALIDATION_FAILED', 'notification_id and user_id are required', {
+      missing_fields: [
+        ...(!notificationId ? ['notification_id'] : []),
+        ...(!userId ? ['user_id'] : []),
+      ],
+    })
   }
 
   const serviceAccount = parseServiceAccount(firebaseServiceAccountRaw)
   if (!serviceAccount) {
-    return jsonResponse({ success: false, error: 'FIREBASE_SERVICE_ACCOUNT not configured' }, 503)
+    return errorResponse('SERVICE_UNAVAILABLE', 'FIREBASE_SERVICE_ACCOUNT not configured')
   }
 
   const supabase = createClient(supabaseUrl, serviceRoleKey)
@@ -175,11 +194,11 @@ Deno.serve(async (req) => {
     .maybeSingle()
 
   if (notificationError) {
-    return jsonResponse({ success: false, error: notificationError.message }, 500)
+    return errorResponse('INTERNAL_ERROR', notificationError.message)
   }
 
   if (!notification) {
-    return jsonResponse({ success: false, error: 'Notification not found' }, 404)
+    return errorResponse('NOT_FOUND', 'Notification not found', { notification_id: notificationId })
   }
 
   const { data: preferences, error: preferencesError } = await supabase
@@ -189,7 +208,7 @@ Deno.serve(async (req) => {
     .maybeSingle()
 
   if (preferencesError) {
-    return jsonResponse({ success: false, error: preferencesError.message }, 500)
+    return errorResponse('INTERNAL_ERROR', preferencesError.message)
   }
 
   if (!preferences?.channel_push) {
@@ -202,7 +221,7 @@ Deno.serve(async (req) => {
     .eq('user_id', userId)
 
   if (subscriptionsError) {
-    return jsonResponse({ success: false, error: subscriptionsError.message }, 500)
+    return errorResponse('INTERNAL_ERROR', subscriptionsError.message)
   }
 
   if (!subscriptions?.length) {
@@ -216,7 +235,7 @@ Deno.serve(async (req) => {
     accessToken = await getFcmAccessToken(serviceAccount)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'FCM auth failed'
-    return jsonResponse({ success: false, error: message }, 500)
+    return errorResponse('INTERNAL_ERROR', message)
   }
 
   const results: Array<{ token: string; ok: boolean; status?: number; error?: string }> = []

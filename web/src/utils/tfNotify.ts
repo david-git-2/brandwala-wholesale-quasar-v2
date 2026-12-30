@@ -1,9 +1,22 @@
 import { Notify, Screen, type QNotifyCreateOptions, type QNotifyUpdateOptions } from 'quasar';
 
+import {
+  isRetryableRpcError,
+  normalizeRpcError,
+  type ProblemDetails,
+} from 'src/utils/rpcError';
+
 export type TfNotifyErrorOpts = {
   retry?: () => void;
   details?: () => void;
   persistent?: boolean;
+  caption?: string;
+};
+
+export type TfNotifyProblemOpts = TfNotifyErrorOpts & {
+  fallbackMessage?: string;
+  /** Attach Retry action even for non-retryable codes when retry callback is provided */
+  forceRetry?: boolean;
 };
 
 type TfNotifyVisual = 'success' | 'error' | 'warning' | 'info';
@@ -182,10 +195,53 @@ export const notify = {
     const extra: BaseNotifyExtra = {
       timeout: opts.persistent ? 0 : 8000,
     };
+    if (opts.caption) {
+      extra.caption = opts.caption;
+    }
     if (actions.length) {
       extra.actions = actions;
     }
     return baseNotify('error', message, extra);
+  },
+  /**
+   * Standard RFC 9457 / Uniform RPC Error notifier.
+   * Normalizes Postgres, PostgREST, Edge Function, or Error payloads, renders
+   * idempotency conflicts as warnings and other failures as errors, and only
+   * exposes the Retry action when the error is retryable (unless forceRetry is set).
+   */
+  problem: (error: unknown, opts: TfNotifyProblemOpts = {}): ProblemDetails => {
+    const problem = normalizeRpcError(error, opts.fallbackMessage);
+    const actions: QNotifyUpdateOptions['actions'] = [];
+
+    if (opts.retry && (opts.forceRetry || isRetryableRpcError(problem))) {
+      actions.push({
+        label: 'Retry',
+        color: 'primary',
+        handler: opts.retry,
+      });
+    }
+    if (opts.details) {
+      actions.push({
+        label: 'Details',
+        color: 'neutral',
+        handler: opts.details,
+      });
+    }
+
+    const visual: TfNotifyVisual =
+      problem.code === 'IDEMPOTENCY_CONFLICT' ? 'warning' : 'error';
+    const extra: BaseNotifyExtra = {
+      timeout: opts.persistent ? 0 : visual === 'warning' ? 6000 : 8000,
+    };
+    if (opts.caption) {
+      extra.caption = opts.caption;
+    }
+    if (actions.length) {
+      extra.actions = actions;
+    }
+
+    baseNotify(visual, problem.message, extra);
+    return problem;
   },
   loading: (message: string) => {
     const id = `tf-notify-loading-${++idCounter}`;

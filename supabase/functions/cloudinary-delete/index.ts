@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { problemResponse, type ProblemCode } from '../_shared/problemDetails.ts'
 
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
@@ -22,6 +23,22 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
+  })
+}
+
+function errorResponse(
+  code: ProblemCode,
+  message: string,
+  opts: {
+    status?: number
+    details?: Record<string, unknown>
+    extra?: Record<string, unknown>
+  } = {},
+) {
+  return problemResponse(code, message, {
+    ...opts,
+    headers: CORS_HEADERS,
+    instance: '/functions/v1/cloudinary-delete',
   })
 }
 
@@ -128,7 +145,7 @@ Deno.serve(async (request) => {
   }
 
   if (request.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405)
+    return errorResponse('METHOD_NOT_ALLOWED', 'Method not allowed')
   }
 
   const cloudName = Deno.env.get('CLOUDINARY_CLOUD_NAME')?.trim()
@@ -138,12 +155,12 @@ Deno.serve(async (request) => {
   const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')
 
   if (!cloudName || !apiKey || !apiSecret || !supabaseUrl || !supabaseAnonKey) {
-    return jsonResponse({ error: 'Server configuration missing' }, 500)
+    return errorResponse('INTERNAL_ERROR', 'Server configuration missing')
   }
 
   const authHeader = request.headers.get('Authorization')
   if (!authHeader) {
-    return jsonResponse({ error: 'Unauthorized' }, 401)
+    return errorResponse('UNAUTHORIZED', 'Unauthorized')
   }
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey, {
@@ -156,24 +173,28 @@ Deno.serve(async (request) => {
   } = await supabase.auth.getUser()
 
   if (authError || !user) {
-    return jsonResponse({ error: 'Unauthorized' }, 401)
+    return errorResponse('UNAUTHORIZED', 'Unauthorized')
   }
 
   let payload: { imageUrl?: string }
   try {
     payload = await request.json()
   } catch {
-    return jsonResponse({ error: 'Invalid JSON body' }, 400)
+    return errorResponse('VALIDATION_FAILED', 'Invalid JSON body')
   }
 
   const imageUrl = payload.imageUrl?.trim()
   if (!imageUrl) {
-    return jsonResponse({ error: 'imageUrl is required' }, 400)
+    return errorResponse('VALIDATION_FAILED', 'imageUrl is required', {
+      details: { field: 'imageUrl' },
+    })
   }
 
   const publicId = parseCloudinaryPublicId(imageUrl, cloudName)
   if (!publicId || !isThriftPublicId(publicId)) {
-    return jsonResponse({ error: 'Invalid or disallowed Cloudinary image URL' }, 400)
+    return errorResponse('VALIDATION_FAILED', 'Invalid or disallowed Cloudinary image URL', {
+      details: { field: 'imageUrl' },
+    })
   }
 
   // ASVS V4.2 — Verify tenant/shipment authorization via caller's RLS-scoped JWT
@@ -187,12 +208,14 @@ Deno.serve(async (request) => {
       .maybeSingle()
 
     if (shipmentErr || !shipmentRow) {
-      return jsonResponse({ error: 'Forbidden: shipment not accessible to caller' }, 403)
+      return errorResponse('PERMISSION_DENIED', 'Forbidden: shipment not accessible to caller', {
+        details: { shipment_id: shipmentId },
+      })
     }
   } else {
     const userEmail = (user.email ?? '').trim().toLowerCase()
     if (!userEmail) {
-      return jsonResponse({ error: 'Forbidden: active tenant membership required' }, 403)
+      return errorResponse('PERMISSION_DENIED', 'Forbidden: active tenant membership required')
     }
     const { data: membershipRow, error: membershipErr } = await supabase
       .from('memberships')
@@ -202,7 +225,7 @@ Deno.serve(async (request) => {
       .maybeSingle()
 
     if (membershipErr || !membershipRow) {
-      return jsonResponse({ error: 'Forbidden: active tenant membership required' }, 403)
+      return errorResponse('PERMISSION_DENIED', 'Forbidden: active tenant membership required')
     }
   }
 
@@ -214,16 +237,16 @@ Deno.serve(async (request) => {
     }
 
     console.error('Cloudinary destroy failed:', result.status, result.message, 'publicId:', publicId)
-    return jsonResponse(
-      {
-        error: 'Failed to delete image from Cloudinary',
-        details: result.message,
-        publicId,
+    return errorResponse('UPSTREAM_ERROR', 'Failed to delete image from Cloudinary', {
+      details: {
+        upstream_status: result.status,
+        upstream_message: result.message,
+        public_id: publicId,
       },
-      502,
-    )
+      extra: { publicId },
+    })
   } catch (err) {
     console.error('Cloudinary delete error:', err)
-    return jsonResponse({ error: 'Unexpected delete error' }, 500)
+    return errorResponse('INTERNAL_ERROR', 'Unexpected delete error')
   }
 })

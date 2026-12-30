@@ -1,13 +1,40 @@
 import { Dialog } from 'quasar';
 
-import { notify } from 'src/utils/tfNotify';
+import {
+  DEFAULT_RPC_ERROR_MESSAGE,
+  formatProblemDetailsSummary,
+  isIdempotencyConflict,
+  isPermissionError,
+  isRetryableRpcError,
+  isValidationError,
+  normalizeRpcError,
+  type ProblemDetails,
+  type RpcErrorCode,
+} from 'src/utils/rpcError';
+import { notify, type TfNotifyProblemOpts } from 'src/utils/tfNotify';
+
+export {
+  formatProblemDetailsSummary,
+  isIdempotencyConflict,
+  isPermissionError,
+  isRetryableRpcError,
+  isValidationError,
+  normalizeRpcError,
+  type ProblemDetails,
+  type RpcErrorCode,
+};
 
 type ApiResultLike = {
   success: boolean;
   error?: string;
+  code?: string;
+  message?: string;
+  detail?: string;
+  title?: string;
+  details?: Record<string, unknown>;
 };
 
-const DEFAULT_ERROR_MESSAGE = 'Something went wrong. Please try again.';
+const DEFAULT_ERROR_MESSAGE = DEFAULT_RPC_ERROR_MESSAGE;
 
 export const showSuccessNotification = (message: string) => {
   notify.success(message);
@@ -20,6 +47,11 @@ export const showErrorNotification = (message: string) => {
 export const showWarningNotification = (message: string) => {
   notify.warn(message);
 };
+
+export const showProblemNotification = (
+  error: unknown,
+  opts: TfNotifyProblemOpts = {},
+): ProblemDetails => notify.problem(error, opts);
 
 export const showWarningDialog = (message: string, title = 'Warning') => {
   Dialog.create({
@@ -108,50 +140,36 @@ export const requestUnsavedLeaveChoice = (
   });
 
 export const handleApiFailure = (
-  result: ApiResultLike | unknown,
+  result: unknown,
   fallbackMessage = DEFAULT_ERROR_MESSAGE,
   title = 'Request failed',
 ) => {
   if (result && typeof result === 'object' && 'success' in result) {
     const apiResult = result as ApiResultLike;
     if (apiResult.success) return;
-    showWarningDialog(apiResult.error ?? fallbackMessage, title);
+    const problem = normalizeRpcError(apiResult, fallbackMessage);
+    showWarningDialog(problem.message, title);
     return;
   }
 
-  const message =
-    result instanceof Error && result.message ? result.message : fallbackMessage;
-  showWarningDialog(message, title);
+  const problem = normalizeRpcError(result, fallbackMessage);
+  showWarningDialog(problem.message, title);
 };
 
 /**
- * Parses raw Supabase/PostgreSQL errors into user-friendly messages.
+ * Parses raw Supabase/PostgreSQL errors, RFC 9457 Problem Details, and
+ * `raise_rpc_problem` exceptions into user-friendly messages.
  * Falls back to the provided fallbackMessage if the error is unknown.
  */
 export const parseSupabaseError = (
-  error: any,
-  fallbackMessage = DEFAULT_ERROR_MESSAGE
+  error: unknown,
+  fallbackMessage = DEFAULT_ERROR_MESSAGE,
 ): string => {
   if (!error) return fallbackMessage;
 
-  // 1. Handle Known Postgres Error Codes
-  if (error.code === '23505') return 'This record already exists.';
-  if (error.code === '42501') return 'You do not have permission to perform this action.';
-  if (error.code === '23503') return 'Cannot delete this record because it is referenced elsewhere.';
-  
-  // 2. Handle Custom RPC exceptions thrown via `RAISE EXCEPTION 'Friendly message'`
-  // We want to pass these through as long as they don't look like raw SQL errors.
-  if (
-    error.message && 
-    typeof error.message === 'string' &&
-    !error.message.includes('relation') && 
-    !error.message.includes('syntax') &&
-    !error.message.includes('column')
-  ) {
-     return error.message; 
+  const problem = normalizeRpcError(error, fallbackMessage);
+  if (problem.code === 'INTERNAL_ERROR' && problem.message === fallbackMessage) {
+    console.error('Supabase API Error:', error);
   }
-
-  // 3. Fallback for raw/unknown errors
-  console.error("Supabase API Error:", error);
-  return fallbackMessage;
+  return problem.message;
 };

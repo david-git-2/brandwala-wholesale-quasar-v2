@@ -253,9 +253,19 @@ Deno.test('cloudinary-delete: upstream 4xx/5xx returns 502 with details', async 
       }),
     )
     assertEquals(res.status, 502)
+    assertEquals(res.headers.get('content-type'), 'application/problem+json; charset=utf-8')
     const json = await res.json()
+    assertEquals(json.type, 'urn:tradeflow:problem:upstream-error')
+    assertEquals(json.status, 502)
+    assertEquals(json.code, 'UPSTREAM_ERROR')
+    assertEquals(json.message, 'Failed to delete image from Cloudinary')
+    assertEquals(json.detail, 'Failed to delete image from Cloudinary')
     assertEquals(json.error, 'Failed to delete image from Cloudinary')
-    assertEquals(json.details, `Upstream ${upstreamStatus}`)
+    assertEquals(json.details, {
+      upstream_status: upstreamStatus,
+      upstream_message: `Upstream ${upstreamStatus}`,
+      public_id: 'thrift_stocks/a',
+    })
     assertEquals(json.publicId, 'thrift_stocks/a')
   }
 })

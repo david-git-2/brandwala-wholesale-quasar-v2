@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { problemResponse, type ProblemCode } from '../_shared/problemDetails.ts'
 
 const CORS_HEADERS = {
   'access-control-allow-origin': '*',
@@ -10,6 +11,15 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
+  })
+}
+
+function errorResponse(code: ProblemCode, message: string, details?: Record<string, unknown>) {
+  return problemResponse(code, message, {
+    details,
+    headers: CORS_HEADERS,
+    includeSuccessFalse: true,
+    instance: '/functions/v1/process-money-outbox',
   })
 }
 
@@ -48,18 +58,18 @@ Deno.serve(async (req) => {
   }
 
   if (req.method !== 'POST') {
-    return jsonResponse({ error: 'method not allowed' }, 405)
+    return errorResponse('METHOD_NOT_ALLOWED', 'Method not allowed')
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
   const workerSecret = Deno.env.get('OUTBOX_WORKER_SECRET') ?? ''
   if (!supabaseUrl || !serviceRoleKey) {
-    return jsonResponse({ error: 'missing Supabase env' }, 500)
+    return errorResponse('INTERNAL_ERROR', 'Missing Supabase env')
   }
 
   if (!isAuthorizedWorker(req, serviceRoleKey, workerSecret)) {
-    return jsonResponse({ success: false, error: 'Unauthorized' }, 401)
+    return errorResponse('UNAUTHORIZED', 'Unauthorized')
   }
 
   let limit = 100
@@ -79,7 +89,10 @@ Deno.serve(async (req) => {
   })
 
   if (error) {
-    return jsonResponse({ success: false, error: error.message }, 500)
+    return errorResponse('INTERNAL_ERROR', error.message, {
+      rpc: 'process_money_kernel_outbox_batch',
+      pg_code: error.code,
+    })
   }
 
   return jsonResponse((data as Record<string, unknown>) ?? { success: false })
