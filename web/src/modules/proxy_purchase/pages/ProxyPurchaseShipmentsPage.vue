@@ -688,6 +688,7 @@
 </template>
 
 <script setup lang="ts">
+import { todayAppIsoDate } from 'src/utils/dateTime';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
 import { Notify } from 'quasar';
 import { computed, ref, watch } from 'vue';
@@ -1189,7 +1190,7 @@ const openCreateBillDialog = () => {
   billCargoGroupId.value = s.pp_cargo_group_id ?? cargoOptions.value[0]?.id ?? null;
   billTotalAmount.value = null;
   billCurrencyCode.value = defaultCargoBillCurrencyCode.value;
-  billDate.value = new Date().toISOString().slice(0, 10);
+  billDate.value = todayAppIsoDate();
   billCargoInvoiceNo.value = '';
   billNote.value = '';
   createDialogOpen.value = true;
@@ -1199,7 +1200,7 @@ const openEditBillDialog = (bill: ShipmentBillRow) => {
   isEditingBill.value = true;
   billTotalAmount.value = bill.total_amount;
   billCurrencyCode.value = bill.currency_code || '';
-  billDate.value = bill.bill_date || new Date().toISOString().slice(0, 10);
+  billDate.value = bill.bill_date || todayAppIsoDate();
   billCargoInvoiceNo.value = bill.cargo_invoice_no ?? '';
   billNote.value = bill.note ?? '';
   createDialogOpen.value = true;

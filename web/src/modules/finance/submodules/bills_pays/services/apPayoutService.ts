@@ -1,8 +1,9 @@
 import { supabase } from 'src/boot/supabase';
+import { todayAppIsoDate } from 'src/utils/dateTime';
 import type { WholesalePaymentInstrumentInput } from '../types/invoice';
 import { resolveShipmentIdsForApPayout } from '../utils/shipmentApBillSource';
 
-const localToday = () => new Date().toISOString().slice(0, 10);
+const localToday = () => todayAppIsoDate();
 
 export type ApPayoutWithAllocationsPayload = {
   tenant_id: number;

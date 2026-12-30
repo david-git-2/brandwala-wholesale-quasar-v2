@@ -159,6 +159,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatAppDate } from 'src/utils/dateTime';
 import type { QTableColumn } from 'quasar';
 import { formatAmountBdt } from 'src/utils/currency';
 import { useShipmentProfitDetail } from '../composables/useShipmentProfitReport';
@@ -176,11 +177,7 @@ const emit = defineEmits<{
 const { shipment, items, isLoading, error } = useShipmentProfitDetail(() => props.shipmentId);
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  return formatAppDate(iso, '—');
 }
 
 const itemColumns: QTableColumn<ShipmentProfitReportItem>[] = [

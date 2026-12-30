@@ -1,4 +1,4 @@
-import { date } from 'quasar';
+import { formatAppDate } from 'src/utils/dateTime';
 
 export type CatalogRefreshLogRow = {
   id: number;
@@ -70,6 +70,6 @@ export function catalogRefreshDisplayForVendor(
 
   return {
     fileName,
-    updatedAt: date.formatDate(row.ran_at, 'D MMM YYYY'),
+    updatedAt: formatAppDate(row.ran_at, ''),
   };
 }

@@ -308,7 +308,7 @@
 </template>
 
 <script setup lang="ts">
-import { date } from 'quasar';
+import { formatAppDate } from 'src/utils/dateTime';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -732,7 +732,7 @@ const statusLabel = (status: PpPurchaseRequestStaffListItem['progress_status'] |
   }
 };
 
-const formatDate = (value: string) => date.formatDate(value, 'D MMM YYYY');
+const formatDate = (value: string) => formatAppDate(value, '—');
 
 const authStore = useAuthStore();
 const queryClient = useQueryClient();

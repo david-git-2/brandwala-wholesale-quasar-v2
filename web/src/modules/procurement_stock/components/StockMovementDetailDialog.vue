@@ -129,7 +129,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { date, type QTableColumn } from 'quasar';
+import { type QTableColumn } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import type { StockMovementDetail } from '../repositories/stockMovementRepository';
 import { stockMovementRepository } from '../repositories/stockMovementRepository';
 import {
@@ -185,15 +186,9 @@ const movementTypeLabel = computed(() => {
 
 const isPosted = computed(() => Boolean(detail.value?.movement.is_posted));
 
-const createdAtLabel = computed(() => {
-  if (!detail.value?.movement.created_at) return '—';
-  return date.formatDate(detail.value.movement.created_at, 'DD MMM YYYY HH:mm');
-});
+const createdAtLabel = computed(() => formatAppDateTime(detail.value?.movement.created_at, '—'));
 
-const postedAtLabel = computed(() => {
-  if (!detail.value?.movement.posted_at) return '—';
-  return date.formatDate(detail.value.movement.posted_at, 'DD MMM YYYY HH:mm');
-});
+const postedAtLabel = computed(() => formatAppDateTime(detail.value?.movement.posted_at, '—'));
 
 const lineColumns: QTableColumn[] = [
   { name: 'stock', label: 'Stock', field: 'stock_label', align: 'left' },

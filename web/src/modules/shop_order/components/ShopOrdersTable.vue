@@ -129,7 +129,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { date } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import type { ShopOrder } from '../types';
 import OrderPricingModeBadge from './OrderPricingModeBadge.vue';
 import { normalizeCatalogOrderStatus } from '../utils/catalogOrderStatus';
@@ -178,7 +178,7 @@ const columns = computed(() => {
 });
 
 const formatDate = (dateStr: string) => {
-  return date.formatDate(dateStr, 'D MMM YYYY, HH:mm');
+  return formatAppDateTime(dateStr, '—');
 };
 
 const getOrderRowStyle = (status: string) => {

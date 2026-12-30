@@ -12,9 +12,8 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
 ### 1. Needed
 | # | Domain | Standard | Governs in TradeFlow BD |
 | :--- | :--- | :--- | :--- |
-| 1.1 | **Data** | **ISO 8601 / RFC 3339** | Timezone-safe `timestamptz` / `date` storage & `+06:00` vs UTC reporting boundaries |
-| 1.2 | **Data** | **ITU-T E.164** | Normalized international phone numbers (`+880...`, `+44...`) to prevent duplicates |
-| 1.3 | **WMS** | **GS1 / GTIN vs. Code 128** | Separating external retail barcodes (EAN-13/UPC-A) from internal warehouse/lot labels |
+| 1.1 | **Data** | **ITU-T E.164** | Normalized international phone numbers (`+880...`, `+44...`) to prevent duplicates |
+| 1.2 | **WMS** | **GS1 / GTIN vs. Code 128** | Separating external retail barcodes (EAN-13/UPC-A) from internal warehouse/lot labels |
 
 ### 2. Good to Have
 | # | Domain | Standard | Governs in TradeFlow BD |
@@ -33,24 +32,19 @@ Reference map of practical standards for **TradeFlow BD** (`brandwala-wholesale-
 | **Finance** | **IAS 21 (IFRS) — Foreign Currency & FX Gain/Loss** | Immutable `booking_exchange_rate`, date-effective spot rates, realized FX gain/loss on cash & CN settlements, unrealized FX revaluation (`rpc_fx_unrealized_revaluation`) |
 | **Data** | **ISO 4217 — Currency Codes** | `global_currencies` ISO 4217 CHECK constraints & `minor_units` (0/2/3 decimals), SQL/JS half-away-from-zero rounding, single frontend currency registry |
 | **Data** | **ISO 3166-1 & 3166-2 — Countries & Subdivisions** | Canonical ISO 3166-1 alpha-2 country/market/origin normalizers (web + Python UK syncs), ISO-aware phone codes, and ISO 3166-2:BD codes (`BD-A`–`BD-H`, `BD-01`–`BD-64`) |
+| **Data** | **ISO 8601 / RFC 3339 — Dates & Timestamps** | Canonical `YYYY-MM-DD` / `YYYY-MM-DD HH:mm` UI formatting & RFC 3339 exports (`dateTime.ts`), `Asia/Dhaka` (+06:00) calendar-date reporting boundaries across SQL RPCs & UI date presets, timezone-aware UTC Python syncs, and Vitest/pgTAP tests |
 
 ---
 
 ## Tier 1: Needed
 
-### 1.1 ISO 8601 / RFC 3339 — Dates & Timestamps
-- **Priority:** Needed
-- **Applies to:** All Postgres `timestamptz` / `date` columns, Supabase RPCs, Python scrapers/syncs, `web/src/utils/dateTime.ts`.
-- **Current state:** DB stores `timestamptz` / `date`; UI formats to `DD/MM/YYYY hh:mm A`.
-- **Deep-dive focus:** Audit date-only vs. timestamp boundaries (`payment_date`, reporting ranges in `+06:00` Asia/Dhaka vs. UTC) and ensure CSV/Excel/API exports emit ISO 8601 strings or explicit timezone metadata.
-
-### 1.2 ITU-T E.164 — Phone Numbers
+### 1.1 ITU-T E.164 — Phone Numbers
 - **Priority:** Needed
 - **Applies to:** Customer, supplier, tenant, and profile phone fields; `web/src/utils/phoneCountryCodes.ts`.
 - **Current state:** Country dial codes exist in the UI helper, but DB-level normalization/uniqueness needs verification.
 - **Deep-dive focus:** Enforce E.164 normalization (`+8801XXXXXXXXX`) on write and deduplication rules.
 
-### 1.3 GS1 / GTIN vs. Code 128 — Barcodes
+### 1.2 GS1 / GTIN vs. Code 128 — Barcodes
 - **Priority:** Needed
 - **Standards:** ISO/IEC 15420 (EAN-13 / UPC-A) for external supplier/retail barcodes; ISO/IEC 15417 (Code 128) & ISO/IEC 18004 (QR) for internal warehouse/lot/shipment labels (`jsbarcode`).
 - **Applies to:** Product catalog, `shipment_items`, WMS physical counts, barcode search/scanning.

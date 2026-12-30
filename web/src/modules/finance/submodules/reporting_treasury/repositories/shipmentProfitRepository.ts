@@ -1,4 +1,5 @@
 import { supabase } from 'src/boot/supabase';
+import { formatAppDate, todayAppIsoDate } from 'src/utils/dateTime';
 import type {
   ShipmentProfitReportPayload,
   ShipmentProfitReportQueryParams,
@@ -77,7 +78,7 @@ export const shipmentProfitRepository = {
       s.shipment_id,
       `"${(s.shipment_name || '').replace(/"/g, '""')}"`,
       s.shipment_status,
-      s.created_at ? new Date(s.created_at).toLocaleDateString() : '',
+      formatAppDate(s.created_at, ''),
       s.inbound_quantity,
       s.total_landed_cost,
       s.net_sold_quantity,
@@ -99,7 +100,7 @@ export const shipmentProfitRepository = {
     link.setAttribute('href', url);
     link.setAttribute(
       'download',
-      `shipment_profit_report_${new Date().toISOString().slice(0, 10)}.csv`,
+      `shipment_profit_report_${todayAppIsoDate()}.csv`,
     );
     document.body.appendChild(link);
     link.click();

@@ -336,6 +336,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatAppDate } from 'src/utils/dateTime';
 import { ref } from 'vue';
 import type { QTableColumn } from 'quasar';
 import { formatAmountBdt } from 'src/utils/currency';
@@ -367,12 +368,7 @@ function openShipmentDetail(shipmentId: number) {
 }
 
 function formatDate(iso: string) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  return formatAppDate(iso, '—');
 }
 
 function formatStatusName(status: string) {

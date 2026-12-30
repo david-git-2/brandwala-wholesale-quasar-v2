@@ -261,6 +261,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatAppDateTime } from 'src/utils/dateTime';
 import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
@@ -378,13 +379,7 @@ function formatMethodName(method: string): string {
 }
 
 function formatDateTime(iso: string): string {
-  if (!iso) return '-';
-  try {
-    const d = new Date(iso);
-    return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-  } catch {
-    return iso;
-  }
+  return formatAppDateTime(iso, '-');
 }
 
 function onRowClick(_row: CashInReportEntry) {

@@ -7,7 +7,7 @@ import sys
 import re
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright
@@ -410,7 +410,7 @@ def main():
     # Save data
     payload = {
         "meta": {
-            "generatedAt": datetime.utcnow().isoformat() + "Z",
+            "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "source": "shop.pricecheck.uk.com",
             "count": len(products),
         },
@@ -423,7 +423,7 @@ def main():
     # Write version manifest
     manifest_path = Path(DEFAULT_OUT_MANIFEST)
     manifest = {
-        "version": datetime.utcnow().strftime("%Y%m%d%H%M%S"),
+        "version": datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"),
         "updated_at": payload["meta"]["generatedAt"],
         "count": len(products)
     }

@@ -1,4 +1,5 @@
 import { supabase } from 'src/boot/supabase';
+import { formatIsoTimestamp, todayAppIsoDate } from 'src/utils/dateTime';
 import type { CashInReportParams, TenantCashInReport } from '../types/cashInReport';
 
 export const cashInReportRepository = {
@@ -41,7 +42,7 @@ export const cashInReportRepository = {
     ];
 
     const rows = (report.entries || []).map((entry) => [
-      `"${new Date(entry.created_at).toLocaleString()}"`,
+      `"${formatIsoTimestamp(entry.created_at)}"`,
       `"${entry.id}"`,
       `"${entry.method.toUpperCase()}"`,
       Number(entry.amount).toFixed(2),
@@ -57,7 +58,7 @@ export const cashInReportRepository = {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `Cash_In_Report_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `Cash_In_Report_${todayAppIsoDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

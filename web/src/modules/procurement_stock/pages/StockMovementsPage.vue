@@ -137,7 +137,8 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import { date, type QTableColumn } from 'quasar';
+import { type QTableColumn } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import AppPageHeader from 'src/components/ui/AppPageHeader.vue';
 import PageInitialLoader from 'src/components/ui/PageInitialLoader.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -175,14 +176,14 @@ const columns: QTableColumn<StockMovement>[] = [
     label: 'Created',
     field: 'created_at',
     align: 'left',
-    format: (v) => (v ? date.formatDate(v, 'DD MMM YYYY HH:mm') : '—'),
+    format: (v) => formatAppDateTime(v, '—'),
   },
   {
     name: 'posted_at',
     label: 'Posted',
     field: 'posted_at',
     align: 'left',
-    format: (v) => (v ? date.formatDate(v, 'DD MMM YYYY HH:mm') : '—'),
+    format: (v) => formatAppDateTime(v, '—'),
   },
   {
     name: 'notes',

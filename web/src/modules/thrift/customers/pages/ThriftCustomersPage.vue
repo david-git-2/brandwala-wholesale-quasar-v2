@@ -107,7 +107,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
-import { date } from 'quasar';
+import { formatAppDate } from 'src/utils/dateTime';
 
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useThriftCustomersQuery } from '../composables/useThriftCustomersQuery';
@@ -156,7 +156,7 @@ const addressLine = (row: ThriftCustomerListItem) => {
 
 const formatDate = (value: string) => {
   if (!value) return '—';
-  return date.formatDate(value, 'DD MMM YYYY');
+  return formatAppDate(value, '—');
 };
 </script>
 

@@ -228,7 +228,8 @@
 
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query';
-import { date, Notify } from 'quasar';
+import { Notify } from 'quasar';
+import { formatAppDate } from 'src/utils/dateTime';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -504,7 +505,7 @@ const linesErrorMessage = computed(() => {
 
 function formatOrderCreated(iso: string | null): string {
   if (!iso) return '—';
-  const formatted = date.formatDate(iso, 'D MMM YYYY');
+  const formatted = formatAppDate(iso, '');
   return formatted || '—';
 }
 

@@ -176,6 +176,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { copyToClipboard, date } from 'quasar';
+import { formatAppDate, formatAppDateTime, formatAppTime } from 'src/utils/dateTime';
 import { showSuccessNotification } from 'src/utils/appFeedback';
 import {
   isWaitingStatus,
@@ -247,14 +248,14 @@ const tableLayoutClass = computed(() => ({
 const i18n = useI18n();
 const { t } = i18n;
 
-const formatDate = (dateStr: string) => date.formatDate(dateStr, 'D MMM YYYY');
-const formatFullDate = (dateStr: string) => date.formatDate(dateStr, 'D MMM YYYY, HH:mm');
+const formatDate = (dateStr: string) => formatAppDate(dateStr, '—');
+const formatFullDate = (dateStr: string) => formatAppDateTime(dateStr, '—');
 
 const formatRelativeOrShortDate = (dateStr: string) => {
   const parsed = new Date(dateStr);
   if (Number.isNaN(parsed.getTime())) return formatDate(dateStr);
   const diffDays = date.getDateDiff(new Date(), parsed, 'days');
-  if (diffDays === 0) return date.formatDate(parsed, 'HH:mm');
+  if (diffDays === 0) return formatAppTime(parsed, '—');
   if (diffDays === 1) return '1d ago';
   if (diffDays > 1 && diffDays < 7) return `${diffDays}d ago`;
   return formatDate(dateStr);

@@ -672,7 +672,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { date, useQuasar } from 'quasar';
+import { useQuasar } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useKobaOrderStore } from 'src/modules/koba/retail/stores/kobaOrderStore';
 import { useKobaSettingsStore } from 'src/modules/koba/retail/stores/kobaSettingsStore';
@@ -1048,8 +1049,7 @@ onMounted(async () => {
 // ─── Utils ────────────────────────────────────────────────────────────────────
 
 function formatDate(isoString: string | undefined) {
-  if (!isoString) return '—';
-  return date.formatDate(new Date(isoString), 'YYYY-MM-DD HH:mm');
+  return formatAppDateTime(isoString, '—');
 }
 
 // ─── Table Configuration ───────────────────────────────────────────────────

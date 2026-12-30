@@ -148,7 +148,7 @@
 
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query';
-import { date } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -195,7 +195,7 @@ const totalUkGood = computed(() =>
 
 const formatDateTime = (iso: string | null | undefined): string => {
   if (!iso) return '—';
-  return date.formatDate(iso, 'D MMM YYYY HH:mm') || '—';
+  return formatAppDateTime(iso, '—');
 };
 
 const goBack = () => {

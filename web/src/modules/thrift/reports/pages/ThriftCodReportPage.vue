@@ -78,21 +78,27 @@ import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authS
 import { formatThriftAmount } from 'src/modules/thrift/currency/utils/formatMoney';
 import { useThriftPeriodSalesReportQuery } from '../composables/useThriftReportsQuery';
 
+import {
+  dhakaDayEndIso,
+  dhakaDayStartIso,
+  startOfAppMonth,
+  todayAppIsoDate,
+} from 'src/utils/dateTime';
+
 function startOfMonthIsoDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+  return startOfAppMonth();
 }
 
 function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return todayAppIsoDate();
 }
 
 function dayStartIso(date: string): string {
-  return new Date(`${date}T00:00:00`).toISOString();
+  return dhakaDayStartIso(date);
 }
 
 function dayEndIso(date: string): string {
-  return new Date(`${date}T23:59:59.999`).toISOString();
+  return dhakaDayEndIso(date);
 }
 
 const authStore = useAuthStore();

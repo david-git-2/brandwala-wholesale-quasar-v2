@@ -20050,7 +20050,8 @@ begin
     and si.tenant_id = v_books_id
     and si.status = 'active'
     and si.profit_status = 'realized'
-    and si.updated_at::date >= p_start_date and si.updated_at::date <= p_end_date;
+    and (si.updated_at AT TIME ZONE 'Asia/Dhaka')::date >= p_start_date
+    and (si.updated_at AT TIME ZONE 'Asia/Dhaka')::date <= p_end_date;
 
   v_starting_deposits := public.investor_uwl_flow_total_range(
     p_tenant_id, p_investor_id, 'in', '1970-01-01'::date, p_start_date - 1
@@ -20065,7 +20066,7 @@ begin
     and si.tenant_id = v_books_id
     and si.status = 'active'
     and si.profit_status = 'realized'
-    and si.updated_at::date < p_start_date;
+    and (si.updated_at AT TIME ZONE 'Asia/Dhaka')::date < p_start_date;
 
   v_starting_balance := v_starting_deposits + v_starting_profit - v_starting_withdrawals;
   v_ending_balance := v_starting_balance + v_deposits + v_profit - v_withdrawals;
@@ -24586,8 +24587,14 @@ DECLARE
   v_page integer := greatest(coalesce(p_page, 1), 1);
   v_page_size integer := greatest(least(coalesce(p_page_size, 50), 200), 1);
   v_offset integer := (greatest(coalesce(p_page, 1), 1) - 1) * greatest(least(coalesce(p_page_size, 50), 200), 1);
-  v_start_ts timestamptz := CASE WHEN p_start_date IS NULL THEN NULL ELSE p_start_date::timestamptz END;
-  v_end_ts timestamptz := CASE WHEN p_end_date IS NULL THEN NULL ELSE (p_end_date + interval '1 day' - interval '1 microsecond') END;
+  v_start_ts timestamptz := CASE
+    WHEN p_start_date IS NULL THEN NULL
+    ELSE (p_start_date::timestamp AT TIME ZONE 'Asia/Dhaka')
+  END;
+  v_end_ts timestamptz := CASE
+    WHEN p_end_date IS NULL THEN NULL
+    ELSE (((p_end_date + 1)::timestamp AT TIME ZONE 'Asia/Dhaka') - interval '1 microsecond')
+  END;
 BEGIN
   IF p_tenant_id IS NULL THEN RAISE EXCEPTION 'Tenant ID is required'; END IF;
   v_books_id := public.resolve_books_tenant_id(p_tenant_id);
@@ -25493,8 +25500,14 @@ DECLARE
   v_page integer := greatest(coalesce(p_page, 1), 1);
   v_page_size integer := greatest(least(coalesce(p_page_size, 50), 200), 1);
   v_offset integer := (greatest(coalesce(p_page, 1), 1) - 1) * greatest(least(coalesce(p_page_size, 50), 200), 1);
-  v_start_ts timestamptz := CASE WHEN p_start_date IS NULL THEN NULL ELSE p_start_date::timestamptz END;
-  v_end_ts timestamptz := CASE WHEN p_end_date IS NULL THEN NULL ELSE (p_end_date + interval '1 day' - interval '1 microsecond') END;
+  v_start_ts timestamptz := CASE
+    WHEN p_start_date IS NULL THEN NULL
+    ELSE (p_start_date::timestamp AT TIME ZONE 'Asia/Dhaka')
+  END;
+  v_end_ts timestamptz := CASE
+    WHEN p_end_date IS NULL THEN NULL
+    ELSE (((p_end_date + 1)::timestamp AT TIME ZONE 'Asia/Dhaka') - interval '1 microsecond')
+  END;
   v_customer_store_credit numeric(18,4) := 0;
   v_merchant_payable numeric(18,4) := 0;
   v_courier numeric(18,4) := 0;
@@ -26619,8 +26632,8 @@ CREATE OR REPLACE FUNCTION "public"."investor_uwl_flow_total_range"("p_tenant_id
     and uwl.entity_id = p_investor_id
     and uwl.entity_type = 'investor'
     and coalesce(uwl.metadata->>'section', '') = 'investor_capital'
-    and uwl.created_at::date >= p_start_date
-    and uwl.created_at::date <= p_end_date
+    and (uwl.created_at AT TIME ZONE 'Asia/Dhaka')::date >= p_start_date
+    and (uwl.created_at AT TIME ZONE 'Asia/Dhaka')::date <= p_end_date
     and (
       (
         p_flow = 'in'

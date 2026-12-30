@@ -85,7 +85,7 @@
 </template>
 
 <script setup lang="ts">
-import { date } from 'quasar';
+import { formatAppDate } from 'src/utils/dateTime';
 import { computed } from 'vue';
 import { normalizeStatus } from 'src/utils/statusMap';
 import type { TaskItem, TaskPriority, TaskStatus } from '../types';
@@ -178,7 +178,7 @@ const dueTooltip = computed(() => {
   if (!raw) return '';
   const d = parseYmdStart(raw);
   if (!d) return raw;
-  return date.formatDate(d, 'MMMM DD. YYYY');
+  return formatAppDate(d, '');
 });
 
 const dueAriaLabel = computed(() => {

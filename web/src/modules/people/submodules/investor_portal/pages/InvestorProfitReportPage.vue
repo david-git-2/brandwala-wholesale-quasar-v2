@@ -102,6 +102,7 @@ import type { QPopupProxy } from 'quasar';
 
 import AppPageHeader from 'src/components/ui/AppPageHeader.vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { startOfAppMonth, todayAppIsoDate } from 'src/utils/dateTime';
 import { investorPortalService } from '../services/investorPortalService';
 
 const authStore = useAuthStore();
@@ -109,15 +110,8 @@ const authStore = useAuthStore();
 const startPopup = ref<QPopupProxy | null>(null);
 const endPopup = ref<QPopupProxy | null>(null);
 
-const getFirstDayOfMonth = () => {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
-};
-
-const getToday = () => new Date().toISOString().slice(0, 10);
-
-const startDate = ref(getFirstDayOfMonth());
-const endDate = ref(getToday());
+const startDate = ref(startOfAppMonth());
+const endDate = ref(todayAppIsoDate());
 const loading = ref(false);
 const error = ref<string | null>(null);
 const report = ref<any>(null);

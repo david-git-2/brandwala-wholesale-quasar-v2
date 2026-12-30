@@ -92,6 +92,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatAppDate } from 'src/utils/dateTime';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import ProcurementOpsListToolbar from 'src/modules/procurement_stock/components/ProcurementOpsListToolbar.vue';
@@ -109,13 +110,7 @@ const { shipments, isLoading, isFetching, error, searchText, refetch } = useShip
 const formatShipmentStatusLabel = formatGlobalShipmentStatus;
 
 const formatDate = (dateStr: string | null | undefined): string => {
-  if (!dateStr) return '—';
-  try {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  } catch {
-    return dateStr.split('T')[0] ?? '—';
-  }
+  return formatAppDate(dateStr, '—');
 };
 
 const formatTypeLabel = (type: string | null | undefined): string => {

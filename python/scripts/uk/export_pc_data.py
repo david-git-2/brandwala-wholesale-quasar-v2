@@ -4,7 +4,7 @@ import re
 import json
 import sys
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 import openpyxl
 
@@ -515,7 +515,7 @@ def main(argv=None):
 
     payload = {
         "meta": {
-            "generatedAt": datetime.utcnow().isoformat() + "Z",
+            "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "sourceFile": os.path.basename(EXCEL_PATH),
             "sheet": sh.title,
             "count": len(products),
@@ -543,7 +543,7 @@ def main(argv=None):
 
     # ✅ Write manifest for the web app's versioning/caching system
     manifest = {
-        "version": datetime.utcnow().strftime("%Y%m%d%H%M%S"),
+        "version": datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"),
         "updated_at": payload["meta"]["generatedAt"],
         "count": len(products),
     }

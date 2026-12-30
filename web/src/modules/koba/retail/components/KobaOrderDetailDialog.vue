@@ -224,7 +224,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
-import { date } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import { useKobaSettingsStore } from 'src/modules/koba/retail/stores/kobaSettingsStore';
 import type { KobaOrder, KobaOrderItem } from '../repositories/kobaOrderRepository';
 
@@ -297,7 +297,7 @@ const statusColor = computed(() => {
 });
 
 function formatDate(isoString: string) {
-  return date.formatDate(new Date(isoString), 'YYYY-MM-DD HH:mm');
+  return formatAppDateTime(isoString, '—');
 }
 
 </script>

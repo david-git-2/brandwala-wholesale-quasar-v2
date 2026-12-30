@@ -140,7 +140,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { date } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 
 defineProps<{
   order: any;
@@ -167,7 +167,7 @@ const feesExpanded = ref(false);
 
 const formatDate = (dateStr?: string) => {
   if (!dateStr) return '';
-  return date.formatDate(dateStr, 'D MMM YYYY, HH:mm');
+  return formatAppDateTime(dateStr, '—');
 };
 </script>
 

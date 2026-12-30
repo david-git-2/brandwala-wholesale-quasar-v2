@@ -80,6 +80,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import type { QPopupProxy } from 'quasar';
+import { todayAppIsoDate } from 'src/utils/dateTime';
 
 import type {
   Investor,
@@ -105,7 +106,7 @@ const localModelValue = computed({
 });
 const datePopupRef = ref<QPopupProxy | null>(null);
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayAppIsoDate();
 
 const form = reactive<
   Omit<InvestorTransactionCreateInput, 'amount' | 'type'> & { amount: number | null; type: string }

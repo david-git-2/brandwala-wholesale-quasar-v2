@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { date } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import { computed, ref, toRef } from 'vue';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useCanWriteAppTenantComments } from '../composables/useCanWriteAppTenantComments';
@@ -38,7 +38,7 @@ const canSubmit = computed(
     && !addComment.isPending.value,
 );
 
-const formatCreatedAt = (value: string) => date.formatDate(value, 'D MMM YYYY, HH:mm');
+const formatCreatedAt = (value: string) => formatAppDateTime(value, '—');
 
 const submit = async () => {
   if (!canSubmit.value) return;

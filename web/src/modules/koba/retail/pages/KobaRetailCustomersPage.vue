@@ -134,7 +134,8 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
-import { date, useQuasar, type QTableColumn } from 'quasar';
+import { useQuasar, type QTableColumn } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import { supabase } from 'src/boot/supabase';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 
@@ -220,8 +221,7 @@ function onSearch() {
 }
 
 function formatDate(val: string | null) {
-  if (!val) return '-';
-  return date.formatDate(new Date(val), 'YYYY-MM-DD HH:mm');
+  return formatAppDateTime(val, '-');
 }
 
 onMounted(() => {

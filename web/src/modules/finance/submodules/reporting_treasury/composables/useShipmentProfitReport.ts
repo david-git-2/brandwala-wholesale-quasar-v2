@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { addAppCalendarDays, startOfAppMonth, startOfAppYear, todayAppIsoDate } from 'src/utils/dateTime';
 import { shipmentProfitRepository } from '../repositories/shipmentProfitRepository';
 import type { ShipmentProfitReportQueryParams } from '../types/shipmentProfitTypes';
 
@@ -43,22 +44,19 @@ export function useShipmentProfitReport() {
 
   function setPreset(val: 'all' | 'month' | 'quarter' | 'year' | 'custom') {
     preset.value = val;
-    const now = new Date();
+    const today = todayAppIsoDate();
     if (val === 'all') {
       startDate.value = null;
       endDate.value = null;
     } else if (val === 'month') {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      startDate.value = start.toISOString().slice(0, 10);
-      endDate.value = now.toISOString().slice(0, 10);
+      startDate.value = startOfAppMonth();
+      endDate.value = today;
     } else if (val === 'quarter') {
-      const start = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-      startDate.value = start.toISOString().slice(0, 10);
-      endDate.value = now.toISOString().slice(0, 10);
+      startDate.value = addAppCalendarDays(today, -90);
+      endDate.value = today;
     } else if (val === 'year') {
-      const start = new Date(now.getFullYear(), 0, 1);
-      startDate.value = start.toISOString().slice(0, 10);
-      endDate.value = now.toISOString().slice(0, 10);
+      startDate.value = startOfAppYear();
+      endDate.value = today;
     }
     page.value = 1;
   }

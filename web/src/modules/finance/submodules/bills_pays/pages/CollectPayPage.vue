@@ -513,6 +513,7 @@ import {
   paymentMethodFieldFlags,
 } from '../utils/paymentInstrumentFields';
 import { fifoFillByOldest, buildPreApplySettlementLines } from '../utils/fifoBillAlloc';
+import { todayAppIsoDate } from 'src/utils/dateTime';
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -711,7 +712,7 @@ const reloadOpenBills = async (profileId: number) => {
   }));
 };
 
-const receivedOn = ref(new Date().toISOString().slice(0, 10));
+const receivedOn = ref(todayAppIsoDate());
 const reference = ref('');
 const note = ref('');
 const cashAmount = ref<number | null>(null);

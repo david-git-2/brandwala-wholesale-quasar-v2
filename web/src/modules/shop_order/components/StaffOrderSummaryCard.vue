@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { date } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 
 const props = withDefaults(
   defineProps<{
@@ -21,7 +21,7 @@ const emit = defineEmits<{
 const route = useRoute();
 
 const formatDate = (dateStr: string) => {
-  return date.formatDate(dateStr, 'D MMM YYYY, HH:mm');
+  return formatAppDateTime(dateStr, '—');
 };
 
 // Financial calculations

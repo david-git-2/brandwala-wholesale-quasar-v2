@@ -404,7 +404,7 @@
 </template>
 
 <script setup lang="ts">
-import { date } from 'quasar';
+import { formatAppDate } from 'src/utils/dateTime';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import TfBtn from 'src/components/ui/TfBtn.vue';
@@ -720,7 +720,7 @@ const progressMeta = (row: PpPurchaseRequestListItem): string => {
   return '';
 };
 
-const formatDate = (value: string) => date.formatDate(value, 'D MMM YYYY');
+const formatDate = (value: string) => formatAppDate(value, '—');
 
 const customerArBillsQuery = usePpCustomerArBillsQuery(
   customerArBillsQueryEnabled,

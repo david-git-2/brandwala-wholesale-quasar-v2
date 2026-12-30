@@ -178,24 +178,31 @@ import type {
   ThriftSalesReturnListItem,
 } from '../repositories/thriftSalesRepository';
 import { formatThriftActionableError } from 'src/modules/thrift/shared/utils/formatThriftActionableError';
+import {
+  dhakaDayEndIso,
+  dhakaDayStartIso,
+  formatAppDate,
+  formatAppDateTime,
+  startOfAppMonth,
+  todayAppIsoDate,
+} from 'src/utils/dateTime';
 
 function startOfMonthIsoDate(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+  return startOfAppMonth();
 }
 
 function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return todayAppIsoDate();
 }
 
 function dayStartIso(date: string): string | null {
   if (!date) return null;
-  return new Date(`${date}T00:00:00`).toISOString();
+  return dhakaDayStartIso(date);
 }
 
 function dayEndIso(date: string): string | null {
   if (!date) return null;
-  return new Date(`${date}T23:59:59.999`).toISOString();
+  return dhakaDayEndIso(date);
 }
 
 const router = useRouter();
@@ -210,16 +217,7 @@ const page = ref(1);
 const rowsPerPage = ref(20);
 
 function formatDisplayDate(value: string): string {
-  if (!value) return '—';
-  try {
-    return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return value;
-  }
+  return formatAppDate(value, '—');
 }
 
 const dateFromLabel = computed(() => formatDisplayDate(dateFrom.value));
@@ -285,7 +283,7 @@ function formatDate(value: string): string {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString();
+  return formatAppDateTime(d, '—');
 }
 
 function onTableRequest(req: Parameters<NonNullable<QTableProps['onRequest']>>[0]) {

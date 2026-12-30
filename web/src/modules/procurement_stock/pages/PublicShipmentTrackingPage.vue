@@ -119,7 +119,7 @@ import {
   type PublicShipmentStatus,
   type PublicProgressTag,
 } from '../repositories/publicShipmentTrackingRepository';
-import { date } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 
 const route = useRoute();
 
@@ -153,7 +153,7 @@ function statusColor(status: string): string {
 }
 
 function formatDate(ts: string): string {
-  return date.formatDate(ts, 'D MMM YYYY, h:mm A');
+  return formatAppDateTime(ts, '—');
 }
 
 function isStepActive(tag: PublicProgressTag): boolean {

@@ -15,6 +15,7 @@ import {
   type ThriftStockPricingInput,
 } from '../repositories/thriftStockRepository';
 import { downloadCsv, rowsToCsv } from 'src/utils/csvExport';
+import { todayAppIsoDate } from 'src/utils/dateTime';
 import { formatThriftStockMeasurements } from 'src/modules/thrift/shared/utils/formatThriftStockMeasurements';
 import { computeThriftUnitCosts, type ThriftUnitCostBreakdown } from 'src/modules/thrift/shared/utils/computeThriftUnitCosts';
 import { formatThriftActionableError } from 'src/modules/thrift/shared/utils/formatThriftActionableError';
@@ -471,7 +472,7 @@ export function useThriftStockActions(
 
       const headers = Object.keys(exportRows[0] || {});
       const csvStr = rowsToCsv(headers, exportRows);
-      const dateStr = new Date().toISOString().slice(0, 10);
+      const dateStr = todayAppIsoDate();
       downloadCsv(`thrift-stocks-${dateStr}.csv`, csvStr);
       $q.notify({ type: 'positive', message: `Exported ${exportRows.length} stock items` });
     } catch (err: unknown) {

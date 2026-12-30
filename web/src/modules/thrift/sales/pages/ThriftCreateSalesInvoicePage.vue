@@ -1162,7 +1162,7 @@ import {
 import { useCreateThriftSalesInvoiceMutation } from '../composables/useThriftSalesMutations';
 import { useThriftCourierPickerQuery } from 'src/modules/thrift/courier/composables/useThriftCourierQuery';
 import { formatThriftActionableError } from 'src/modules/thrift/shared/utils/formatThriftActionableError';
-import { formatAppDate } from 'src/utils/dateTime';
+import { formatAppDate, formatAppDateTime, todayAppIsoDate } from 'src/utils/dateTime';
 import { formatThriftAmount } from 'src/modules/thrift/currency/utils/formatMoney';
 import { storeToRefs } from 'pinia';
 import {
@@ -1217,7 +1217,7 @@ const invoiceForm = ref({
   district: '',
   thana: '',
   postCode: '',
-  date: new Date().toISOString().split('T')[0] ?? '',
+  date: todayAppIsoDate(),
   notes: '',
   courierProviderId: null as number | null,
   trackingId: '',
@@ -1375,7 +1375,7 @@ const generateDisabledReason = computed(() => {
 function formatDraftSavedAt(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString();
+  return formatAppDateTime(d, '—');
 }
 
 function applyFeePresetPayers(preset: Exclude<FeePreset, 'custom'>) {

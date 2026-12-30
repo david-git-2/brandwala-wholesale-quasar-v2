@@ -131,24 +131,29 @@ import {
   useThriftLedgerQuery,
   type ThriftLedgerListQueryParams,
 } from '../composables/useThriftLedgerQuery';
+import {
+  addAppCalendarDays,
+  dhakaDayEndIso,
+  dhakaDayStartIso,
+  formatAppDate,
+  todayAppIsoDate,
+} from 'src/utils/dateTime';
 import type { ThriftLedgerType } from '../repositories/thriftLedgerRepository';
 
 function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  return todayAppIsoDate();
 }
 
 function daysAgoIsoDate(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return d.toISOString().slice(0, 10);
+  return addAppCalendarDays(todayAppIsoDate(), -days);
 }
 
 function dayStartIso(date: string): string {
-  return new Date(`${date}T00:00:00`).toISOString();
+  return dhakaDayStartIso(date);
 }
 
 function dayEndIso(date: string): string {
-  return new Date(`${date}T23:59:59.999`).toISOString();
+  return dhakaDayEndIso(date);
 }
 
 const authStore = useAuthStore();
@@ -232,7 +237,7 @@ function onTableRequest(req: Parameters<NonNullable<QTableProps['onRequest']>>[0
 function formatDate(value: string) {
   if (!value) return '—';
   try {
-    return new Date(value).toLocaleDateString();
+    return formatAppDate(value, value);
   } catch {
     return value;
   }

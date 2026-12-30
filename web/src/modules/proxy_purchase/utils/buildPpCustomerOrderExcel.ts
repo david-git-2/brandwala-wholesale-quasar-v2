@@ -7,6 +7,7 @@ import {
   type ExcelEmbeddedImage,
 } from 'src/modules/shop_order/submodules/product_based_costing/utils/excelImageExport';
 import { sanitizeExcelCellText } from 'src/utils/excelCellText';
+import { todayAppIsoDate } from 'src/utils/dateTime';
 import type { PpOrderLine } from '../types/ppPurchaseRequest';
 import { ppArLocalWarehouseCap } from './ppArBillMath';
 import { ppOrderLineHostLabel } from './ppOrderLineUrl';
@@ -403,7 +404,7 @@ export async function buildPpStoreExcelWorkbook(
   }
 
   const usedSheetNames = new Set<string>();
-  const exportDateStr = new Date().toISOString().slice(0, 10);
+  const exportDateStr = todayAppIsoDate();
 
   for (const order of input.store.orders) {
     const sheetName = sanitizeExcelSheetName(order.orderNumber, usedSheetNames);

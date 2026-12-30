@@ -1055,7 +1055,8 @@ import TfDrawerSectionTabsHeader from 'src/components/ui/TfDrawerSectionTabsHead
 import ShipmentLinePreviewRateDialog from './ShipmentLinePreviewRateDialog.vue';
 import { buildLinePreviewRateBreakdown } from '../utils/linePreviewRateBreakdown';
 import { ref, reactive, computed, watch, unref, onBeforeUnmount } from 'vue';
-import { date as quasarDate, useQuasar } from 'quasar';
+import { useQuasar } from 'quasar';
+import { formatAppDateTime, todayAppIsoDate } from 'src/utils/dateTime';
 import { useQueryClient } from '@tanstack/vue-query';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
@@ -2457,15 +2458,13 @@ const transitDays = computed(() =>
 
 const daysOnFloor = computed(() => {
   if (!dateForm.received_date) return null;
-  const endDate = dateForm.closed_at || new Date().toISOString().slice(0, 10);
+  const endDate = dateForm.closed_at || todayAppIsoDate();
   return diffDateDays(dateForm.received_date, endDate);
 });
 
 const formatDateTime = (iso: string | null | undefined): string => {
   if (!iso) return '—';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso.slice(0, 10);
-  return quasarDate.formatDate(parsed, 'YYYY-MM-DD HH:mm');
+  return formatAppDateTime(iso, iso.slice(0, 10));
 };
 
 watch(

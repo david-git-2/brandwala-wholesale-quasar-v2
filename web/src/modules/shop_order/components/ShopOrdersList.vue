@@ -194,7 +194,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { date, copyToClipboard } from 'quasar';
+import { copyToClipboard } from 'quasar';
+import { formatAppDate } from 'src/utils/dateTime';
 import { showSuccessNotification } from 'src/utils/appFeedback';
 import TfStatusBadge from 'src/components/ui/TfStatusBadge.vue';
 import type { ShopOrder } from '../types';
@@ -283,7 +284,7 @@ const { t } = useI18n();
 
 const formatStatusSetAtDate = (dateStr: string) => {
   if (!dateStr) return '—';
-  return date.formatDate(dateStr, 'MMMM D, YYYY');
+  return formatAppDate(dateStr, '—');
 };
 
 type StatusSetAtMenuEntry = { status: string; label: string; formattedDate: string; sortKey: number };

@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { useQueryClient } from '@tanstack/vue-query';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
+import { todayAppIsoDate } from 'src/utils/dateTime';
 import { useDeskBillPartyOptions } from './useDeskBillPartyOptions';
 import { billsRepository, type BillPayloadItem } from '../repositories/billsRepository';
 import { billsQueryKeys } from '../services/billsQueryKeys';
@@ -31,7 +32,7 @@ export type PartySelectOption = {
   profile_type: string;
 };
 
-export const todayIsoDate = () => new Date().toISOString().slice(0, 10);
+export const todayIsoDate = () => todayAppIsoDate();
 
 export const computeComposeLineTotal = (line: ComposeLineRow) =>
   Math.max(

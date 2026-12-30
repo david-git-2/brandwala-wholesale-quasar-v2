@@ -49,7 +49,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { date } from 'quasar';
+import { formatAppDateTime } from 'src/utils/dateTime';
 import { useI18n } from 'vue-i18n';
 import { customerShopTypeI18nKey } from '../utils/catalogShop';
 import {
@@ -108,7 +108,7 @@ const focusedSteps = computed(() => {
 
 const formatDate = (dateStr?: string) => {
   if (!dateStr) return '';
-  return date.formatDate(dateStr, 'D MMM YYYY, HH:mm');
+  return formatAppDateTime(dateStr, '—');
 };
 
 const formatStatusLabel = (st: string) => {

@@ -300,7 +300,8 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
-import { date, type QTableColumn } from 'quasar';
+import { type QTableColumn } from 'quasar';
+import { formatAppDate, formatAppDateTime } from 'src/utils/dateTime';
 import { supabase } from 'src/boot/supabase';
 import { useAuthStore } from 'src/modules/workspace/submodules/auth/stores/authStore';
 import { useKobaOrderStore } from 'src/modules/koba/retail/stores/kobaOrderStore';
@@ -407,7 +408,7 @@ async function viewOrderDetails(orderId: number) {
 
 function formatDate(val: string | null, formatStr: string) {
   if (!val) return '—';
-  return date.formatDate(new Date(val), formatStr);
+  return formatStr.includes('HH') ? formatAppDateTime(val, '—') : formatAppDate(val, '—');
 }
 
 const statusChipStyle = (currentStatus: string | null) => {
