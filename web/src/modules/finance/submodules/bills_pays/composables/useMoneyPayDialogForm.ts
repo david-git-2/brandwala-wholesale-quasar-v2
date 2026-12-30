@@ -48,9 +48,11 @@ export function useMoneyPayDialogForm(options: {
   methodOptions: Ref<WholesaleMethodOption[]>;
   defaultMethodCode?: string;
   lockBillId: Ref<number | null>;
+  emptyDefaultDate?: boolean;
 }) {
+  const defaultDate = () => (options.emptyDefaultDate ? '' : localToday());
   const amount = ref<number | null>(null);
-  const paymentDate = ref(localToday());
+  const paymentDate = ref(defaultDate());
   const methodCode = ref(options.defaultMethodCode ?? 'bank_transfer');
   const fromPotId = ref<number | null>(null);
   const toPotId = ref<number | null>(null);
@@ -120,7 +122,7 @@ export function useMoneyPayDialogForm(options: {
   const resetForm = () => {
     const p = options.prefill.value;
     amount.value = p?.amount ?? null;
-    paymentDate.value = p?.paymentDate?.trim() || localToday();
+    paymentDate.value = p?.paymentDate?.trim() || defaultDate();
     methodCode.value = p?.methodCode?.trim() || options.defaultMethodCode || 'bank_transfer';
     fromPotId.value = p?.fromPotId ?? null;
     toPotId.value = p?.toPotId ?? null;

@@ -65,6 +65,8 @@
         v-if="!hideAmount"
         :amount="amountModel"
         :currency-code="currencyModel"
+        :max-amount="withdrawAmountMax"
+        :max-error-message="withdrawAmountMaxError"
         :show-error="amountShowError"
         @update:amount="(v) => (amountModel = v)"
         @blur="amountTouched = true"
@@ -120,9 +122,10 @@
 
     <div
       v-if="showWithdrawNoBundleHint"
-      class="text-caption text-grey-7"
+      class="text-caption text-negative"
+      data-test="profile-cash-withdraw-no-balance"
     >
-      No {{ currencyModel }} bundle at this location.
+      No available {{ currencyModel }} balance at this location.
     </div>
 
     <div
@@ -314,13 +317,34 @@ const locationPointDisplayValue = computed(() => {
   return legData.loading.value ? '' : undefined;
 });
 
-const filteredBundles = computed(() =>
-  legData.bundlesForPointAndCurrency(locationPointIdModel.value, currencyModel.value),
+const filteredBundles = computed(() => {
+  const list = legData.bundlesForPointAndCurrency(locationPointIdModel.value, currencyModel.value);
+  if (props.kind === 'withdrawal') {
+    return list.filter((b) => b.amount > 0.009);
+  }
+  return list;
+});
+
+const selectedWithdrawBundle = computed(() => {
+  if (props.kind !== 'withdrawal') return null;
+  const id = bundleIdModel.value;
+  if (id == null) return null;
+  return filteredBundles.value.find((b) => b.bundleId === id) ?? null;
+});
+
+const withdrawAmountMax = computed(() =>
+  selectedWithdrawBundle.value ? selectedWithdrawBundle.value.amount : null,
 );
+
+const withdrawAmountMaxError = computed(() => {
+  const b = selectedWithdrawBundle.value;
+  if (!b) return null;
+  return `Cannot withdraw more than available balance (${formatAmountBdt(b.amount)} ${b.currencyCode}).`;
+});
 
 const showBundleSection = computed(() => {
   if (props.kind === 'withdrawal') {
-    return filteredBundles.value.length > 1;
+    return filteredBundles.value.length >= 1;
   }
   if (props.kind === 'deposit') {
     const minCount = props.hideSingleBundle ? 2 : 1;

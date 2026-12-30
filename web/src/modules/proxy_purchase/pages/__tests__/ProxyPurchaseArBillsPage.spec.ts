@@ -11,6 +11,7 @@ const {
   listArBundlesPageMock,
   listArStoreOrderGroupsPageMock,
   listArCreditNotesMock,
+  getCustomerReportDetailMock,
   getArBillMock,
   updateArBillDraftMock,
   voidArBillMock,
@@ -44,6 +45,7 @@ const {
     listArBundlesPageMock: vi.fn(),
     listArStoreOrderGroupsPageMock: vi.fn(),
     listArCreditNotesMock: vi.fn(),
+    getCustomerReportDetailMock: vi.fn(),
     getArBillMock: vi.fn(),
     updateArBillDraftMock: vi.fn(),
     voidArBillMock: vi.fn(),
@@ -95,6 +97,7 @@ vi.mock('../../repositories/ppBillsRepository', () => ({
     listArBundlesPage: listArBundlesPageMock,
     listArStoreOrderGroupsPage: listArStoreOrderGroupsPageMock,
     listArCreditNotes: listArCreditNotesMock,
+    getCustomerReportDetail: getCustomerReportDetailMock,
     getArBill: getArBillMock,
     updateArBillDraft: updateArBillDraftMock,
     voidArBill: voidArBillMock,
@@ -237,6 +240,7 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
       meta: { has_more: false, next_cursor: null },
     });
     listArCreditNotesMock.mockResolvedValue([]);
+    getCustomerReportDetailMock.mockResolvedValue([]);
     getBundleMock.mockResolvedValue(makeBundleDetail('open', [101]));
   });
 
@@ -485,6 +489,70 @@ describe('ProxyPurchaseArBillsPage.vue save cache behavior', () => {
       limit: 25,
       cursor: null,
     });
+  });
+
+  it('displays the selected customer total due excluding draft bills', async () => {
+    const authStore = useAuthStore();
+    authStore.saveAccess(buildSnapshot());
+
+    getCustomerReportDetailMock.mockResolvedValue([
+      {
+        bill_id: 101,
+        invoice_no: 'AR-101',
+        invoice_date: '2026-01-10',
+        kind: 'proxy_purchase_ar',
+        status: 'issued',
+        store_host: 'sephora.com',
+        currency_code: 'BDT',
+        items_amount: 500,
+        extras_amount: 0,
+        total_amount: 500,
+        paid_amount: 100,
+        due_amount: 400,
+        note: null,
+        line_count: 1,
+      },
+      {
+        bill_id: 102,
+        invoice_no: 'AR-102',
+        invoice_date: '2026-01-11',
+        kind: 'proxy_purchase_ar_cargo',
+        status: 'partially_paid',
+        store_host: null,
+        currency_code: 'BDT',
+        items_amount: 0,
+        extras_amount: 0,
+        total_amount: 300,
+        paid_amount: 50,
+        due_amount: 250,
+        note: null,
+        line_count: 1,
+      },
+      {
+        bill_id: 103,
+        invoice_no: 'AR-103',
+        invoice_date: '2026-01-12',
+        kind: 'proxy_purchase_ar',
+        status: 'draft',
+        store_host: 'zara.com',
+        currency_code: 'BDT',
+        items_amount: 999,
+        extras_amount: 0,
+        total_amount: 999,
+        paid_amount: 0,
+        due_amount: 999,
+        note: null,
+        line_count: 1,
+      },
+    ]);
+
+    const { wrapper } = mountPage();
+    await flushPromises();
+
+    expect(getCustomerReportDetailMock).toHaveBeenCalledWith(10, 5);
+    const dueEl = wrapper.find('[data-test="selected-customer-total-due"]');
+    expect(dueEl.exists()).toBe(true);
+    expect(dueEl.text()).toContain('Total Due BDT 650.00');
   });
 });
 

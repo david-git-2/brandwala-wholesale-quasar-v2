@@ -1,4 +1,5 @@
-import { computed, ref, toRef, type Ref } from 'vue';
+import { computed, ref, toRef, watch, type Ref } from 'vue';
+import { formatAmountBdt } from 'src/utils/currency';
 import {
   isProfileCashMovementMethod,
   sortProfileCashMovementMethods,
@@ -8,6 +9,7 @@ import { useProfileCashMovementLegData } from 'src/modules/people/composables/us
 import { useMoneyPayDialogForm } from './useMoneyPayDialogForm';
 import { useWholesalePaymentMethodMeta } from './useWholesalePaymentMethodMeta';
 import type { MoneyPaySubmitPayload } from '../types/moneyPayDialog';
+
 export function useProfileCashWithdrawPageForm(options: {
   pageReady: Ref<boolean>;
   profileId: Ref<number | null>;
@@ -66,18 +68,65 @@ export function useProfileCashWithdrawPageForm(options: {
 
   const booksTenantIdRef = computed(() => options.booksTenantId.value);
   const profileIdRef = computed(() => options.profileId.value);
-  useProfileCashMovementLegData(booksTenantIdRef, profileIdRef, pageOpen);
+  const legData = useProfileCashMovementLegData(booksTenantIdRef, profileIdRef, pageOpen);
+
+  const withdrawableBundles = computed(() =>
+    legData.bundles.value
+      .filter((b) => b.amount > 0.009)
+      .sort((a, b) => {
+        const locA = a.locationName || a.locationCode || '';
+        const locB = b.locationName || b.locationCode || '';
+        const locCmp = locA.localeCompare(locB);
+        if (locCmp !== 0) return locCmp;
+        return a.currencyCode.localeCompare(b.currencyCode);
+      }),
+  );
+
+  const hasWithdrawableBalance = computed(() => withdrawableBundles.value.length > 0);
+
+  const selectedBundle = computed(() => {
+    const id = profileLegBundleId.value;
+    if (id == null || id <= 0) return null;
+    return withdrawableBundles.value.find((b) => b.bundleId === id) ?? null;
+  });
+
+  const currencyAutoPicked = ref(false);
+  watch(profileIdRef, () => {
+    currencyAutoPicked.value = false;
+  });
+  watch(
+    [pageOpen, withdrawableBundles],
+    ([ready, list]) => {
+      if (!ready || currencyAutoPicked.value || !list.length) return;
+      const current = profileLegCurrency.value.trim().toUpperCase();
+      if (!list.some((b) => b.currencyCode === current)) {
+        profileLegCurrency.value = list[0].currencyCode;
+      }
+      currencyAutoPicked.value = true;
+    },
+    { immediate: true },
+  );
 
   const profileLegDisabledReason = computed((): string | null => {
+    if (legData.bundlesPending.value) {
+      return 'Loading account balance…';
+    }
+    if (!hasWithdrawableBalance.value) {
+      return 'This account has no available balance to withdraw.';
+    }
     if (profileLegLocationPointId.value == null) {
       return 'Choose a withdraw location.';
     }
-    if (profileLegBundleId.value == null || profileLegBundleId.value <= 0) {
-      return 'Choose a bundle.';
+    const bundle = selectedBundle.value;
+    if (profileLegBundleId.value == null || profileLegBundleId.value <= 0 || !bundle) {
+      return 'No available balance at this location.';
     }
     const pay = Number(amount.value);
     if (!Number.isFinite(pay) || pay <= 0) {
       return 'Enter an amount greater than zero.';
+    }
+    if (pay > bundle.amount + 0.009) {
+      return `Exceeds available balance (${formatAmountBdt(bundle.amount)} ${bundle.currencyCode}).`;
     }
     const flags = methodFieldFlags.value;
     if (flags.showChequeNumber && flags.chequeNumberRequired && !chequeNumber.value.trim()) {
@@ -105,6 +154,11 @@ export function useProfileCashWithdrawPageForm(options: {
 
   return {
     loadingPaymentMeta,
+    bundlesLoading: legData.bundlesPending,
+    bundlesLoadError: legData.loadError,
+    withdrawableBundles,
+    hasWithdrawableBalance,
+    selectedBundle,
     resolvedMethodOptions,
     profileLegCurrency,
     profileLegLocationPointId,

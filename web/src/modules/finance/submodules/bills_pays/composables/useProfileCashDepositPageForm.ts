@@ -75,6 +75,7 @@ export function useProfileCashDepositPageForm(options: {
     methodOptions: resolvedMethodOptions,
     defaultMethodCode: PROFILE_CASH_DEFAULT_METHOD,
     lockBillId: ref(null),
+    emptyDefaultDate: true,
   });
 
   const {
@@ -131,7 +132,14 @@ export function useProfileCashDepositPageForm(options: {
   const submitDisabledReason = computed((): string | null => {
     const lineReason = depositLinesSubmitDisabledReason.value;
     if (lineReason) return lineReason;
-    return profileLegDisabledReason.value;
+    const legReason = profileLegDisabledReason.value;
+    if (legReason) return legReason;
+    const date = paymentDate.value.trim();
+    if (!date) return 'Next: select a posting date.';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return 'Next: enter a valid posting date (YYYY-MM-DD).';
+    }
+    return null;
   });
 
   const locationLabel = computed(() => {

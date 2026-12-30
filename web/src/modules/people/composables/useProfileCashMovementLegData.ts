@@ -112,6 +112,10 @@ export function useProfileCashMovementLegData(
       || bundlesQuery.isFetching.value,
   );
 
+  const bundlesPending = computed(
+    () => enabled.value && bundlesQuery.isPending.value && !bundlesQuery.data.value,
+  );
+
   const loadError = computed(() => {
     const err = kernelLocationsQuery.error.value ?? bundlesQuery.error.value;
     return err instanceof Error ? err.message : null;
@@ -174,6 +178,7 @@ export function useProfileCashMovementLegData(
     points,
     bundles,
     loading,
+    bundlesPending,
     loadError,
     currencyOptions,
     locationOptions,

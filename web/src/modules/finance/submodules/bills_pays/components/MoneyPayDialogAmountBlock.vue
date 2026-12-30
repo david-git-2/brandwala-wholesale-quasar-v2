@@ -45,8 +45,10 @@ import { formatAmountBdt } from 'src/utils/currency';
 const props = defineProps<{
   amount: number | null;
   currencyCode?: string | null;
-  /** Maximum allowed (e.g. bill due). */
+  /** Maximum allowed (e.g. bill due or available balance). */
   maxAmount?: number | null;
+  /** Custom error message when amount exceeds maxAmount. */
+  maxErrorMessage?: string | null;
   booksPreviewLabel?: string | null;
   unallocatedAmount?: number | null;
   showError?: boolean;
@@ -91,7 +93,7 @@ const amountInvalid = computed(() => {
 });
 
 const errorMessage = computed(() => {
-  if (amountOverCap.value) return 'Cannot pay more than bill due.';
+  if (amountOverCap.value) return props.maxErrorMessage || 'Cannot pay more than bill due.';
   if (!props.showError || !amountInvalid.value) return null;
   return 'Enter an amount greater than zero';
 });

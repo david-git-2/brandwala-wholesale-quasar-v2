@@ -1,7 +1,7 @@
 <template>
   <q-page class="q-pa-md page-fixed-layout column no-wrap overflow-hidden">
     <header class="column q-gutter-y-xs q-pb-md flex-shrink-0">
-      <div class="row items-center q-gutter-sm">
+      <div class="row items-center q-gutter-sm wrap">
         <h1 class="text-h6 q-ma-none col-auto">AR Bills</h1>
         <q-select
           v-model="selectedCustomerId"
@@ -20,6 +20,29 @@
           :loading="customersQuery.isPending.value"
           @filter="onFilterCustomers"
         />
+        <div
+          v-if="selectedCustomerId != null"
+          class="row items-center q-gutter-xs"
+          data-test="selected-customer-total-due"
+        >
+          <q-skeleton
+            v-if="selectedCustomerReportDetailQuery.isPending.value"
+            type="QChip"
+            width="110px"
+            height="24px"
+          />
+          <template v-else>
+            <q-badge
+              v-for="entry in selectedCustomerDueByCurrency"
+              :key="entry.currencyCode"
+              :color="entry.totalDue > 0 ? 'orange-9' : 'positive'"
+              text-color="white"
+              class="tf-ar-bills__ready-chip font-mono"
+            >
+              Total Due {{ entry.currencyCode }} {{ entry.totalDue.toFixed(2) }}
+            </q-badge>
+          </template>
+        </div>
       </div>
       <p class="text-caption q-ma-none tf-ar-bills__muted">
         Select a customer to bill store orders from local warehouse or manage shipment bundles and AR cargo bills.
@@ -1868,6 +1891,41 @@ const onFilterCustomers = (val: string, update: (fn: () => void) => void) => {
 };
 
 // ---------------- QUERIES FOR SELECTED CUSTOMER ----------------
+const selectedCustomerReportDetailQuery = useQuery({
+  queryKey: computed(() => [
+    'pp-ar-customer-total-due',
+    tenantId.value ?? 0,
+    selectedCustomerId.value ?? 0,
+  ]),
+  queryFn: async () => {
+    const id = tenantId.value;
+    const custId = selectedCustomerId.value;
+    if (id == null || custId == null) return [];
+    return ppBillsRepository.getCustomerReportDetail(id, custId);
+  },
+  enabled: computed(() => tenantId.value != null && selectedCustomerId.value != null),
+});
+
+const selectedCustomerDueByCurrency = computed(() => {
+  const billsList = selectedCustomerReportDetailQuery.data.value ?? [];
+  const totals = new Map<string, number>();
+  for (const bill of billsList) {
+    if (bill.status === 'draft' || bill.status === 'voided') continue;
+    const ccy = bill.currency_code?.trim().toUpperCase() || 'BDT';
+    totals.set(ccy, (totals.get(ccy) ?? 0) + Number(bill.due_amount ?? 0));
+  }
+  if (totals.size === 0) {
+    const fallbackCcy = selectedCustomer.value?.currency_code?.trim().toUpperCase() || 'BDT';
+    return [{ currencyCode: fallbackCcy, totalDue: 0 }];
+  }
+  return Array.from(totals.entries())
+    .map(([currencyCode, totalDue]) => ({
+      currencyCode,
+      totalDue: Math.round(totalDue * 100) / 100,
+    }))
+    .sort((a, b) => b.totalDue - a.totalDue || a.currencyCode.localeCompare(b.currencyCode));
+});
+
 const bundlesQuery = usePpCustomerBundlesInfiniteQuery(tenantId, customerProfileId);
 
 const bundles = bundlesQuery.items;
@@ -2413,6 +2471,9 @@ const markOffscreenArListsStale = async (tId: number | null) => {
     queryClient.invalidateQueries({
       queryKey: ['pp-bundle-boxes', tId],
       refetchType: 'none',
+    }),
+    queryClient.invalidateQueries({
+      queryKey: ['pp-ar-customer-total-due', tId],
     }),
   ]);
 };
