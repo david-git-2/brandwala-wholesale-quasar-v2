@@ -621,10 +621,13 @@ const effectivePayAmount = computed(() => {
 });
 
 const finalSubmitDisabled = computed(() => {
-  if (showPayerBundleLines.value && addMoney.active.value) {
-    return addMoney.submitDisabledReason.value || submitDisabledReason.value;
+  if (showPayerBundleLines.value) {
+    if (addMoney.active.value) {
+      return addMoney.submitDisabledReason.value || submitDisabledReason.value;
+    }
+    return bundleSubmitReason.value || submitDisabledReason.value;
   }
-  return bundleSubmitReason.value || submitDisabledReason.value;
+  return submitDisabledReason.value;
 });
 
 const loadErrorMessage = computed(() => {

@@ -2549,14 +2549,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "accent_color": string | null,"address": string | null,"cashbook_enabled": boolean,"created_at": string,"customer_group_id": number | null,"deleted_at": string | null,"email": string | null,"id": number,"is_active": boolean,"is_phone_unique": boolean,"name": string,"operating_tenant_id": number | null,"phone": string | null,"phone_country_code": string,"profile_type": Database["public"]['Enums']["profile_party_type"],"subject_id": number,"tenant_id": number,"updated_at": string
+                    "accent_color": string | null,"address": string | null,"cashbook_enabled": boolean,"created_at": string,"customer_group_id": number | null,"deleted_at": string | null,"email": string | null,"id": number,"is_active": boolean,"is_phone_unique": boolean,"name": string,"operating_tenant_id": number | null,"phone": string | null,"phone_country_code": string,"phone_e164": string | null,"profile_type": Database["public"]['Enums']["profile_party_type"],"subject_id": number,"tenant_id": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accent_color"?: string | null,"address"?: string | null,"cashbook_enabled"?: boolean,"created_at"?: string,"customer_group_id"?: number | null,"deleted_at"?: string | null,"email"?: string | null,"id"?: number,"is_active"?: boolean,"is_phone_unique"?: boolean,"name": string,"operating_tenant_id"?: number | null,"phone"?: string | null,"phone_country_code"?: string,"profile_type"?: Database["public"]['Enums']["profile_party_type"],"subject_id": number,"tenant_id": number,"updated_at"?: string
+                    "accent_color"?: string | null,"address"?: string | null,"cashbook_enabled"?: boolean,"created_at"?: string,"customer_group_id"?: number | null,"deleted_at"?: string | null,"email"?: string | null,"id"?: number,"is_active"?: boolean,"is_phone_unique"?: boolean,"name": string,"operating_tenant_id"?: number | null,"phone"?: string | null,"phone_country_code"?: string,"phone_e164"?: string | null,"profile_type"?: Database["public"]['Enums']["profile_party_type"],"subject_id": number,"tenant_id": number,"updated_at"?: string
                   }
                   Update: {
-                    "accent_color"?: string | null,"address"?: string | null,"cashbook_enabled"?: boolean,"created_at"?: string,"customer_group_id"?: number | null,"deleted_at"?: string | null,"email"?: string | null,"id"?: number,"is_active"?: boolean,"is_phone_unique"?: boolean,"name"?: string,"operating_tenant_id"?: number | null,"phone"?: string | null,"phone_country_code"?: string,"profile_type"?: Database["public"]['Enums']["profile_party_type"],"subject_id"?: number,"tenant_id"?: number,"updated_at"?: string
+                    "accent_color"?: string | null,"address"?: string | null,"cashbook_enabled"?: boolean,"created_at"?: string,"customer_group_id"?: number | null,"deleted_at"?: string | null,"email"?: string | null,"id"?: number,"is_active"?: boolean,"is_phone_unique"?: boolean,"name"?: string,"operating_tenant_id"?: number | null,"phone"?: string | null,"phone_country_code"?: string,"phone_e164"?: string | null,"profile_type"?: Database["public"]['Enums']["profile_party_type"],"subject_id"?: number,"tenant_id"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -7137,6 +7137,9 @@ isOneToOne: false
 "customer_shop_order_glance_segment":
 { Args: { "p_status": Database["public"]['Enums']["shop_order_status"] }; Returns: string
                            },
+"default_phone_country_code_for_market":
+{ Args: { "p_market_code": string }; Returns: string
+                           },
 "default_pickable_stock_location_id":
 { Args: { "p_tenant_id": number }; Returns: number
                            },
@@ -7410,6 +7413,9 @@ isOneToOne: false
 "flag_pp_uk_complaint":
 { Args: { "p_comment"?: string,"p_issue_type": string,"p_parcel_id"?: number,"p_purchase_batch_id": number,"p_qty": number,"p_tenant_id": number }; Returns: Json
                            },
+"fn_currency_minor_units":
+{ Args: { "p_currency_code": string }; Returns: number
+                           },
 "fn_provision_kernel_cashbook_currency":
 { Args: { "p_books_rate"?: number,"p_books_tenant_id": number,"p_currency_code": string,"p_point_code"?: string,"p_profile_id": number }; Returns: number
                            },
@@ -7418,6 +7424,9 @@ isOneToOne: false
                            },
 "fn_provision_profile_cashbook_defaults":
 { Args: { "p_books_tenant_id": number,"p_profile_id": number }; Returns: number
+                           },
+"fn_round_currency_amount":
+{ Args: { "p_amount": number,"p_currency_code": string }; Returns: number
                            },
 "format_assigned_document_number":
 { Args: { "p_at"?: string,"p_doc_type": string,"p_seq": number,"p_tenant_id": number }; Returns: string
@@ -8014,6 +8023,9 @@ isOneToOne: false
                            },
 "is_tenant_staff":
 { Args: { "p_tenant_id": number }; Returns: boolean
+                           },
+"is_valid_e164_phone":
+{ Args: { "p_phone": string }; Returns: boolean
                            },
 "is_vendor_code_available":
 { Args: { "p_code": string,"p_exclude_id"?: number }; Returns: boolean
@@ -9036,6 +9048,9 @@ isOneToOne: false
 "normalize_customer_national_phone":
 { Args: { "p_phone": string }; Returns: string
                            },
+"normalize_e164_phone":
+{ Args: { "p_default_country_code"?: string,"p_phone": string }; Returns: string
+                           },
 "normalize_pay_settlement_fx":
 { Args: { "p_base_currency_code"?: string,"p_exchange_rate"?: number,"p_foreign_amount"?: number,"p_instrument_total_bdt": number,"p_settlement_currency_code"?: string }; Returns: {
               "amount_bdt": number,"exchange_rate": number,"foreign_amount": number,"settlement_currency_code": string
@@ -9043,6 +9058,9 @@ isOneToOne: false
                            },
 "normalize_pbc_procurement_status":
 { Args: { "p_status": string }; Returns: string
+                           },
+"normalize_phone_country_code":
+{ Args: { "p_code": string }; Returns: string
                            },
 "normalize_shop_order_procurement_status":
 { Args: { "p_status": Database["public"]['Enums']["shop_order_status"] }; Returns: string
@@ -9058,6 +9076,9 @@ isOneToOne: false
                            },
 "parent_tenant_has_module_action":
 { Args: { "p_action": string,"p_module_key": string,"p_tenant_id": number }; Returns: boolean
+                           },
+"parse_global_stock_sku_id":
+{ Args: { "p_sku": string }; Returns: number
                            },
 "paste_batch_code_items":
 { Args: { "p_list_id": number,"p_rows": Json,"p_start_row_index": number }; Returns: Json
@@ -10298,6 +10319,9 @@ isOneToOne: false
                            },
 "transfer_wallet_balance":
 { Args: { "p_amount": number,"p_currency_code"?: string,"p_entity_id": number,"p_entity_type": string,"p_from_bucket": string,"p_metadata"?: Json,"p_notes"?: string,"p_tenant_id": number,"p_to_bucket": string }; Returns: Json
+                           },
+"try_normalize_e164_phone":
+{ Args: { "p_default_country_code"?: string,"p_phone": string }; Returns: string
                            },
 "unarchive_shipment":
 { Args: { "p_id": number }; Returns: {

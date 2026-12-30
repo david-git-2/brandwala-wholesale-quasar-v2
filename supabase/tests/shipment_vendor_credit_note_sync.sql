@@ -8,7 +8,7 @@
 --   5. Multi-section/multi-vendor isolation & validation guardrails.
 BEGIN;
 
-SELECT plan(10);
+SELECT plan(11);
 
 -- TC-01: First vendor credit creates a DRAFT credit_note linked to Material AP
 DO $$
@@ -675,6 +675,120 @@ BEGIN
 END;
 $$;
 SELECT ok(true, 'TC-11: cross-tenant user cannot record vendor credit on another tenant shipment');
+
+-- TC-12: Vendor credit reduces landed_cost_bdt & outcome cost without spillover; delete/void restores them
+DO $$
+DECLARE
+  v_kernel jsonb;
+  v_ctx jsonb;
+  v_tenant bigint;
+  v_ship bigint;
+  v_sec bigint;
+  v_item1 bigint;
+  v_item2 bigint;
+  v_out1 bigint;
+  v_out2 bigint;
+  v_ap_bill bigint;
+  v_before_1 numeric;
+  v_before_2 numeric;
+  v_after_1 numeric;
+  v_after_2 numeric;
+  v_out1_before numeric;
+  v_out1_after numeric;
+  v_res jsonb;
+  v_vc_id bigint;
+  v_cn_id bigint;
+BEGIN
+  v_kernel := public._test_money_kernel_bootstrap();
+  v_tenant := (v_kernel ->> 'tenant_id')::bigint;
+  v_ctx := public._test_bootstrap_shipment_s54(v_tenant);
+  v_ship := (v_ctx ->> 'shipment_id')::bigint;
+  v_sec := (v_ctx ->> 'section_id')::bigint;
+
+  PERFORM public._test_pgtap_auth();
+  PERFORM public._test_set_workspace_tenant(v_tenant);
+  UPDATE public.global_shipments SET status = 'received' WHERE id = v_ship;
+
+  -- Clean out bootstrap items so we test exact math on 2 clean items
+  DELETE FROM public.global_shipment_items WHERE shipment_id = v_ship;
+
+  INSERT INTO public.global_shipment_items (
+    shipment_id, name, ordered_quantity, received_quantity, purchase_price, product_weight, package_weight, section_id
+  ) VALUES
+    (v_ship, 'Credited SKU', 10, 10, 100.00, 100, 0, v_sec)
+  RETURNING id INTO v_item1;
+
+  INSERT INTO public.global_shipment_items (
+    shipment_id, name, ordered_quantity, received_quantity, purchase_price, product_weight, package_weight, section_id
+  ) VALUES
+    (v_ship, 'Uncredited SKU', 10, 10, 100.00, 100, 0, v_sec)
+  RETURNING id INTO v_item2;
+
+  INSERT INTO public.global_shipment_item_outcomes (
+    tenant_id, shipment_item_id, quantity, kind, reason, purchase_price
+  ) VALUES
+    (v_tenant, v_item1, 10, 'sellable', 'general', 100.00)
+  RETURNING id INTO v_out1;
+
+  INSERT INTO public.global_shipment_item_outcomes (
+    tenant_id, shipment_item_id, quantity, kind, reason, purchase_price
+  ) VALUES
+    (v_tenant, v_item2, 10, 'sellable', 'general', 100.00)
+  RETURNING id INTO v_out2;
+
+  -- Use the bootstrapped Material AP bill; read product conversion rate for exact BDT expectation
+  PERFORM public.stamp_global_shipment_landed_costs(v_ship);
+
+  SELECT landed_cost_bdt INTO v_before_1 FROM public.global_shipment_items WHERE id = v_item1;
+  SELECT landed_cost_bdt INTO v_before_2 FROM public.global_shipment_items WHERE id = v_item2;
+  SELECT cost INTO v_out1_before FROM public.global_shipment_item_outcomes WHERE id = v_out1;
+
+  -- 1) Record vendor credit: 10 pcs from 100.00 -> 60.00 (40.00/pc foreign drop)
+  v_res := public.apply_shipment_outcome_vendor_discount(v_ship, v_out1, 10, 60.00);
+  v_vc_id := (v_res ->> 'id')::bigint;
+  v_cn_id := (v_res ->> 'credit_note_id')::bigint;
+
+  SELECT landed_cost_bdt INTO v_after_1 FROM public.global_shipment_items WHERE id = v_item1;
+  SELECT landed_cost_bdt INTO v_after_2 FROM public.global_shipment_items WHERE id = v_item2;
+  SELECT cost INTO v_out1_after FROM public.global_shipment_item_outcomes WHERE id = v_out1;
+
+  IF abs((v_before_1 - v_after_1) - (40.00 * coalesce((public._global_shipment_landed_fx_inputs(v_ship)->>'product_conversion_rate')::numeric, 1))) > 0.05 THEN
+    RAISE EXCEPTION 'expected item1 landed_cost_bdt drop of 40*rate (before %, after %)', v_before_1, v_after_1;
+  END IF;
+  IF abs(v_before_2 - v_after_2) > 0.0001 THEN
+    RAISE EXCEPTION 'uncredited item2 landed_cost_bdt must not change (before %, after %)', v_before_2, v_after_2;
+  END IF;
+  IF abs((v_out1_before - v_out1_after) - (40.00 * coalesce((public._global_shipment_landed_fx_inputs(v_ship)->>'blended_rate')::numeric, 1))) > 0.05 THEN
+    RAISE EXCEPTION 'expected outcome1 cost drop of 40*blended (before %, after %)', v_out1_before, v_out1_after;
+  END IF;
+
+  -- 2) Issue and then void the credit note -> trigger must restore landed_cost_bdt
+  PERFORM public.rpc_issue_bill(v_tenant, v_cn_id);
+  PERFORM public.rpc_void_bill(v_tenant, v_cn_id, 'Void test', false);
+
+  SELECT landed_cost_bdt INTO v_after_1 FROM public.global_shipment_items WHERE id = v_item1;
+  IF abs(v_before_1 - v_after_1) > 0.01 THEN
+    RAISE EXCEPTION 'voiding CN must restore item1 landed_cost_bdt (before %, after %)', v_before_1, v_after_1;
+  END IF;
+
+  -- 3) Delete voided credit row, re-apply partial draft credit, then delete draft credit -> must restore landed_cost_bdt
+  PERFORM public.delete_shipment_outcome_vendor_credit(v_vc_id);
+  v_res := public.apply_shipment_outcome_vendor_discount(v_ship, v_out1, 5, 60.00); -- 20/pc avg drop across 10 pcs
+  v_vc_id := (v_res ->> 'id')::bigint;
+
+  SELECT landed_cost_bdt INTO v_after_1 FROM public.global_shipment_items WHERE id = v_item1;
+  IF abs((v_before_1 - v_after_1) - (20.00 * coalesce((public._global_shipment_landed_fx_inputs(v_ship)->>'product_conversion_rate')::numeric, 1))) > 0.05 THEN
+    RAISE EXCEPTION 'expected partial credit drop of 20*rate (before %, after %)', v_before_1, v_after_1;
+  END IF;
+
+  PERFORM public.delete_shipment_outcome_vendor_credit(v_vc_id);
+  SELECT landed_cost_bdt INTO v_after_1 FROM public.global_shipment_items WHERE id = v_item1;
+  IF abs(v_before_1 - v_after_1) > 0.01 THEN
+    RAISE EXCEPTION 'deleting draft vendor credit must restore item1 landed_cost_bdt (before %, after %)', v_before_1, v_after_1;
+  END IF;
+END;
+$$;
+SELECT ok(true, 'TC-12: vendor credit adjusts landed_cost_bdt and outcome cost without spillover and restores on void/delete');
 
 SELECT * FROM finish();
 ROLLBACK;

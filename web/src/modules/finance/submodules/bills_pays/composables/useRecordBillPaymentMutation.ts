@@ -98,7 +98,12 @@ export function useRecordBillPaymentMutation(billId: () => number | null) {
     mutationFn: async (payload: RecordBillPaymentInput) => {
       const idempotencyKey = attemptKey.value ?? createPayIdempotencyKey();
       const addMoney = payload.addMoneyDeposit;
-      if (!payload.fromPotId && !addMoney) {
+      const isAutoCollectAr = !payload.isAp && !payload.skipCustomerAutoDeposit && !addMoney;
+      if (isAutoCollectAr) {
+        if (!payload.toPotId && !payload.fromPotId) {
+          throw new Error('Choose where cash is received.');
+        }
+      } else if (!payload.fromPotId && !addMoney) {
         throw new Error(payload.isAp ? 'Choose which cash point pays this out.' : 'Choose where cash is received.');
       }
 
@@ -170,7 +175,7 @@ export function useRecordBillPaymentMutation(billId: () => number | null) {
         await moneyKernelRepository.collectAndPayBills({
           tenantId: payload.tenantId,
           payerProfileId: payload.payerProfileId,
-          fromPotId: payload.fromPotId,
+          fromPotId: payload.fromPotId > 0 ? payload.fromPotId : undefined,
           amount: allocAmount,
           allocations,
           currencyCode: settle,

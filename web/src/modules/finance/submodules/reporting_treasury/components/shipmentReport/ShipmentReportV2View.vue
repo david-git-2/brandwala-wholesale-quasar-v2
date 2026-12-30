@@ -129,12 +129,122 @@
 
         <div class="kpi-item">
           <div class="kpi-label">
+            Sold Profit
+            <button
+              type="button"
+              class="kpi-info-btn q-ml-xs"
+              aria-label="Sold Profit breakdown"
+            >
+              <q-icon name="ph ph-info" size="14px" />
+              <q-menu anchor="bottom left" self="top left" :offset="[0, 8]" class="kpi-popover">
+                <div class="kpi-popover__body">
+                  <div class="kpi-popover__title">Sold Profit (Realized)</div>
+                  <p class="kpi-popover__desc">
+                    Profit earned strictly on the {{ snap.sold_qty.toLocaleString() }} pcs sold so far.
+                    Unsold warehouse stock is treated as inventory, not a loss.
+                  </p>
+                  <div class="kpi-popover__rows">
+                    <div class="kpi-popover__row">
+                      <span>Total Sales ({{ snap.sold_qty.toLocaleString() }} pcs)</span>
+                      <span class="font-mono">{{ fmtBdt(snap.total_sell_bdt) }}</span>
+                    </div>
+                    <div class="kpi-popover__row">
+                      <span>Cost of Sold Goods (COGS)</span>
+                      <span class="font-mono">−{{ fmtBdt(snap.sold_cogs_bdt) }}</span>
+                    </div>
+                    <div class="kpi-popover__row kpi-popover__row--total">
+                      <span>Sold Profit ({{ soldMarginPct }}%)</span>
+                      <span class="font-mono" :class="soldProfitBdt >= 0 ? 'text-positive' : 'text-negative'">
+                        {{ fmtSignedBdt(soldProfitBdt) }}
+                      </span>
+                    </div>
+                  </div>
+                  <div v-if="hasProfitGap" class="kpi-popover__diff">
+                    <div class="kpi-popover__diff-title">
+                      Why it differs from Net Cash Position ({{ fmtSignedBdt(snap.net_cash_profit_bdt) }})
+                    </div>
+                    <div v-if="snap.warehouse_remaining > 0 && snap.warehouse_value_bdt > 0" class="kpi-popover__row">
+                      <span>Unsold stock ({{ snap.warehouse_remaining.toLocaleString() }} pcs)</span>
+                      <span class="font-mono text-warning">{{ fmtBdt(snap.warehouse_value_bdt) }}</span>
+                    </div>
+                    <div v-if="hasOtherProfitGap" class="kpi-popover__row">
+                      <span>Receive loss / unallocated cost</span>
+                      <span class="font-mono">{{ fmtBdt(Math.abs(otherProfitGapBdt)) }}</span>
+                    </div>
+                    <div class="kpi-popover__note">
+                      Once remaining stock is sold, Sold Profit and Net Cash Position converge.
+                    </div>
+                  </div>
+                </div>
+              </q-menu>
+            </button>
+          </div>
+          <div
+            class="kpi-value font-mono"
+            :class="soldProfitBdt >= 0 ? 'text-positive' : 'text-negative'"
+          >
+            {{ fmtSignedBdt(soldProfitBdt) }}
+          </div>
+          <div class="kpi-sub">
+            On {{ snap.sold_qty.toLocaleString() }} sold pcs · {{ soldMarginPct }}% margin
+          </div>
+        </div>
+
+        <div class="kpi-item">
+          <div class="kpi-label">
             Net Cash Position
-            <q-icon name="ph ph-info" size="13px" class="q-ml-xs muted-text cursor-pointer">
-              <q-tooltip>
-                Total customer sales minus net landed spend for all {{ snap.arrived_qty.toLocaleString() }} arrived pcs.
-              </q-tooltip>
-            </q-icon>
+            <button
+              type="button"
+              class="kpi-info-btn q-ml-xs"
+              aria-label="Net Cash Position breakdown"
+            >
+              <q-icon name="ph ph-info" size="14px" />
+              <q-menu anchor="bottom left" self="top left" :offset="[0, 8]" class="kpi-popover">
+                <div class="kpi-popover__body">
+                  <div class="kpi-popover__title">Net Cash Position (Whole Shipment)</div>
+                  <p class="kpi-popover__desc">
+                    Total sales minus the full net landed spend for all {{ snap.arrived_qty.toLocaleString() }} arrived pcs.
+                    Shows how much net cash this shipment is ahead or behind right now.
+                  </p>
+                  <div class="kpi-popover__rows">
+                    <div class="kpi-popover__row">
+                      <span>Total Sales ({{ snap.sold_qty.toLocaleString() }} pcs)</span>
+                      <span class="font-mono">{{ fmtBdt(snap.total_sell_bdt) }}</span>
+                    </div>
+                    <div class="kpi-popover__row">
+                      <span>Gross Spend (Goods + Cargo)</span>
+                      <span class="font-mono">−{{ fmtBdt(snap.gross_cost_bdt) }}</span>
+                    </div>
+                    <div v-if="snap.vendor_credit_bdt > 0" class="kpi-popover__row">
+                      <span>Vendor Credits</span>
+                      <span class="font-mono text-positive">+{{ fmtBdt(snap.vendor_credit_bdt) }}</span>
+                    </div>
+                    <div class="kpi-popover__row kpi-popover__row--total">
+                      <span>Net Cash Position</span>
+                      <span class="font-mono" :class="snap.net_cash_profit_bdt >= 0 ? 'text-positive' : 'text-negative'">
+                        {{ fmtSignedBdt(snap.net_cash_profit_bdt) }}
+                      </span>
+                    </div>
+                  </div>
+                  <div v-if="hasProfitGap" class="kpi-popover__diff">
+                    <div class="kpi-popover__diff-title">
+                      Why it is {{ fmtBdt(Math.abs(profitGapBdt)) }} {{ profitGapBdt >= 0 ? 'lower' : 'higher' }} than Sold Profit ({{ fmtSignedBdt(soldProfitBdt) }})
+                    </div>
+                    <div v-if="snap.warehouse_remaining > 0 && snap.warehouse_value_bdt > 0" class="kpi-popover__row">
+                      <span>Cash tied up in {{ snap.warehouse_remaining.toLocaleString() }} unsold pcs</span>
+                      <span class="font-mono text-warning">{{ fmtBdt(snap.warehouse_value_bdt) }}</span>
+                    </div>
+                    <div v-if="hasOtherProfitGap" class="kpi-popover__row">
+                      <span>Receive loss / unallocated cost</span>
+                      <span class="font-mono">{{ fmtBdt(Math.abs(otherProfitGapBdt)) }}</span>
+                    </div>
+                    <div class="kpi-popover__note">
+                      Selling the remaining stock recovers this tied-up cost back into cash profit.
+                    </div>
+                  </div>
+                </div>
+              </q-menu>
+            </button>
           </div>
           <div
             class="kpi-value font-mono"
@@ -814,6 +924,14 @@ const avgSell = computed(() => (snap.value.sold_qty > 0 ? snap.value.total_sell_
 const unitProfit = computed(() => (snap.value.sold_qty > 0 ? avgSell.value - unitLanded.value : 0));
 const unitMarginPct = computed(() => (avgSell.value > 0 ? ((unitProfit.value / avgSell.value) * 100).toFixed(1) : '0.0'));
 
+const soldProfitBdt = computed(() => snap.value.total_sell_bdt - snap.value.sold_cogs_bdt);
+const soldMarginPct = computed(() =>
+  snap.value.total_sell_bdt > 0 ? ((soldProfitBdt.value / snap.value.total_sell_bdt) * 100).toFixed(1) : '0.0',
+);
+const profitGapBdt = computed(() => soldProfitBdt.value - snap.value.net_cash_profit_bdt);
+const hasProfitGap = computed(() => Math.abs(profitGapBdt.value) >= 1);
+const otherProfitGapBdt = computed(() => profitGapBdt.value - snap.value.warehouse_value_bdt);
+const hasOtherProfitGap = computed(() => Math.abs(otherProfitGapBdt.value) >= 1);
 const projectedFinalProfit = computed(() =>
   Math.round(snap.value.net_cash_profit_bdt + snap.value.warehouse_remaining * avgSell.value),
 );
@@ -1150,7 +1268,7 @@ async function copySummary() {
     `${header.value.shipment_name} (${header.value.shipment_no})`,
     `Sold: ${snap.value.sold_qty}/${snap.value.should_arrive} (${soldPctDisplay.value}%) · In Stock: ${snap.value.warehouse_remaining}`,
     `Landed Spend: ${fmtBdt(snap.value.net_cost_bdt)} · Sales: ${fmtBdt(snap.value.total_sell_bdt)}`,
-    `Net Cash Position: ${fmtSignedBdt(snap.value.net_cash_profit_bdt)} · Projected Final: ${fmtSignedBdt(projectedFinalProfit.value)}`,
+    `Sold Profit: ${fmtSignedBdt(soldProfitBdt.value)} (${soldMarginPct.value}%) · Net Cash Position: ${fmtSignedBdt(snap.value.net_cash_profit_bdt)} · Projected Final: ${fmtSignedBdt(projectedFinalProfit.value)}`,
   ].join('\n');
   try {
     await navigator.clipboard.writeText(text);
@@ -1211,10 +1329,22 @@ function exportActiveTabCsv() {
 .status-pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .status-pill--positive { background: rgba(33, 186, 69, 0.14); color: var(--tf-success, #16a34a); }
 .status-pill--warning { background: rgba(245, 158, 11, 0.14); color: var(--tf-warning, #d97706); }
-.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px 32px; }
-@media (max-width: 960px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px 28px; }
+@media (max-width: 1180px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 540px) { .kpi-grid { grid-template-columns: minmax(0, 1fr); } }
 .kpi-label { font-size: 12px; color: var(--tf-neutral-chrome-text); margin-bottom: 4px; display: flex; align-items: center; }
+.kpi-info-btn { display: inline-flex; align-items: center; justify-content: center; background: none; border: none; padding: 2px; border-radius: 999px; color: var(--tf-neutral-chrome-text); cursor: pointer; transition: color 0.15s ease, background 0.15s ease; }
+.kpi-info-btn:hover { color: var(--q-primary, #1976d2); background: rgba(128, 128, 128, 0.12); }
+.kpi-popover__body { width: 320px; max-width: 90vw; padding: 14px 16px; font-size: 12.5px; line-height: 1.45; }
+.kpi-popover__title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.kpi-popover__desc { margin: 0 0 10px; color: var(--tf-neutral-chrome-text); font-size: 12px; }
+.kpi-popover__rows { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.2)); }
+.kpi-popover__row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.kpi-popover__row--total { font-weight: 700; padding-top: 6px; border-top: 1px dashed var(--tf-neutral-border, rgba(128, 128, 128, 0.25)); }
+.kpi-popover__diff { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--tf-neutral-border, rgba(128, 128, 128, 0.2)); display: flex; flex-direction: column; gap: 5px; }
+.kpi-popover__diff-title { font-size: 11.5px; font-weight: 600; color: var(--tf-neutral-chrome-text); }
+.kpi-popover__note { font-size: 11.5px; color: var(--tf-neutral-chrome-text); margin-top: 4px; }
 .kpi-value { font-size: 24px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .kpi-sub { font-size: 12px; color: var(--tf-neutral-chrome-text); margin-top: 6px; }
 .inline-link { background: none; border: none; padding: 0; font: inherit; cursor: pointer; text-decoration: underline; }

@@ -112,9 +112,20 @@ export function useBillPayPage(options: {
   const bundledArToLeg = storeLegForProfile('to', arReceiveProfileId);
   const bundledArFromLeg = storeLegForProfile('from', arPayerProfileId);
 
+  const isExternalPayer = computed(() => {
+    const b = options.bill.value;
+    if (!b) return false;
+    const cm = b.channel_meta as Record<string, unknown> | null | undefined;
+    if (cm?.from_is_external === true) return true;
+    const fp = b.from_profile as { profile_type?: string | null } | null | undefined;
+    if (fp?.profile_type === 'external') return true;
+    return false;
+  });
+
   const arDualCashbook = computed(
     () =>
       !options.isApBill.value
+      && !isExternalPayer.value
       && bundleLegsReady.value
       && bundledArFromLeg.value != null
       && bundledArToLeg.value != null,
@@ -242,7 +253,7 @@ export function useBillPayPage(options: {
         showCreateToBundle: true,
       };
     }
-    return { showFromLeg: false, showAllocations: false };
+    return { showFromLeg: false, showToLeg: true, showAllocations: false };
   });
 
   const moneyPaySummary = computed((): MoneyPaySummaryContext => ({
@@ -331,17 +342,14 @@ export function useBillPayPage(options: {
     } else if (isAp || dual) {
       fromPotId = payload.fromPotId;
     } else {
-      fromPotId = payload.toPotId;
+      // External / non-cashbook AR collect: backend auto-resolves payer's bundle in bill currency.
+      fromPotId = 0;
     }
 
-    if (!addMoneyDeposit && fromPotId == null) {
-      throw new Error(
-        isAp || dual
-          ? 'Choose which cash bundle pays from.'
-          : 'Choose where to receive cash.',
-      );
+    if (!addMoneyDeposit && (isAp || dual) && fromPotId == null) {
+      throw new Error('Choose which cash bundle pays from.');
     }
-    if (dual && (payload.toPotId == null || payload.toPotId <= 0)) {
+    if (!isAp && (payload.toPotId == null || payload.toPotId <= 0)) {
       throw new Error('Choose which cash bundle receives the payment.');
     }
 

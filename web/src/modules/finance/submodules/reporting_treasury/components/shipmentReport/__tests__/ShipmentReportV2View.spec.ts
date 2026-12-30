@@ -194,6 +194,11 @@ describe('ShipmentReportV2View', () => {
     expect(wrapper.text()).toContain('(4d)');
     expect(wrapper.text()).toContain('৳12,93,087');
     expect(wrapper.text()).toContain('৳14,42,470');
+    expect(wrapper.text()).toContain('Sold Profit');
+    expect(wrapper.text()).toContain('+৳1,93,937');
+    expect(wrapper.text()).toContain('On 1,709 sold pcs · 13.4% margin');
+    expect(wrapper.text()).toContain('Net Cash Position');
+    expect(wrapper.text()).toContain('+৳1,49,383');
 
     const recalcBtn = wrapper.findAll('button').find((b) => b.text().includes('Recalculate'));
     expect(recalcBtn).toBeTruthy();
@@ -454,5 +459,33 @@ describe('ShipmentReportV2View', () => {
     await flushPromises();
 
     expect(fetchOutcomeBreakdownMock).toHaveBeenCalledWith(15, 46);
+  });
+
+  it('opens floating breakdown menus explaining Sold Profit vs Net Cash Position', async () => {
+    const wrapper = mount(ShipmentReportV2View, {
+      props: { summary: matureSummary, detail: sampleDetail },
+      global: {
+        plugins: [Quasar, VueQueryPlugin],
+        stubs: {
+          QMenu: { template: '<div class="q-menu-stub"><slot /></div>' },
+        },
+      },
+    });
+    await flushPromises();
+
+    const menus = wrapper.findAll('.q-menu-stub');
+    expect(menus.length).toBe(2);
+
+    const soldMenuText = menus[0]!.text();
+    expect(soldMenuText).toContain('Sold Profit (Realized)');
+    expect(soldMenuText).toContain('Cost of Sold Goods (COGS)');
+    expect(soldMenuText).toContain('Why it differs from Net Cash Position');
+    expect(soldMenuText).toContain('Unsold stock (61 pcs)');
+
+    const cashMenuText = menus[1]!.text();
+    expect(cashMenuText).toContain('Net Cash Position (Whole Shipment)');
+    expect(cashMenuText).toContain('Gross Spend (Goods + Cargo)');
+    expect(cashMenuText).toContain('Vendor Credits');
+    expect(cashMenuText).toContain('Cash tied up in 61 unsold pcs');
   });
 });

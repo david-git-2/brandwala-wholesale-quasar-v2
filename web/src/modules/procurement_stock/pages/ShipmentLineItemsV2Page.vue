@@ -2084,6 +2084,8 @@ const onVendorDiscountSubmit = async (payload: {
     );
     await vendorDiscountDialogRef.value?.loadCredits?.();
     await loadShipmentVendorCredits();
+    await shipmentStore.fetchShipmentDetails(shipmentId);
+    await reloadShipmentItemOutcomes();
     const cnPart = result.credit_note_no
       ? ` Added to ${result.credit_note_no} (${result.credit_note_status ?? 'draft'}).`
       : '';
@@ -2167,6 +2169,8 @@ const deleteVendorCredit = async (id: number) => {
   try {
     await globalShipmentRepository.deleteShipmentOutcomeVendorCredit(id);
     await loadShipmentVendorCredits();
+    await shipmentStore.fetchShipmentDetails(shipmentId);
+    await reloadShipmentItemOutcomes();
     await vendorDiscountDialogRef.value?.loadCredits?.();
     showSuccessNotification('Vendor credit removed.');
   } catch (err) {
