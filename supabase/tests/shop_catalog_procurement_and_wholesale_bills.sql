@@ -133,7 +133,7 @@ BEGIN
   RETURNING id INTO v_ship_item_id;
 
   INSERT INTO public.global_stocks (tenant_id, shipment_item_id, quantity, availability, location_id, grade_tag_id)
-  VALUES (v_tenant, v_ship_item_id, 30, 'sellable', v_loc_id, v_grade_id)
+  VALUES (v_tenant, v_ship_item_id, 30, 'sellable', NULL, v_grade_id)
   RETURNING id INTO v_stock_id;
 
   -- Create a vendor_catalog shop via upsert_shop (newer 28-param overload with p_description)
@@ -632,6 +632,9 @@ SELECT is(
 );
 
 -- 37. set_catalog_draft_bill_stock_qtys picks stock and updates draft bill lines
+-- Move cat_order_id to procuring so stock picking is allowed by _shop_order_allows_stock_pick
+UPDATE public.shop_orders SET status = 'procuring' WHERE id = (SELECT cat_order_id FROM pg_temp.sc_ctx);
+
 SELECT is(
   (public.set_catalog_draft_bill_stock_qtys(
     (SELECT tenant_id FROM pg_temp.sc_ctx),
@@ -644,6 +647,20 @@ SELECT is(
   true,
   'set_catalog_draft_bill_stock_qtys picks stock and updates draft bill lines'
 );
+
+-- Pick stock on cat_order_accept_id so create_catalog_shop_order_wholesale_draft_bill has picked lines to bill
+DO $$
+BEGIN
+  PERFORM public.add_shop_order_item_stock_pick(
+    (SELECT cat_order_accept_item_id FROM pg_temp.sc_ctx),
+    (SELECT stock_id FROM pg_temp.sc_ctx),
+    2,
+    NULL::text,
+    50,
+    0
+  );
+END;
+$$;
 
 -- 38. BUG-HUNT: create_catalog_shop_order_wholesale_draft_bill updates non-updatable public.bills view
 SELECT is(

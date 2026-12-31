@@ -91,6 +91,7 @@ export const useGlobalStockStore = defineStore('global_stock', {
         this.hideZeroStockFilter = hideZeroStock;
         this.locationFilter = locationId;
         this.availabilityFilter = availability;
+        this.shipmentIdFilter = shipmentId;
       } catch (err: unknown) {
         this.error = (err as Error).message || 'Failed to load stock';
       } finally {

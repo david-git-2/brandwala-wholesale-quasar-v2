@@ -107,6 +107,16 @@ DECLARE
 BEGIN
   v_ctx := public._test_money_kernel_bootstrap();
   v_ctx := public._test_bootstrap_dropship_golden_a(v_ctx);
+
+  INSERT INTO auth.users (
+    id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+  ) VALUES (
+    '00000000-0000-0000-0000-000000000001'::uuid,
+    '00000000-0000-0000-0000-000000000000'::uuid,
+    'authenticated', 'authenticated', 'pgtap+money@kernel.test', 'x', now(),
+    '{"provider":"email"}'::jsonb, '{"email_verified":true}'::jsonb, now(), now()
+  ) ON CONFLICT (id) DO NOTHING;
   v_tenant := (v_ctx ->> 'tenant_id')::bigint;
   v_self := (v_ctx ->> 'tenant_profile_id')::bigint;
   v_merchant := (v_ctx ->> 'dropship_merchant_profile_id')::bigint;
@@ -258,11 +268,13 @@ BEGIN
     tenant_id, shop_id, order_no, name, shop_type_snapshot, order_mode_snapshot,
     status, profile_id, customer_group_id, created_by_email, collection_source,
     cod_collect_amount, delivery_charge_amount, cod_charge_amount,
-    courier_service_id, courier_name
+    courier_service_id, courier_name,
+    recipient_name, recipient_phone, shipping_address
   ) VALUES (
     v_tenant, v_shop_id, 'P4-SETTLE-' || substr(md5(random()::text), 1, 6), 'Settlement Order',
     'dropship', 'checkout_fixed', 'delivered', v_merchant, v_cg_id, 'pgtap+money@kernel.test', 'recipient',
-    2000.00, 80.00, 20.00, v_courier_id, 'pgTAP Courier'
+    2000.00, 80.00, 20.00, v_courier_id, 'pgTAP Courier',
+    'Settle Recipient', '+8801700000033', 'House 12, Dhanmondi, Dhaka'
   ) RETURNING id INTO v_order_settle;
 
   INSERT INTO public.shop_order_items (
@@ -281,6 +293,8 @@ BEGIN
   ) VALUES (
     v_tenant, v_order_settle, v_settle_item, v_stock_id, v_ship_item_id, v_ship_id, 2, v_held_settle_id
   );
+
+  PERFORM public.upsert_dropship_courier_ar_bill(v_order_settle, true);
 
   -- Order 4: shipped order with stock pick for mark_dropship_order_returned_from_settlement
   INSERT INTO public.shop_orders (
@@ -339,11 +353,13 @@ BEGIN
     tenant_id, shop_id, order_no, name, shop_type_snapshot, order_mode_snapshot,
     status, profile_id, customer_group_id, created_by_email, collection_source,
     cod_collect_amount, delivery_charge_amount, cod_charge_amount,
-    courier_service_id, courier_name
+    courier_service_id, courier_name,
+    recipient_name, recipient_phone, shipping_address
   ) VALUES (
     v_tenant, v_shop_id, 'P4-BATCH-' || substr(md5(random()::text), 1, 6), 'Bulk Batch Order',
     'dropship', 'checkout_fixed', 'delivered', v_merchant, v_cg_id, 'pgtap+money@kernel.test', 'recipient',
-    1800.00, 80.00, 20.00, v_courier_id, 'pgTAP Courier'
+    1800.00, 80.00, 20.00, v_courier_id, 'pgTAP Courier',
+    'Batch Recipient', '+8801700000066', 'Road 7, Banani, Dhaka'
   ) RETURNING id INTO v_order_batch;
 
   INSERT INTO public.shop_order_items (
@@ -701,12 +717,12 @@ SELECT is(
   'save_dropship_management_list_settlement rejects non-delivered order'
 );
 
--- 28. save_dropship_management_list_settlement succeeds on delivered order
+-- 28. save_dropship_management_list_settlement succeeds on delivered order (order_batch_id has no issued bill yet)
 SELECT is(
   (public.save_dropship_management_list_settlement(
     (SELECT tenant_id FROM pg_temp.ds_ctx),
-    (SELECT order_settle_id FROM pg_temp.ds_ctx),
-    jsonb_build_object('collected_cod_amount', 2000, 'delivery_charge_amount', 90, 'cod_charge_amount', 25)
+    (SELECT order_batch_id FROM pg_temp.ds_ctx),
+    jsonb_build_object('collected_cod_amount', 1800, 'delivery_charge_amount', 80, 'cod_charge_amount', 20)
   )->>'success')::boolean,
   true,
   'save_dropship_management_list_settlement updates delivered order settlement and syncs bills'
