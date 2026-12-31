@@ -58,6 +58,7 @@
     "backend:reset": "bash scripts/supabase-local.sh reset",
     "backend:local": "bash scripts/supabase-local.sh migrate",
     "backend:test": "node scripts/test-backend.mjs",
+    "backend:test:functions": "deno test --allow-env --no-check supabase/functions",
     "backend:test:raw": "supabase test db",
     "backend:test:proxy_purchase": "node scripts/test-backend.mjs --module proxy_purchase --verbose",
     "backend:test:shipment": "node scripts/test-backend.mjs --module shipment --verbose",

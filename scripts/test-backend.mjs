@@ -44,16 +44,61 @@ const MODULE_MATCHERS = {
     f === 'desk_kernel_bridge.sql',
   money: (f) =>
     f === '000_money_kernel_bootstrap.sql' ||
-    /^money_kernel_0[1-9]_/.test(f) ||
-    f === 'money_kernel_critical_bugs_regression.sql',
-  dropship: (f) => f === '000_money_kernel_bootstrap.sql' || f.startsWith('golden_dropship_'),
-  stock: (f) => f === '000_money_kernel_bootstrap.sql' || f.startsWith('stock_'),
+    /^money_kernel_/.test(f),
+  dropship: (f) =>
+    f === '000_money_kernel_bootstrap.sql' ||
+    f.startsWith('golden_dropship_') ||
+    f.startsWith('dropship_'),
+  stock: (f) =>
+    f === '000_money_kernel_bootstrap.sql' ||
+    f.startsWith('stock_') ||
+    f.startsWith('wms_') ||
+    f.startsWith('receiving_') ||
+    f === 'global_stock_sku_search.sql' ||
+    f === 'manual_warehouse_draft_hold_stock.sql' ||
+    f === 'product_catalog.sql',
   core: (f) =>
     f === 'document_numbering.sql' ||
     f === 'no_parent_tenant_id.sql' ||
     f === 'golden_profile_activity_two_sided.sql',
   reporting: (f) =>
-    f === '000_money_kernel_bootstrap.sql' || f.startsWith('reporting_'),
+    f === '000_money_kernel_bootstrap.sql' ||
+    f.startsWith('reporting_') ||
+    f.startsWith('customer_report_'),
+  shop: (f) =>
+    f === '000_money_kernel_bootstrap.sql' ||
+    f.startsWith('shop_'),
+  costing: (f) =>
+    f === '000_money_kernel_bootstrap.sql' ||
+    f.startsWith('costing_') ||
+    f.startsWith('pbc_') ||
+    f === 'order_pbc_shipment_weight_prefill.sql',
+  auth: (f) =>
+    f.startsWith('auth_') ||
+    f.startsWith('b1_multi_tenant_rls_') ||
+    f === 'membership_list_and_owner_email.sql',
+  tasks: (f) =>
+    f.startsWith('tasks_') ||
+    f.startsWith('b7_tasks_'),
+  tenant: (f) =>
+    f.startsWith('tenant_') ||
+    f === 'no_parent_tenant_id.sql',
+  people: (f) =>
+    f === '000_money_kernel_bootstrap.sql' ||
+    f.startsWith('customer_account_') ||
+    f.startsWith('customer_group_') ||
+    f.startsWith('vendor_') ||
+    f === 'golden_profile_activity_two_sided.sql',
+  investor: (f) =>
+    f === '000_money_kernel_bootstrap.sql' ||
+    f.startsWith('investor_'),
+  standards: (f) =>
+    f === '000_money_kernel_bootstrap.sql' ||
+    f === 'asvs_l2_compliance.sql' ||
+    f === 'ias21_fx_compliance.sql' ||
+    f === 'iso4217_currency_compliance.sql' ||
+    f === 'itu_e164_phone_compliance.sql' ||
+    f === 'rpc_problem_details_contract.sql',
 };
 
 const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -80,7 +125,7 @@ function resolveTestFiles() {
   if (moduleName) {
     const matcher = MODULE_MATCHERS[moduleName];
     if (!matcher) {
-      const valid = Object.keys(MODULE_MATCHERS).filter((k) => k !== 'pp').join(', ');
+      const valid = [...Object.keys(MODULE_MATCHERS).filter((k) => k !== 'pp'), 'functions'].join(', ');
       console.error(`${c.red}Unknown --module "${moduleName}". Valid modules: ${valid}${c.reset}`);
       process.exit(1);
     }
@@ -172,6 +217,27 @@ function runSqlFile(filePath) {
   };
 }
 
+function runFunctionTests() {
+  console.log(`\n${c.bold}${c.cyan}Running Supabase Edge Function (Deno) tests...${c.reset}\n`);
+  const res = spawnSync(
+    'deno',
+    ['test', '--allow-env', '--no-check', 'supabase/functions'],
+    { cwd: root, stdio: 'inherit' },
+  );
+  if (res.error) {
+    console.error(`${c.red}Failed to run deno test:${c.reset} ${res.error.message}`);
+    return false;
+  }
+  return res.status === 0;
+}
+
+const isFullRun = !moduleName && !ppOnly && explicitFiles.length === 0;
+
+if (moduleName === 'functions') {
+  const ok = runFunctionTests();
+  process.exit(ok ? 0 : 1);
+}
+
 const files = resolveTestFiles();
 if (files.length === 0) {
   console.error(`${c.red}No SQL test files found.${c.reset}`);
@@ -248,6 +314,8 @@ console.log(
 );
 console.log(`   ${c.bold}Duration${c.reset}  ${totalMs}ms`);
 
-if (filesFailed > 0) {
+const functionsOk = isFullRun ? runFunctionTests() : true;
+
+if (filesFailed > 0 || !functionsOk) {
   process.exit(1);
 }
