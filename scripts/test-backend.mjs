@@ -60,7 +60,8 @@ const MODULE_MATCHERS = {
   core: (f) =>
     f === 'document_numbering.sql' ||
     f === 'no_parent_tenant_id.sql' ||
-    f === 'golden_profile_activity_two_sided.sql',
+    f === 'golden_profile_activity_two_sided.sql' ||
+    f === 'tags_and_push_subscriptions.sql',
   reporting: (f) =>
     f === '000_money_kernel_bootstrap.sql' ||
     f.startsWith('reporting_') ||
